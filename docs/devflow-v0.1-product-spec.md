@@ -1,24 +1,24 @@
-# Devflow OSS v0.1 — Product Specification
+# Dan v0.1 — Product Specification
 
-Draft 0.5 / 2026-12-13
+Draft 0.6 / 2026-12-13
 
 ## 1. Background and Purpose
 
-Autonomous software development requires not only executing development tasks but also deciding which work to start from a backlog. Devflow provides work selection independently of development agents and orchestrators.
+Autonomous software development requires not only executing development tasks but also deciding which work to start from a backlog. Dan provides work selection independently of development agents and orchestrators.
 
-The existing Devflow began as an issue selector and expanded into plan publication, issue refinement, and pull request triage. OSS v0.1 concentrates on selection rather than attempting to port every existing capability.
+The predecessor, Devflow, began as an issue selector and expanded into plan publication, issue refinement, and pull request triage. OSS v0.1 concentrates on selection rather than attempting to port every existing capability.
 
 ## 2. Product Definition
 
-Devflow is a Work Selection Engine that identifies actionable issues from a backlog according to explicit development intent and configurable development rules, returning prioritized candidates with the rationale behind their selection.
+Dan is a Work Selection Engine that identifies actionable issues from a backlog according to explicit development intent and configurable development rules, returning prioritized candidates with the rationale behind their selection.
 
-Its primary consumer is the Taisan Selector, but Devflow can also operate independently of Taisan. Executing development work, managing queues, retrying tasks, reviewing changes, and merging pull requests are outside its responsibilities.
+Its primary consumer is the Taisan Selector, but Dan can also operate independently of Taisan. Executing development work, managing queues, retrying tasks, reviewing changes, and merging pull requests are outside its responsibilities.
 
 ## 3. Use Cases
 
 - Advance a milestone by prioritizing its issues while retaining other eligible issues as candidates. Restrict the scope with a Filter only when necessary.
 - Advance a milestone while addressing critical bugs or explicitly prioritized issues first.
-- Fix bugs within an available time budget. Devflow ranks bugs; the caller, such as Taisan, manages the time budget.
+- Fix bugs within an available time budget. Dan ranks bugs; the caller, such as Taisan, manages the time budget.
 - Focus on stabilizing a particular component using relevant labels and other selection conditions.
 - Inspect selected issues and reasons for non-selection through the CLI.
 - Reproduce a previous selection from recorded inputs and effective configuration.
@@ -27,12 +27,12 @@ Its primary consumer is the Taisan Selector, but Devflow can also operate indepe
 
 | Component | Responsibility |
 | --- | --- |
-| Devflow | Backlog observation, Readiness, Eligibility, dependency resolution, prioritization, and selection evidence |
+| Dan | Backlog observation, Readiness, Eligibility, dependency resolution, prioritization, and selection evidence |
 | Taisan | Candidate acceptance, execution queues, execution authorization, concurrency, time budgets, and execution state |
 | Coding-worker | Performing implementation, review, and corrective work |
 | Tracker | Managing issues and providing facts |
 
-Selection by Devflow is not authorization to execute. The caller is responsible for handling state changes after selection, preventing duplicate execution, and revalidating conditions immediately before execution.
+Selection by Dan is not authorization to execute. The caller is responsible for handling state changes after selection, preventing duplicate execution, and revalidating conditions immediately before execution.
 
 ## 5. Domain Model
 
@@ -54,7 +54,7 @@ In v0.1, one issue corresponds to one development unit. Grouping multiple issues
 
 ### 6.1 Readiness
 
-Validate the organization's Definition of Ready. Separate the Readiness Engine from individual rules, and support Built-in Rules and Custom Rules through a common contract. Users can select rules, configure parameters and applicability conditions, and add custom rules for checks that built-in rules cannot express. Devflow does not introduce its own rule-definition DSL.
+Validate the organization's Definition of Ready. Separate the Readiness Engine from individual rules, and support Built-in Rules and Custom Rules through a common contract. Users can select rules, configure parameters and applicability conditions, and add custom rules for checks that built-in rules cannot express. Dan does not introduce its own rule-definition DSL.
 
 #### Responsibilities of the Engine and Rules
 
@@ -81,11 +81,11 @@ An issue is Ready only when every applicable mandatory rule returns PASS. Any FA
 | `checklist_resolved` | Completion of a checklist |
 | `decisions_resolved` | Recorded decisions and their rationale |
 
-This is a candidate inventory, not an exhaustive rule set required for the first release. The existing Devflow's `Decisions required` check validates both checked items and the format of the chosen option and rationale. Preserve this approach as a built-in rule. Even when issue size or design quality cannot be evaluated directly, explicit size attributes or records of review and approval can be checked. The presence of such a record does not establish the correctness of the underlying judgment.
+This is a candidate inventory, not an exhaustive rule set required for the first release. The predecessor Devflow's `Decisions required` check validates both checked items and the format of the chosen option and rationale. Preserve this approach as a built-in rule. Even when issue size or design quality cannot be evaluated directly, explicit size attributes or records of review and approval can be checked. The presence of such a record does not establish the correctness of the underlying judgment.
 
 #### Custom Rules
 
-Users must be able to add their own rules without modifying Devflow Core. Built-in and custom rules conform to the same Rule Contract. The standard selection path does not depend on an LLM, and custom rules should primarily perform deterministic validation. External facts must be obtained and recorded as explicit inputs where needed. Evaluations relying on hidden I/O, clocks, or randomness must not be represented as reproducible. LLM-based semantic evaluation is an explicit option, not a mandatory capability or implicit fallback.
+Users must be able to add their own rules without modifying Dan Core. Built-in and custom rules conform to the same Rule Contract. The standard selection path does not depend on an LLM, and custom rules should primarily perform deterministic validation. External facts must be obtained and recorded as explicit inputs where needed. Evaluations relying on hidden I/O, clocks, or randomness must not be represented as reproducible. LLM-based semantic evaluation is an explicit option, not a mandatory capability or implicit fallback.
 
 v0.1 includes a minimal working Custom Rule registration and execution mechanism, demonstrated with at least one user-defined rule. An external-process mechanism using a bounded, versioned JSON protocol is the current implementation candidate, subject to feasibility validation. The technical design will establish the extension mechanism, registration, permission boundaries, execution limits, failure handling, and reproducibility guarantees. A full plugin distribution and discovery ecosystem is not required for v0.1.
 
@@ -115,7 +115,7 @@ readiness:
         label: type:feature
 ```
 
-A rule without `when` applies to every issue in scope. Consider sharing condition expressions with Filter and Priority. The custom rule name illustrates a user-provided implementation, not a standard rule shipped by Devflow.
+A rule without `when` applies to every issue in scope. Consider sharing condition expressions with Filter and Priority. The custom rule name illustrates a user-provided implementation, not a standard rule shipped by Dan.
 
 Structural conformance does not guarantee semantic completeness or successful implementation and review. Evaluate built-in rule coverage against real issue collections to identify missing rules and configuration options.
 
@@ -150,7 +150,7 @@ Do not select Blocked or Unknown issues. Preserve multiple reasons when applicab
 
 In addition to dependency resolution, evaluate issue state, in-flight information such as associated pull requests, and caller-supplied exclusions. An issue is Available only when all required conditions are established. Distinguish known blockers (Blocked) from missing necessary facts (Unknown). Distinguish an overall retrieval failure from a successful selection result.
 
-Devflow does not persist execution state. Taisan retains final responsibility for execution authorization and duplicate prevention.
+Dan does not persist execution state. Taisan retains final responsibility for execution authorization and duplicate prevention.
 
 #### Illustrative Configuration
 
@@ -190,7 +190,7 @@ Combine the individual judgments and return qualifying issues in priority order.
 
 ## 7. Selection Policy
 
-Devflow does not introduce a separate Focus concept for changing the direction of development. Separate standing Repository Policy from invocation-specific Selection Policy. Selection Policy consists of Filter and Priority.
+Dan does not introduce a separate Focus concept for changing the direction of development. Separate standing Repository Policy from invocation-specific Selection Policy. Selection Policy consists of Filter and Priority.
 
 ### 7.1 Filter
 
@@ -234,7 +234,7 @@ Because no Filter is specified, issues outside the milestone remain candidates. 
 
 Reuse named combinations of Filter and Priority. Users may define profiles such as `milestone`, `bug-fix`, and `balanced`. These are reusable configurations, not built-in development modes.
 
-The caller specifies a Profile or selection conditions for the current invocation. Devflow does not persist a mutable active Profile. Changes apply to subsequent selections and do not alter previously accepted work. Technical design will define configuration precedence and syntax.
+The caller specifies a Profile or selection conditions for the current invocation. Dan does not persist a mutable active Profile. Changes apply to subsequent selections and do not alter previously accepted work. Technical design will define configuration precedence and syntax.
 
 #### Illustrative Profile Configuration
 
@@ -259,7 +259,7 @@ selection_profiles:
 
 ### 7.4 Exceptional Work and Manual Dispatch
 
-To prioritize a particular issue in the next automatic selection, specify its ID in Priority Rules. To submit work immediately, use Taisan's manual dispatch. The latter bypasses Devflow selection and does not imply that Devflow Readiness checks have passed. Taisan's acceptance and execution constraints still apply.
+To prioritize a particular issue in the next automatic selection, specify its ID in Priority Rules. To submit work immediately, use Taisan's manual dispatch. The latter bypasses Dan selection and does not imply that Dan Readiness checks have passed. Taisan's acceptance and execution constraints still apply.
 
 ### 7.5 Balance and Future Extensions
 
@@ -302,7 +302,7 @@ Invariants:
 
 The existing Selector Protocol v1 uses `grouped_sources_v1`, which supports multiple sources per candidate. OSS v0.1 maps a single issue to a single candidate. The existing Adapter handles `selector_version`, `policy_revision`, source revision, content digest, and proposal key.
 
-The `policy_revision` value alone does not explain effective configuration or selection order. Technical design will determine how to deliver Devflow's Selection Record to the caller without conflicting with the existing protocol. Prioritize compatibility and do not assume changes to Taisan until their necessity is established.
+The `policy_revision` value alone does not explain effective configuration or selection order. Technical design will determine how to deliver Dan's Selection Record to the caller without conflicting with the existing protocol. Prioritize compatibility and do not assume changes to Taisan until their necessity is established.
 
 ## 11. v0.1 Scope
 
@@ -346,3 +346,5 @@ Draft 0.3 separated dependency extraction from resolution and introduced illustr
 Draft 0.4 established the Built-in Rules + Custom Rules approach and updated responsibilities, evidence, examples, and success criteria. Coverage of the initial built-in rule inventory remains unvalidated.
 
 Draft 0.5 is the English edition of Draft 0.4 with the subsequent decision to include minimal working Custom Rule execution in v0.1. The external-process approach remains a hypothesis pending feasibility validation. Native MCP validation on Linux remains a separate technical readiness activity. Neither validation is represented here as completed. Compiler adoption and integrated regression validation remain technical readiness activities, separate from the product requirements.
+
+Draft 0.6 adopts Dan as the product name. References to Devflow are retained only when describing the predecessor implementation. Product requirements are unchanged.
