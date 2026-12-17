@@ -2,14 +2,14 @@
 
 Status: **Draft 0.1 — review required**  
 Date: 2026-12-17  
-Product contract: [Dan v0.1 Product Specification](devflow-v0.1-product-spec.md)  
+Product contract: [Dan v0.1 Product Specification](dan-v0.1-product-spec.md)  
 Feasibility gate: [ruby-mcp M0-G — CONDITIONAL GO](https://github.com/ttbc-dev/ruby-mcp/issues/8#issuecomment-7785174045)
 
 ## 1. Purpose and decision status
 
 Dan is a deterministic, read-only **Work Selection Engine**. Its output is an ordered list of single-issue candidates plus explainable decisions; it neither authorizes work nor changes issues. This technical design implements the Product Spec without importing the predecessor Devflow's orchestration, planning or PR triage features.
 
-**Baseline decision:** Write Dan in explicit Ruby compatible with Ruby 3.4+ (required CRuby 3.4.x/4.0.x matrix) and the pinned Spinel compiler, using the same Core for every interface. Integrate `ruby-mcp` only through an optional MCP server adapter; its M0 verdict permits Dan development **now**, not an assumption that the library's M1–M4 API and distribution are complete. No mandatory selection behavior requires an LLM.
+**Baseline decision:** Write Dan in explicit Ruby compatible with the required CRuby 3.4.x/4.0.x matrix and the pinned Spinel compiler, using the same Core for every interface. Integrate `ruby-mcp` only through an optional MCP server adapter; its M0 verdict permits Dan development **now**, not an assumption that the library's M1–M4 API and distribution are complete. No mandatory selection behavior requires an LLM.
 
 **Classification:** Statements marked **Contract** are proposed, testable v0.1 semantics. Statements marked **Gate** require implementation evidence before shipping. **Review point** identifies an assumption needing caller/host validation. This document becomes normative only after design review and PR merge.
 
@@ -61,7 +61,7 @@ Favor explicit classes and tables, not `eval`, `method_missing`, reflection or d
 - **Contract — Spinel semantic oracle:** CRuby 4.0.10 with `--enable-frozen-string-literal`, separately from ordinary CRuby compatibility checks. The oracle is for language-level comparisons, not a substitute for cross-runtime application and protocol conformance.
 - **Initial compiler pin (from ruby-mcp M0):** Spinel tag `2026.11.29`, commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`. Keep the compiler and Ruby pins independently recorded in a machine-readable Dan toolchain manifest, with source/target metadata. Compiler upgrades require their own cross-runtime regression evidence.
 - **Gate — version migration:** ruby-mcp's M0 evidence used CRuby 3.3.6; preserve that historical evidence. The new Ruby baseline is a target, not an already-validated support claim. See [ruby-mcp #31](https://github.com/ttbc-dev/ruby-mcp/issues/31) for migration. Establish Dan's own required CRuby matrix and pinned native verification before release; the migration does not block Dan's Core development.
-- **Known constraints:** avoid the documented R01 Set/Struct dispatch shape; do not use `Hash#inspect` for serialization (D01). Prefer `JSON.generate` and stable explicit types. These are disciplined workarounds, not broad assertions of Ruby library compatibility.
+- **Known constraints:** avoid the documented R01 Set/Struct dispatch shape; do not use `Hash#inspect` for serialization (D01). R01/D01 are ruby-mcp M0 verdict finding IDs (see References) — distinct from this document's D-xx decision register. Prefer `JSON.generate` and stable explicit types. These are disciplined workarounds, not broad assertions of Ruby library compatibility.
 - **Gate:** Actual Dan GitHub HTTP/auth, YAML config parsing, process launch, hashing, file IO and native packaging paths have **not** been validated by the ruby-mcp M0 spike. Exercise every such dependency in Dan-specific CRuby/native contract tests before committing it as production-supported. Do not assume common gems compile under Spinel.
 - Keep external dependencies minimal and explicit; prefer stdlib where tested. Network, TLS and process-management feasibility must be separately established in Dan, including failure handling.
 - Initial native targets: macOS arm64 and Linux x86-64; pin build environment and record artifact hash, dynamic-library policy and clean-runtime tests. Native means AOT-distributed, **not** automatically statically linked.
@@ -87,9 +87,9 @@ Favor explicit classes and tables, not `eval`, `method_missing`, reflection or d
 This is **illustrative only**, not the final JSON schema. Before implementation, freeze required fields, types, identity grammar, source revisions, pagination coverage and limits in a companion JSON schema and fixtures.
 
 - Identity is scoped and opaque: `(host, repository_id, issue_id)`; number, display title and URL are **not** identity. Retain revision and canonical `title\nbody` content digest when available for Taisan.
-- Capture title, body, labels, milestone, state/state reason, source revision, created/updated timestamps, dependency references, linked PR/in-flight facts, completeness flags and provenance. Never infer `false` or `[]` from a failed/partial API fetch.
-- GithubSourceAdapter must handle authentication failure, pagination, rate limiting, changed or deleted issues, secondary lookups and repository boundaries. Every required read either completes with explicit coverage or fails the **entire live selection** as `source_unavailable`/`authentication_failed`; don't return success with a truncated backlog.
-- Dependencies may reference issues outside the Filter; fetch their target facts without broadening allowed repository scope. Cross-repository references require explicitly authorized repositories. Unresolvable targets yield Unknown, never Resolved.
+- Capture title, body, labels, milestone, state/state reason, display number (metadata retained for Taisan exclusion matching, never identity), source revision, created/updated timestamps, dependency references, linked PR/in-flight facts, completeness flags and provenance. Never infer `false` or `[]` from a failed/partial API fetch.
+- GitHubSourceAdapter must handle authentication failure, pagination, rate limiting, changed or deleted issues, secondary lookups and repository boundaries. Every required read either completes with explicit coverage or fails the **entire live selection** as `source_unavailable`/`authentication_failed`; don't return success with a truncated backlog.
+- Dependencies may reference issues outside the Filter; fetch their target facts without broadening allowed repository scope. Cross-repository references require explicitly authorized repositories; where a Taisan request supplies `repositories`, that array (1–64) is the hard bound — Dan's authorization can only narrow it, never expand it. Unresolvable targets yield Unknown, never Resolved.
 - Snapshot digest is over canonical semantic observation fields, not `observed_at` or network timing. Preserve the full normalized snapshot for faithful replay; a digest alone cannot reproduce selection.
 - Source text is untrusted data: no prompt interpretation, shell evaluation or secret disclosure.
 
@@ -101,7 +101,7 @@ This is **illustrative only**, not the final JSON schema. Before implementation,
 
 - `repository_policy`: mandatory standing exclusions, readiness rule list and parameters, dependency strategies, availability policy, and allowed custom-rule registrations.
 - `selection_profiles`: named reusable `filter` and `priority` only.
-- Invocation may name **one** profile and explicitly override its Filter/Priority at the whole-field level. Effective precedence: repository policy (non-overridable) -> named profile -> explicitly provided invocation Filter/Priority. Absence means inherit; an explicit empty Filter means no additional narrowing. Record origins of every resolved field.
+- Invocation may name **one** profile and explicitly override its Filter/Priority at the whole-field level. Effective precedence: repository policy (non-overridable) -> named profile -> explicitly provided invocation Filter/Priority. Absence means inherit; an explicit empty Filter is a whole-field override that replaces the profile's Filter entirely — a deliberate widening to repository-policy scope, recorded in field origins. Record origins of every resolved field.
 - A Filter restricts candidate selection, **not** dependency observation. A Priority rule orders eligible candidates, **not** eligibility. Conditions use a small structural, typed predicate AST (`all`, `any`, `not`, exact label/milestone/issue comparison), **not** a general-purpose custom DSL/eval. Unknown condition inputs propagate Unknown and never match by default.
 - Built-in and custom rules share the versioned Rule Contract; config references explicit `type` and version. Unknown or unresolvable rule definitions make policy invalid; not a SKIP.
 
@@ -121,13 +121,13 @@ validate snapshot coverage + effective config
   -> selection evidence / outcome
 ```
 
-**Contract:** Evaluation must retain independent per-issue reasons, including across stages even if an earlier gate fails; permitted short-circuiting may reduce work but cannot silently drop required reasons. All stages use one explicit result algebra: `PASS`/`FAIL`/`UNKNOWN`/`SKIP` for rules; `ELIGIBLE`/`INELIGIBLE`/`UNKNOWN` for scope; `RESOLVED`/`BLOCKED`/`UNKNOWN` for dependencies; `AVAILABLE`/`BLOCKED`/`UNKNOWN` for availability.
+**Contract:** Evaluation must retain independent per-issue reasons, including across stages even if an earlier gate fails; permitted short-circuiting may reduce work but cannot silently drop required reasons — the per-stage outcomes and reason codes the `SelectionRecord` records for every evaluated issue, selected or not (§9). All stages use one explicit result algebra: `PASS`/`FAIL`/`UNKNOWN`/`SKIP` for rules; `ELIGIBLE`/`INELIGIBLE`/`UNKNOWN` for scope; `RESOLVED`/`BLOCKED`/`UNKNOWN` for dependencies; `AVAILABLE`/`BLOCKED`/`UNKNOWN` for availability.
 
 An issue is selectable **only if** eligible, Ready (every applicable mandatory readiness rule PASS), dependencies Resolved, and Available. Failed or Unknown conditions never become PASS. SKIP means proved not applicable, not an implicit PASS. Zero applicable mandatory rules is allowed only if configuration explicitly opts into an empty readiness policy; otherwise reject unsafe empty rule configuration.
 
-Priorities are **first-match wins**, with unmatched candidates in a final default tier. An Unknown priority predicate never matches; preserve a diagnostic and place an otherwise selectable candidate in the default tier unless the configuration declares that predicate mandatory for a reliable order, in which case fail the selection. This distinction is captured in evidence.
+Priorities are **first-match wins**, with unmatched candidates in a final default tier. An Unknown priority predicate never matches; preserve a diagnostic and place an otherwise selectable candidate in the default tier unless the configuration declares that predicate mandatory for a reliable order, in which case fail the selection invocation — a top-level failure that leaves candidate eligibility unaffected. This distinction is captured in evidence.
 
-**Default deterministic tie-breaker:** `created_at` ascending (if complete) then canonical scoped issue identity ascending (UTF-8 byte comparison). Missing configured sort facts are a configuration/data error, **not** silently replaced by a nondeterministic ordering. Do not use implicit iteration order or current time.
+**Default deterministic tie-breaker:** `created_at` ascending, then canonical scoped issue identity ascending (UTF-8 byte comparison). The default requires complete `created_at` coverage: missing or incomplete sort facts are a configuration/data error that fails the selection — never an identity-ordering fallback — and are **not** silently replaced by a nondeterministic ordering. Do not use implicit iteration order or current time.
 
 A live selection can validly return zero candidates only with successful required observation and validation. Input/configuration failure is a distinct top-level error. In replay mode, apply the exact stored snapshot and policy without silently refreshing.
 
@@ -157,7 +157,7 @@ Start with `required_section`, `non_empty_section`, `required_label`, `checklist
 - Send only the normalized issue projection and declared facts/config, not credentials or unrelated issues; stdin/stdout bounded by explicit limits. Validate UTF-8, JSON schema and result identity. stderr is diagnostics only; redact secrets.
 - Hard limits are implementation gates: request/output bytes, process runtime, stdout/stderr caps and concurrency. Abort and clean up process groups where supported. A nonzero exit, timeout, malformed result or unverified cleanup produces rule UNKNOWN. Never silently execute a fallback.
 - Record executable identity/version, argv digest, rule config, input digest, response and observation metadata. Reproduction reuses retained external rule results by default; rerunning external code is a **new evaluation**, not guaranteed deterministic replay.
-- Rule subprocess has no inherited GitHub write token or Taisan authority. Explicitly document that a local user-authored executable still inherits ordinary OS permissions unless isolated by an external sandbox.
+- Rule subprocess environment is an explicit allowlist, not inheritance: spawn with a cleared environment plus declared non-credential variables only — no inherited GitHub read or write token, Taisan authority, or other Dan-held secrets. Explicitly document that a local user-authored executable still inherits ordinary OS permissions unless isolated by an external sandbox.
 - **Gate:** Validate Spinel native binary spawn, pipes, deadline and process-group handling on both target OSs. If that fails, keep the custom-rule process in a separate outer host adapter using the **same** versioned protocol; do not downgrade the v0.1 custom-rule requirement or create an unnoticed CRuby-only Core.
 
 ## 8. Dependency graph and Availability
@@ -165,9 +165,9 @@ Start with `required_section`, `non_empty_section`, `required_label`, `checklist
 **Contract:** Extraction strategies map GitHub-native dependencies and/or a configured Markdown section into normalized edges with source identity, target identity, source provenance and completeness. Core, not the extraction adapter, resolves graph semantics.
 
 - An explicitly optional dependency section absent from a **complete** observation may yield an empty edge set. Missing or unparsed required data yields Unknown. Conflicting sources and malformed references remain evidenced and cannot silently disappear.
-- A dependent issue is `BLOCKED` when any known incomplete prerequisite exists; a strongly connected cyclic prerequisite subgraph is `BLOCKED`. An invalid target, missing state or incomplete extraction is `UNKNOWN`, potentially accompanied by other known blockers. Only all known complete and fully observed dependencies yields `RESOLVED`.
-- Treat GitHub `closed` with completion reason as complete only if configured and demonstrably mapped. Default: `closed/completed` counts as complete; `closed/not_planned` is not proof of completion and blocks dependents. Unknown closure reason is Unknown. Distinguish closed-ineligible from completed.
-- Availability requires an open/selectable issue, no proven associated active PR/work and no caller exclusion. Known active PR/in-flight is BLOCKED; missing necessary in-flight coverage is UNKNOWN. Taisan exclusions always block, regardless of rank.
+- A dependent issue is `BLOCKED` when any known incomplete prerequisite exists; a strongly connected cyclic prerequisite subgraph among unresolved members is `BLOCKED` — a cycle whose members are all complete blocks nothing. An invalid target, missing state or incomplete extraction is `UNKNOWN`, potentially accompanied by other known blockers. Only all known complete and fully observed dependencies yields `RESOLVED`.
+- Treat GitHub `closed` with completion reason as complete only if configured and demonstrably mapped. Default: `closed/completed` counts as complete; `closed/not_planned` and `closed/duplicate` are not proof of completion and block dependents. Unknown closure reason is Unknown. Distinguish closed-ineligible from completed.
+- Availability requires an open/selectable issue, no proven associated active PR/work and no caller exclusion. Known active PR/in-flight is BLOCKED; missing necessary in-flight coverage is UNKNOWN. Taisan `excluded_sources` always block, regardless of rank — matched per protocol by scoped issue identity, or by a matching non-null `display_number` within the same scoped repository.
 - Any cross-repository dependency target outside authorized scope remains Unknown. Do not fetch unauthorized repositories opportunistically.
 
 **Review point:** Confirm that Taisan-supplied exclusions and GitHub PR association coverage are sufficient to identify active work without overclaiming completeness.
@@ -184,15 +184,17 @@ Each selection emits a versioned `SelectionRecord` with:
 
 Canonical semantic digests exclude observation timestamps, volatile API pagination timings and rendered English diagnostic text; use canonical UTF-8 JSON with sorted object keys and deterministic arrays. Define the exact canonicalization independently of `Hash#inspect`, and test CRuby/native byte parity. Reproduction requires retained source facts, effective configuration and implementations; a digest by itself is not a replay artifact. Do not embed secrets or full credentials.
 
-Selection Record is available as CLI JSON output and, where feasible, optional sidecar artifact path configured by the caller. The Taisan wire response must **not** add unsupported evidence fields.
+`SelectionRecord` is available as CLI JSON output and, where feasible, optional sidecar artifact path configured by the caller. The Taisan wire response must **not** add unsupported evidence fields.
 
 ## 10. CLI and Taisan adapter
 
-**CLI proposal:** `dan select --repo OWNER/NAME --profile NAME --format json`, `dan explain --issue OWNER/NAME#N --snapshot PATH`, `dan replay --snapshot PATH --policy PATH`, `dan validate-config --config PATH`. This is an interface draft; freeze argument grammar and exit codes in a CLI fixture/test before publishing. Distinguish valid-empty (success), config invalid, source unavailable, rule evaluation unknown, and incompatible protocol. Machine stdout is strictly structured output; diagnostics to stderr.
+**CLI proposal:** `dan select --repo OWNER/NAME --profile NAME --format json`, `dan explain --issue OWNER/NAME#N --snapshot PATH`, `dan replay --snapshot PATH --policy PATH`, `dan validate-config --config PATH`. This is an interface draft; freeze argument grammar and exit codes in a CLI fixture/test before publishing. Distinguish valid-empty (success), config invalid, source unavailable, rule evaluation unknown, and incompatible protocol. Machine stdout is strictly structured output; diagnostics to stderr. Display-number issue addressing (`OWNER/NAME#N`) resolves through the source adapter to the scoped identity within authorized scope and fails closed when ambiguous or unresolvable; a retained snapshot is explained by its stored identities, including the captured display number.
 
 **Taisan Selector Protocol v1:** The adapter launches through direct argv, reads exactly one bounded JSON request through EOF, returns exactly one validated JSON response through EOF, and uses the existing `grouped_sources_v1` capability with **one** source per proposal. No MCP wire protocol is involved in this path. Follow Taisan's [normative selector protocol](https://github.com/ttbc-dev/taisan/blob/main/docs/selector-protocol.md) and [schema](https://github.com/ttbc-dev/taisan/blob/main/docs/selector-protocol.schema.json); do not redefine or loosen its boundaries.
 
-- Preserve selector/selector_version, policy_revision, scoped identity, source revision, canonical `s1-issue-v1` digest, required permissions, task intent/constraints, verification argv and writable paths, canonical `proposal-v1` key, and exact request correlation.
+- `deadline_unix_ms` bounds the whole invocation: an absolute Unix-millisecond deadline at most 300,000 ms after the launcher's request construction. The launcher enforces it with a monotonic timer and terminates the process on expiry (`deadline_exceeded` is a defined failure code). The adapter owns budgeting inside that bound — every required source read and rule evaluation must fit the remaining deadline; when it cannot, fail the invocation with a bounded error rather than returning a truncated observation or a partial response. Per-rule process limits (§7.1) nest inside this end-to-end budget.
+- Echo request-bound fields exactly: selector/selector_version, policy_revision, scoped identity, source revision, canonical `s1-issue-v1` digest, required permissions, exact request correlation, and the canonical `proposal-v1` key.
+- Construct task fields per protocol: the adapter supplies `task.intent` — the request carries no intent field — as one explicit intent for the whole Work, 1–16,384 bytes with at least one non-whitespace character, propagated verbatim into the submit command; freeze its deterministic derivation from the candidate's normalized facts before implementation. `task.constraints` are sorted distinct and must include every request `task_constraints` entry. `task.verification_argv` must equal the request's ordered argv exactly; `task.verification_writable_paths` is emitted only when the request declares it and must then equal the request exactly. Populate the required `provenance` object (`snapshot_cursor`, `fetched_unix_seconds`; each explicitly `null` when absent).
 - The adapter must reject malformed request data, unrecognized versions or caps, oversize input/output, invalid default task fields and missing policy. Never emit a partially valid response. Taisan validates **whole response** before submission and rechecks freshness/ownership.
 - `max_candidates` is at most 32 per Taisan v1; candidate order is preserved. If the complete Dan record is too large for wire bounds, store it as a caller-configured **sidecar** with a verifiable digest/identity; do not smuggle fields into Taisan's strict response.
 - **Review point:** Validate Taisan current deployed request/response conformance, exact issue ID mapping, revision/digest calculation, and policy_revision bump mechanics with fixture-level tests. A protocol schema match is necessary but not sufficient.
@@ -240,7 +242,7 @@ For every gate record command, pin, OS/arch, test vectors, observed result, log,
 
 ## References
 
-- [Dan Product Spec](devflow-v0.1-product-spec.md)
+- [Dan Product Spec](dan-v0.1-product-spec.md)
 - [ruby-mcp #8 accepted M0 CONDITIONAL GO](https://github.com/ttbc-dev/ruby-mcp/issues/8#issuecomment-7785174045)
 - [ruby-mcp roadmap](https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/roadmap.md)
 - [ruby-mcp M0 vertical slice](https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/results/2026-12-15-vertical-slice.md)
