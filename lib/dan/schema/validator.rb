@@ -251,16 +251,16 @@ module Dan
           errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
           return
         end
-        if (min = schema["minLength"]) && data.length < min
+        if (min = schema["minLength"]) && utf8.length < min
           errors << Violation.new(path: path, code: "shorter than minimum length", detail: min)
         end
-        if (max = schema["maxLength"]) && data.length > max
+        if (max = schema["maxLength"]) && utf8.length > max
           errors << Violation.new(path: path, code: "longer than maximum length", detail: max)
         end
-        if (pattern = schema["pattern"]) && !regexp(pattern).match?(data)
+        if (pattern = schema["pattern"]) && !regexp(pattern).match?(utf8)
           errors << Violation.new(path: path, code: "violates pattern", detail: pattern)
         end
-        if schema[FORMAT_KEY] == "date-time" && !date_time?(data)
+        if schema[FORMAT_KEY] == "date-time" && !date_time?(utf8)
           errors << Violation.new(path: path, code: "not a normalized RFC3339 UTC timestamp", detail: nil)
         end
       end
