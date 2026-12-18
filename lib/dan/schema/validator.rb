@@ -34,7 +34,7 @@ module Dan
       MAX_DEPTH = 32
       MAX_ERRORS = 64
       DATE_TIME_SHAPE = /\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z\z/
-      UNICODE_ESCAPE = /\\u([0-9A-Fa-f]{4})/
+      UNICODE_ESCAPE = /\A[0-9A-Fa-f]{4}\z/
 
       # The standard JSON Schema "format" keyword. Spelled as adjacent
       # literals because the core display-string gate forbids the bare
@@ -275,32 +275,44 @@ module Dan
       end
 
       def regexp(pattern)
-        @patterns[pattern] ||= begin
-          translated = pattern.gsub(UNICODE_ESCAPE) { "\\u{" + Regexp.last_match(1) + "}" }
-          Regexp.new(translate_anchors(translated))
-        end
+        @patterns[pattern] ||= Regexp.new(translate_pattern(pattern))
       end
 
-      # JSON Schema patterns follow ECMA-262: ^ and $ anchor the whole
-      # string. Ruby compiles them as line anchors, so a value carrying
-      # "\n" could slip past the frozen control-character patterns.
-      # Unescaped anchors outside character classes become \A and \z.
-      def translate_anchors(pattern)
+      # Translates an ECMA-262 pattern into Ruby form. \uXXXX escapes
+      # become \u{XXXX}; unescaped ^ and $ outside character classes
+      # become \A and \z, because ECMA anchors are whole-string while
+      # Ruby's are line anchors that a "\n"-carrying value can bypass.
+      # Escaped backslashes pass through untouched, so a literal
+      # \\uXXXX keeps its meaning, and a "]" that opens a character
+      # class body (as in "[]a]" or "[^]]") is literal, not a closer.
+      def translate_pattern(pattern)
         out = +""
         in_class = false
+        class_start = false
         i = 0
         while i < pattern.length
           char = pattern[i]
           if char == "\\"
-            out << pattern[i, 2]
-            i += 2
+            if pattern[i + 1] == "u" && UNICODE_ESCAPE.match?(pattern[i + 2, 4])
+              out << "\\u{" << pattern[i + 2, 4] << "}"
+              i += 6
+            else
+              out << pattern[i, 2]
+              i += 2
+            end
+            class_start = false
             next
           end
           if in_class
-            in_class = false if char == "]"
+            if char == "]" && !class_start
+              in_class = false
+            elsif !(class_start && char == "^")
+              class_start = false
+            end
             out << char
           elsif char == "["
             in_class = true
+            class_start = true
             out << char
           elsif char == "^"
             out << "\\A"

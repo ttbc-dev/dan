@@ -91,6 +91,24 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "123")
   end
 
+  def test_pattern_escaped_backslash_keeps_literal_u_text
+    schema = { "type" => "string", "pattern" => "^\\\\u0041$" }
+    assert valid?(schema, "\\u0041")
+    refute valid?(schema, "A")
+    refute valid?(schema, "\\" + ("u" * 41))
+  end
+
+  def test_pattern_class_opening_bracket_is_literal_member
+    schema = { "type" => "string", "pattern" => "^[]a]+$" }
+    assert valid?(schema, "a]")
+    assert valid?(schema, "]a")
+    refute valid?(schema, "b")
+
+    negated = { "type" => "string", "pattern" => "^[^]]+$" }
+    assert valid?(negated, "abc")
+    refute valid?(negated, "a]b")
+  end
+
   def test_non_utf8_labelled_strings_are_checked_as_utf8
     schema = { "type" => "string", "minLength" => 2, "maxLength" => 2, "pattern" => "^日本$" }
     assert valid?(schema, "日本".dup.force_encoding(Encoding::ASCII_8BIT))
