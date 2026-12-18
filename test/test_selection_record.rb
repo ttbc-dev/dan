@@ -72,6 +72,7 @@ class TestSelectionRecord < Minitest::Test
     data = fixture("selection-record.json")
     second_ref = data["evaluations"][1]["issue"]
     data["evaluations"][1]["selected"] = true
+    data["evaluations"][1]["priority"]["tier"] = 1
 
     in_order = Marshal.load(Marshal.dump(data))
     in_order["candidates"] = [in_order["candidates"][0], second_ref.merge("tier" => 1)]
@@ -88,6 +89,37 @@ class TestSelectionRecord < Minitest::Test
     duplicated["candidates"] = [duplicated["candidates"][0], duplicated["candidates"][0]]
     duplicated["digest"] = semantic_digest(duplicated)
     error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(duplicated) }
+    assert_includes error.message, "in order"
+  end
+
+  def test_rejects_identities_outside_declared_scope
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["issue"]["repository"]["repository"] = "other-repo"
+    data["candidates"][0]["repository"]["repository"] = "other-repo"
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "outside declared scope"
+
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["dependency"]["blockers"] = [
+      { "repository" => { "host" => "github.com", "repository" => "other-repo" }, "issue" => "I_kwDO_b1" }
+    ]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "outside declared scope"
+  end
+
+  def test_rejects_candidate_metadata_mismatch
+    data = fixture("selection-record.json")
+    data["candidates"][0]["display_number"] = 999
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "in order"
+
+    data = fixture("selection-record.json")
+    data["candidates"][0]["tier"] = 7
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
     assert_includes error.message, "in order"
   end
 

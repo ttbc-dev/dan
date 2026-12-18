@@ -91,6 +91,15 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "123")
   end
 
+  def test_non_utf8_labelled_strings_are_checked_as_utf8
+    schema = { "type" => "string", "minLength" => 2, "maxLength" => 2, "pattern" => "^日本$" }
+    assert valid?(schema, "日本".dup.force_encoding(Encoding::ASCII_8BIT))
+    refute valid?(schema, "日本a".dup.force_encoding(Encoding::ASCII_8BIT))
+
+    errors = validate(schema, "ab\xff".dup.force_encoding(Encoding::ASCII_8BIT))
+    assert errors.any? { |v| v.code.include?("UTF-8") }
+  end
+
   def test_date_time_format
     schema = { "type" => "string", "format" => "date-time",
                "pattern" => "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }

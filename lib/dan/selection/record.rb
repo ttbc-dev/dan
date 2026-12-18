@@ -189,6 +189,7 @@ module Dan
     # selected evaluations in order.
     def self.decode_record(data)
       scope = data["scope"].map { |entry| Domain::Loader.decode_repository(entry) }.freeze
+      scope_keys = scope.map { |repo| [repo.host, repo.repository] }.freeze
       cov = data["coverage"]
       coverage = Domain::Coverage.new(
         issues: cov["issues"].to_sym,
@@ -226,6 +227,7 @@ module Dan
       data["evaluations"].each_with_index do |entry, index|
         issue_ref = Domain::Loader.decode_issue_ref(entry["issue"])
         ident = issue_ref.identity
+        Domain::Loader.in_scope!(ident.repository, scope_keys, ["evaluations", index, "issue"])
         if seen[ident]
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index], code: "duplicate scoped identity", detail: ident.issue)
@@ -249,7 +251,14 @@ module Dan
           dependency: DependencyOutcome.new(
             result: Domain::Results.outcome(dep["result"]),
             reasons: dep["reasons"],
-            blockers: dep["blockers"].map { |b| Domain::Loader.decode_identity(b) }.freeze
+            blockers: dep["blockers"].each_with_index.map do |b, blocker_index|
+              blocker = Domain::Loader.decode_identity(b)
+              Domain::Loader.in_scope!(
+                blocker.repository, scope_keys,
+                ["evaluations", index, "dependency", "blockers", blocker_index]
+              )
+              blocker
+            end.freeze
           ),
           availability: StageResult.new(
             result: Domain::Results.outcome(entry["availability"]["result"]),
@@ -275,8 +284,10 @@ module Dan
         Candidate.new(issue: issue_ref, tier: entry["tier"])
       end.freeze
 
-      selected_identities = evaluations.select(&:selected).map { |entry| entry.issue.identity }
-      if candidates.map { |candidate| candidate.issue.identity } != selected_identities
+      selected = evaluations.select(&:selected).map do |entry|
+        [entry.issue.identity, entry.issue.display_number, entry.priority.tier]
+      end
+      if candidates.map { |c| [c.issue.identity, c.issue.display_number, c.tier] } != selected
         raise Schema::Error.new("candidates are not the selected evaluations in order")
       end
 
