@@ -167,6 +167,36 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "rule results"
   end
 
+  def test_rejects_display_number_inconsistent_with_observation
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["issue"]["display_number"] = 999
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "display_number"
+  end
+
+  def test_rejects_ready_with_zero_applicable_rules
+    data = fixture("selection-record.json")
+    data["evaluations"][1]["readiness"]["outcome"] = "READY"
+    data["evaluations"][1]["readiness"]["rules"] = [
+      {
+        "rule_id" => "builtin/non_empty_section", "rule_version" => 1,
+        "applicability" => "NOT_APPLICABLE", "result" => "SKIP",
+        "reason_code" => "label_absent", "evidence" => nil
+      }
+    ]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "rule results"
+
+    data = fixture("selection-record.json")
+    data["evaluations"][1]["readiness"]["outcome"] = "READY"
+    data["evaluations"][1]["readiness"]["rules"] = []
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "rule results"
+  end
+
   def test_rejects_resolved_dependency_with_known_blockers
     data = fixture("selection-record.json")
     data["evaluations"][0]["dependency"]["blockers"] = [
