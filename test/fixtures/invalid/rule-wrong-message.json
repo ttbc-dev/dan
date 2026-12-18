@@ -1,0 +1,9 @@
+{
+  "schema": "dan.rule/v1",
+  "message": "query",
+  "request_id": "req-0001",
+  "rule": { "id": "custom/design-approved", "version": 2 },
+  "issue": {},
+  "facts": {},
+  "config": {}
+}
