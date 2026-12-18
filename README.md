@@ -73,10 +73,11 @@ test/              minitest suite + fixtures
 toolchain.json     machine-readable toolchain manifest
 ```
 
-Core code is explicit Ruby: no `eval`, `method_missing`, `define_method`,
-`instance_eval`/`class_eval`, `const_missing`, or `RUBY_ENGINE`/`RUBY_VERSION`
-runtime branching, and no `Hash#inspect` serialization (enforced by
-`test/test_bootstrap.rb`).
+Core code is explicit Ruby: no `eval`/`exec`-family or `send`-family dynamic
+dispatch, `method_missing`, `define_method`, `const_missing`, `binding`, or
+`RUBY_ENGINE`/`RUBY_VERSION` runtime branching, and no `Hash#inspect`
+serialization (enforced by `test/test_bootstrap.rb`, including evasion-form
+coverage).
 
 ## CI
 
@@ -95,4 +96,4 @@ GitHub-hosted runners — the runner is selected from repository visibility.
 
 ## License
 
-MIT (see `dan.gemspec`).
+MIT — see [LICENSE](LICENSE).

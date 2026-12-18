@@ -13,7 +13,7 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = [">= 3.4", "< 4.1"]
 
-  spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "toolchain.json"]
+  spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "LICENSE", "toolchain.json"]
   spec.bindir = "exe"
   spec.executables = ["dan"]
   spec.require_paths = ["lib"]
