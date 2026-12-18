@@ -1,6 +1,6 @@
 check tls_get_200: PASS — status=200
 check auth_failure_401: PASS — status=401
 check expired_cert_rejected: PASS — OpenSSL::SSL::SSLError
-check selfsigned_cert_rejected: PASS — Errno::ECONNRESET
+check selfsigned_cert_rejected: PASS — OpenSSL::SSL::SSLError
 check dns_failure_observed: PASS — Socket::ResolutionError
 probe_result: PASS

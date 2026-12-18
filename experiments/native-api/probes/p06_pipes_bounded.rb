@@ -69,7 +69,7 @@ def run_rule(extra_argv, payload, out_cap: 65_536, err_cap: 8_192, deadline_ms: 
       if io == out_r && readers.key?(io) && readers[io].bytesize > out_cap
         abort = :over_limit
       elsif io == err_r && readers.key?(io) && readers[io].bytesize > err_cap
-        readers[io] = readers[io].byteslice(0, err_cap)
+        readers[io].slice!(err_cap..)
       end
     end
   end
@@ -120,6 +120,10 @@ check("nonzero_exit_fails_closed", r[0] == :exit_nonzero && r[1] == 3, "#{r[0]} 
 
 r = run_rule(["diag"], "")
 check("stderr_separated", r[0] == :ok && r[1]["reason_code"] == "diag_ok" && r[2].include?("diagnostic noise"),
+      r[0] == :ok ? "stderr_bytes=#{r[2].bytesize}" : r[0].to_s)
+
+r = run_rule(["diag_flood", "20000"], "")
+check("stderr_capped", r[0] == :ok && r[2].bytesize <= 8_192,
       r[0] == :ok ? "stderr_bytes=#{r[2].bytesize}" : r[0].to_s)
 
 r = run_rule(["sleep_ms", "10000"], "", deadline_ms: 250)

@@ -82,10 +82,10 @@ Dir.mktmpdir("dan-probe-pgroup") do |dir|
 
       # give the group signal delivery a moment, then verify
       sleep 0.2
-      gone = alive?(gpid)
+      gone = gpid > 0 ? alive?(gpid) : true
       check("grandchild_reaped", gone == false, "alive=#{gone.inspect}")
 
-      if gone != false
+      if gone != false && gpid > 0
         begin
           Process.kill("KILL", gpid)
         rescue Errno::ESRCH, Errno::EPERM

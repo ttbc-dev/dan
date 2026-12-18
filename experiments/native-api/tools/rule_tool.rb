@@ -9,6 +9,7 @@
 #   rule_tool malformed      emit non-JSON bytes on stdout
 #   rule_tool oversize N     emit N bytes on stdout
 #   rule_tool partial_eof    emit a truncated JSON line then exit
+#   rule_tool diag_flood N   emit N bytes on stderr, then a valid response
 #   rule_tool exit3          exit 3
 #   rule_tool sleep_ms N     sleep N milliseconds then exit 0
 #   rule_tool spawn_sleeper PATH
@@ -45,6 +46,11 @@ when "partial_eof"
   print '{"rule_id":"x","result":"PA'
 when "diag"
   warn "diagnostic noise on stderr"
+  print JSON.generate({ "result" => "PASS", "reason_code" => "diag_ok" })
+  print "\n"
+when "diag_flood"
+  n = Integer(ARGV[1])
+  warn "d" * n
   print JSON.generate({ "result" => "PASS", "reason_code" => "diag_ok" })
   print "\n"
 when "exit3"

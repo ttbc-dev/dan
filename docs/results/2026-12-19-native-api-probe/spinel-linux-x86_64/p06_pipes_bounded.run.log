@@ -4,5 +4,6 @@ check malformed_fails_closed: PASS — malformed
 check early_eof_fails_closed: PASS — malformed
 check nonzero_exit_fails_closed: PASS — exit_nonzero code=3
 check stderr_separated: PASS — stderr_bytes=27
+check stderr_capped: PASS — stderr_bytes=8192
 check deadline_aborts: PASS — deadline
 probe_result: PASS

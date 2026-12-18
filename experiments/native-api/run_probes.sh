@@ -31,6 +31,13 @@ done
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 LEGDIR="$OUTDIR/$LEG"
 mkdir -p "$LEGDIR"
+# Drop artifacts from a previous run of this leg: a run/compile log,
+# binary, or .bin-derived manifest that this run does not regenerate
+# must not linger next to a fresh summary (e.g. a stale PASS log or
+# stale sha table beside a COMPILE-FAIL verdict).
+rm -f "$LEGDIR"/*.run.log "$LEGDIR"/*.compile.log \
+      "$LEGDIR"/artifact-sha256.txt "$LEGDIR"/dylib-manifest.txt "$LEGDIR"/ldd-manifest.txt
+rm -rf "$LEGDIR/.bin"
 SUMMARY="$LEGDIR/summary.txt"
 : > "$SUMMARY"
 
@@ -120,5 +127,37 @@ for src in "$ROOT"/probes/p*.rb; do
     echo "$name: PASS (log $runlog)" | tee -a "$SUMMARY"
   fi
 done
+# Regenerate .bin-derived provenance manifests for the spinel leg so the
+# leg dir describes exactly the artifacts this run built.
+if [ "$LEG" = spinel ] && [ -d "$BIN" ]; then
+  (
+    cd "$BIN" 2>/dev/null || exit 0
+    for f in *; do
+      [ -f "$f" ] || continue
+      if command -v sha256sum >/dev/null 2>&1; then sha256sum "$f"; else shasum -a 256 "$f"; fi
+    done
+  ) > "$LEGDIR/artifact-sha256.txt"
+  if command -v otool >/dev/null 2>&1; then
+    MANIFEST="$LEGDIR/dylib-manifest.txt"
+    LINKCMD="otool"
+  elif command -v ldd >/dev/null 2>&1; then
+    MANIFEST="$LEGDIR/ldd-manifest.txt"
+    LINKCMD="ldd"
+  else
+    MANIFEST=""
+  fi
+  if [ -n "$MANIFEST" ]; then
+    : > "$MANIFEST"
+    for f in "$BIN"/*; do
+      [ -f "$f" ] || continue
+      echo "== $(basename "$f")" >> "$MANIFEST"
+      if [ "$LINKCMD" = otool ]; then
+        otool -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//' >> "$MANIFEST"
+      else
+        ldd "$f" | sed 's/^[[:space:]]*//' >> "$MANIFEST"
+      fi
+    done
+  fi
+fi
 echo "exit=$status" | tee -a "$SUMMARY"
 exit "$status"
