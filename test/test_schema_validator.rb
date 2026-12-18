@@ -1,0 +1,119 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+class TestSchemaValidator < Minitest::Test
+  def validate(schema, data)
+    Dan::Schema::Validator.new(schema).errors_for(data)
+  end
+
+  def valid?(schema, data)
+    validate(schema, data).empty?
+  end
+
+  def test_integer_rejects_float
+    schema = { "type" => "integer", "minimum" => 1 }
+    assert valid?(schema, 3)
+    refute valid?(schema, 3.0)
+    refute valid?(schema, 1e3)
+    refute valid?(schema, "3")
+  end
+
+  def test_byte_bound_independent_of_char_bound
+    schema = { "type" => "string", "maxLength" => 8, "x-maxBytes" => 4 }
+    assert valid?(schema, "abcd")
+    refute valid?(schema, "あい") # 2 chars, 6 bytes
+    assert valid?(schema, "あ")    # 1 char, 3 bytes
+  end
+
+  def test_required_and_nullable_are_distinct
+    schema = {
+      "type" => "object",
+      "additionalProperties" => false,
+      "required" => %w[a b],
+      "properties" => {
+        "a" => { "anyOf" => [{ "type" => "null" }, { "type" => "string" }] },
+        "b" => { "type" => "string" }
+      }
+    }
+    assert valid?(schema, { "a" => nil, "b" => "x" })
+    refute valid?(schema, { "a" => nil })
+    refute valid?(schema, { "a" => nil, "b" => "x", "c" => 1 })
+    refute valid?(schema, { "a" => 0, "b" => "x" })
+  end
+
+  def test_null_not_coerced_to_false
+    schema = { "type" => "boolean" }
+    refute valid?(schema, nil)
+    refute valid?(schema, 0)
+    assert valid?(schema, false)
+  end
+
+  def test_unique_items
+    schema = { "type" => "array", "uniqueItems" => true }
+    assert valid?(schema, [1, 2, 3])
+    refute valid?(schema, [1, 1])
+    refute valid?(schema, [{ "a" => 1 }, { "a" => 1 }])
+  end
+
+  def test_pattern_with_unicode_escapes
+    schema = { "type" => "string", "pattern" => "^[^\\u0000-\\u001f\\u007f-\\u009f]+$" }
+    assert valid?(schema, "plain-text_123")
+    refute valid?(schema, "has\u0001control")
+    refute valid?(schema, "has\u007fdel")
+  end
+
+  def test_date_time_format
+    schema = { "type" => "string", "format" => "date-time",
+               "pattern" => "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+    assert valid?(schema, "2026-12-19T00:00:00Z")
+    refute valid?(schema, "2026-02-30T00:00:00Z")
+    refute valid?(schema, "2026-12-19T00:00:00+09:00")
+    refute valid?(schema, "not-a-time")
+  end
+
+  def test_anyof_and_refs
+    schema = {
+      "anyOf" => [{ "$ref" => "#/$defs/a" }, { "type" => "null" }],
+      "$defs" => { "a" => { "type" => "integer" } }
+    }
+    assert valid?(schema, 5)
+    assert valid?(schema, nil)
+    refute valid?(schema, "x")
+  end
+
+  def test_external_ref_resolution
+    other = { "$defs" => { "thing" => { "type" => "integer" } } }
+    schema = { "type" => "object", "properties" => { "x" => { "$ref" => "other#/$defs/thing" } } }
+    validator = Dan::Schema::Validator.new(schema) { |id| id == "other" ? other : nil }
+    assert_empty validator.errors_for({ "x" => 4 })
+    refute_empty validator.errors_for({ "x" => "no" })
+
+    missing = { "type" => "object", "properties" => { "x" => { "$ref" => "absent#/$defs/thing" } } }
+    errors = Dan::Schema::Validator.new(missing) { nil }.errors_for({ "x" => 1 })
+    assert errors.any? { |v| v.code.include?("unresolvable") }
+  end
+
+  def test_enum_rejects_unknown_values
+    schema = { "enum" => %w[PASS FAIL UNKNOWN SKIP] }
+    assert valid?(schema, "PASS")
+    refute valid?(schema, "MAYBE")
+    refute valid?(schema, "pass")
+  end
+
+  def test_bounded_object_depth_and_size
+    schema = {
+      "type" => "object",
+      "additionalProperties" => {
+        "anyOf" => [
+          { "type" => "string" },
+          { "type" => "object", "additionalProperties" => { "type" => "string" } }
+        ]
+      },
+      "maxProperties" => 2
+    }
+    assert valid?(schema, { "a" => "x", "b" => { "c" => "y" } })
+    refute valid?(schema, { "a" => "x", "b" => "y", "c" => "z" })
+    refute valid?(schema, { "a" => { "b" => { "c" => 1 } } })
+  end
+end

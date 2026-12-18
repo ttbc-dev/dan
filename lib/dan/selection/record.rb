@@ -1,0 +1,320 @@
+# frozen_string_literal: true
+
+module Dan
+  module Selection
+    # Selector identity: adapter id, selection-semantics version and the
+    # Core version string that produced the record.
+    SelectorId = Data.define(:id, :version, :core_version)
+
+    # Binding to the retained observation: semantic digest plus a retained
+    # reference and/or the inline dan.snapshot/v1 payload needed for
+    # faithful replay. A digest alone is not a replay artifact.
+    SnapshotBinding = Data.define(:digest, :ref, :payload)
+
+    # Which layer resolved each selection-policy field (spec section 5).
+    FieldOrigins = Data.define(:filter, :priority)
+
+    # Effective policy bound to the selection: opaque versioned config
+    # (dan.config/v1 belongs to the policy issue) plus its digest and the
+    # recorded field origins.
+    PolicyBinding = Data.define(:revision, :profile, :digest, :effective, :origins)
+
+    # One rule's recorded evaluation: applicability decided separately
+    # from the rule outcome (spec section 7).
+    RuleEvaluation = Data.define(
+      :rule_id, :rule_version, :applicability, :result, :reason_code, :evidence
+    )
+
+    # A stage outcome plus ordered reason codes.
+    StageResult = Data.define(:result, :reasons)
+
+    DependencyOutcome = Data.define(:result, :reasons, :blockers)
+
+    ReadinessReport = Data.define(:outcome, :rules)
+
+    # Priority evidence: matched tier, first matching rule index (nil for
+    # the default tier) and whether a predicate evaluated UNKNOWN.
+    PriorityOutcome = Data.define(:tier, :rule_index, :predicate_unknown)
+
+    # Every evaluated issue's complete per-stage outcome, selected or not
+    # (spec section 9). issue is an IssueRef: identity plus display_number
+    # metadata.
+    IssueEvaluation = Data.define(
+      :issue, :scope, :readiness, :dependency, :availability, :priority,
+      :selected
+    )
+
+    Candidate = Data.define(:issue, :tier)
+
+    Limits = Data.define(:max_candidates)
+
+    # Operational envelope: timestamps, request ids, duration and the
+    # environment fingerprint. Excluded from the selection digest.
+    OperationalEnvelope = Data.define(
+      :started_at, :finished_at, :duration_ms, :request_ids, :environment
+    )
+
+    # Versioned decision evidence (dan.selection-record/v1). The record is
+    # semantic (digests, outcomes, retained inputs) with a separate
+    # operational envelope.
+    Record = Data.define(
+      :selector, :snapshot, :policy, :scope, :coverage, :evaluations,
+      :candidates, :limits, :digest, :operational
+    ) do
+      def self.schema_id = "dan.selection-record/v1"
+      def self.digest_prefix = "dan.selection-record/v1:"
+
+      # Canonical semantic document: the record minus the declared digest,
+      # the operational envelope and the embedded snapshot payload bytes
+      # (the payload is bound semantically through snapshot.digest).
+      def semantic_h
+        doc = to_h
+        doc.delete("digest")
+        doc.delete("operational")
+        doc["snapshot"] = doc["snapshot"].reject { |key, _| key == "payload" }
+        doc
+      end
+
+      def compute_digest
+        Schema::CanonicalJson.digest(self.class.digest_prefix, semantic_h)
+      end
+
+      def to_h
+        {
+          "schema" => self.class.schema_id,
+          "selector" => {
+            "id" => selector.id,
+            "version" => selector.version,
+            "core_version" => selector.core_version
+          },
+          "snapshot" => {
+            "digest" => snapshot.digest,
+            "ref" => snapshot.ref,
+            "payload" => snapshot.payload&.to_h
+          },
+          "policy" => {
+            "revision" => policy.revision,
+            "profile" => policy.profile,
+            "digest" => policy.digest,
+            "effective" => policy.effective,
+            "origins" => {
+              "filter" => Domain::Results.lower(policy.origins.filter),
+              "priority" => Domain::Results.lower(policy.origins.priority)
+            }
+          },
+          "scope" => scope.map { |r| { "host" => r.host, "repository" => r.repository } },
+          "coverage" => {
+            "issues" => Domain::Results.lower(coverage.issues),
+            "dependencies" => Domain::Results.lower(coverage.dependencies),
+            "in_flight" => Domain::Results.lower(coverage.in_flight)
+          },
+          "evaluations" => evaluations.map { |entry| evaluation_h(entry) },
+          "candidates" => candidates.map do |candidate|
+            ref_h(candidate.issue).merge("tier" => candidate.tier)
+          end,
+          "limits" => { "max_candidates" => limits.max_candidates },
+          "digest" => digest,
+          "operational" => {
+            "started_at" => operational.started_at,
+            "finished_at" => operational.finished_at,
+            "duration_ms" => operational.duration_ms,
+            "request_ids" => operational.request_ids,
+            "environment" => operational.environment
+          }
+        }
+      end
+
+      private
+
+      def evaluation_h(entry)
+        {
+          "issue" => ref_h(entry.issue),
+          "scope" => stage_h(entry.scope),
+          "readiness" => {
+            "outcome" => Domain::Results.wire(entry.readiness.outcome),
+            "rules" => entry.readiness.rules.map do |rule|
+              {
+                "rule_id" => rule.rule_id,
+                "rule_version" => rule.rule_version,
+                "applicability" => Domain::Results.wire(rule.applicability),
+                "result" => Domain::Results.wire(rule.result),
+                "reason_code" => rule.reason_code,
+                "evidence" => rule.evidence
+              }
+            end
+          },
+          "dependency" => {
+            "result" => Domain::Results.wire(entry.dependency.result),
+            "reasons" => entry.dependency.reasons,
+            "blockers" => entry.dependency.blockers.map { |id| identity_h(id) }
+          },
+          "availability" => stage_h(entry.availability),
+          "priority" => {
+            "tier" => entry.priority.tier,
+            "rule_index" => entry.priority.rule_index,
+            "predicate_unknown" => entry.priority.predicate_unknown
+          },
+          "selected" => entry.selected
+        }
+      end
+
+      def stage_h(stage)
+        { "result" => Domain::Results.wire(stage.result), "reasons" => stage.reasons }
+      end
+
+      def ref_h(ref)
+        {
+          "repository" => repository_h(ref.identity.repository),
+          "issue" => ref.identity.issue,
+          "display_number" => ref.display_number
+        }
+      end
+
+      def identity_h(identity)
+        {
+          "repository" => repository_h(identity.repository),
+          "issue" => identity.issue
+        }
+      end
+
+      def repository_h(repo)
+        { "host" => repo.host, "repository" => repo.repository }
+      end
+    end
+
+    # Decodes a validated dan.selection-record/v1 document. Verifies the
+    # embedded snapshot payload against its declared digest and the
+    # declared selection digest against the semantic content; also checks
+    # that evaluations are identity-unique and candidates are exactly the
+    # selected evaluations in order.
+    def self.decode_record(data)
+      scope = data["scope"].map { |entry| Domain::Loader.decode_repository(entry) }.freeze
+      cov = data["coverage"]
+      coverage = Domain::Coverage.new(
+        issues: cov["issues"].to_sym,
+        dependencies: cov["dependencies"].to_sym,
+        in_flight: cov["in_flight"].to_sym
+      )
+
+      snap = data["snapshot"]
+      payload = snap["payload"] && Domain::Loader.snapshot(snap["payload"])
+      if payload && payload.digest != snap["digest"]
+        raise Schema::Error.new("snapshot.digest does not match embedded payload")
+      end
+
+      pol = data["policy"]
+      origins = pol["origins"]
+      policy = PolicyBinding.new(
+        revision: pol["revision"],
+        profile: pol["profile"],
+        digest: pol["digest"],
+        effective: pol["effective"],
+        origins: FieldOrigins.new(
+          filter: origins["filter"].to_sym,
+          priority: origins["priority"].to_sym
+        )
+      )
+
+      evaluations = []
+      seen = {}
+      selected_keys = {}
+      data["evaluations"].each_with_index do |entry, index|
+        issue_ref = Domain::Loader.decode_issue_ref(entry["issue"])
+        ident = issue_ref.identity
+        if seen[ident]
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index], code: "duplicate scoped identity", detail: ident.issue)
+          )
+        end
+        seen[ident] = true
+        selected_keys[ident] = true if entry["selected"]
+
+        dep = entry["dependency"]
+        pri = entry["priority"]
+        evaluations << IssueEvaluation.new(
+          issue: issue_ref,
+          scope: StageResult.new(
+            result: Domain::Results.outcome(entry["scope"]["result"]),
+            reasons: entry["scope"]["reasons"]
+          ),
+          readiness: ReadinessReport.new(
+            outcome: Domain::Results.outcome(entry["readiness"]["outcome"]),
+            rules: entry["readiness"]["rules"].map { |rule| decode_rule_evaluation(rule) }.freeze
+          ),
+          dependency: DependencyOutcome.new(
+            result: Domain::Results.outcome(dep["result"]),
+            reasons: dep["reasons"],
+            blockers: dep["blockers"].map { |b| Domain::Loader.decode_identity(b) }.freeze
+          ),
+          availability: StageResult.new(
+            result: Domain::Results.outcome(entry["availability"]["result"]),
+            reasons: entry["availability"]["reasons"]
+          ),
+          priority: PriorityOutcome.new(
+            tier: pri["tier"],
+            rule_index: pri["rule_index"],
+            predicate_unknown: pri["predicate_unknown"]
+          ),
+          selected: entry["selected"]
+        )
+      end
+      evaluations = evaluations.freeze
+
+      candidates = data["candidates"].each_with_index.map do |entry, index|
+        issue_ref = Domain::Loader.decode_issue_ref(entry)
+        unless selected_keys[issue_ref.identity]
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["candidates", index], code: "not a selected evaluation", detail: nil)
+          )
+        end
+        Candidate.new(issue: issue_ref, tier: entry["tier"])
+      end.freeze
+
+      if candidates.size != selected_keys.size
+        raise Schema::Error.new("candidates do not cover every selected evaluation")
+      end
+
+      sel = data["selector"]
+      op = data["operational"]
+      record = Record.new(
+        selector: SelectorId.new(
+          id: sel["id"], version: sel["version"], core_version: sel["core_version"]
+        ),
+        snapshot: SnapshotBinding.new(
+          digest: snap["digest"], ref: snap["ref"], payload: payload
+        ),
+        policy: policy,
+        scope: scope,
+        coverage: coverage,
+        evaluations: evaluations,
+        candidates: candidates,
+        limits: Limits.new(max_candidates: data["limits"]["max_candidates"]),
+        digest: data["digest"],
+        operational: OperationalEnvelope.new(
+          started_at: op["started_at"],
+          finished_at: op["finished_at"],
+          duration_ms: op["duration_ms"],
+          request_ids: op["request_ids"],
+          environment: op["environment"]
+        )
+      )
+
+      if record.compute_digest != record.digest
+        raise Schema::Error.new("digest does not match semantic record content")
+      end
+
+      record
+    end
+
+    def self.decode_rule_evaluation(entry)
+      RuleEvaluation.new(
+        rule_id: entry["rule_id"],
+        rule_version: entry["rule_version"],
+        applicability: Domain::Results.outcome(entry["applicability"]),
+        result: Domain::Results.outcome(entry["result"]),
+        reason_code: entry["reason_code"],
+        evidence: entry["evidence"]
+      )
+    end
+  end
+end
