@@ -57,6 +57,16 @@ class TestSnapshotLoader < Minitest::Test
     assert_equal "other-owner/other-repo#55", edge.target_ref
   end
 
+  def test_missing_facts_marks_closed_issue_without_reason
+    data = fixture("snapshot-complete.json")
+    closed = data["issues"].find { |i| i["state"] == "closed" }
+    closed["state_reason"] = nil
+    snap = Dan::Domain::Loader.snapshot(data)
+
+    assert_includes snap.issues.find { |i| i.state == :closed }.missing_facts, :state_reason
+    refute_includes snap.issues.find { |i| i.state == :open }.missing_facts, :state_reason
+  end
+
   def test_missing_facts_preserve_null_semantics
     sparse, partial = decode("snapshot-missing-facts.json").issues
     assert_nil sparse.labels

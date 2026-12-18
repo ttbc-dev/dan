@@ -207,6 +207,15 @@ module Dan
       if payload && payload.digest != snap["digest"]
         raise Schema::Error.new("snapshot.digest does not match embedded payload")
       end
+      if payload
+        payload_repos = payload.scope.map { |repo| [repo.host, repo.repository] }
+        unless payload_repos.sort == scope_keys.sort
+          raise Schema::Error.new("snapshot payload scope does not match declared record scope")
+        end
+        unless payload.coverage == coverage
+          raise Schema::Error.new("snapshot payload coverage does not match declared record coverage")
+        end
+      end
 
       pol = data["policy"]
       origins = pol["origins"]
@@ -271,6 +280,16 @@ module Dan
           ),
           selected: entry["selected"]
         )
+        evaluation = evaluations.last
+        if evaluation.selected &&
+           !(evaluation.scope.result == :eligible &&
+             evaluation.readiness.outcome == :ready &&
+             evaluation.dependency.result == :resolved &&
+             evaluation.availability.result == :available)
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome is not selectable", detail: nil)
+          )
+        end
       end
       evaluations = evaluations.freeze
 
@@ -289,6 +308,10 @@ module Dan
       end
       if candidates.map { |c| [c.issue.identity, c.issue.display_number, c.tier] } != selected
         raise Schema::Error.new("candidates are not the selected evaluations in order")
+      end
+
+      if candidates.size > data["limits"]["max_candidates"]
+        raise Schema::Error.new("candidates exceed declared max_candidates")
       end
 
       sel = data["selector"]

@@ -15,11 +15,12 @@ module Dan
       :in_flight
     ) do
       # Facts whose nil means "required but unobserved". milestone and
-      # state_reason are legitimately null for issues without them, and
-      # display_number is optional metadata, so they are excluded here.
+      # display_number are legitimately absent metadata, and state_reason
+      # only counts as missing when the issue is closed — a closure with
+      # unknown reason is Unknown per the dependency contract.
       FACT_FIELDS = %i[
-        revision content_digest title body labels state created_at
-        updated_at in_flight
+        revision content_digest title body labels state state_reason
+        created_at updated_at in_flight
       ].freeze
 
       def identity = ref.identity
@@ -48,6 +49,7 @@ module Dan
         when :body then body.nil?
         when :labels then labels.nil?
         when :state then state.nil?
+        when :state_reason then state == :closed && state_reason.nil?
         when :created_at then created_at.nil?
         when :updated_at then updated_at.nil?
         when :in_flight then in_flight.nil?

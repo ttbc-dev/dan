@@ -70,9 +70,7 @@ class TestSelectionRecord < Minitest::Test
 
   def test_candidates_must_match_selected_evaluations_in_order
     data = fixture("selection-record.json")
-    second_ref = data["evaluations"][1]["issue"]
-    data["evaluations"][1]["selected"] = true
-    data["evaluations"][1]["priority"]["tier"] = 1
+    second_ref = select_issue(data, 1, 1)
 
     in_order = Marshal.load(Marshal.dump(data))
     in_order["candidates"] = [in_order["candidates"][0], second_ref.merge("tier" => 1)]
@@ -109,6 +107,45 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "outside declared scope"
   end
 
+  def test_rejects_unselectable_selected_outcome
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["scope"]["result"] = "INELIGIBLE"
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "not selectable"
+
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["readiness"]["outcome"] = "NOT_READY"
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "not selectable"
+  end
+
+  def test_rejects_payload_scope_or_coverage_mismatch
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["scope"][0]["repository"] = "other-repo"
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "scope"
+
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["coverage"]["issues"] = "unknown"
+    data["snapshot"]["payload"]["complete"] = false
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "payload coverage"
+  end
+
+  def test_rejects_candidates_over_max_candidates
+    data = fixture("selection-record.json")
+    second_ref = select_issue(data, 1, 1)
+    data["candidates"] = [data["candidates"][0], second_ref.merge("tier" => 1)]
+    data["limits"]["max_candidates"] = 1
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "max_candidates"
+  end
+
   def test_rejects_candidate_metadata_mismatch
     data = fixture("selection-record.json")
     data["candidates"][0]["display_number"] = 999
@@ -142,5 +179,29 @@ class TestSelectionRecord < Minitest::Test
     doc = data.reject { |key, _| key == "digest" || key == "operational" }
     doc["snapshot"] = doc["snapshot"].reject { |key, _| key == "payload" }
     Dan::Schema::CanonicalJson.digest(Dan::Selection::Record.digest_prefix, doc)
+  end
+
+  # Marks an evaluation selected with the stage outcomes a selectable
+  # issue requires, returning its issue ref for building candidates.
+  def select_issue(data, index, tier)
+    entry = data["evaluations"][index]
+    entry["selected"] = true
+    entry["scope"]["result"] = "ELIGIBLE"
+    entry["readiness"]["outcome"] = "READY"
+    entry["dependency"]["result"] = "RESOLVED"
+    entry["availability"]["result"] = "AVAILABLE"
+    entry["priority"]["tier"] = tier
+    entry["issue"]
+  end
+
+  # Realigns the declared snapshot digest and the record digest after a
+  # payload mutation so only the check under test can reject.
+  def realign_payload_digest(data)
+    payload = data["snapshot"]["payload"]
+    data["snapshot"]["digest"] = Dan::Schema::CanonicalJson.digest(
+      Dan::Domain::Snapshot.digest_prefix,
+      payload.reject { |key, _| key == "observed_at" }
+    )
+    data["digest"] = semantic_digest(data)
   end
 end
