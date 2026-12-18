@@ -162,6 +162,17 @@ class TestBootstrap < Minitest::Test
                     "README does not reference the LICENSE file"
   end
 
+  def test_docs_referenced_by_readme_and_cli_are_shipped_in_gem
+    root = File.expand_path("..", __dir__)
+    spec = Dir.chdir(root) { Gem::Specification.load("dan.gemspec") }
+    doc = "docs/technical-spec-v0.1.md"
+    assert File.file?(File.join(root, doc)), "#{doc} missing from repo"
+    assert_includes File.read(File.join(root, "README.md")), doc,
+                    "README does not reference #{doc}"
+    assert_includes spec.files, doc,
+                    "#{doc} is referenced by README/CLI but omitted from spec.files"
+  end
+
   def test_every_lib_file_declares_frozen_string_literal
     missing = lib_files.reject do |file|
       File.foreach(file).first(3).any? { |l| l.include?("frozen_string_literal: true") }
