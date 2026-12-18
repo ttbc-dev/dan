@@ -63,6 +63,34 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "has\u007fdel")
   end
 
+  def test_pattern_anchors_match_whole_string
+    schema = { "type" => "string", "pattern" => "^[^\\u0000-\\u001f]+$" }
+    assert valid?(schema, "abc")
+    refute valid?(schema, "abc\n")
+    refute valid?(schema, "\nabc")
+    refute valid?(schema, "abc\ndef")
+  end
+
+  def test_pattern_negated_class_caret_keeps_class_meaning
+    schema = { "type" => "string", "pattern" => "^[^a-z]+$" }
+    assert valid?(schema, "ABC-123")
+    refute valid?(schema, "abc")
+    refute valid?(schema, "aBc")
+  end
+
+  def test_pattern_escaped_anchors_stay_literal
+    schema = { "type" => "string", "pattern" => "^\\d+\\$$" }
+    assert valid?(schema, "42$")
+    refute valid?(schema, "42")
+    refute valid?(schema, "42$\n")
+  end
+
+  def test_unanchored_pattern_still_partial_matches
+    schema = { "type" => "string", "pattern" => "[a-z]+" }
+    assert valid?(schema, "123abc456")
+    refute valid?(schema, "123")
+  end
+
   def test_date_time_format
     schema = { "type" => "string", "format" => "date-time",
                "pattern" => "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
@@ -70,6 +98,17 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "2026-02-30T00:00:00Z")
     refute valid?(schema, "2026-12-19T00:00:00+09:00")
     refute valid?(schema, "not-a-time")
+  end
+
+  def test_ref_siblings_still_apply
+    schema = {
+      "$defs" => { "num" => { "type" => "number" } },
+      "$ref" => "#/$defs/num",
+      "minimum" => 10
+    }
+    assert valid?(schema, 15)
+    refute valid?(schema, 5)
+    refute valid?(schema, "x")
   end
 
   def test_anyof_and_refs
