@@ -59,12 +59,23 @@ Dir.mktmpdir("dan-probe-pgroup") do |dir|
         check("pgroup_established", false, "#{e.class}: #{e.message}")
         nil
       end
-      check("pgroup_established", pgid == leader, "pgid==pid: #{pgid == leader}") if pgid
+      group_verified = pgid == leader
+      check("pgroup_established", group_verified, "pgid==pid: #{group_verified}") if pgid
 
       gpid = File.exist?(pidfile) ? File.read(pidfile).to_i : 0
       check("grandchild_running", gpid > 0 && alive?(gpid), "grandchild observed")
 
-      Process.kill("TERM", -pgid)
+      # Only signal the group after it is verified to be the leader's own.
+      # If pgroup: true was not honored, -pgid would be our own process
+      # group — signalling it would kill the probe and its caller.
+      if group_verified
+        Process.kill("TERM", -pgid)
+      else
+        begin
+          Process.kill("TERM", leader)
+        rescue Errno::ESRCH
+        end
+      end
       Process.waitpid(leader)
 
       # give the group signal delivery a moment, then verify

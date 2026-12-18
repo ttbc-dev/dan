@@ -20,7 +20,8 @@ D-03 (external-process custom rules), D-04 (safe YAML config).
   make install PREFIX=$HOME/.local/spinel-2026.11.29`; built binary:
   `spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]`, sha256
   `388ae403…8b5f6c` ([toolchain-sha256.txt](2026-12-19-native-api-probe/spinel-linux-x86_64/toolchain-sha256.txt),
-  [toolchain-build.log](2026-12-19-native-api-probe/spinel-linux-x86_64/toolchain-build.log)).
+  [toolchain-build.log](2026-12-19-native-api-probe/spinel-linux-x86_64/toolchain-build.log)
+  — abridged excerpt; the full build log was not preserved).
 - Toolchain pins: repo `toolchain.json` — Spinel tag `2026.11.29` → commit
   `355f03cb3c2b2fa2ce345dce8986419a0e8b815d` at
   `$HOME/.local/spinel-2026.11.29`. `spinel --version` output is captured in
@@ -40,6 +41,11 @@ experiments/native-api/run_probes.sh --leg spinel  --outdir docs/results/2026-12
   development runtime), `oracle` = CRuby 4.0.10 with
   `RUBYOPT=--enable-frozen-string-literal` (semantic oracle per
   toolchain.json), `spinel` = pinned-compiler native binaries.
+- Evidence freshness: p05 and p08 were modified after the first capture
+  (review fixes: non-destructive shell payload, verified group kill). Their
+  run logs, spinel compile logs and artifact hashes were re-generated on
+  2026-12-19 on all five legs from the current probe sources; every other
+  probe's logs are from the original runs.
 - Input provenance: all inputs are authored synthetic fixtures (YAML vectors,
   JSON vectors, a dan.rule/v1-shaped request). Network checks hit real public
   endpoints: `api.github.com` (200 anonymous, 401 on an intentionally invalid

@@ -29,7 +29,7 @@ cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib 
 cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_re.c -o build/sp_re.o
 cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_random.c -o build/sp_random.o
 ...
-[elided: 391 total lines; full build log preserved on build host taisan-vps:~/.local/src/spinel-2026.11.29/build.log]
+[elided: this file is an abridged excerpt of the pinned build (full log not preserved); first and last commands of `make && make install` shown]
 ...
 cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  -Werror=return-type -Werror=implicit-function-declaration -Isrc -Ibuild/csrc -c src/codegen_util.c -o build/csrc/codegen_util.o
 cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  -Werror=return-type -Werror=implicit-function-declaration -Isrc -Ibuild/csrc -c src/main.c -o build/csrc/main.o
