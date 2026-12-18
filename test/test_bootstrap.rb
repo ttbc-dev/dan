@@ -13,7 +13,7 @@ class TestBootstrap < Minitest::Test
     /\b__send__\b|\bpublic_send\b|\bsend\b/,
     /\bENV\b|\benv\b/,
     /\bopen\s*\(?\s*['"]\|/,
-    /\bsystem\b|\bspawn\b|\bfork\b|\bexec\b|\bload\b|IO\.popen|\bOpen3\b|`[^`\n]*`|%x\W/,
+    /\bsystem\b|\bspawn\b|\bfork\b|\bexec\b|\bload\b|IO\.popen|\bOpen3\b|`|%x\W/,
     /\bmethod_missing\b|\brespond_to_missing\?\b/,
     /\bdefine_method\b/,
     /\bconst_missing\b/,
@@ -27,10 +27,10 @@ class TestBootstrap < Minitest::Test
   end
 
   # Collapse Ruby line-continuation points so a call split across physical
-  # lines (`obj.\ninspect`, `foo \<newline> .method`) still scans as one
-  # logical line.
+  # lines (`obj.\nmethod`, `obj\n.method`, `foo \<newline> .method`) still
+  # scans as one logical line.
   def logical_lines(text)
-    text.gsub(/\.\s*\n\s*/, ".").gsub(/\\\n\s*/, " ").lines
+    text.gsub(/\.\s*\n\s*/, ".").gsub(/\n\s*\./, ".").gsub(/\\\n\s*/, " ").lines
   end
 
   def test_module_skeleton_exists
@@ -120,7 +120,9 @@ class TestBootstrap < Minitest::Test
       "obj.\ninspect",
       "IO.\npopen('ls')",
       "foo \\\n  .inspect",
-      "item.\nsend(:eval, '1')"
+      "item.\nsend(:eval, '1')",
+      "IO\n  .popen('ls')",
+      "`ls\nid`"
     ]
     splits.each do |src|
       caught = logical_lines(src).any? do |line|
