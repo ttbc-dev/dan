@@ -127,9 +127,13 @@ module Dan
         end
 
         if (bytes = schema["x-maxBytes"])
-          actual = data.is_a?(String) ? data.bytesize : CanonicalJson.emit(data).bytesize
-          if actual > bytes
-            errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
+          if !data.is_a?(String) && subtree_too_deep?(data)
+            errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
+          else
+            actual = data.is_a?(String) ? data.bytesize : CanonicalJson.emit(data).bytesize
+            if actual > bytes
+              errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
+            end
           end
         end
 
@@ -145,6 +149,23 @@ module Dan
         errors = []
         check(data, schema, ["$"], depth + 1, errors, doc)
         errors
+      end
+
+      # Iterative depth probe for the x-maxBytes byte-size check:
+      # CanonicalJson.emit walks values recursively, so a deeply nested
+      # node must be rejected before serialization can overflow the stack.
+      def subtree_too_deep?(node)
+        stack = [[node, 0]]
+        until stack.empty?
+          current, depth = stack.pop
+          return true if depth > MAX_DEPTH
+
+          case current
+          when Hash then current.each_value { |v| stack.push([v, depth + 1]) }
+          when Array then current.each { |v| stack.push([v, depth + 1]) }
+          end
+        end
+        false
       end
 
       # Returns [document_root, target_schema]. A local "#/..." pointer

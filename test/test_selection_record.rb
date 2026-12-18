@@ -208,6 +208,47 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "known blockers"
   end
 
+  def test_rejects_dependency_result_contradicted_by_observed_edges
+    data = fixture("selection-record.json")
+    payload = data["snapshot"]["payload"]
+    # A RESOLVED claim for sel1 cannot stand while a retained edge shows
+    # an incomplete prerequisite (spec section 8).
+    payload["dependencies"] << {
+      "source" => { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+                    "issue" => "I_kwDO_sel1" },
+      "target" => { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+                    "issue" => "I_kwDO_sel2" },
+      "target_ref" => nil,
+      "origin" => "github_native"
+    }
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed edges"
+
+    # Removing sel2's unresolvable edge leaves nothing UNKNOWN in its
+    # observation, so the recorded UNKNOWN cannot stand either.
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["dependencies"].delete_if do |e|
+      e["source"]["issue"] == "I_kwDO_sel2"
+    end
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed edges"
+  end
+
+  def test_rejects_not_applicable_rule_with_contradictory_result
+    # rules[1] is NOT_APPLICABLE + SKIP: recording PASS there is
+    # contradictory evidence, so the fold yields :unknown and the READY
+    # outcome can no longer stand.
+    data = fixture("selection-record.json")
+    assert_equal "NOT_APPLICABLE",
+      data["evaluations"][0]["readiness"]["rules"][1]["applicability"]
+    data["evaluations"][0]["readiness"]["rules"][1]["result"] = "PASS"
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "rule results"
+  end
+
   def test_rejects_candidates_over_max_candidates
     data = fixture("selection-record.json")
     second_ref = select_issue(data, 1, 1)
@@ -271,12 +312,16 @@ class TestSelectionRecord < Minitest::Test
     entry["availability"]["result"] = "AVAILABLE"
     entry["priority"]["tier"] = tier
     issue = entry["issue"]
-    payload_issue = data["snapshot"]["payload"]["issues"]&.find do |i|
-      i["issue"] == issue["issue"]
-    end
-    if payload_issue
-      payload_issue["revision"] ||= "rev-selected"
-      payload_issue["content_digest"] ||= "c" * 64
+    payload = data["snapshot"]["payload"]
+    if payload
+      payload_issue = payload["issues"]&.find do |i|
+        i["issue"] == issue["issue"]
+      end
+      if payload_issue
+        payload_issue["revision"] ||= "rev-selected"
+        payload_issue["content_digest"] ||= "c" * 64
+      end
+      payload["dependencies"].delete_if { |e| e["source"]["issue"] == issue["issue"] }
       realign_payload_digest(data)
     end
     issue

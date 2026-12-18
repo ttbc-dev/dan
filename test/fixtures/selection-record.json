@@ -6,7 +6,7 @@
     "core_version": "0.1.0"
   },
   "snapshot": {
-    "digest": "4b45d83791ae2c54de385f596d4b6731f0bf8fb94e559021d93bb77e97bfd592",
+    "digest": "09df69905a60d0571332145a93f51a03ec7969cd8e56f54606e9626bda8b7c06",
     "ref": "snapshots/2026-12-18-minimal.json",
     "payload": {
       "schema": "dan.snapshot/v1",
@@ -62,7 +62,20 @@
           "in_flight": null
         }
       ],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "source": {
+            "repository": {
+              "host": "github.com",
+              "repository": "opaque-repo-id"
+            },
+            "issue": "I_kwDO_sel2"
+          },
+          "target": null,
+          "target_ref": "other-owner/other-repo#55",
+          "origin": "markdown_section:Dependencies"
+        }
+      ],
       "coverage": {
         "issues": "complete",
         "dependencies": "complete",
@@ -218,7 +231,7 @@
   "limits": {
     "max_candidates": 8
   },
-  "digest": "f0c20925160fa21514a6adbb458cd41da5cabc51004f830db845a33821e59713",
+  "digest": "78478a0d4fc3442b31b37f840d5851c627e91dc3d7f9d9ed33479cdca031c12f",
   "operational": {
     "started_at": "2026-12-18T00:00:01Z",
     "finished_at": "2026-12-18T00:00:02Z",
