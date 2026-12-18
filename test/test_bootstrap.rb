@@ -74,13 +74,29 @@ class TestBootstrap < Minitest::Test
     logical_lines(text).reject { |l| l.lstrip.start_with?("#") }
   end
 
+  # Whitespace-free, comment-free normalization of `text`: inline comments
+  # (`#` not immediately after a quote) are stripped and all whitespace is
+  # removed, so dot-space splits (`x. inspect`, `IO .popen`) and
+  # comment-injected call sites (`open( # note\n "|ls")`) reduce to the
+  # compact form the patterns are written for.
+  def normalized_source(text)
+    scanned_lines(text)
+      .map { |line| line.sub(/(?<!['"])#.*/, "") }
+      .join
+      .gsub(/\s+/, "")
+  end
+
   # True when `text` contains a forbidden construct: patterns run over each
-  # logical line AND over the newline-joined text, so calls split across
-  # ordinary brackets/newlines (`open(\n "|ls"\n)`) cannot evade `\s*` gaps.
+  # logical line, over the newline-joined text, and over the fully
+  # normalized form, so calls split across brackets/newlines/whitespace or
+  # hidden behind inline comments cannot evade `\s*` gaps.
   def source_forbidden?(text, patterns = FORBIDDEN_PATTERNS)
     lines = scanned_lines(text)
+    joined = lines.join("\n")
+    compact = normalized_source(text)
     lines.any? { |line| patterns.any? { |p| line.match?(p) } } ||
-      patterns.any? { |p| lines.join("\n").match?(p) }
+      patterns.any? { |p| joined.match?(p) } ||
+      patterns.any? { |p| compact.match?(p) }
   end
 
   def test_core_has_no_runtime_branches_or_metaprogramming
@@ -92,8 +108,10 @@ class TestBootstrap < Minitest::Test
         end
       end
       joined = scanned_lines(File.read(file)).join("\n")
+      compact = normalized_source(File.read(file))
       FORBIDDEN_PATTERNS.each do |pattern|
         offenses << "#{file}: multi-line split matches #{pattern.inspect}" if joined.match?(pattern)
+        offenses << "#{file}: normalized form matches #{pattern.inspect}" if compact.match?(pattern)
       end
     end
     assert_empty offenses, offenses.join("\n")
@@ -166,7 +184,13 @@ class TestBootstrap < Minitest::Test
       "IO\n  .popen('ls')",
       "`ls\nid`",
       "open(\n  \"|ls\"\n)",
-      "system(\n  'id'\n)"
+      "system(\n  'id'\n)",
+      "obj. inspect",
+      "x . inspect",
+      "IO. popen('ls')",
+      "IO .popen('ls')",
+      "open( # note\n  \"|ls\"\n)",
+      "eval # note\n  (1)"
     ]
     splits.each do |src|
       assert source_forbidden?(src), "line-split evasion not caught: #{src.inspect}"
