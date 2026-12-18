@@ -1,13 +1,10 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require "open3"
+require "rbconfig"
 
 class TestBootstrap < Minitest::Test
-  FORBIDDEN_REQUIRES = %w[
-    net/http net/https openssl socket
-    mcp ruby-mcp
-  ].freeze
-
   FORBIDDEN_PATTERNS = [
     /\beval\b/,
     /\bmodule_eval\b|\bclass_eval\b|\binstance_eval\b/,
@@ -15,6 +12,7 @@ class TestBootstrap < Minitest::Test
     /\bbinding\b/,
     /\b__send__\b|\bpublic_send\b|\bsend\b/,
     /\bENV\b|\benv\b/,
+    /\bopen\s*\(?\s*['"]\|/,
     /\bsystem\b|\bspawn\b|\bfork\b|\bexec\b|\bload\b|IO\.popen|\bOpen3\b|`[^`\n]*`|%x\W/,
     /\bmethod_missing\b|\brespond_to_missing\?\b/,
     /\bdefine_method\b/,
@@ -35,8 +33,19 @@ class TestBootstrap < Minitest::Test
   end
 
   def test_core_loads_without_network_credentials_or_mcp
-    forbidden = $LOADED_FEATURES.grep(/(^|\/)(#{FORBIDDEN_REQUIRES.map { |r| Regexp.escape(r) }.join("|")})(\.rb|\.so|\.bundle)?$/)
-    assert_empty forbidden, "forbidden features loaded: #{forbidden.join(", ")}"
+    lib = File.expand_path("../lib", __dir__)
+    script = <<~RUBY
+      lib = #{lib.dump}
+      before = $LOADED_FEATURES.dup
+      $LOAD_PATH.unshift lib
+      require "dan"
+      foreign = ($LOADED_FEATURES - before).reject { |f| f.start_with?(lib + "/") }
+      foreign.each { |f| warn "external feature loaded by require 'dan': \#{f}" }
+      exit(foreign.empty? ? 0 : 1)
+    RUBY
+    _out, err, status = Open3.capture3(RbConfig.ruby, "-e", script)
+    assert status.success?,
+           "require 'dan' pulled in external features (network/credentials/MCP must be absent):\n#{err}"
   end
 
   def test_core_has_no_runtime_branches_or_metaprogramming
@@ -88,7 +97,10 @@ class TestBootstrap < Minitest::Test
       "spawn('ls')",
       "fork { 'x' }",
       "exec('ls')",
-      "load 'evil.rb'"
+      "load 'evil.rb'",
+      "open('|ls')",
+      "open \"|ls|\"",
+      "Kernel.open('|ls')"
     ]
     evasions.each do |src|
       assert FORBIDDEN_PATTERNS.any? { |p| src.match?(p) },
@@ -108,7 +120,9 @@ class TestBootstrap < Minitest::Test
       "loadable",
       "systemd",
       "bindings_count",
-      "evaluated"
+      "evaluated",
+      "open(file)",
+      "File.open(path)"
     ]
     safe.each do |src|
       assert FORBIDDEN_PATTERNS.none? { |p| src.match?(p) },
