@@ -197,6 +197,11 @@ module Dan
       )
 
       snap = data["snapshot"]
+      if snap["ref"].nil? && snap["payload"].nil?
+        raise Schema::Error.new(
+          Schema::Violation.new(path: ["snapshot"], code: "neither snapshot ref nor payload retained", detail: nil)
+        )
+      end
       payload = snap["payload"] && Domain::Loader.snapshot(snap["payload"])
       if payload && payload.digest != snap["digest"]
         raise Schema::Error.new("snapshot.digest does not match embedded payload")
@@ -270,8 +275,9 @@ module Dan
         Candidate.new(issue: issue_ref, tier: entry["tier"])
       end.freeze
 
-      if candidates.size != selected_keys.size
-        raise Schema::Error.new("candidates do not cover every selected evaluation")
+      selected_identities = evaluations.select(&:selected).map { |entry| entry.issue.identity }
+      if candidates.map { |candidate| candidate.issue.identity } != selected_identities
+        raise Schema::Error.new("candidates are not the selected evaluations in order")
       end
 
       sel = data["selector"]

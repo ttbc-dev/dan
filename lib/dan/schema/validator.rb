@@ -81,7 +81,6 @@ module Dan
             return
           end
           check(data, target, path, depth + 1, errors, new_doc)
-          return
         end
 
         if schema.key?("const") && data != schema["const"]
@@ -278,8 +277,41 @@ module Dan
       def regexp(pattern)
         @patterns[pattern] ||= begin
           translated = pattern.gsub(UNICODE_ESCAPE) { "\\u{" + Regexp.last_match(1) + "}" }
-          Regexp.new(translated)
+          Regexp.new(translate_anchors(translated))
         end
+      end
+
+      # JSON Schema patterns follow ECMA-262: ^ and $ anchor the whole
+      # string. Ruby compiles them as line anchors, so a value carrying
+      # "\n" could slip past the frozen control-character patterns.
+      # Unescaped anchors outside character classes become \A and \z.
+      def translate_anchors(pattern)
+        out = +""
+        in_class = false
+        i = 0
+        while i < pattern.length
+          char = pattern[i]
+          if char == "\\"
+            out << pattern[i, 2]
+            i += 2
+            next
+          end
+          if in_class
+            in_class = false if char == "]"
+            out << char
+          elsif char == "["
+            in_class = true
+            out << char
+          elsif char == "^"
+            out << "\\A"
+          elsif char == "$"
+            out << "\\z"
+          else
+            out << char
+          end
+          i += 1
+        end
+        out
       end
 
       # Strict normalized-UTC RFC3339: shape plus real calendar validity.

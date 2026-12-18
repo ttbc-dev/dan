@@ -60,6 +60,37 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "not a selected evaluation"
   end
 
+  def test_rejects_snapshot_binding_without_replay_artifact
+    data = fixture("selection-record.json")
+    data["snapshot"]["ref"] = nil
+    data["snapshot"]["payload"] = nil
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_raises(Dan::Schema::Error) { Dan::Selection.decode_record(data) }
+  end
+
+  def test_candidates_must_match_selected_evaluations_in_order
+    data = fixture("selection-record.json")
+    second_ref = data["evaluations"][1]["issue"]
+    data["evaluations"][1]["selected"] = true
+
+    in_order = Marshal.load(Marshal.dump(data))
+    in_order["candidates"] = [in_order["candidates"][0], second_ref.merge("tier" => 1)]
+    in_order["digest"] = semantic_digest(in_order)
+    assert_equal 2, Dan::Domain::Loader.record(in_order).candidates.size
+
+    reordered = Marshal.load(Marshal.dump(data))
+    reordered["candidates"] = [second_ref.merge("tier" => 0), reordered["candidates"][0]]
+    reordered["digest"] = semantic_digest(reordered)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(reordered) }
+    assert_includes error.message, "in order"
+
+    duplicated = Marshal.load(Marshal.dump(data))
+    duplicated["candidates"] = [duplicated["candidates"][0], duplicated["candidates"][0]]
+    duplicated["digest"] = semantic_digest(duplicated)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(duplicated) }
+    assert_includes error.message, "in order"
+  end
+
   def test_operational_envelope_is_separate_from_digest
     rec = decode("selection-record.json")
     refute rec.semantic_h.key?("operational")
@@ -71,5 +102,13 @@ class TestSelectionRecord < Minitest::Test
     rec = decode("selection-record.json")
     assert_raises(FrozenError) { rec.evaluations << nil }
     assert_raises(FrozenError) { rec.policy.effective["filter"] = {} }
+  end
+
+  # Digest over the semantic document the same way Record#semantic_h
+  # shapes it, so a mutated wire document carries a valid digest.
+  def semantic_digest(data)
+    doc = data.reject { |key, _| key == "digest" || key == "operational" }
+    doc["snapshot"] = doc["snapshot"].reject { |key, _| key == "payload" }
+    Dan::Schema::CanonicalJson.digest(Dan::Selection::Record.digest_prefix, doc)
   end
 end
