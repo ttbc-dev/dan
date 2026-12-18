@@ -7,7 +7,10 @@ module Dan
     def self.deep_freeze(node)
       case node
       when Hash
-        node.each_value { |value| deep_freeze(value) }
+        node.each do |key, value|
+          deep_freeze(key)
+          deep_freeze(value)
+        end
         node.freeze
       when Array
         node.each { |value| deep_freeze(value) }

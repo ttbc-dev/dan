@@ -109,6 +109,20 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(negated, "a]b")
   end
 
+  def test_unique_items_error_count_is_bounded
+    schema = { "type" => "array", "uniqueItems" => true }
+    errors = validate(schema, ["x"] * 200)
+    refute_empty errors
+    assert_operator errors.size, :<=, 64
+  end
+
+  def test_unique_items_not_scanned_after_max_items_violation
+    schema = { "type" => "array", "uniqueItems" => true, "maxItems" => 2 }
+    errors = validate(schema, %w[a a a a a a])
+    assert_equal 1, errors.size
+    assert_equal "above maximum item count", errors[0].code
+  end
+
   def test_non_utf8_labelled_strings_are_checked_as_utf8
     schema = { "type" => "string", "minLength" => 2, "maxLength" => 2, "pattern" => "^日本$" }
     assert valid?(schema, "日本".dup.force_encoding(Encoding::ASCII_8BIT))

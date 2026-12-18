@@ -225,9 +225,12 @@ module Dan
         if (max = schema["maxItems"]) && data.size > max
           errors << Violation.new(path: path, code: "above maximum item count", detail: max)
         end
-        if schema["uniqueItems"] == true
+        if schema["uniqueItems"] == true && !(max && data.size > max)
           data.each_with_index do |item, i|
+            break if errors.size >= MAX_ERRORS
+
             data.each_with_index do |other, j|
+              break if errors.size >= MAX_ERRORS
               next if j <= i
 
               if item == other
