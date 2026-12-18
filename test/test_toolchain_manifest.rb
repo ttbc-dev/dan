@@ -2,9 +2,12 @@
 
 require_relative "test_helper"
 require "json"
+require "yaml"
 
 class TestToolchainManifest < Minitest::Test
   MANIFEST_PATH = File.expand_path("../toolchain.json", __dir__)
+  CI_PATH = File.expand_path("../.github/workflows/ci.yml", __dir__)
+  RUBY_VERSION_PATH = File.expand_path("../.ruby-version", __dir__)
 
   def manifest
     @manifest ||= JSON.parse(File.read(MANIFEST_PATH))
@@ -34,6 +37,36 @@ class TestToolchainManifest < Minitest::Test
     assert_equal spinel.fetch("commit"), spinel.dig("source", "revision")
     refute_empty spinel.fetch("targets")
     refute_equal "verified", spinel.fetch("status"), "M0 scaffold must not claim verified native support"
+  end
+
+  def test_ci_matrix_matches_toolchain_manifest
+    ci = YAML.load_file(CI_PATH)
+
+    matrix = ci.dig("jobs", "test", "strategy", "matrix", "ruby").map(&:to_s)
+    expected = manifest.dig("ruby", "compatibility_matrix").map { |e| e.fetch("version") }
+    assert_equal expected.sort, matrix.sort,
+                 "CI test matrix and toolchain.json compatibility_matrix diverged"
+  end
+
+  def test_ci_oracle_leg_matches_toolchain_manifest
+    ci = YAML.load_file(CI_PATH)
+
+    oracle_version = ci.dig("jobs", "oracle", "steps")
+                       .find { |s| s.dig("with", "ruby-version") }
+                       .dig("with", "ruby-version")
+    assert_equal manifest.dig("ruby", "oracle", "version"), oracle_version.to_s
+
+    rubyopt = ci.dig("jobs", "oracle", "steps")
+                .find { |s| s.dig("env", "RUBYOPT") }
+                .dig("env", "RUBYOPT")
+    manifest.dig("ruby", "oracle", "flags").each do |flag|
+      assert_includes rubyopt, flag
+    end
+  end
+
+  def test_ruby_version_file_matches_development_pin
+    assert_equal manifest.dig("ruby", "development", "version"),
+                 File.read(RUBY_VERSION_PATH).strip
   end
 
   def test_no_4_0_only_syntax_markers_in_lib
