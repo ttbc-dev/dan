@@ -41,8 +41,9 @@ experiments/native-api/run_probes.sh --leg spinel  --outdir docs/results/2026-12
   development runtime), `oracle` = CRuby 4.0.10 with
   `RUBYOPT=--enable-frozen-string-literal` (semantic oracle per
   toolchain.json), `spinel` = pinned-compiler native binaries.
-- Evidence freshness: p05 and p08 were modified after the first capture
-  (review fixes: non-destructive shell payload, verified group kill). Their
+- Evidence freshness: p01, p05 and p08 were modified after the first
+  capture (review fixes: expected rejection classes, non-destructive shell
+  payload in a private tmpdir, verified group kill and liveness). Their
   run logs, spinel compile logs and artifact hashes were re-generated on
   2026-12-19 on all five legs from the current probe sources; every other
   probe's logs are from the original runs.

@@ -17,8 +17,10 @@ end
 def alive?(pid)
   Process.kill(0, pid)
   true
-rescue Errno::ESRCH, Errno::EPERM
+rescue Errno::ESRCH
   false
+rescue Errno::EPERM
+  true # process exists but we may not signal it — that is alive, not reaped
 rescue StandardError
   nil
 end
@@ -73,7 +75,7 @@ Dir.mktmpdir("dan-probe-pgroup") do |dir|
       else
         begin
           Process.kill("TERM", leader)
-        rescue Errno::ESRCH
+        rescue Errno::ESRCH, Errno::EPERM
         end
       end
       Process.waitpid(leader)
@@ -86,7 +88,7 @@ Dir.mktmpdir("dan-probe-pgroup") do |dir|
       if gone != false
         begin
           Process.kill("KILL", gpid)
-        rescue Errno::ESRCH
+        rescue Errno::ESRCH, Errno::EPERM
         end
       end
     end

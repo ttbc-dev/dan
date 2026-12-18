@@ -62,11 +62,16 @@ case "$LEG" in
     fi
     BIN="$LEGDIR/.bin"
     mkdir -p "$BIN"
+    toolfail=0
     for tool in rule_tool ign_term; do
       if "$SPINEL" "$ROOT/tools/$tool.rb" -o "$BIN/$tool" > "$LEGDIR/$tool.compile.log" 2>&1; then
         :
       else
+        # Never leave a runnable stale binary behind a failed compile:
+        # a leftover from an earlier run would silently serve old code.
+        rm -f "$BIN/$tool"
         echo "tool $tool: COMPILE-FAIL (log $LEGDIR/$tool.compile.log)" | tee -a "$SUMMARY"
+        toolfail=1
       fi
     done
     [ -x "$BIN/rule_tool" ] && RULE_ARGV="$BIN/rule_tool"
@@ -83,13 +88,14 @@ esac
   echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } | tee "$LEGDIR/leg.txt"
 
-status=0
+status=${toolfail:-0}
 for src in "$ROOT"/probes/p*.rb; do
   [ -f "$src" ] || continue
   name=$(basename "$src" .rb)
   runlog="$LEGDIR/$name.run.log"
   if [ "$LEG" = spinel ]; then
     if ! "$SPINEL" "$src" -o "$BIN/$name" > "$LEGDIR/$name.compile.log" 2>&1; then
+      rm -f "$BIN/$name"
       echo "$name: COMPILE-FAIL (log $LEGDIR/$name.compile.log)" | tee -a "$SUMMARY"
       status=1
       continue
