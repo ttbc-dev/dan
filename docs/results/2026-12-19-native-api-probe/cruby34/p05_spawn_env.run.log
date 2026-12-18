@@ -1,7 +1,7 @@
 check spawn_envdump: PASS — json ok
 check env_secret_absent: PASS — marker absent
 check env_allowlist_bounded: PASS — DAN_ALLOW="yes" keys=DAN_ALLOW,__CF_USER_TEXT_ENCODING
-check argv_literal: PASS — argv[1]="$(touch /var/folders/b2/78mzqz1109j_lylk0r5mzz_h0000gn/T/dan-probe-shell20261219-875-314qa0/pwned);touch /var/folders/b2/78mzqz1109j_lylk0r5mzz_h0000gn/T/dan-probe-shell20261219-875-314qa0/pwned_2"
+check argv_literal: PASS — argv[1]="$(touch /var/folders/b2/78mzqz1109j_lylk0r5mzz_h0000gn/T/dan-probe-shell20261219-93860-46rp7s/pwned);touch /var/folders/b2/78mzqz1109j_lylk0r5mzz_h0000gn/T/dan-probe-shell20261219-93860-46rp7s/pwned_2"
 check shell_payload_inert: PASS — no sentinels
 check nonzero_exit_observed: PASS — 3
 probe_result: PASS

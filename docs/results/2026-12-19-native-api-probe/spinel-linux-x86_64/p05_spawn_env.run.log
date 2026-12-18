@@ -1,7 +1,7 @@
 check spawn_envdump: PASS — json ok
 check env_secret_absent: PASS — marker absent
 check env_allowlist_bounded: PASS — DAN_ALLOW="yes" keys=DAN_ALLOW
-check argv_literal: PASS — argv[1]="$(touch /tmp/dan-probe-shell20261218-2853026-4dzps2/pwned);touch /tmp/dan-probe-shell20261218-2853026-4dzps2/pwned_2"
+check argv_literal: PASS — argv[1]="$(touch /tmp/dan-probe-shell20261218-2903914-kht2bi/pwned);touch /tmp/dan-probe-shell20261218-2903914-kht2bi/pwned_2"
 check shell_payload_inert: PASS — no sentinels
 check nonzero_exit_observed: PASS — 3
 probe_result: PASS

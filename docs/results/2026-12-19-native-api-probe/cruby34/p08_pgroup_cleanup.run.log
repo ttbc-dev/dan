@@ -3,4 +3,10 @@ check ready_handshake: PASS — READY received
 check pgroup_established: PASS — pgid==pid: true
 check grandchild_running: PASS — grandchild observed
 check grandchild_reaped: PASS — alive=false
+check ign_group_spawn: PASS — leader spawned
+check ign_ready_handshake: PASS — READY received
+check ign_pgroup_established: PASS — pgid==pid: true
+check ign_grandchild_running: PASS — grandchild observed
+check ign_term_resistant: PASS — alive=true
+check ign_kill_escalation: PASS — alive=false
 probe_result: PASS

@@ -30,15 +30,28 @@ rescue StandardError => e
   [:error, e.class.to_s]
 end
 
-# TLS-layer rejection classes: SSLError is the normal verify failure;
-# ECONNRESET was observed on the oracle leg (server RST after the client
-# alert). Both mean the connection died before any HTTP response was
-# trusted. DNS failures, timeouts and other errors must NOT satisfy a
-# certificate-rejection check.
-TLS_REJECT_CLASSES = %w[OpenSSL::SSL::SSLError Errno::ECONNRESET].freeze
+# Certificate-rejection classes: only OpenSSL::SSL::SSLError proves that
+# certificate verification rejected the handshake (observed on all legs).
+# A bare transport abort (Errno::ECONNRESET — observed on the oracle leg
+# in the initial capture) proves only fail-closed: the connection died
+# before a trusted response, without proving verification ran. Such an
+# abort is recorded under a separate *_tls_abort check. DNS failures,
+# timeouts and other error classes satisfy neither check.
+TLS_REJECT_CLASSES = %w[OpenSSL::SSL::SSLError].freeze
+TLS_ABORT_CLASSES = %w[Errno::ECONNRESET].freeze
 
-def tls_rejected?(r)
-  r.is_a?(Array) && TLS_REJECT_CLASSES.include?(r[1])
+def bad_cert_check(id, r)
+  if r.is_a?(Array)
+    if TLS_REJECT_CLASSES.include?(r[1])
+      check("#{id}_cert_rejected", true, r[1])
+    elsif TLS_ABORT_CLASSES.include?(r[1])
+      check("#{id}_tls_abort", true, r[1])
+    else
+      check("#{id}_cert_rejected", false, r[1])
+    end
+  else
+    check("#{id}_cert_rejected", false, "unexpected status=#{r.code}")
+  end
 end
 
 r = get("https://api.github.com/zen")
@@ -50,10 +63,10 @@ check("auth_failure_401", !r.is_a?(Array) && r.code.to_i == 401,
       r.is_a?(Array) ? r[1] : "status=#{r.code}")
 
 r = get("https://expired.badssl.com/")
-check("expired_cert_rejected", tls_rejected?(r), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
+bad_cert_check("expired", r)
 
 r = get("https://self-signed.badssl.com/")
-check("selfsigned_cert_rejected", tls_rejected?(r), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
+bad_cert_check("selfsigned", r)
 
 r = get("https://nonexistent.dan-probe.invalid/")
 check("dns_failure_observed", r.is_a?(Array), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
