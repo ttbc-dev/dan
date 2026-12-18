@@ -17,9 +17,22 @@ class TestBootstrap < Minitest::Test
     /\bmethod_missing\b|\brespond_to_missing\?\b/,
     /\bdefine_method\b/,
     /\bconst_missing\b/,
+    /\bconst_get\b/,
+    /\bObjectSpace\b/,
     /\bRUBY_ENGINE\b/,
     /\bRUBY_VERSION\b/,
-    /\.inspect\b/
+    /\.inspect\b|\bp\b|\bpp\b/
+  ].freeze
+
+  # Constructs banned outside the CLI boundary (lib/dan/cli.rb): Core performs
+  # no output and builds no display strings, so every implicit/explicit
+  # object-to-string serialization path — console IO, interpolation, casts,
+  # printf-family — is confined to the rendering layer.
+  NON_CLI_PATTERNS = [
+    /\bputs\b|\bprint(?:f)?\b|\bwarn\b|\bgets\b|\breadline\b/,
+    /\bSTD(?:OUT|ERR|IN)\b|\$std(?:out|err|in)\b/,
+    /\#\{/,
+    /\.to_s\b|\.to_str\b|\bString\s*\(|\bformat\b|\bsprintf\b/
   ].freeze
 
   def lib_files
@@ -55,18 +68,43 @@ class TestBootstrap < Minitest::Test
            "require 'dan' pulled in external features (network/credentials/MCP must be absent):\n#{err}"
   end
 
+  # Comment-stripped logical lines of a source text, shared by the guard
+  # tests and the evasion meta-tests.
+  def scanned_lines(text)
+    logical_lines(text).reject { |l| l.lstrip.start_with?("#") }
+  end
+
+  # True when `text` contains a forbidden construct: patterns run over each
+  # logical line AND over the newline-joined text, so calls split across
+  # ordinary brackets/newlines (`open(\n "|ls"\n)`) cannot evade `\s*` gaps.
+  def source_forbidden?(text, patterns = FORBIDDEN_PATTERNS)
+    lines = scanned_lines(text)
+    lines.any? { |line| patterns.any? { |p| line.match?(p) } } ||
+      patterns.any? { |p| lines.join("\n").match?(p) }
+  end
+
   def test_core_has_no_runtime_branches_or_metaprogramming
     offenses = []
     lib_files.each do |file|
-      logical_lines(File.read(file)).each.with_index(1) do |line, lineno|
-        next if line.lstrip.start_with?("#")
-
+      scanned_lines(File.read(file)).each.with_index(1) do |line, lineno|
         FORBIDDEN_PATTERNS.each do |pattern|
           offenses << "#{file}:#{lineno}: #{line.strip}" if line.match?(pattern)
         end
       end
+      joined = scanned_lines(File.read(file)).join("\n")
+      FORBIDDEN_PATTERNS.each do |pattern|
+        offenses << "#{file}: multi-line split matches #{pattern.inspect}" if joined.match?(pattern)
+      end
     end
     assert_empty offenses, offenses.join("\n")
+  end
+
+  def test_console_io_and_serialization_are_confined_to_the_cli_file
+    cli = File.expand_path("../lib/dan/cli.rb", __dir__)
+    offenders = lib_files.reject { |f| f == cli }.select do |file|
+      source_forbidden?(File.read(file), NON_CLI_PATTERNS)
+    end
+    assert_empty offenders, offenders.join("\n")
   end
 
   def test_forbidden_patterns_catch_evasion_forms
@@ -107,10 +145,14 @@ class TestBootstrap < Minitest::Test
       "load 'evil.rb'",
       "open('|ls')",
       "open \"|ls|\"",
-      "Kernel.open('|ls')"
+      "Kernel.open('|ls')",
+      "Object.const_get(\"EN\" + \"V\")[\"GH_TOKEN\"]",
+      "ObjectSpace.each_object { |o| o.to_h }",
+      "p hash",
+      "pp result"
     ]
     evasions.each do |src|
-      assert FORBIDDEN_PATTERNS.any? { |p| src.match?(p) },
+      assert source_forbidden?(src),
              "evasion form not caught by FORBIDDEN_PATTERNS: #{src}"
     end
   end
@@ -122,13 +164,51 @@ class TestBootstrap < Minitest::Test
       "foo \\\n  .inspect",
       "item.\nsend(:eval, '1')",
       "IO\n  .popen('ls')",
-      "`ls\nid`"
+      "`ls\nid`",
+      "open(\n  \"|ls\"\n)",
+      "system(\n  'id'\n)"
     ]
     splits.each do |src|
-      caught = logical_lines(src).any? do |line|
-        FORBIDDEN_PATTERNS.any? { |p| line.match?(p) }
-      end
-      assert caught, "line-split evasion not caught: #{src.inspect}"
+      assert source_forbidden?(src), "line-split evasion not caught: #{src.inspect}"
+    end
+  end
+
+  def test_non_cli_patterns_catch_output_and_serialization_forms
+    outputs = [
+      "puts hash",
+      "warn msg",
+      "print obj",
+      "STDOUT.puts obj",
+      "$stderr.puts obj",
+      "gets",
+      "readline",
+      '"total: #{hash}"',
+      "hash.to_s",
+      "obj.to_str",
+      "String(hash)",
+      'format("%s", hash)',
+      "sprintf('%s', hash)"
+    ]
+    outputs.each do |src|
+      assert source_forbidden?(src, NON_CLI_PATTERNS),
+             "output/serialization form not caught by NON_CLI_PATTERNS: #{src}"
+    end
+  end
+
+  def test_non_cli_patterns_do_not_catch_safe_forms
+    safe = [
+      "printer_name",
+      "warnings_count",
+      "format_string",
+      "reformatted",
+      "to_s_count",
+      "x.to_s_value",
+      "Stringified",
+      "sprintf_like"
+    ]
+    safe.each do |src|
+      assert NON_CLI_PATTERNS.none? { |p| src.match?(p) },
+             "safe form wrongly flagged by NON_CLI_PATTERNS: #{src}"
     end
   end
 
