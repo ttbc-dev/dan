@@ -27,6 +27,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$LEG" ] && [ -n "$OUTDIR" ] || { echo "usage: run_probes.sh --leg L --outdir D" >&2; exit 64; }
+# Whitelist the leg BEFORE it reaches any path construction or deletion:
+# LEGDIR derives from --leg and the cleanup below removes files under it.
+case "$LEG" in
+  cruby34|cruby40|oracle|spinel) ;;
+  *) echo "unknown leg: $LEG" >&2; exit 64 ;;
+esac
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 LEGDIR="$OUTDIR/$LEG"
@@ -35,7 +41,7 @@ mkdir -p "$LEGDIR"
 # binary, or .bin-derived manifest that this run does not regenerate
 # must not linger next to a fresh summary (e.g. a stale PASS log or
 # stale sha table beside a COMPILE-FAIL verdict).
-rm -f "$LEGDIR"/*.run.log "$LEGDIR"/*.compile.log \
+rm -f "$LEGDIR"/*.run.log "$LEGDIR"/*.compile.log "$LEGDIR"/leg.txt \
       "$LEGDIR"/artifact-sha256.txt "$LEGDIR"/dylib-manifest.txt "$LEGDIR"/ldd-manifest.txt
 rm -rf "$LEGDIR/.bin"
 SUMMARY="$LEGDIR/summary.txt"

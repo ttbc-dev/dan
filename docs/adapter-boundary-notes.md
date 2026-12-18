@@ -45,11 +45,12 @@ versioned protocol" — is resolved as a **defined but unbuilt boundary**:
   pooling, gzip bodies inflated whole after read. Dan's adapter must bound
   response size at read time and treat 3xx as explicit control flow.
 - TLS verification is real (OS trust store; expired/self-signed fail
-  closed — `OpenSSL::SSL::SSLError` on all legs, one `Errno::ECONNRESET`
-  observed on the oracle leg, i.e. the connection died before any
-  response was trusted). The probe passes only those TLS-layer classes;
-  a DNS or timeout failure fails the check. Auth failure surfaces as
-  observed 401.
+  closed — `OpenSSL::SSL::SSLError` on all legs). The probe passes only
+  TLS-layer rejection classes: `OpenSSL::SSL::SSLError`, and
+  `Errno::ECONNRESET` as a pre-response TLS abort (observed on the
+  oracle leg in the initial capture; the current logs record SSLError
+  on every leg). A DNS or timeout failure fails the check. Auth failure
+  surfaces as observed 401.
 - **Dynamic-library policy adjustment required**: a probe binary requiring
   `openssl` links `libssl.3.dylib` + `libcrypto.3.dylib` from
   `/opt/homebrew/opt/openssl@3` on macOS (ruby-mcp's gate allowed only
