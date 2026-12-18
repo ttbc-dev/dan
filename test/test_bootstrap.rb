@@ -26,6 +26,13 @@ class TestBootstrap < Minitest::Test
     Dir[File.expand_path("../lib/**/*.rb", __dir__)]
   end
 
+  # Collapse Ruby line-continuation points so a call split across physical
+  # lines (`obj.\ninspect`, `foo \<newline> .method`) still scans as one
+  # logical line.
+  def logical_lines(text)
+    text.gsub(/\.\s*\n\s*/, ".").gsub(/\\\n\s*/, " ").lines
+  end
+
   def test_module_skeleton_exists
     %i[Domain Policy Readiness Dependency Availability Priority Selection Adapters CLI].each do |mod|
       assert Dan.const_defined?(mod), "Dan::#{mod} is not defined"
@@ -51,7 +58,7 @@ class TestBootstrap < Minitest::Test
   def test_core_has_no_runtime_branches_or_metaprogramming
     offenses = []
     lib_files.each do |file|
-      File.foreach(file).with_index(1) do |line, lineno|
+      logical_lines(File.read(file)).each.with_index(1) do |line, lineno|
         next if line.lstrip.start_with?("#")
 
         FORBIDDEN_PATTERNS.each do |pattern|
@@ -105,6 +112,21 @@ class TestBootstrap < Minitest::Test
     evasions.each do |src|
       assert FORBIDDEN_PATTERNS.any? { |p| src.match?(p) },
              "evasion form not caught by FORBIDDEN_PATTERNS: #{src}"
+    end
+  end
+
+  def test_logical_line_normalization_catches_split_evasion
+    splits = [
+      "obj.\ninspect",
+      "IO.\npopen('ls')",
+      "foo \\\n  .inspect",
+      "item.\nsend(:eval, '1')"
+    ]
+    splits.each do |src|
+      caught = logical_lines(src).any? do |line|
+        FORBIDDEN_PATTERNS.any? { |p| line.match?(p) }
+      end
+      assert caught, "line-split evasion not caught: #{src.inspect}"
     end
   end
 
