@@ -59,6 +59,11 @@ module Dan
           end
           if target
             in_scope!(target.repository, scope_keys, ["dependencies", index, "target"])
+            unless seen[target]
+              raise Schema::Error.new(
+                Schema::Violation.new(path: ["dependencies", index, "target"], code: "target is not an observed issue", detail: nil)
+              )
+            end
           end
           DependencyEdge.new(source: source, target: target, target_ref: target_ref, origin: entry["origin"])
         end.freeze

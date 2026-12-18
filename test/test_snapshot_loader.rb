@@ -57,6 +57,13 @@ class TestSnapshotLoader < Minitest::Test
     assert_equal "other-owner/other-repo#55", edge.target_ref
   end
 
+  def test_rejects_resolved_dependency_target_not_observed
+    data = fixture("snapshot-complete.json")
+    data["dependencies"][0]["target"]["issue"] = "I_kwDO_unseen"
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+    assert_includes error.message, "not an observed issue"
+  end
+
   def test_missing_facts_marks_closed_issue_without_reason
     data = fixture("snapshot-complete.json")
     closed = data["issues"].find { |i| i["state"] == "closed" }
