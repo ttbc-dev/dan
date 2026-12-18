@@ -26,6 +26,17 @@ class TestSchemaValidator < Minitest::Test
     assert valid?(schema, "あ")    # 1 char, 3 bytes
   end
 
+  def test_x_max_bytes_rejects_deeply_nested_node
+    # A node's subtree can be arbitrarily deep regardless of its own
+    # schema-path depth; measuring its serialized size must not recurse
+    # into a stack overflow.
+    nested = "leaf"
+    (Dan::Schema::Validator::MAX_DEPTH + 2).times { nested = { "a" => nested } }
+    errors = validate({ "x-maxBytes" => 1024 }, nested)
+    assert errors.any? { |v| v.code == "exceeds maximum nesting depth" },
+      "expected a depth violation, got #{errors.inspect}"
+  end
+
   def test_required_and_nullable_are_distinct
     schema = {
       "type" => "object",

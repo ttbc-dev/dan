@@ -323,6 +323,11 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "resolved outcome recorded with known blockers", detail: nil)
           )
         end
+        if payload && evaluation.dependency.result != dependency_aggregate(ident, payload, observed)
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "result does not match observed edges", detail: nil)
+          )
+        end
       end
       evaluations = evaluations.freeze
 
@@ -390,7 +395,9 @@ module Dan
     def self.readiness_aggregate(rules)
       contributions = rules.filter_map do |rule|
         if rule.applicability == :not_applicable
-          nil
+          # SKIP means proved not applicable; any other recorded result
+          # on a non-applicable rule is contradictory evidence.
+          rule.result == :skip ? nil : :unknown
         elsif rule.applicability != :applicable || (rule.result != :pass && rule.result != :fail)
           :unknown
         else
@@ -403,6 +410,40 @@ module Dan
         :unknown
       else
         :ready
+      end
+    end
+
+    # Deterministic dependency fold over the retained observation (spec
+    # section 8): a known incomplete prerequisite — open, or closed with
+    # a not_planned/duplicate reason — is BLOCKED; an unresolvable
+    # target, missing state or unknown closure reason is UNKNOWN; only
+    # all-complete fully observed dependencies yield RESOLVED.
+    def self.dependency_aggregate(ident, payload, observed)
+      outcomes = payload.dependencies.filter_map do |edge|
+        next unless edge.source == ident
+        if edge.target.nil?
+          :unknown
+        else
+          target_issue = observed[edge.target]
+          if target_issue.state == :closed
+            case target_issue.state_reason
+            when "completed" then nil
+            when "not_planned", "duplicate" then :blocked
+            else :unknown
+            end
+          elsif target_issue.state.nil?
+            :unknown
+          else
+            :blocked
+          end
+        end
+      end
+      if outcomes.include?(:blocked)
+        :blocked
+      elsif outcomes.include?(:unknown) || payload.coverage.dependencies != :complete
+        :unknown
+      else
+        :resolved
       end
     end
 
