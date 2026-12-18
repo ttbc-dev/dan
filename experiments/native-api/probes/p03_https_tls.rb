@@ -30,6 +30,17 @@ rescue StandardError => e
   [:error, e.class.to_s]
 end
 
+# TLS-layer rejection classes: SSLError is the normal verify failure;
+# ECONNRESET was observed on the oracle leg (server RST after the client
+# alert). Both mean the connection died before any HTTP response was
+# trusted. DNS failures, timeouts and other errors must NOT satisfy a
+# certificate-rejection check.
+TLS_REJECT_CLASSES = %w[OpenSSL::SSL::SSLError Errno::ECONNRESET].freeze
+
+def tls_rejected?(r)
+  r.is_a?(Array) && TLS_REJECT_CLASSES.include?(r[1])
+end
+
 r = get("https://api.github.com/zen")
 check("tls_get_200", !r.is_a?(Array) && r.code.to_i == 200,
       r.is_a?(Array) ? r[1] : "status=#{r.code}")
@@ -39,10 +50,10 @@ check("auth_failure_401", !r.is_a?(Array) && r.code.to_i == 401,
       r.is_a?(Array) ? r[1] : "status=#{r.code}")
 
 r = get("https://expired.badssl.com/")
-check("expired_cert_rejected", r.is_a?(Array), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
+check("expired_cert_rejected", tls_rejected?(r), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
 
 r = get("https://self-signed.badssl.com/")
-check("selfsigned_cert_rejected", r.is_a?(Array), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
+check("selfsigned_cert_rejected", tls_rejected?(r), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")
 
 r = get("https://nonexistent.dan-probe.invalid/")
 check("dns_failure_observed", r.is_a?(Array), r.is_a?(Array) ? r[1] : "unexpected status=#{r.code}")

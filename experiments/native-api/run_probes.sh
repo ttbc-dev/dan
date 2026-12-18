@@ -10,6 +10,10 @@
 # tools/*.rb and probes/*.rb into <outdir>/<leg>/.bin/ and runs the
 # binaries; CRuby legs interpret the probe sources and hand them
 # `ruby tools/rule_tool.rb` as the spawned argv.
+#
+# Exit codes: 0 = all probes PASS, 1 = a probe FAIL/COMPILE-FAIL,
+# 64 = usage error, 69 = leg runtime unavailable (NOT RUN is recorded,
+# never reported as success).
 
 set -u
 
@@ -45,7 +49,7 @@ case "$LEG" in
     if [ "$LEG" = cruby34 ]; then RB="$RUBY34"; else RB="$RUBY40"; fi
     if ! [ -x "$RB" ]; then
       echo "leg $LEG: NOT RUN - ruby missing at $RB" | tee -a "$SUMMARY"
-      exit 0
+      exit 69
     fi
     RULE_ARGV="${RB}"$'\x1f'"$ROOT/tools/rule_tool.rb"
     IGN_ARGV="${RB}"$'\x1f'"$ROOT/tools/ign_term.rb"
@@ -54,7 +58,7 @@ case "$LEG" in
   spinel)
     if ! [ -x "$SPINEL" ]; then
       echo "leg $LEG: NOT RUN - spinel missing at $SPINEL" | tee -a "$SUMMARY"
-      exit 0
+      exit 69
     fi
     BIN="$LEGDIR/.bin"
     mkdir -p "$BIN"

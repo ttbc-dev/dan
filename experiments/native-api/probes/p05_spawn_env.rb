@@ -35,7 +35,12 @@ TOOL_ARGV = tool.split("\x1f")
 ENV["DAN_SECRET_MARKER"] = "s3cr3t-not-for-children"
 
 out_r, out_w = IO.pipe
-metachar_arg = "$(touch /tmp/dan_pwned);rm -rf ~"
+# Non-destructive shell tripwire: if a runtime ever routes argv through a
+# shell, this executes and leaves sentinel files in /tmp. Anything heavier
+# (e.g. rm -rf ~) would punish the operator running the probe.
+metachar_arg = "$(touch /tmp/dan_pwned);touch /tmp/dan_pwned_2"
+SHELL_SENTINELS = ["/tmp/dan_pwned", "/tmp/dan_pwned_2"].freeze
+SHELL_SENTINELS.each { |p| File.delete(p) if File.exist?(p) }
 v = try do
   pid = spawn({ "DAN_ALLOW" => "yes" },
               *TOOL_ARGV, "envdump", metachar_arg,
@@ -67,6 +72,9 @@ else
     check("argv_literal", argv[1] == metachar_arg, "argv[1]=#{argv[1].inspect}")
   end
 end
+
+leaked = SHELL_SENTINELS.select { |p| File.exist?(p) }
+check("shell_payload_inert", leaked.empty?, leaked.empty? ? "no sentinels" : "shell ran payload: #{leaked.join(",")}")
 
 out2_r, out2_w = IO.pipe
 v2 = try do
