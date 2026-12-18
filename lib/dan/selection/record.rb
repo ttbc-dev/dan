@@ -216,6 +216,9 @@ module Dan
           raise Schema::Error.new("snapshot payload coverage does not match declared record coverage")
         end
       end
+      observed = {}
+      payload&.issues&.each { |issue| observed[issue.identity] = issue }
+      observed.freeze
 
       pol = data["policy"]
       origins = pol["origins"]
@@ -244,6 +247,12 @@ module Dan
         end
         seen[ident] = true
         selected_keys[ident] = true if entry["selected"]
+
+        if payload && !observed.key?(ident)
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "issue"], code: "not an observed issue", detail: ident.issue)
+          )
+        end
 
         dep = entry["dependency"]
         pri = entry["priority"]
@@ -281,13 +290,29 @@ module Dan
           selected: entry["selected"]
         )
         evaluation = evaluations.last
-        if evaluation.selected &&
-           !(evaluation.scope.result == :eligible &&
-             evaluation.readiness.outcome == :ready &&
-             evaluation.dependency.result == :resolved &&
-             evaluation.availability.result == :available)
+        if evaluation.selected
+          unless evaluation.scope.result == :eligible &&
+                 evaluation.readiness.outcome == :ready &&
+                 evaluation.dependency.result == :resolved &&
+                 evaluation.availability.result == :available
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome is not selectable", detail: nil)
+            )
+          end
+          if payload && !observed[ident].proposal_bound?
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected issue lacks retained revision/content_digest", detail: ident.issue)
+            )
+          end
+        end
+        if evaluation.readiness.outcome != readiness_aggregate(evaluation.readiness.rules)
           raise Schema::Error.new(
-            Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome is not selectable", detail: nil)
+            Schema::Violation.new(path: ["evaluations", index, "readiness"], code: "outcome does not match recorded rule results", detail: nil)
+          )
+        end
+        if evaluation.dependency.result == :resolved && !evaluation.dependency.blockers.empty?
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "resolved outcome recorded with known blockers", detail: nil)
           )
         end
       end
@@ -344,6 +369,29 @@ module Dan
       end
 
       record
+    end
+
+    # Deterministic readiness fold (spec section 7): a definite FAIL wins
+    # NOT_READY, otherwise any UNKNOWN wins UNKNOWN, otherwise READY.
+    # Non-applicable rules are excluded; an unknown applicability or an
+    # inconclusive result on an applicable mandatory rule is UNKNOWN.
+    def self.readiness_aggregate(rules)
+      contributions = rules.filter_map do |rule|
+        if rule.applicability == :not_applicable
+          nil
+        elsif rule.applicability != :applicable || (rule.result != :pass && rule.result != :fail)
+          :unknown
+        else
+          rule.result
+        end
+      end
+      if contributions.include?(:fail)
+        :not_ready
+      elsif contributions.include?(:unknown)
+        :unknown
+      else
+        :ready
+      end
     end
 
     def self.decode_rule_evaluation(entry)

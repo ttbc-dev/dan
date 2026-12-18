@@ -25,6 +25,14 @@ class TestRuleContract < Minitest::Test
     assert_predicate req.facts, :frozen?
   end
 
+  def test_decoded_message_key_strings_are_frozen
+    req = decode("rule-request.json")
+    assert req.facts.keys.all?(&:frozen?)
+    assert req.config.keys.all?(&:frozen?)
+    res = decode("rule-response.json")
+    assert res.evidence.keys.all?(&:frozen?)
+  end
+
   def test_response_decodes_result_algebra
     res = decode("rule-response.json")
     assert_instance_of Dan::Domain::RuleResponse, res

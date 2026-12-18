@@ -136,6 +136,48 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "payload coverage"
   end
 
+  def test_rejects_evaluation_of_unobserved_issue
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["issues"].delete_if { |i| i["issue"] == "I_kwDO_sel2" }
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "not an observed issue"
+  end
+
+  def test_rejects_selected_issue_without_retained_source_binding
+    data = fixture("selection-record.json")
+    sel1 = data["snapshot"]["payload"]["issues"].find { |i| i["issue"] == "I_kwDO_sel1" }
+    sel1["revision"] = nil
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "revision/content_digest"
+  end
+
+  def test_rejects_readiness_outcome_inconsistent_with_rules
+    data = fixture("selection-record.json")
+    data["evaluations"][1]["readiness"]["outcome"] = "READY"
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "rule results"
+
+    data = fixture("selection-record.json")
+    data["evaluations"][1]["readiness"]["outcome"] = "UNKNOWN"
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "rule results"
+  end
+
+  def test_rejects_resolved_dependency_with_known_blockers
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["dependency"]["blockers"] = [
+      { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+        "issue" => "I_kwDO_sel2" }
+    ]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "known blockers"
+  end
+
   def test_rejects_candidates_over_max_candidates
     data = fixture("selection-record.json")
     second_ref = select_issue(data, 1, 1)
@@ -188,10 +230,26 @@ class TestSelectionRecord < Minitest::Test
     entry["selected"] = true
     entry["scope"]["result"] = "ELIGIBLE"
     entry["readiness"]["outcome"] = "READY"
+    entry["readiness"]["rules"] = [
+      {
+        "rule_id" => "builtin/required_section", "rule_version" => 1,
+        "applicability" => "APPLICABLE", "result" => "PASS",
+        "reason_code" => "section_present", "evidence" => nil
+      }
+    ]
     entry["dependency"]["result"] = "RESOLVED"
     entry["availability"]["result"] = "AVAILABLE"
     entry["priority"]["tier"] = tier
-    entry["issue"]
+    issue = entry["issue"]
+    payload_issue = data["snapshot"]["payload"]["issues"]&.find do |i|
+      i["issue"] == issue["issue"]
+    end
+    if payload_issue
+      payload_issue["revision"] ||= "rev-selected"
+      payload_issue["content_digest"] ||= "c" * 64
+      realign_payload_digest(data)
+    end
+    issue
   end
 
   # Realigns the declared snapshot digest and the record digest after a
