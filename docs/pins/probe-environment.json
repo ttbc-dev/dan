@@ -1,0 +1,41 @@
+{
+  "schema": "dan.probe-environment/v1",
+  "recorded_at": "2026-12-19",
+  "issue": 5,
+  "note": "Environment pins for the native-api probe run recorded in docs/results/2026-12-19-native-api-probe.md. The authoritative toolchain pin lives in toolchain.json; this file records the resolved binaries and hosts that produced the evidence.",
+  "spinel": {
+    "tag": "2026.11.29",
+    "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "install_prefix": "$HOME/.local/spinel-2026.11.29",
+    "binary": "$HOME/.local/spinel-2026.11.29/bin/spinel",
+    "binary_sha256_macos_arm64": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
+    "version_output": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]",
+    "linux_build": {
+      "host": "taisan-vps (Ubuntu 24.04.5 LTS, x86-64)",
+      "source": "rsync of $HOME/.local/src/spinel-2026.11.29 (git describe = 2026.11.29)",
+      "recipe": "make -j8 && make install PREFIX=$HOME/.local/spinel-2026.11.29",
+      "build_ruby": "ruby 3.2.3 (Ubuntu 24.04 apt) — toolchain build only, not a probe runtime"
+    }
+  },
+  "cruby": {
+    "3.4.13": {
+      "path": "$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby",
+      "version_output": "ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]"
+    },
+    "4.0.10": {
+      "path": "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby",
+      "version_output": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]"
+    },
+    "oracle": {
+      "invocation": "RUBYOPT=--enable-frozen-string-literal <4.0.10 ruby>",
+      "role": "language-level semantic oracle per toolchain.json"
+    }
+  },
+  "hosts": {
+    "macos": "Darwin 25.6.0 arm64 (macOS 26.7.1), 8 GB RAM",
+    "linux": "taisan-vps — Ubuntu 24.04.5 LTS x86-64, 8 vCPU, 24 GB"
+  },
+  "ambient_deviation": {
+    "note": "the ambient PATH spinel (~/.local/bin/spinel, b3719ce6) is a different commit and was never used; run_probes.sh resolves the versioned install prefix"
+  }
+}

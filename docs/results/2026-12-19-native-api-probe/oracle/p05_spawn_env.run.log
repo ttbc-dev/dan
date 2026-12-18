@@ -1,0 +1,6 @@
+check spawn_envdump: PASS — json ok
+check env_secret_absent: PASS — marker absent
+check env_allowlist_bounded: PASS — keys=DAN_ALLOW,__CF_USER_TEXT_ENCODING
+check argv_literal: PASS — argv[1]="$(touch /tmp/dan_pwned);rm -rf ~"
+check nonzero_exit_observed: PASS — 3
+probe_result: PASS

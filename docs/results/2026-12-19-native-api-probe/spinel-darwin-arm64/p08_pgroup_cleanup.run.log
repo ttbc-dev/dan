@@ -1,0 +1,6 @@
+check pgroup_spawn: PASS — leader spawned
+check ready_handshake: PASS — READY received
+check pgroup_established: PASS — pgid==pid: true
+check grandchild_running: PASS — grandchild observed
+check grandchild_reaped: PASS — alive=false
+probe_result: PASS

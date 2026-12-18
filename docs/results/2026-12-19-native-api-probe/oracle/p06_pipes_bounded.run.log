@@ -1,0 +1,8 @@
+check echo_roundtrip: PASS — result=PASS
+check oversize_aborts: PASS — over_limit
+check malformed_fails_closed: PASS — malformed
+check early_eof_fails_closed: PASS — malformed
+check nonzero_exit_fails_closed: PASS — exit_nonzero code=3
+check stderr_separated: PASS — stderr_bytes=27
+check deadline_aborts: PASS — deadline
+probe_result: PASS

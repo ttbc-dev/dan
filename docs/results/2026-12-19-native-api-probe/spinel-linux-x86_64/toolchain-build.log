@@ -1,0 +1,93 @@
+cc -c -O2 -ffunction-sections -fdata-sections -ffp-contract=off   -Ilib/regexp -Ilib/regexp/shim lib/regexp/re_compile.c -o build/regexp/re_compile.o
+cc -c -O2 -ffunction-sections -fdata-sections -ffp-contract=off   -Ilib/regexp -Ilib/regexp/shim lib/regexp/re_exec.c -o build/regexp/re_exec.o
+cc -c -O2 -ffunction-sections -fdata-sections -ffp-contract=off   -Ilib/regexp -Ilib/regexp/shim lib/regexp/re_utf8.c -o build/regexp/re_utf8.o
+cc -c -O2 -ffunction-sections -fdata-sections -ffp-contract=off   -Ilib/regexp -Ilib/regexp/shim lib/regexp/unicase.c -o build/regexp/unicase.o
+cc -c -O2 -ffunction-sections -fdata-sections -ffp-contract=off   -Ilib/regexp -Ilib/regexp/shim lib/regexp/re_spinel.c -o build/regexp/re_spinel.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_bigint.c -o build/sp_bigint.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_crypto.c -o build/sp_crypto.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_pack.c -o build/sp_pack.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_time.c -o build/sp_time.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_core.c -o build/sp_core.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_net.c -o build/sp_net.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_system.c -o build/sp_system.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_gc.c -o build/sp_gc.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_slab.c -o build/sp_slab.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_alloc.c -o build/sp_alloc.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_dtoa.c -o build/sp_dtoa.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_marshal.c -o build/sp_marshal.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_format.c -o build/sp_format.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_string.c -o build/sp_string.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_inspect.c -o build/sp_inspect.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_poly_cold.c -o build/sp_poly_cold.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_array.c -o build/sp_array.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_str.c -o build/sp_str.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_str_cold.c -o build/sp_str_cold.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_str_crypt.c -o build/sp_str_crypt.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_hash.c -o build/sp_hash.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_proc.c -o build/sp_proc.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_exc.c -o build/sp_exc.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_re.c -o build/sp_re.o
+cc -c -O2 -Wno-all -ffunction-sections -fdata-sections -ffp-contract=off  -Ilib lib/sp_random.c -o build/sp_random.o
+...
+[elided: 391 total lines; full build log preserved on build host taisan-vps:~/.local/src/spinel-2026.11.29/build.log]
+...
+cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  -Werror=return-type -Werror=implicit-function-declaration -Isrc -Ibuild/csrc -c src/codegen_util.c -o build/csrc/codegen_util.o
+cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  -Werror=return-type -Werror=implicit-function-declaration -Isrc -Ibuild/csrc -c src/main.c -o build/csrc/main.o
+cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  -Werror=implicit-function-declaration -Ivendor/prism/include -DSPINEL_INLINE_RBS -Ivendor/rbs/include -c src/spinel_parse.c -o build/csrc/sp_parse_lib.o
+cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  -Ivendor/rbs/include -Isrc tools/spinel_rbs_extract.c build/csrc/rbs_map.o build/librbs.a   -o build/spinel_rbs_extract
+cc -O2 -Wno-all -Wno-unknown-warning-option -Wno-alloc-size-larger-than -Wno-format-truncation -ffp-contract=off  build/csrc/node_table.o build/csrc/types.o build/csrc/compiler.o build/csrc/ffi_spec.o build/csrc/ct_value.o build/csrc/ct_eval.o build/csrc/analyze_ct.o build/csrc/analyze.o build/csrc/analyze_util.o build/csrc/analyze_infer.o build/csrc/analyze_infer_recv.o build/csrc/analyze_cext.o build/csrc/analyze_scope.o build/csrc/analyze_pass.o build/csrc/analyze_desugar.o build/csrc/analyze_nil.o build/csrc/analyze_raise.o build/csrc/analyze_cls.o build/csrc/analyze_arm.o build/csrc/analyze_const.o build/csrc/analyze_program.o build/csrc/analyze_elab.o build/csrc/analyze_lower.o build/csrc/analyze_share.o build/csrc/repr.o build/csrc/holder.o build/csrc/codegen.o build/csrc/codegen_util.o build/csrc/ty_traits_check.o build/csrc/codegen_fold.o build/csrc/codegen_call.o build/csrc/codegen_call_poly.o build/csrc/codegen_call_method.o build/csrc/codegen_call_io.o build/csrc/codegen_call_kernel.o build/csrc/codegen_call_exception.o build/csrc/codegen_call_module.o build/csrc/codegen_call_string.o build/csrc/codegen_call_class.o build/csrc/codegen_call_operator.o build/csrc/codegen_call_object.o build/csrc/codegen_ops.o build/csrc/codegen_call_concurrency.o build/csrc/codegen_call_numeric.o build/csrc/codegen_call_hash.o build/csrc/codegen_call_array.o build/csrc/codegen_view.o build/csrc/builtin_ops.o build/csrc/builtin_names.o build/csrc/codegen_call_recv.o build/csrc/codegen_iter.o build/csrc/call_plan.o build/csrc/value_pos.o build/csrc/implied_calls.o build/csrc/implicit_calls.o build/csrc/codegen_poly_plan.o build/csrc/codegen_str.o build/csrc/codegen_expr.o build/csrc/codegen_stmt.o build/csrc/csplit.o build/csrc/main.o build/csrc/decide.o build/csrc/method_table_check.o build/csrc/order_plan.o build/csrc/sha256.o build/csrc/unit_cache.o build/csrc/pre_const.o build/csrc/sp_parse_lib.o build/csrc/re_lit_check.o build/regexp/re_compile.o build/regexp/re_exec.o build/regexp/re_utf8.o build/regexp/unicase.o build/regexp/re_spinel.o build/libprism.a build/csrc/rbs_map.o build/librbs.a  -lm -lcrypt  -o bin/spinel
+bin/spinel tools/doctor.rb -o bin/spinel-doctor
+bin/spinel tools/reduce.rb -o bin/spinel-reduce
+bin/spinel tools/diff.rb -o bin/spinel-diff
+bin/spinel tools/bisect.rb -o bin/spinel-bisect
+bin/spinel tools/cext-build.rb -o bin/spinel-cext-build
+bin/spinel tools/flatten.rb -o bin/spinel-flatten
+tools/flatten.rb -> bin/spinel-flatten
+tools/reduce.rb -> bin/spinel-reduce
+tools/doctor.rb -> bin/spinel-doctor
+tools/diff.rb -> bin/spinel-diff
+tools/bisect.rb -> bin/spinel-bisect
+tools/cext-build.rb -> bin/spinel-cext-build
+bin/spinel -I build tools/spin.rb -o bin/spin
+bin/spinel-cext-build --bundle packages/racc packages/racc/build/cext "cc"
+tools/spin.rb -> bin/spin
+build/spinel_rbs_extract -> bin/spinel_rbs_extract
+install -d /root/.local/spinel-2026.11.29/lib/spinel/lib
+install -m 755 bin/spinel            /root/.local/spinel-2026.11.29/lib/spinel/spinel
+install -m 755 bin/spin             /root/.local/spinel-2026.11.29/lib/spinel/spin
+install -m 644 lib/libspinel_rt.a    /root/.local/spinel-2026.11.29/lib/spinel/lib/
+install -m 644 lib/libspinel_rt_mt.a /root/.local/spinel-2026.11.29/lib/spinel/lib/
+install -m 644 lib/libspinel_rt_nogc.a lib/libspinel_rt_mt_nogc.a /root/.local/spinel-2026.11.29/lib/spinel/lib/
+install -m 644 lib/libspinel_cext_rt.a lib/libspinel_cext_rt_mt.a /root/.local/spinel-2026.11.29/lib/spinel/lib/
+install -d /root/.local/spinel-2026.11.29/lib/spinel/include/ruby /root/.local/spinel-2026.11.29/lib/spinel/tools/cext /root/.local/spinel-2026.11.29/lib/spinel/tools/spin
+install -m 644 include/ruby.h /root/.local/spinel-2026.11.29/lib/spinel/include/
+for h in include/ruby/*.h; do install -m 644 $h /root/.local/spinel-2026.11.29/lib/spinel/include/ruby/; done
+install -m 644 tools/cext/recorder.c tools/cext/recorder.h /root/.local/spinel-2026.11.29/lib/spinel/tools/cext/
+install -m 644 tools/cext-record.rb tools/cext-build.rb tools/cext-extconf.rb /root/.local/spinel-2026.11.29/lib/spinel/tools/
+install -m 644 tools/spin/toml.rb /root/.local/spinel-2026.11.29/lib/spinel/tools/spin/
+for h in lib/*.h; do install -m 644 $h /root/.local/spinel-2026.11.29/lib/spinel/lib/; done
+install -d /root/.local/spinel-2026.11.29/lib/spinel/lib/spinel
+install -m 644 lib/spinel/runtime.h  /root/.local/spinel-2026.11.29/lib/spinel/lib/spinel/
+install -d /root/.local/spinel-2026.11.29/lib/spinel/lib/wasi/sys
+for h in lib/wasi/*.h; do install -m 644 $h /root/.local/spinel-2026.11.29/lib/spinel/lib/wasi/; done
+for h in lib/wasi/sys/*.h; do install -m 644 $h /root/.local/spinel-2026.11.29/lib/spinel/lib/wasi/sys/; done
+rm -rf /root/.local/spinel-2026.11.29/lib/spinel/packages
+cp -r packages /root/.local/spinel-2026.11.29/lib/spinel/packages
+rm -rf /root/.local/spinel-2026.11.29/lib/spinel/builtins
+cp -r builtins /root/.local/spinel-2026.11.29/lib/spinel/builtins
+rm -rf /root/.local/spinel-2026.11.29/lib/spinel/packages/*/build
+for p in racc; do \
+  if [ -d packages/$p/build/cext ]; then \
+    install -d /root/.local/spinel-2026.11.29/lib/spinel/packages/$p/build/cext; \
+    for a in packages/$p/build/cext/*.a; do install -m 644 $a /root/.local/spinel-2026.11.29/lib/spinel/packages/$p/build/cext/; done; \
+  fi; \
+done
+chmod -R a+rX /root/.local/spinel-2026.11.29/lib/spinel/packages /root/.local/spinel-2026.11.29/lib/spinel/builtins
+install -d /root/.local/spinel-2026.11.29/bin
+ln -sf /root/.local/spinel-2026.11.29/lib/spinel/spinel /root/.local/spinel-2026.11.29/bin/spinel
+ln -sf /root/.local/spinel-2026.11.29/lib/spinel/spin   /root/.local/spinel-2026.11.29/bin/spin
+for t in doctor reduce flatten diff bisect; do \
+  install -m 755 bin/spinel-$t /root/.local/spinel-2026.11.29/bin/spinel-$t; \
+done
+install -m 755 bin/spinel-cext-build /root/.local/spinel-2026.11.29/lib/spinel/spinel-cext-build
+ln -sf /root/.local/spinel-2026.11.29/lib/spinel/spinel-cext-build /root/.local/spinel-2026.11.29/bin/spinel-cext-build

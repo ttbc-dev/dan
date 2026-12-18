@@ -1,0 +1,9 @@
+check insertion_order_independent: PASS — 62bb49cbf76d4062
+check golden_digest_utf8: PASS — sha256=62bb49cbf76d4062f28e07a7cb1fed0d152c193fd3c3ea65da116945b516fd97
+check array_order_significant: PASS — arrays differ
+check control_escape: PASS — "x\u0001y\t"
+check float_format: PASS — {"a":1.0,"b":-0.5,"c":15000000000.0}
+check golden_canonical_string: PASS — {"a":true,"z":[{"a":"é","b":1}]}
+check roundtrip_parse: PASS — ok
+check integer_digest: PASS — sha256=f5de85b1e0e324343b5f206651dbd3be06c5d8258c35d69652ed929bde68273f
+probe_result: PASS

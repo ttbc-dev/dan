@@ -1,0 +1,15 @@
+check plain_config: PASS — Hash
+check alias_rejected_default: PASS — Psych::AliasesNotEnabled
+check aliases_opt_in: PASS — {"a" => 1, "b" => 1}
+check merge_key_with_alias: PASS — {"base" => {"k" => 1}, "merged" => {"k" => 1, "j" => 2}}
+check object_tag_rejected: PASS — Psych::DisallowedClass
+check symbol_tag_rejected: PASS — Psych::DisallowedClass
+check bare_symbol_rejected: PASS — Psych::DisallowedClass
+check duplicate_key_observed: PASS — last-wins a=2
+check multidoc_observed: PASS — rejected: Psych::SyntaxError
+check date_scalar_observed: PASS — rejected: Psych::DisallowedClass
+check scalar_typing_observed: PASS — f=Float,nan=Float,inf=Float
+check invalid_utf8_rejected: PASS — Encoding::CompatibilityError
+check utf8_content: PASS — {"日本語" => "値"}
+check safe_load_file: PASS — {"schema" => "dan.config/v1", "repository_policy" => {"exclusions" => ["blocked", "wontfix"], "readiness" => [{"type" => "required_section", "version" => 1}]}}
+probe_result: PASS
