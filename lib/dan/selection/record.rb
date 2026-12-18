@@ -248,10 +248,18 @@ module Dan
         seen[ident] = true
         selected_keys[ident] = true if entry["selected"]
 
-        if payload && !observed.key?(ident)
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["evaluations", index, "issue"], code: "not an observed issue", detail: ident.issue)
-          )
+        if payload
+          observed_issue = observed[ident]
+          if observed_issue.nil?
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "issue"], code: "not an observed issue", detail: ident.issue)
+            )
+          end
+          if issue_ref.display_number != observed_issue.display_number
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "issue"], code: "display_number does not match observation", detail: ident.issue)
+            )
+          end
         end
 
         dep = entry["dependency"]
@@ -375,6 +383,10 @@ module Dan
     # NOT_READY, otherwise any UNKNOWN wins UNKNOWN, otherwise READY.
     # Non-applicable rules are excluded; an unknown applicability or an
     # inconclusive result on an applicable mandatory rule is UNKNOWN.
+    # Zero applicable mandatory rules folds to UNKNOWN — readiness is
+    # never an implicit PASS without an established mandatory check
+    # (spec section 9); dan.selection-record/v1 carries no empty-readiness
+    # opt-in flag to verify.
     def self.readiness_aggregate(rules)
       contributions = rules.filter_map do |rule|
         if rule.applicability == :not_applicable
@@ -387,7 +399,7 @@ module Dan
       end
       if contributions.include?(:fail)
         :not_ready
-      elsif contributions.include?(:unknown)
+      elsif contributions.empty? || contributions.include?(:unknown)
         :unknown
       else
         :ready
