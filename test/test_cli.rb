@@ -77,6 +77,15 @@ class TestCli < Minitest::Test
     assert_includes stderr, "alias"
   end
 
+  def test_validate_config_rejects_non_finite_params
+    _stdout, stderr, status = run_cli(
+      "validate-config", File.join(FIXTURES, "invalid", "non-finite-params.json")
+    )
+    assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
+    assert_includes stderr, "not a valid dan.config/v1"
+    assert_includes stderr, "non-finite number"
+  end
+
   def test_validate_config_usage_errors
     _stdout, stderr, status = run_cli("validate-config")
     assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
