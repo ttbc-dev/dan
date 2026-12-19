@@ -217,6 +217,31 @@ class TestPolicyDataSource < Minitest::Test
     assert_equal 10**30, Dan::Policy::DataSource.load_json("1" + "0" * 30)
   end
 
+  def test_leading_zero_scalars_stay_strings
+    doc = Dan::Policy::DataSource.load_yaml("a: 0123\nb: 0_1\nc: 01.5\nd: 0.5\ne: 0e3\n")
+    assert_equal "0123", doc["a"]
+    assert_equal "0_1", doc["b"]
+    assert_equal "01.5", doc["c"]
+    assert_equal 0.5, doc["d"]
+    assert_equal 0.0, doc["e"]
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!float 0123.0\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged float"
+  end
+
+  def test_tagged_null_validates_token
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!null garbage\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged null"
+
+    assert_nil Dan::Policy::DataSource.load_yaml("a: !!null null\n")["a"]
+    assert_nil Dan::Policy::DataSource.load_yaml("a: !!null ~\n")["a"]
+    assert_nil Dan::Policy::DataSource.load_yaml("a: !!null \"\"\n")["a"]
+  end
+
   def test_malformed_inputs_raise_schema_error
     assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json("{") }
     assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: [unclosed") }
