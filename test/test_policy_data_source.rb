@@ -242,6 +242,12 @@ class TestPolicyDataSource < Minitest::Test
     assert_nil Dan::Policy::DataSource.load_yaml("a: !!null \"\"\n")["a"]
   end
 
+  def test_json_string_mixes_raw_and_escaped_non_ascii
+    assert_equal "éé", Dan::Policy::DataSource.load_json('"\u00e9é"')
+    assert_equal "éé", Dan::Policy::DataSource.load_json('"é\u00e9"')
+    assert_equal "é\u{1F600}", Dan::Policy::DataSource.load_json('"é\ud83d\ude00"')
+  end
+
   def test_malformed_inputs_raise_schema_error
     assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json("{") }
     assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: [unclosed") }
