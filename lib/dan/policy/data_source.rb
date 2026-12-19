@@ -346,14 +346,14 @@ module Dan
 
         def parse_string
           @pos += 1
-          out = +""
+          out = "".b
           loop do
             b = @text.getbyte(@pos) or invalid!("unterminated string")
             if b == 0x22
               @pos += 1
               break
             elsif b == 0x5c
-              out << parse_escape
+              out << parse_escape.b
             elsif b < 0x20
               invalid!("unescaped control character in string")
             else
