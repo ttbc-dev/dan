@@ -55,9 +55,16 @@ module Dan
         end
       end
 
+      # Canonical output is UTF-8 JSON: retag the string to UTF-8 and
+      # reject undecodable bytes so a mislabeled input cannot produce
+      # broken canonical bytes (and therefore a meaningless digest).
       def emit_string(value)
+        utf8 = value.dup.force_encoding(Encoding::UTF_8)
+        unless utf8.valid_encoding?
+          raise Error, "string is not valid UTF-8 and cannot be serialized"
+        end
         out = +'"'
-        value.each_char do |char|
+        utf8.each_char do |char|
           escaped = ESCAPES[char]
           if escaped
             out << escaped

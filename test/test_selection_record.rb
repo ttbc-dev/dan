@@ -452,6 +452,65 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "blockers do not match observed edges"
   end
 
+  def test_dependency_cycle_among_unresolved_members_is_blocked
+    # spec section 8: a strongly connected cyclic prerequisite
+    # subgraph among unresolved members is BLOCKED — members cannot
+    # fold to UNKNOWN merely because no member is proven complete.
+    sel1 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel1"
+    }
+    sel2 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel2"
+    }
+    edge = lambda do |source, target|
+      { "source" => source, "target" => target, "target_ref" => nil, "origin" => "github_native" }
+    end
+    cycle = lambda do
+      data = fixture("selection-record.json")
+      data["snapshot"]["payload"]["dependencies"].concat(
+        [edge.call(sel1, sel2), edge.call(sel2, sel1)]
+      )
+      # sel1 can no longer be selected once its dependency is BLOCKED.
+      data["evaluations"][0]["selected"] = false
+      data["candidates"] = []
+      data["evaluations"][0]["dependency"]["result"] = "BLOCKED"
+      data["evaluations"][0]["dependency"]["blockers"] = [sel2]
+      data["evaluations"][1]["dependency"]["result"] = "BLOCKED"
+      data["evaluations"][1]["dependency"]["blockers"] = [sel1]
+      data
+    end
+
+    # Correctly recorded cycle members decode.
+    data = cycle.call
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # A cycle member folded to UNKNOWN cannot stand.
+    data = cycle.call
+    data["evaluations"][0]["dependency"]["result"] = "UNKNOWN"
+    data["evaluations"][0]["dependency"]["blockers"] = []
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed edges"
+
+    # A complete member breaks the cycle: sel1's edge to sel2 then
+    # points at a complete prerequisite and sel1 becomes selectable
+    # again, while sel2 still blocks on the open sel1.
+    data = cycle.call
+    issue = data["snapshot"]["payload"]["issues"].find { |i| i["issue"] == "I_kwDO_sel2" }
+    issue["state"] = "closed"
+    issue["state_reason"] = "completed"
+    data["evaluations"][0]["selected"] = true
+    data["candidates"] = [sel1.merge("display_number" => 21, "tier" => 0)]
+    data["evaluations"][0]["dependency"]["result"] = "RESOLVED"
+    data["evaluations"][0]["dependency"]["blockers"] = []
+    data["evaluations"][1]["availability"]["result"] = "BLOCKED"
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+  end
+
   def test_rejects_candidates_over_max_candidates
     data = fixture("selection-record.json")
     second_ref = select_issue(data, 1, 1)

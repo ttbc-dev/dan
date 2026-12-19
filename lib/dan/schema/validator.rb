@@ -144,8 +144,21 @@ module Dan
           if !data.is_a?(String) && subtree_too_deep?(data)
             errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
           else
-            actual = data.is_a?(String) ? data.bytesize : CanonicalJson.emit(data).bytesize
-            if actual > bytes
+            actual =
+              if data.is_a?(String)
+                data.bytesize
+              else
+                # emit rejects undecodable bytes — surface that as a
+                # violation at this node rather than an exception
+                # escaping mid-validation.
+                begin
+                  CanonicalJson.emit(data).bytesize
+                rescue Error
+                  errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
+                  nil
+                end
+              end
+            if actual && actual > bytes
               errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
             end
           end
@@ -245,12 +258,14 @@ module Dan
         props = schema["properties"] || {}
 
         Array(schema["required"]).each do |key|
+          break if errors.size >= MAX_ERRORS
+
           unless data.key?(key)
             errors << Violation.new(path: path, code: "missing required key", detail: key)
           end
         end
 
-        if (max = schema["maxProperties"]) && data.size > max
+        if (max = schema["maxProperties"]) && data.size > max && errors.size < MAX_ERRORS
           errors << Violation.new(path: path, code: "exceeds maximum property count", detail: max)
         end
 

@@ -166,7 +166,7 @@
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
         },
         "content_digest": {
-          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }]
         },
         "title": {
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/boundedText" }]

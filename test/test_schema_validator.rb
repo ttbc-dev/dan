@@ -286,4 +286,24 @@ class TestSchemaValidator < Minitest::Test
     refute_empty errors
     assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
   end
+
+  def test_missing_required_keys_respect_error_cap
+    schema = {
+      "type" => "object",
+      "required" => (1..100).map { |i| "k#{i}" }
+    }
+    errors = validate(schema, {})
+    refute_empty errors
+    assert errors.all? { |v| v.code == "missing required key" }
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
+  def test_x_max_bytes_surfaces_undecodable_subtree_as_violation
+    # CanonicalJson.emit rejects undecodable bytes; inside validation
+    # that must surface as a violation, not an escaping exception.
+    bad = "ab\xff".b
+    errors = validate({ "x-maxBytes" => 1024 }, { "k" => bad })
+    assert errors.any? { |v| v.code == "not valid UTF-8" },
+      "expected a UTF-8 violation, got #{errors.inspect}"
+  end
 end

@@ -239,6 +239,7 @@ module Dan
       observed = {}
       payload&.issues&.each { |issue| observed[issue.identity] = issue }
       observed.freeze
+      cycle_members = payload && unresolved_cycle_members(payload, observed)
 
       exclusions = data["exclusions"].each_with_index.map do |entry, index|
         ref = Domain::Loader.decode_issue_ref(entry)
@@ -384,13 +385,13 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "resolved outcome recorded with known blockers", detail: nil)
           )
         end
-        if payload && evaluation.dependency.result != dependency_aggregate(ident, payload, observed)
+        if payload && evaluation.dependency.result != dependency_aggregate(ident, payload, observed, cycle_members)
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "result does not match observed edges", detail: nil)
           )
         end
         if payload
-          expected = dependency_blockers(ident, payload, observed)
+          expected = dependency_blockers(ident, payload, observed, cycle_members)
           recorded = evaluation.dependency.blockers
           key = ->(b) { [b.repository.host, b.repository.repository, b.issue] }
           unless recorded.sort_by(&key) == expected.sort_by(&key)
@@ -493,13 +494,15 @@ module Dan
 
     # Deterministic dependency fold over the retained observation (spec
     # section 8): a known incomplete prerequisite — open, or closed with
-    # a not_planned/duplicate reason — is BLOCKED; an unresolvable
-    # target, missing state or unknown closure reason is UNKNOWN; only
-    # all-complete fully observed dependencies yield RESOLVED.
-    def self.dependency_aggregate(ident, payload, observed)
+    # a not_planned/duplicate reason, or a member of a cyclic
+    # prerequisite subgraph among unresolved members — is BLOCKED; an
+    # unresolvable target, missing state or unknown closure reason is
+    # UNKNOWN; only all-complete fully observed dependencies yield
+    # RESOLVED.
+    def self.dependency_aggregate(ident, payload, observed, cycle_members)
       outcomes = payload.dependencies.filter_map do |edge|
         next unless edge.source == ident
-        dependency_edge_outcome(edge, observed)
+        dependency_edge_outcome(edge, observed, cycle_members)
       end
       if outcomes.include?(:blocked)
         :blocked
@@ -513,17 +516,55 @@ module Dan
     # The known incomplete prerequisites (spec section 8) for one issue,
     # recomputed from the retained edges: every edge target whose fold is
     # :blocked. Recorded blockers must equal this set.
-    def self.dependency_blockers(ident, payload, observed)
+    def self.dependency_blockers(ident, payload, observed, cycle_members)
       payload.dependencies.filter_map do |edge|
         next unless edge.source == ident
-        edge.target if dependency_edge_outcome(edge, observed) == :blocked
+        edge.target if dependency_edge_outcome(edge, observed, cycle_members) == :blocked
       end
     end
 
+    # Issues on a cyclic prerequisite subgraph whose members are all
+    # unresolved — anything not closed/completed (spec section 8). Such
+    # a cycle is itself a known incomplete prerequisite and folds to
+    # BLOCKED; a cycle containing a complete member blocks nothing.
+    # Membership means the issue can reach itself through edges between
+    # unresolved nodes only.
+    def self.unresolved_cycle_members(payload, observed)
+      unresolved = lambda do |ident|
+        issue = observed[ident]
+        issue.nil? || issue.state != :closed || issue.state_reason != "completed"
+      end
+      adjacency = {}
+      payload.dependencies.each do |edge|
+        next if edge.target.nil?
+        next unless unresolved.call(edge.source) && unresolved.call(edge.target)
+
+        (adjacency[edge.source] ||= []) << edge.target
+      end
+      members = {}
+      adjacency.each_key do |start|
+        seen = {}
+        stack = adjacency[start].dup
+        until stack.empty?
+          node = stack.pop
+          next if seen[node]
+          seen[node] = true
+          if node == start
+            members[start] = true
+            break
+          end
+          stack.concat(adjacency[node] || [])
+        end
+      end
+      members
+    end
+
     # One edge's fold: nil for a complete prerequisite, :blocked for a
-    # known incomplete one, :unknown for anything unproven.
-    def self.dependency_edge_outcome(edge, observed)
+    # known incomplete one (including an unresolved-cycle member),
+    # :unknown for anything unproven.
+    def self.dependency_edge_outcome(edge, observed, cycle_members)
       return :unknown if edge.target.nil?
+      return :blocked if cycle_members[edge.target]
 
       target_issue = observed[edge.target]
       if target_issue.state == :closed

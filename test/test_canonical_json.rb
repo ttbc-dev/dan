@@ -57,6 +57,22 @@ end
     refute_equal snap_a.digest, snap_c.digest
   end
 
+  def test_mislabeled_utf8_string_is_emitted_as_utf8
+    # Valid UTF-8 bytes under a non-UTF-8 tag must still serialize to
+    # identical canonical output — the tag is not part of the value.
+    mislabeled = "日本語".dup.force_encoding(Encoding::ASCII_8BIT)
+    assert_equal '"日本語"', Dan::Schema::CanonicalJson.emit(mislabeled)
+    assert_equal JSON.generate("日本語"), Dan::Schema::CanonicalJson.emit(mislabeled)
+  end
+
+  def test_undecodable_bytes_cannot_be_serialized
+    # Broken bytes have no canonical UTF-8 form; serializing one —
+    # directly or nested — must fail rather than emit corrupt output.
+    bad = "ab\xff".b
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(bad) }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit({ "k" => bad }) }
+  end
+
   def test_digest_matches_taisan_prefix_convention
     digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
     require "digest"

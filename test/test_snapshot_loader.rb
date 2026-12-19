@@ -57,6 +57,14 @@ class TestSnapshotLoader < Minitest::Test
     assert_equal "other-owner/other-repo#55", edge.target_ref
   end
 
+  def test_rejects_noncanonical_content_digest
+    # content_digest binds issue content by the canonical s1-issue-v1
+    # digest — an arbitrary string is not a valid source binding.
+    data = fixture("snapshot-complete.json")
+    data["issues"][0]["content_digest"] = "x"
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+  end
+
   def test_rejects_resolved_dependency_target_not_observed
     data = fixture("snapshot-complete.json")
     data["dependencies"][0]["target"]["issue"] = "I_kwDO_unseen"
