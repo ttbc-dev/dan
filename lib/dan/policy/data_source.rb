@@ -27,7 +27,7 @@ module Dan
       NULL_WORDS = ["", "~", "null"].freeze
       BOOL_WORDS = { "true" => true, "false" => false }.freeze
       INT_SHAPE = /\A[-+]?(0|[1-9][0-9]*(?:_[0-9]+)*)\z/
-      FLOAT_SHAPE = /\A[-+]?[0-9]+(?:_[0-9]+)*(\.[0-9]+(?:_[0-9]+)*)?([eE][-+]?[0-9]+)?\z/
+      FLOAT_SHAPE = /\A[-+]?(0|[1-9][0-9]*(?:_[0-9]+)*)(\.[0-9]+(?:_[0-9]+)*)?([eE][-+]?[0-9]+)?\z/
       TAG_PREFIX = "tag:yaml.org,2002:"
 
       module_function
@@ -159,7 +159,13 @@ module Dan
 
       def resolve_tagged(value, name)
         case name
-        when "null" then nil
+        when "null"
+          unless NULL_WORDS.include?(value)
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["$"], code: "invalid tagged null", detail: nil)
+            )
+          end
+          nil
         when "bool"
           if BOOL_WORDS.key?(value)
             BOOL_WORDS[value]
