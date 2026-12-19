@@ -56,7 +56,7 @@ module Dan
 
       text =
         begin
-          File.read(path)
+          File.read(path, Policy::DataSource::MAX_SOURCE_BYTES + 1)
         rescue SystemCallError => e
           stderr.puts "dan validate-config: cannot read #{path}: #{e.class}"
           return EXIT_USAGE
