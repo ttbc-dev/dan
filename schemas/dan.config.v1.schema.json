@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dan.config/v1",
+  "title": "dan.config/v1",
+  "description": "Frozen configuration contract for Dan v0.1 (technical-spec section 5). repository_policy carries the non-overridable standing rules: exclusions, the readiness rule list, dependency strategies, availability policy and custom-rule registrations. selection_profiles holds named reusable filter/priority pairs only. Conditions are a small structural predicate AST (all/any/not + exact label/milestone/issue comparison) — no code evaluation, no general-purpose DSL. Identity and text grammars are single-sourced from dan.snapshot/v1. String bounds are characters; x-maxBytes bounds UTF-8 bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "repository_policy",
+    "selection_profiles"
+  ],
+  "properties": {
+    "schema": { "const": "dan.config/v1" },
+    "repository_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readiness"],
+      "properties": {
+        "exclusions": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Standing exclusions: labels and scoped identities never selectable regardless of profile or invocation.",
+          "properties": {
+            "labels": {
+              "type": "array",
+              "items": { "$ref": "dan.snapshot/v1#/$defs/label" },
+              "maxItems": 256,
+              "uniqueItems": true
+            },
+            "issues": {
+              "type": "array",
+              "items": { "$ref": "dan.snapshot/v1#/$defs/issueIdentity" },
+              "maxItems": 1024,
+              "uniqueItems": true
+            }
+          }
+        },
+        "readiness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rules", "allow_empty"],
+          "description": "Every listed rule is mandatory (technical-spec section 7). An empty rules array is rejected unless allow_empty explicitly opts into the empty readiness policy; the same opt-in governs the runtime zero-applicable case.",
+          "properties": {
+            "rules": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/ruleEntry" },
+              "maxItems": 64
+            },
+            "allow_empty": { "type": "boolean" }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "strategies": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/dependencyStrategy" },
+              "maxItems": 8,
+              "uniqueItems": true
+            },
+            "completed_state_reasons": {
+              "type": "array",
+              "items": { "$ref": "dan.snapshot/v1#/$defs/id" },
+              "minItems": 1,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "description": "Closed issues count as complete only when their state_reason is in this list (default ['completed'])."
+            }
+          }
+        },
+        "availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selectable_states": {
+              "type": "array",
+              "items": { "enum": ["open"] },
+              "minItems": 1,
+              "maxItems": 1,
+              "uniqueItems": true,
+              "description": "Issue states an available issue may hold; v0.1 freezes this to ['open']."
+            }
+          }
+        },
+        "custom_rules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/customRule" },
+          "maxItems": 32
+        }
+      }
+    },
+    "selection_profiles": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "x-maxBytes": 64
+      },
+      "additionalProperties": { "$ref": "#/$defs/profile" },
+      "description": "Named reusable filter/priority pairs. A profile holds selection policy only; it cannot relax repository_policy."
+    }
+  },
+  "$defs": {
+    "condition": {
+      "description": "Structural predicate AST over normalized issue facts. Kleene evaluation: 'all' is a conjunction (empty = match), 'any' a disjunction (empty = no match), 'not' an inversion; unknown inputs propagate Unknown and never match by default. Leaves are exact comparisons only.",
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["all"],
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/condition" },
+              "maxItems": 32
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["any"],
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/condition" },
+              "maxItems": 32
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["not"],
+          "properties": {
+            "not": { "$ref": "#/$defs/condition" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["label"],
+          "properties": {
+            "label": { "$ref": "dan.snapshot/v1#/$defs/label" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["milestone"],
+          "properties": {
+            "milestone": { "$ref": "dan.snapshot/v1#/$defs/id" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["issue"],
+          "properties": {
+            "issue": { "$ref": "dan.snapshot/v1#/$defs/issueIdentity" }
+          }
+        }
+      ]
+    },
+    "ruleEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "params", "when"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^(builtin|custom)/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$",
+          "description": "builtin/<name> must name a registered built-in rule; custom/<id> must match a custom_rules registration, including its version."
+        },
+        "version": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "params": {
+          "type": "object",
+          "maxProperties": 32,
+          "x-maxBytes": 8192,
+          "description": "Rule configuration as data; per-rule required/allowed keys are enforced semantically against the rule registry."
+        },
+        "when": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/condition" }],
+          "description": "Applicability condition; null applies the rule to every issue in scope."
+        }
+      }
+    },
+    "customRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "argv", "env_allowlist", "inputs", "limits"],
+      "description": "Registration of one external-process rule (technical-spec section 7.1): explicit argv, allowlisted environment names, declared inputs and hard limits. Not a security sandbox.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^custom/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+        },
+        "version": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "argv": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/argvElement" },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "env_allowlist": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/envName" },
+          "maxItems": 32,
+          "uniqueItems": true,
+          "description": "Allowlisted variable names, never values; the child environment is cleared except these names."
+        },
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "dan.snapshot/v1#/$defs/id" },
+          "maxItems": 32,
+          "uniqueItems": true,
+          "description": "Declared auxiliary fact names the rule may receive."
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_request_bytes",
+            "max_response_bytes",
+            "max_wall_ms",
+            "max_stderr_bytes"
+          ],
+          "properties": {
+            "max_request_bytes": { "type": "integer", "minimum": 1, "maximum": 16777216 },
+            "max_response_bytes": { "type": "integer", "minimum": 1, "maximum": 16777216 },
+            "max_wall_ms": { "type": "integer", "minimum": 1, "maximum": 300000 },
+            "max_stderr_bytes": { "type": "integer", "minimum": 1, "maximum": 1048576 }
+          }
+        }
+      }
+    },
+    "dependencyStrategy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "github_native" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "section", "absent"],
+          "properties": {
+            "type": { "const": "markdown_section" },
+            "section": { "$ref": "dan.snapshot/v1#/$defs/boundedText" },
+            "absent": {
+              "enum": ["empty", "unknown"],
+              "description": "What an absent optional section means under complete observation: an empty edge set or Unknown."
+            }
+          }
+        }
+      ]
+    },
+    "priorityRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["when"],
+      "properties": {
+        "when": { "$ref": "#/$defs/condition" }
+      }
+    },
+    "priority": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/priorityRule" },
+          "maxItems": 64,
+          "description": "Ordered first-match rules; the first matching rule assigns the tier, unmatched candidates fall to the final default tier."
+        },
+        "order_by": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "direction"],
+          "properties": {
+            "field": { "enum": ["created_at", "identity"] },
+            "direction": { "enum": ["asc", "desc"] }
+          },
+          "description": "Within-tier stable sort; scoped identity ascending is always the final tiebreaker."
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/condition" }],
+          "description": "Candidate-scope restriction; null or absent means no profile-level filter."
+        },
+        "priority": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/priority" }],
+          "description": "Profile priority; null or absent means no profile-level priority."
+        }
+      }
+    },
+    "argvElement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "envName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+    }
+  }
+}
