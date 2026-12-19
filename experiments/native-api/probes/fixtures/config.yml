@@ -1,0 +1,6 @@
+schema: dan.config/v1
+repository_policy:
+  exclusions: [blocked, wontfix]
+  readiness:
+    - type: required_section
+      version: 1

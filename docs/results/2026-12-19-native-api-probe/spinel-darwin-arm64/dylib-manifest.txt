@@ -1,0 +1,22 @@
+== ign_term
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p01_yaml_safe
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p02_json_canonical
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p03_https_tls
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib (compatibility version 3.0.0, current version 3.0.0)
+/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib (compatibility version 3.0.0, current version 3.0.0)
+== p04_file_io
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p05_spawn_env
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p06_pipes_bounded
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p07_deadline
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== p08_pgroup_cleanup
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+== rule_tool
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)

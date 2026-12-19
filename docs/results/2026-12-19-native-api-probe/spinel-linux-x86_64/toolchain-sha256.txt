@@ -1,0 +1,1 @@
+388ae403cb4ad6f5cc13682ee3baa84300e5815e4c49ec4af7711bb93a8b5f6c  /root/.local/spinel-2026.11.29/lib/spinel/spinel

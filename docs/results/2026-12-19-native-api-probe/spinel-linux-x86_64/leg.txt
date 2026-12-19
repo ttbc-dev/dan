@@ -1,0 +1,4 @@
+leg=spinel
+runtime=spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]
+uname=Linux x86_64
+date=2026-12-18T22:39:55Z

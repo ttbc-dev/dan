@@ -1,0 +1,8 @@
+check write_read_roundtrip: PASS — bytes=43
+check missing_raises: PASS — Errno::ENOENT
+check invalid_utf8_detected: PASS — valid_encoding=false
+check bounded_read: PASS — over_cap
+check atomic_rename: PASS — replaced
+check digest_file_matches: PASS — cd0d87cda568b766
+check stat_size: PASS — 43
+probe_result: PASS

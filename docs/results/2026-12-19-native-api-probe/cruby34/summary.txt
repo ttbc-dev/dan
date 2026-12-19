@@ -1,0 +1,9 @@
+p01_yaml_safe: PASS (log /tmp/dan-probe-results-r6/cruby34/p01_yaml_safe.run.log)
+p02_json_canonical: PASS (log /tmp/dan-probe-results-r6/cruby34/p02_json_canonical.run.log)
+p03_https_tls: PASS (log /tmp/dan-probe-results-r6/cruby34/p03_https_tls.run.log)
+p04_file_io: PASS (log /tmp/dan-probe-results-r6/cruby34/p04_file_io.run.log)
+p05_spawn_env: PASS (log /tmp/dan-probe-results-r6/cruby34/p05_spawn_env.run.log)
+p06_pipes_bounded: PASS (log /tmp/dan-probe-results-r6/cruby34/p06_pipes_bounded.run.log)
+p07_deadline: PASS (log /tmp/dan-probe-results-r6/cruby34/p07_deadline.run.log)
+p08_pgroup_cleanup: PASS (log /tmp/dan-probe-results-r6/cruby34/p08_pgroup_cleanup.run.log)
+exit=0

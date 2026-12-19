@@ -1,0 +1,9 @@
+p01_yaml_safe: PASS (log /root/dan-probes/results/spinel/p01_yaml_safe.run.log)
+p02_json_canonical: PASS (log /root/dan-probes/results/spinel/p02_json_canonical.run.log)
+p03_https_tls: PASS (log /root/dan-probes/results/spinel/p03_https_tls.run.log)
+p04_file_io: PASS (log /root/dan-probes/results/spinel/p04_file_io.run.log)
+p05_spawn_env: PASS (log /root/dan-probes/results/spinel/p05_spawn_env.run.log)
+p06_pipes_bounded: PASS (log /root/dan-probes/results/spinel/p06_pipes_bounded.run.log)
+p07_deadline: PASS (log /root/dan-probes/results/spinel/p07_deadline.run.log)
+p08_pgroup_cleanup: PASS (log /root/dan-probes/results/spinel/p08_pgroup_cleanup.run.log)
+exit=0

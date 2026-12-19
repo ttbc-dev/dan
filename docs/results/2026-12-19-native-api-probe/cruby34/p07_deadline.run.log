@@ -1,0 +1,4 @@
+check term_reaps_sleeper: PASS — outcome=reaped_term elapsed_under_3s=true
+check early_completion_reaped: PASS — outcome=reaped_early elapsed_under_4s9=true
+check kill_escalation_reaps: PASS — outcome=reaped_kill elapsed_under_4s=true
+probe_result: PASS
