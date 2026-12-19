@@ -2,6 +2,7 @@
 
 require_relative "test_helper"
 require "json"
+require "psych"
 
 class TestPolicyDataSource < Minitest::Test
   FIXTURES = File.expand_path("fixtures/config", __dir__)
@@ -240,6 +241,23 @@ class TestPolicyDataSource < Minitest::Test
     assert_nil Dan::Policy::DataSource.load_yaml("a: !!null null\n")["a"]
     assert_nil Dan::Policy::DataSource.load_yaml("a: !!null ~\n")["a"]
     assert_nil Dan::Policy::DataSource.load_yaml("a: !!null \"\"\n")["a"]
+  end
+
+  def test_yaml_parse_failure_covers_encoding_errors
+    # The adapter-boundary notes require classifying parse failure by
+    # outcome, not exception class: invalid UTF-8 is Psych::SyntaxError on
+    # CRuby but Encoding::CompatibilityError under Spinel psych.
+    bad = +"a: \xFF\xFE\n"
+    bad.force_encoding(Encoding::UTF_8)
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml(bad) }
+    assert_includes error.violations.map(&:code), "invalid YAML"
+
+    original = Psych.method(:parse_stream)
+    Psych.define_singleton_method(:parse_stream) { |*| raise Encoding::CompatibilityError }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: 1\n") }
+    assert_includes error.violations.map(&:code), "invalid YAML"
+  ensure
+    Psych.define_singleton_method(:parse_stream, original)
   end
 
   def test_json_string_mixes_raw_and_escaped_non_ascii

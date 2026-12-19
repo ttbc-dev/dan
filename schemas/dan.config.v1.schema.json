@@ -196,6 +196,7 @@
         "version": { "type": "integer", "minimum": 1, "maximum": 1024 },
         "argv": {
           "type": "array",
+          "prefixItems": [{ "$ref": "#/$defs/executablePath" }],
           "items": { "$ref": "#/$defs/argvElement" },
           "minItems": 1,
           "maxItems": 64
@@ -298,6 +299,13 @@
           "description": "Profile priority; null or absent means no profile-level priority."
         }
       }
+    },
+    "executablePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*/[^\\u0000-\\u001f\\u007f-\\u009f]*$",
+      "description": "argv[0]: an explicit executable path containing '/', so registration never relies on an implicit PATH search (technical-spec section 7.1)."
     },
     "argvElement": {
       "type": "string",

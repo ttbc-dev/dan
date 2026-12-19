@@ -43,7 +43,7 @@ module Dan
         stream =
           begin
             Psych.parse_stream(text)
-          rescue Psych::Exception => e
+          rescue Psych::Exception, EncodingError => e
             raise Schema::Error.new(
               Schema::Violation.new(path: ["$"], code: "invalid YAML", detail: e.message)
             )
