@@ -328,6 +328,11 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "result does not match observed edges", detail: nil)
           )
         end
+        if payload && evaluation.availability.result != availability_aggregate(observed[ident], payload.coverage)
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "availability"], code: "result does not match observed state", detail: nil)
+          )
+        end
       end
       evaluations = evaluations.freeze
 
@@ -444,6 +449,39 @@ module Dan
         :unknown
       else
         :resolved
+      end
+    end
+
+    # Deterministic availability fold over the retained observation
+    # (spec section 8): an open/draft in-flight fact or a non-open
+    # issue is BLOCKED; unobserved in-flight facts, a fact state that
+    # cannot be proven inactive, missing issue state or incomplete
+    # in-flight coverage is UNKNOWN; only an open issue with proven
+    # no-active-work and complete coverage yields AVAILABLE.
+    def self.availability_aggregate(issue, coverage)
+      outcomes = if issue.in_flight.nil?
+                   [:unknown]
+                 else
+                   issue.in_flight.map do |fact|
+                     case fact.state
+                     when "open", "draft" then :blocked
+                     when "closed", "merged" then nil
+                     else :unknown
+                     end
+                   end
+                 end
+      if issue.state.nil?
+        outcomes << :unknown
+      elsif issue.state != :open
+        outcomes << :blocked
+      end
+      outcomes << :unknown unless coverage.in_flight == :complete
+      if outcomes.include?(:blocked)
+        :blocked
+      elsif outcomes.include?(:unknown)
+        :unknown
+      else
+        :available
       end
     end
 
