@@ -1,0 +1,14 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-13-45T99:99:99Z",
+  "source": { "adapter": "github", "version": "1" },
+  "scope": [{ "host": "github.com", "repository": "opaque-repo-id" }],
+  "complete": true,
+  "issues": [],
+  "dependencies": [],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  }
+}

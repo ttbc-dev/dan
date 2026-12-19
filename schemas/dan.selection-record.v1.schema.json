@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dan.selection-record/v1",
+  "title": "dan.selection-record/v1",
+  "description": "Frozen decision-evidence contract for Dan v0.1 (technical-spec section 9). Records every evaluated issue's per-stage outcome including unselected reasons, plus the retained replay inputs: snapshot digest with ref or inline payload, effective policy with field origins and digest, caller-supplied exclusions, strategy identities/versions/effective configuration, and per-rule effective configuration (product-spec section 9). The operational envelope (timestamps, request ids, duration, environment) is separate and excluded from the selection digest. Outcome fields are closed under their result algebras: scope ELIGIBLE/INELIGIBLE/UNKNOWN, rules PASS/FAIL/UNKNOWN/SKIP, readiness READY/NOT_READY/UNKNOWN, dependency RESOLVED/BLOCKED/UNKNOWN, availability AVAILABLE/BLOCKED/UNKNOWN. The selection digest covers every field except digest itself, operational, and the embedded snapshot payload (bound via snapshot.digest instead).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "selector",
+    "snapshot",
+    "policy",
+    "scope",
+    "coverage",
+    "exclusions",
+    "strategies",
+    "evaluations",
+    "candidates",
+    "limits",
+    "digest",
+    "operational"
+  ],
+  "properties": {
+    "schema": { "const": "dan.selection-record/v1" },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "core_version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/adapter" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "core_version": { "$ref": "#/$defs/id" }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "ref", "payload"],
+      "anyOf": [
+        { "properties": { "ref": { "$ref": "#/$defs/id" } } },
+        { "properties": { "payload": { "$ref": "dan.snapshot/v1" } } }
+      ],
+      "properties": {
+        "digest": { "$ref": "#/$defs/digest" },
+        "ref": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "payload": {
+          "anyOf": [{ "type": "null" }, { "$ref": "dan.snapshot/v1" }],
+          "description": "Retained snapshot for faithful replay; semantic binding is via digest."
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "profile", "digest", "effective", "origins"],
+      "properties": {
+        "revision": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "profile": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "digest": { "$ref": "#/$defs/digest" },
+        "effective": { "$ref": "#/$defs/boundedJson" },
+        "origins": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["filter", "priority"],
+          "properties": {
+            "filter": { "$ref": "#/$defs/origin" },
+            "priority": { "$ref": "#/$defs/origin" }
+          }
+        }
+      }
+    },
+    "scope": {
+      "type": "array",
+      "items": { "$ref": "dan.snapshot/v1#/$defs/repository" },
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true
+    },
+    "coverage": { "$ref": "dan.snapshot/v1#/$defs/coverage" },
+    "exclusions": {
+      "type": "array",
+      "items": { "$ref": "dan.snapshot/v1#/$defs/issueRef" },
+      "minItems": 0,
+      "maxItems": 1024,
+      "uniqueItems": true,
+      "description": "Caller-supplied exclusions (Taisan excluded_sources) retained for replay: scoped issue identity plus optional display_number used for protocol matching (spec section 8)."
+    },
+    "strategies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/strategy" },
+      "minItems": 0,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "description": "Strategy identities, versions and effective configuration that produced the selection (product-spec section 9)."
+    },
+    "evaluations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/evaluation" },
+      "minItems": 0,
+      "maxItems": 4096
+    },
+    "candidates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/candidate" },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_candidates"],
+      "properties": {
+        "max_candidates": { "type": "integer", "minimum": 1, "maximum": 32 }
+      }
+    },
+    "digest": { "$ref": "#/$defs/digest" },
+    "operational": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "started_at",
+        "finished_at",
+        "duration_ms",
+        "request_ids",
+        "environment"
+      ],
+      "properties": {
+        "started_at": {
+          "anyOf": [{ "type": "null" }, { "$ref": "dan.snapshot/v1#/$defs/dateTime" }]
+        },
+        "finished_at": {
+          "anyOf": [{ "type": "null" }, { "$ref": "dan.snapshot/v1#/$defs/dateTime" }]
+        },
+        "duration_ms": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 }
+          ]
+        },
+        "request_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "maxItems": 64
+        },
+        "environment": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "dan.snapshot/v1#/$defs/boundedText" }
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "x-maxBytes": 512
+    },
+    "adapter": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reasonList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/id" },
+      "maxItems": 64
+    },
+    "origin": {
+      "enum": ["repository_policy", "profile", "invocation", "default"]
+    },
+    "scalar": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "number" },
+        {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$"
+        }
+      ]
+    },
+    "jsonValue": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalar" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jsonValue" },
+          "maxItems": 256
+        },
+        {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/jsonValue" },
+          "maxProperties": 256
+        }
+      ]
+    },
+    "boundedJson": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/jsonValue" },
+      "maxProperties": 256,
+      "x-maxBytes": 16384
+    },
+    "evidenceValue": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalar" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/scalar" },
+          "maxItems": 16
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/evidenceValue" },
+      "maxProperties": 16,
+      "x-maxBytes": 4096
+    },
+    "strategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "effective"],
+      "properties": {
+        "id": { "$ref": "#/$defs/adapter" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "effective": { "$ref": "#/$defs/boundedJson" }
+      }
+    },
+    "ruleEvaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "rule_version",
+        "applicability",
+        "result",
+        "reason_code",
+        "evidence",
+        "config"
+      ],
+      "properties": {
+        "rule_id": { "$ref": "#/$defs/id" },
+        "rule_version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "applicability": { "enum": ["APPLICABLE", "NOT_APPLICABLE", "UNKNOWN"] },
+        "result": { "enum": ["PASS", "FAIL", "UNKNOWN", "SKIP"] },
+        "reason_code": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "evidence": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/evidence" }]
+        },
+        "config": { "$ref": "#/$defs/boundedJson" }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issue",
+        "scope",
+        "readiness",
+        "dependency",
+        "availability",
+        "priority",
+        "selected"
+      ],
+      "properties": {
+        "issue": { "$ref": "dan.snapshot/v1#/$defs/issueRef" },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "reasons"],
+          "properties": {
+            "result": { "enum": ["ELIGIBLE", "INELIGIBLE", "UNKNOWN"] },
+            "reasons": { "$ref": "#/$defs/reasonList" }
+          }
+        },
+        "readiness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "rules"],
+          "properties": {
+            "outcome": { "enum": ["READY", "NOT_READY", "UNKNOWN"] },
+            "rules": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/ruleEvaluation" },
+              "maxItems": 64
+            }
+          }
+        },
+        "dependency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "reasons", "blockers"],
+          "properties": {
+            "result": { "enum": ["RESOLVED", "BLOCKED", "UNKNOWN"] },
+            "reasons": { "$ref": "#/$defs/reasonList" },
+            "blockers": {
+              "type": "array",
+              "items": { "$ref": "dan.snapshot/v1#/$defs/issueIdentity" },
+              "maxItems": 256
+            }
+          }
+        },
+        "availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "reasons"],
+          "properties": {
+            "result": { "enum": ["AVAILABLE", "BLOCKED", "UNKNOWN"] },
+            "reasons": { "$ref": "#/$defs/reasonList" }
+          }
+        },
+        "priority": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tier", "rule_index", "predicate_unknown"],
+          "properties": {
+            "tier": {
+              "anyOf": [
+                { "type": "null" },
+                { "type": "integer", "minimum": 0, "maximum": 255 }
+              ]
+            },
+            "rule_index": {
+              "anyOf": [
+                { "type": "null" },
+                { "type": "integer", "minimum": 0, "maximum": 255 }
+              ]
+            },
+            "predicate_unknown": { "type": "boolean" }
+          }
+        },
+        "selected": { "type": "boolean" }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "issue", "display_number", "tier"],
+      "properties": {
+        "repository": { "$ref": "dan.snapshot/v1#/$defs/repository" },
+        "issue": { "$ref": "#/$defs/id" },
+        "display_number": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 }
+          ]
+        },
+        "tier": { "type": "integer", "minimum": 0, "maximum": 255 }
+      }
+    }
+  }
+}

@@ -1,0 +1,261 @@
+{
+  "schema": "dan.selection-record/v1",
+  "selector": {
+    "id": "dan",
+    "version": 1,
+    "core_version": "0.1.0"
+  },
+  "snapshot": {
+    "digest": "55da03cd92d04c3b435812868acc8c8b7b4aa6c2e1ef402733bfd991b6d20525",
+    "ref": "snapshots/2026-12-18-minimal.json",
+    "payload": {
+      "schema": "dan.snapshot/v1",
+      "observed_at": "2026-12-18T00:00:00Z",
+      "source": {
+        "adapter": "github",
+        "version": "1"
+      },
+      "scope": [
+        {
+          "host": "github.com",
+          "repository": "opaque-repo-id"
+        }
+      ],
+      "complete": true,
+      "issues": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "opaque-repo-id"
+          },
+          "issue": "I_kwDO_sel1",
+          "display_number": 21,
+          "revision": "rev-2001",
+          "content_digest": "c1d2e3f4a5b6c1d2e3f4a5b6c1d2e3f4a5b6c1d2e3f4a5b6c1d2e3f4a5b6c1d2",
+          "title": "Selected issue",
+          "body": "Body for selected issue.",
+          "labels": [],
+          "milestone": null,
+          "state": "open",
+          "state_reason": null,
+          "created_at": "2026-12-10T00:00:00Z",
+          "updated_at": "2026-12-18T00:00:00Z",
+          "in_flight": []
+        },
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "opaque-repo-id"
+          },
+          "issue": "I_kwDO_sel2",
+          "display_number": 22,
+          "revision": null,
+          "content_digest": null,
+          "title": "Unselected issue",
+          "body": "Body for unselected issue.",
+          "labels": [],
+          "milestone": null,
+          "state": "open",
+          "state_reason": null,
+          "created_at": "2026-12-10T00:00:00Z",
+          "updated_at": "2026-12-18T00:00:00Z",
+          "in_flight": null
+        }
+      ],
+      "dependencies": [
+        {
+          "source": {
+            "repository": {
+              "host": "github.com",
+              "repository": "opaque-repo-id"
+            },
+            "issue": "I_kwDO_sel2"
+          },
+          "target": null,
+          "target_ref": "other-owner/other-repo#55",
+          "origin": "markdown_section:Dependencies"
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      }
+    }
+  },
+  "policy": {
+    "revision": "policy-7",
+    "profile": "milestone",
+    "digest": "ef76350b6b03a51292b83773441d0583a210b6b6623f45f5bb1b04f93e13b6f1",
+    "effective": {
+      "filter": {
+        "milestone": "v0.5"
+      },
+      "priority": {
+        "rules": [
+          {
+            "label": "severity:critical"
+          }
+        ]
+      }
+    },
+    "origins": {
+      "filter": "profile",
+      "priority": "profile"
+    }
+  },
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "opaque-repo-id"
+    }
+  ],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  },
+  "exclusions": [],
+  "strategies": [
+    {
+      "id": "markdown-section",
+      "version": 1,
+      "effective": {
+        "section": "Dependencies"
+      }
+    }
+  ],
+  "evaluations": [
+    {
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "opaque-repo-id"
+        },
+        "issue": "I_kwDO_sel1",
+        "display_number": 21
+      },
+      "scope": {
+        "result": "ELIGIBLE",
+        "reasons": []
+      },
+      "readiness": {
+        "outcome": "READY",
+        "rules": [
+          {
+            "rule_id": "builtin/required_section",
+            "rule_version": 1,
+            "applicability": "APPLICABLE",
+            "result": "PASS",
+            "reason_code": "section_present",
+            "evidence": {
+              "section": "Acceptance Criteria"
+            },
+            "config": {
+              "section": "Acceptance Criteria"
+            }
+          },
+          {
+            "rule_id": "builtin/non_empty_section",
+            "rule_version": 1,
+            "applicability": "NOT_APPLICABLE",
+            "result": "SKIP",
+            "reason_code": "label_absent",
+            "evidence": null,
+            "config": {}
+          }
+        ]
+      },
+      "dependency": {
+        "result": "RESOLVED",
+        "reasons": [],
+        "blockers": []
+      },
+      "availability": {
+        "result": "AVAILABLE",
+        "reasons": []
+      },
+      "priority": {
+        "tier": 0,
+        "rule_index": 0,
+        "predicate_unknown": false
+      },
+      "selected": true
+    },
+    {
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "opaque-repo-id"
+        },
+        "issue": "I_kwDO_sel2",
+        "display_number": 22
+      },
+      "scope": {
+        "result": "ELIGIBLE",
+        "reasons": []
+      },
+      "readiness": {
+        "outcome": "NOT_READY",
+        "rules": [
+          {
+            "rule_id": "builtin/required_section",
+            "rule_version": 1,
+            "applicability": "APPLICABLE",
+            "result": "FAIL",
+            "reason_code": "section_missing",
+            "evidence": {
+              "section": "Acceptance Criteria"
+            },
+            "config": {
+              "section": "Acceptance Criteria"
+            }
+          }
+        ]
+      },
+      "dependency": {
+        "result": "UNKNOWN",
+        "reasons": [
+          "dependency_coverage_incomplete"
+        ],
+        "blockers": []
+      },
+      "availability": {
+        "result": "UNKNOWN",
+        "reasons": [
+          "in_flight_unobserved"
+        ]
+      },
+      "priority": {
+        "tier": null,
+        "rule_index": null,
+        "predicate_unknown": false
+      },
+      "selected": false
+    }
+  ],
+  "candidates": [
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "opaque-repo-id"
+      },
+      "issue": "I_kwDO_sel1",
+      "display_number": 21,
+      "tier": 0
+    }
+  ],
+  "limits": {
+    "max_candidates": 8
+  },
+  "digest": "99cc23efdc2477592baefa50d45dada108ac601a91d276a76e675c70dd8788aa",
+  "operational": {
+    "started_at": "2026-12-18T00:00:01Z",
+    "finished_at": "2026-12-18T00:00:02Z",
+    "duration_ms": 800,
+    "request_ids": [
+      "gh-req-abc123"
+    ],
+    "environment": "macos-arm64/cruby-4.0.10"
+  }
+}
