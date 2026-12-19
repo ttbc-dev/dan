@@ -170,8 +170,18 @@ class TestPolicyDataSource < Minitest::Test
     refute_nil doc
   end
 
+  def test_yaml_float_grammar_matches_json_forms
+    doc = Dan::Policy::DataSource.load_yaml("a: 1e3\nb: !!float 1e3\nc: .5\nd: 1.\n")
+    assert_equal 1000.0, doc["a"]
+    assert_equal 1000.0, doc["b"]
+    assert_equal ".5", doc["c"]
+    assert_equal "1.", doc["d"]
+
+    assert_equal 1000.0, Dan::Policy::DataSource.load_json('{"a": 1e3}')["a"]
+  end
+
   def test_non_finite_numbers_rejected
-    ["a: 1.0e9999\n", "a: -1.0e9999\n", "a: !!float 1.0e9999\n"].each do |src|
+    ["a: 1e9999\n", "a: 1.0e9999\n", "a: -1.0e9999\n", "a: !!float 1.0e9999\n"].each do |src|
       error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
         Dan::Policy::DataSource.load_yaml(src)
       end
