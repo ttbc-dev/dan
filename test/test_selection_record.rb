@@ -23,6 +23,94 @@ class TestSelectionRecord < Minitest::Test
     assert_equal rec.snapshot.payload.digest, rec.snapshot.digest
   end
 
+  def test_record_retains_replay_inputs
+    rec = decode("selection-record.json")
+    assert_empty rec.exclusions
+    assert_equal 1, rec.strategies.size
+    strategy = rec.strategies.first
+    assert_equal "markdown-section", strategy.id
+    assert_equal 1, strategy.version
+    assert_equal({ "section" => "Dependencies" }, strategy.effective)
+    assert_equal(
+      { "section" => "Acceptance Criteria" },
+      rec.evaluations.first.readiness.rules.first.config
+    )
+  end
+
+  def test_rejects_record_missing_replay_inputs
+    %w[exclusions strategies].each do |key|
+      data = fixture("selection-record.json")
+      data.delete(key)
+      data["digest"] = semantic_digest(data)
+      error = assert_raises(Dan::Schema::Error, "#{key} removal was not rejected") do
+        Dan::Domain::Loader.record(data)
+      end
+      assert_includes error.message, "missing required key"
+    end
+
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["readiness"]["rules"][0].delete("config")
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "missing required key"
+  end
+
+  def test_rejects_unknown_top_level_key
+    data = fixture("selection-record.json")
+    data["debug"] = {}
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "unknown key"
+  end
+
+  def test_rejects_unblocked_excluded_issue
+    # An exclusion by scoped identity must surface as BLOCKED —
+    # excluded_sources always block regardless of rank (spec section 8).
+    data = fixture("selection-record.json")
+    data["exclusions"] = [
+      { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+        "issue" => "I_kwDO_sel2", "display_number" => nil }
+    ]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "caller exclusion"
+
+    # A matching non-null display_number within the same scoped
+    # repository is the other protocol match form.
+    data = fixture("selection-record.json")
+    data["exclusions"] = [
+      { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+        "issue" => "I_kwDO_other", "display_number" => 22 }
+    ]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "caller exclusion"
+  end
+
+  def test_accepts_blocked_excluded_issue
+    data = fixture("selection-record.json")
+    data["exclusions"] = [
+      { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+        "issue" => "I_kwDO_sel2", "display_number" => nil }
+    ]
+    data["evaluations"][1]["availability"]["result"] = "BLOCKED"
+    data["evaluations"][1]["availability"]["reasons"] = ["caller_exclusion"]
+    data["digest"] = semantic_digest(data)
+    rec = Dan::Domain::Loader.record(data)
+    assert_equal :blocked, rec.evaluations[1].availability.result
+  end
+
+  def test_rejects_exclusion_outside_declared_scope
+    data = fixture("selection-record.json")
+    data["exclusions"] = [
+      { "repository" => { "host" => "github.com", "repository" => "other-repo" },
+        "issue" => "I_kwDO_x", "display_number" => nil }
+    ]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "outside declared scope"
+  end
+
   def test_record_retains_unselected_outcomes
     rec = decode("selection-record.json")
     assert_equal 2, rec.evaluations.size
@@ -182,7 +270,7 @@ class TestSelectionRecord < Minitest::Test
       {
         "rule_id" => "builtin/non_empty_section", "rule_version" => 1,
         "applicability" => "NOT_APPLICABLE", "result" => "SKIP",
-        "reason_code" => "label_absent", "evidence" => nil
+        "reason_code" => "label_absent", "evidence" => nil, "config" => {}
       }
     ]
     data["digest"] = semantic_digest(data)
@@ -420,7 +508,8 @@ class TestSelectionRecord < Minitest::Test
       {
         "rule_id" => "builtin/required_section", "rule_version" => 1,
         "applicability" => "APPLICABLE", "result" => "PASS",
-        "reason_code" => "section_present", "evidence" => nil
+        "reason_code" => "section_present", "evidence" => nil,
+        "config" => { "section" => "Acceptance Criteria" }
       }
     ]
     entry["dependency"]["result"] = "RESOLVED"
