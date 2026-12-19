@@ -224,4 +224,66 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, { "a" => "x", "b" => "y", "c" => "z" })
     refute valid?(schema, { "a" => { "b" => { "c" => 1 } } })
   end
+
+  def test_external_ref_documents_are_resolved_once
+    calls = Hash.new(0)
+    other = { "$defs" => { "thing" => { "type" => "integer" } } }
+    schema = {
+      "type" => "object",
+      "properties" => { "x" => { "$ref" => "other#/$defs/thing" } },
+      "additionalProperties" => { "$ref" => "other" }
+    }
+    validator = Dan::Schema::Validator.new(schema) do |id|
+      calls[id] += 1
+      id == "other" ? other : nil
+    end
+    data = { "x" => 1, "a" => 2, "b" => 3, "c" => 4 }
+    assert_empty validator.errors_for(data)
+    assert_equal 1, calls["other"]
+  end
+
+  def test_depth_counts_data_nesting_not_schema_hops
+    schema = {
+      "$defs" => {
+        "node" => {
+          "anyOf" => [
+            { "type" => "string" },
+            { "type" => "array", "items" => { "$ref" => "#/$defs/node" }, "maxItems" => 4 }
+          ]
+        }
+      },
+      "$ref" => "#/$defs/node"
+    }
+    deep = "leaf"
+    20.times { deep = [deep] }
+    assert valid?(schema, deep)
+
+    too_deep = "leaf"
+    (Dan::Schema::Validator::MAX_DEPTH + 1).times { too_deep = [too_deep] }
+    refute valid?(schema, too_deep)
+  end
+
+  def test_cyclic_schema_reference_is_bounded
+    schema = {
+      "$defs" => {
+        "a" => { "$ref" => "#/$defs/b" },
+        "b" => { "$ref" => "#/$defs/a" }
+      },
+      "$ref" => "#/$defs/a"
+    }
+    errors = validate(schema, 1)
+    assert errors.any? { |v| v.code == "schema reference chain too deep" },
+      "expected a bounded reference-cycle violation, got #{errors.inspect}"
+  end
+
+  def test_anyof_failures_respect_error_cap
+    branch = {
+      "type" => "object",
+      "required" => (1..100).map { |i| "k#{i}" },
+      "additionalProperties" => false
+    }
+    errors = validate({ "anyOf" => [branch, branch] }, {})
+    refute_empty errors
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
 end

@@ -45,13 +45,15 @@ module Dan
         @root = schema
         @resolver = resolver || ->(_id) { nil }
         @patterns = {}
+        @docs = {}
+        @refs = {}
       end
 
       # Returns an array of Violation objects; empty means the document
       # is structurally valid.
       def errors_for(data)
         errors = []
-        check(data, @root, ["$"], 0, errors, @root)
+        check(data, @root, ["$"], 0, errors, @root, 0)
         errors
       end
 
@@ -61,7 +63,11 @@ module Dan
 
       private
 
-      def check(data, schema, path, depth, errors, doc)
+      # depth counts JSON data nesting only (descent into properties,
+      # items, additional values). ref_chain counts consecutive $ref
+      # hops at the same data node so cyclic or long schema references
+      # fail closed instead of recursing without bound.
+      def check(data, schema, path, depth, errors, doc, ref_chain)
         return if errors.size >= MAX_ERRORS
 
         if depth > MAX_DEPTH
@@ -75,12 +81,16 @@ module Dan
         end
 
         if (ref = schema["$ref"])
+          if ref_chain >= MAX_DEPTH
+            errors << Violation.new(path: path, code: "schema reference chain too deep", detail: MAX_DEPTH)
+            return
+          end
           new_doc, target = resolve_ref(ref, doc)
           if target.nil?
             errors << Violation.new(path: path, code: "unresolvable schema reference", detail: ref)
             return
           end
-          check(data, target, path, depth + 1, errors, new_doc)
+          check(data, target, path, depth, errors, new_doc, ref_chain + 1)
         end
 
         if schema.key?("const") && data != schema["const"]
@@ -92,15 +102,19 @@ module Dan
         end
 
         if (all = schema["allOf"])
-          all.each { |sub| check(data, sub, path, depth + 1, errors, doc) }
+          all.each { |sub| check(data, sub, path, depth, errors, doc, ref_chain) }
         end
 
         if (any = schema["anyOf"])
-          branches = any.map { |sub| sub_errors(data, sub, depth, doc) }
+          branches = any.map { |sub| sub_errors(data, sub, depth, ref_chain, doc) }
           if branches.all?(&:any?)
             errors << Violation.new(path: path, code: "does not match any allowed alternative", detail: nil)
             branches.each do |nested|
+              break if errors.size >= MAX_ERRORS
+
               nested.each do |v|
+                break if errors.size >= MAX_ERRORS
+
                 errors << v.with(path: path + v.path[1..])
               end
             end
@@ -108,7 +122,7 @@ module Dan
         end
 
         if (one = schema["oneOf"])
-          matched = one.count { |sub| sub_errors(data, sub, depth, doc).empty? }
+          matched = one.count { |sub| sub_errors(data, sub, depth, ref_chain, doc).empty? }
           unless matched == 1
             code = matched.zero? ? "matches no alternative, expected exactly one"
                                  : "matches more than one alternative, expected exactly one"
@@ -145,9 +159,9 @@ module Dan
         end
       end
 
-      def sub_errors(data, schema, depth, doc)
+      def sub_errors(data, schema, depth, ref_chain, doc)
         errors = []
-        check(data, schema, ["$"], depth + 1, errors, doc)
+        check(data, schema, ["$"], depth, errors, doc, ref_chain)
         errors
       end
 
@@ -171,10 +185,19 @@ module Dan
       # Returns [document_root, target_schema]. A local "#/..." pointer
       # resolves within the current document; an external "schema-id" or
       # "schema-id#/..." ref switches the document so local refs inside it
-      # keep resolving against the referenced document.
+      # keep resolving against the referenced document. Each document id
+      # reaches the resolver once and each (ref, context document) pair
+      # resolves once, so data volume cannot multiply document loads.
       def resolve_ref(ref, doc)
+        key = [ref, doc.object_id]
+        return @refs[key] if @refs.key?(key)
+
+        @refs[key] = resolve_ref_uncached(ref, doc)
+      end
+
+      def resolve_ref_uncached(ref, doc)
         doc_id, _sep, pointer = ref.partition("#")
-        target_doc = doc_id.empty? ? doc : @resolver.call(doc_id)
+        target_doc = doc_id.empty? ? doc : external_document(doc_id)
         return [doc, nil] if target_doc.nil?
         return [target_doc, target_doc] if pointer.empty?
 
@@ -184,6 +207,12 @@ module Dan
           node[key.gsub("~1", "/").gsub("~0", "~")]
         end
         [target_doc, target]
+      end
+
+      def external_document(doc_id)
+        return @docs[doc_id] if @docs.key?(doc_id)
+
+        @docs[doc_id] = @resolver.call(doc_id)
       end
 
       def type_match?(data, type)
@@ -230,11 +259,11 @@ module Dan
           return if errors.size >= MAX_ERRORS
 
           if props.key?(key)
-            check(value, props[key], path + [key], depth + 1, errors, doc)
+            check(value, props[key], path + [key], depth + 1, errors, doc, 0)
           elsif additional == false
             errors << Violation.new(path: path + [key], code: "unknown key", detail: nil)
           elsif additional.is_a?(Hash)
-            check(value, additional, path + [key], depth + 1, errors, doc)
+            check(value, additional, path + [key], depth + 1, errors, doc, 0)
           end
         end
       end
@@ -264,7 +293,7 @@ module Dan
           data.each_with_index do |item, i|
             return if errors.size >= MAX_ERRORS
 
-            check(item, items, path + [i], depth + 1, errors, doc)
+            check(item, items, path + [i], depth + 1, errors, doc, 0)
           end
         end
       end
