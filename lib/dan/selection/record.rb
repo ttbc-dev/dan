@@ -11,6 +11,11 @@ module Dan
     # faithful replay. A digest alone is not a replay artifact.
     SnapshotBinding = Data.define(:digest, :ref, :payload)
 
+    # Strategy identity retained for replay: adapter-style id, version
+    # and the effective configuration it ran with (product-spec section
+    # 9: "Strategy identities, versions, effective configuration").
+    StrategyBinding = Data.define(:id, :version, :effective)
+
     # Which layer resolved each selection-policy field (spec section 5).
     FieldOrigins = Data.define(:filter, :priority)
 
@@ -20,9 +25,12 @@ module Dan
     PolicyBinding = Data.define(:revision, :profile, :digest, :effective, :origins)
 
     # One rule's recorded evaluation: applicability decided separately
-    # from the rule outcome (spec section 7).
+    # from the rule outcome (spec section 7). config retains the rule's
+    # effective configuration for faithful reproduction (product-spec
+    # section 9).
     RuleEvaluation = Data.define(
-      :rule_id, :rule_version, :applicability, :result, :reason_code, :evidence
+      :rule_id, :rule_version, :applicability, :result, :reason_code, :evidence,
+      :config
     )
 
     # A stage outcome plus ordered reason codes.
@@ -58,8 +66,8 @@ module Dan
     # semantic (digests, outcomes, retained inputs) with a separate
     # operational envelope.
     Record = Data.define(
-      :selector, :snapshot, :policy, :scope, :coverage, :evaluations,
-      :candidates, :limits, :digest, :operational
+      :selector, :snapshot, :policy, :scope, :coverage, :exclusions,
+      :strategies, :evaluations, :candidates, :limits, :digest, :operational
     ) do
       def self.schema_id = "dan.selection-record/v1"
       def self.digest_prefix = "dan.selection-record/v1:"
@@ -67,6 +75,9 @@ module Dan
       # Canonical semantic document: the record minus the declared digest,
       # the operational envelope and the embedded snapshot payload bytes
       # (the payload is bound semantically through snapshot.digest).
+      # Retained replay inputs — exclusions, strategies and per-rule
+      # config — stay in the document: spec section 9 binds the selection
+      # digest to every semantic field, and replay requires them.
       def semantic_h
         doc = to_h
         doc.delete("digest")
@@ -108,6 +119,14 @@ module Dan
             "dependencies" => Domain::Results.lower(coverage.dependencies),
             "in_flight" => Domain::Results.lower(coverage.in_flight)
           },
+          "exclusions" => exclusions.map { |ref| ref_h(ref) },
+          "strategies" => strategies.map do |strategy|
+            {
+              "id" => strategy.id,
+              "version" => strategy.version,
+              "effective" => strategy.effective
+            }
+          end,
           "evaluations" => evaluations.map { |entry| evaluation_h(entry) },
           "candidates" => candidates.map do |candidate|
             ref_h(candidate.issue).merge("tier" => candidate.tier)
@@ -139,7 +158,8 @@ module Dan
                 "applicability" => Domain::Results.wire(rule.applicability),
                 "result" => Domain::Results.wire(rule.result),
                 "reason_code" => rule.reason_code,
-                "evidence" => rule.evidence
+                "evidence" => rule.evidence,
+                "config" => rule.config
               }
             end
           },
@@ -219,6 +239,18 @@ module Dan
       observed = {}
       payload&.issues&.each { |issue| observed[issue.identity] = issue }
       observed.freeze
+
+      exclusions = data["exclusions"].each_with_index.map do |entry, index|
+        ref = Domain::Loader.decode_issue_ref(entry)
+        Domain::Loader.in_scope!(ref.identity.repository, scope_keys, ["exclusions", index])
+        ref
+      end.freeze
+
+      strategies = data["strategies"].map do |entry|
+        StrategyBinding.new(
+          id: entry["id"], version: entry["version"], effective: entry["effective"]
+        )
+      end.freeze
 
       pol = data["policy"]
       origins = pol["origins"]
@@ -327,6 +359,21 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "priority"], code: "matched rule recorded for an unknown predicate", detail: nil)
           )
         end
+        # Taisan excluded_sources always block, regardless of rank —
+        # matched by scoped identity or by a non-null display_number in
+        # the same repository (spec section 8). An excluded issue can
+        # only be recorded BLOCKED.
+        excluded = exclusions.any? do |exc|
+          exc.identity == ident ||
+            (!exc.display_number.nil? &&
+              exc.identity.repository == ident.repository &&
+              exc.display_number == issue_ref.display_number)
+        end
+        if excluded && evaluation.availability.result != :blocked
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "availability"], code: "caller exclusion not reflected as blocked", detail: ident.issue)
+          )
+        end
         if evaluation.readiness.outcome != readiness_aggregate(evaluation.readiness.rules)
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "readiness"], code: "outcome does not match recorded rule results", detail: nil)
@@ -352,7 +399,7 @@ module Dan
             )
           end
         end
-        if payload && evaluation.availability.result != availability_aggregate(observed[ident], payload.coverage)
+        if payload && evaluation.availability.result != availability_aggregate(observed[ident], payload.coverage, excluded)
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "availability"], code: "result does not match observed state", detail: nil)
           )
@@ -393,6 +440,8 @@ module Dan
         policy: policy,
         scope: scope,
         coverage: coverage,
+        exclusions: exclusions,
+        strategies: strategies,
         evaluations: evaluations,
         candidates: candidates,
         limits: Limits.new(max_candidates: data["limits"]["max_candidates"]),
@@ -491,12 +540,16 @@ module Dan
     end
 
     # Deterministic availability fold over the retained observation
-    # (spec section 8): an open/draft in-flight fact or a non-open
-    # issue is BLOCKED; unobserved in-flight facts, a fact state that
-    # cannot be proven inactive, missing issue state or incomplete
-    # in-flight coverage is UNKNOWN; only an open issue with proven
-    # no-active-work and complete coverage yields AVAILABLE.
-    def self.availability_aggregate(issue, coverage)
+    # (spec section 8): a caller exclusion or an open/draft in-flight
+    # fact or a non-open issue is BLOCKED — exclusions are definite
+    # caller facts that block regardless of missing observations;
+    # unobserved in-flight facts, a fact state that cannot be proven
+    # inactive, missing issue state or incomplete in-flight coverage is
+    # UNKNOWN; only an open issue with proven no-active-work and
+    # complete coverage yields AVAILABLE.
+    def self.availability_aggregate(issue, coverage, excluded)
+      return :blocked if excluded
+
       outcomes = if issue.in_flight.nil?
                    [:unknown]
                  else
@@ -530,7 +583,8 @@ module Dan
         applicability: Domain::Results.outcome(entry["applicability"]),
         result: Domain::Results.outcome(entry["result"]),
         reason_code: entry["reason_code"],
-        evidence: entry["evidence"]
+        evidence: entry["evidence"],
+        config: entry["config"]
       )
     end
   end

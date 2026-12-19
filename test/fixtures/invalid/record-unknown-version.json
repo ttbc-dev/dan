@@ -1,25 +1,57 @@
 {
-  "schema": "dan.selection-record/v2",
-  "selector": { "id": "dan", "version": 1, "core_version": "0.1.0" },
-  "snapshot": { "digest": "0caa04d1056a3ff6e1fbb9f2f0bc70e4d39a6a1e8fb3b7a4cf20e9d6f8a04d1e", "ref": null, "payload": null },
-  "policy": {
-    "revision": null,
-    "profile": null,
-    "digest": "0caa04d1056a3ff6e1fbb9f2f0bc70e4d39a6a1e8fb3b7a4cf20e9d6f8a04d1e",
-    "effective": {},
-    "origins": { "filter": "default", "priority": "default" }
-  },
-  "scope": [{ "host": "github.com", "repository": "opaque-repo-id" }],
-  "coverage": { "issues": "complete", "dependencies": "complete", "in_flight": "complete" },
-  "evaluations": [],
-  "candidates": [],
-  "limits": { "max_candidates": 8 },
+ "schema": "dan.selection-record/v2",
+ "selector": {
+  "id": "dan",
+  "version": 1,
+  "core_version": "0.1.0"
+ },
+ "snapshot": {
   "digest": "0caa04d1056a3ff6e1fbb9f2f0bc70e4d39a6a1e8fb3b7a4cf20e9d6f8a04d1e",
-  "operational": {
-    "started_at": null,
-    "finished_at": null,
-    "duration_ms": null,
-    "request_ids": [],
-    "environment": null
+  "ref": null,
+  "payload": null
+ },
+ "policy": {
+  "revision": null,
+  "profile": null,
+  "digest": "0caa04d1056a3ff6e1fbb9f2f0bc70e4d39a6a1e8fb3b7a4cf20e9d6f8a04d1e",
+  "effective": {},
+  "origins": {
+   "filter": "default",
+   "priority": "default"
   }
+ },
+ "scope": [
+  {
+   "host": "github.com",
+   "repository": "opaque-repo-id"
+  }
+ ],
+ "coverage": {
+  "issues": "complete",
+  "dependencies": "complete",
+  "in_flight": "complete"
+ },
+ "exclusions": [],
+ "strategies": [
+  {
+   "id": "markdown-section",
+   "version": 1,
+   "effective": {
+    "section": "Dependencies"
+   }
+  }
+ ],
+ "evaluations": [],
+ "candidates": [],
+ "limits": {
+  "max_candidates": 8
+ },
+ "digest": "0caa04d1056a3ff6e1fbb9f2f0bc70e4d39a6a1e8fb3b7a4cf20e9d6f8a04d1e",
+ "operational": {
+  "started_at": null,
+  "finished_at": null,
+  "duration_ms": null,
+  "request_ids": [],
+  "environment": null
+ }
 }

@@ -115,6 +115,16 @@
     "dependencies": "complete",
     "in_flight": "complete"
   },
+  "exclusions": [],
+  "strategies": [
+    {
+      "id": "markdown-section",
+      "version": 1,
+      "effective": {
+        "section": "Dependencies"
+      }
+    }
+  ],
   "evaluations": [
     {
       "issue": {
@@ -140,6 +150,9 @@
             "reason_code": "section_present",
             "evidence": {
               "section": "Acceptance Criteria"
+            },
+            "config": {
+              "section": "Acceptance Criteria"
             }
           },
           {
@@ -148,7 +161,8 @@
             "applicability": "NOT_APPLICABLE",
             "result": "SKIP",
             "reason_code": "label_absent",
-            "evidence": null
+            "evidence": null,
+            "config": {}
           }
         ]
       },
@@ -192,6 +206,9 @@
             "reason_code": "section_missing",
             "evidence": {
               "section": "Acceptance Criteria"
+            },
+            "config": {
+              "section": "Acceptance Criteria"
             }
           }
         ]
@@ -231,7 +248,7 @@
   "limits": {
     "max_candidates": 8
   },
-  "digest": "f6760af42b413cb6e21b54eae904825a7f2e867894cf3c1a5073ec33e57837b4",
+  "digest": "99cc23efdc2477592baefa50d45dada108ac601a91d276a76e675c70dd8788aa",
   "operational": {
     "started_at": "2026-12-18T00:00:01Z",
     "finished_at": "2026-12-18T00:00:02Z",
