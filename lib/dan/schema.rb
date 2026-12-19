@@ -13,7 +13,8 @@ module Dan
     FILES = {
       "dan.snapshot/v1" => "dan.snapshot.v1.schema.json",
       "dan.rule/v1" => "dan.rule.v1.schema.json",
-      "dan.selection-record/v1" => "dan.selection-record.v1.schema.json"
+      "dan.selection-record/v1" => "dan.selection-record.v1.schema.json",
+      "dan.config/v1" => "dan.config.v1.schema.json"
     }.freeze
 
     # Reads and parses a frozen schema document. Raises Schema::Error when
@@ -45,6 +46,20 @@ module Dan
       return if violations.empty?
 
       raise Error.new(violations, schema_id)
+    end
+
+    # Validates a document fragment against any resolvable reference —
+    # "dan.config/v1#/$defs/condition" — used for invocation-supplied
+    # values that reuse a $defs sub-schema rather than a whole document.
+    def self.check_ref(ref, data)
+      Validator.new({ "$ref" => ref }) { |ref_id| document(ref_id) }.errors_for(data)
+    end
+
+    def self.assert_ref!(ref, data)
+      violations = check_ref(ref, data)
+      return if violations.empty?
+
+      raise Error.new(violations, ref)
     end
   end
 end

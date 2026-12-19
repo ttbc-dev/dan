@@ -25,11 +25,12 @@ module Dan
     # Bounded JSON Schema (draft 2020-12 subset) validator enforcing the
     # frozen dan contracts. Supported keywords: $ref (local JSON pointer or
     # another registered schema id), $defs, type, properties, required,
-    # additionalProperties, maxProperties, items, minItems, maxItems,
-    # uniqueItems, enum, const, pattern, minLength, maxLength, minimum,
-    # maximum, anyOf, allOf, oneOf, format "date-time" (normalized UTC
-    # RFC3339), and the extension keyword x-maxBytes (canonical UTF-8 byte
-    # bound on any node; Taisan-style byte bounds are receiver-enforced).
+    # additionalProperties, propertyNames, maxProperties, items, minItems,
+    # maxItems, uniqueItems, enum, const, pattern, minLength, maxLength,
+    # minimum, maximum, anyOf, allOf, oneOf, format "date-time" (normalized
+    # UTC RFC3339), and the extension keyword x-maxBytes (canonical UTF-8
+    # byte bound on any node; Taisan-style byte bounds are
+    # receiver-enforced).
     class Validator
       MAX_DEPTH = 32
       MAX_ERRORS = 64
@@ -268,6 +269,14 @@ module Dan
         # scanning its members only multiplies work past the bound —
         # the same reason check_array skips uniqueItems/item descent.
         return if max && data.size > max
+
+        if (names = schema["propertyNames"])
+          data.each_key do |key|
+            return if errors.size >= MAX_ERRORS
+
+            check(key, names, path + [key], depth + 1, errors, doc, 0)
+          end
+        end
 
         additional = schema["additionalProperties"]
         data.each do |key, value|

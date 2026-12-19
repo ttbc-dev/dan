@@ -1,0 +1,6 @@
+schema: !!str dan.config/v1
+repository_policy:
+  readiness:
+    rules: !!int forty-two
+    allow_empty: true
+selection_profiles: {}

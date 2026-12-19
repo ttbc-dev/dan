@@ -1,0 +1,92 @@
+# dan.config/v1 — complete executable example
+# Validate with: ruby exe/dan validate-config docs/dan.config.example.yaml
+#
+# repository_policy is the non-overridable base: standing exclusions,
+# mandatory readiness rules, dependency extraction strategies, the
+# availability policy and custom-rule registrations.
+schema: dan.config/v1
+repository_policy:
+  exclusions:
+    labels:
+      - status:blocked
+      - type:meta
+    issues: []
+  readiness:
+    allow_empty: false
+    rules:
+      - type: builtin/required_section
+        version: 1
+        params:
+          section: Acceptance Criteria
+        when: ~
+      - type: builtin/non_empty_section
+        version: 1
+        params:
+          section: Steps to Reproduce
+        when:
+          label: type:bug
+      - type: builtin/decisions_resolved
+        version: 1
+        params:
+          section: Decisions required
+          allow_missing: true
+          require_rationale: true
+        when:
+          label: type:feature
+      # Readiness entries reference registered custom rules by id+version.
+      - type: custom/design-approved
+        version: 1
+        params:
+          artifact: design.md
+        when:
+          label: type:feature
+  dependencies:
+    strategies:
+      - type: github_native
+      - type: markdown_section
+        section: Dependencies
+        absent: unknown
+    completed_state_reasons:
+      - completed
+  availability:
+    selectable_states:
+      - open
+  custom_rules:
+    - id: custom/design-approved
+      version: 1
+      argv:
+        - /opt/rules/design-check
+        - --strict
+      env_allowlist:
+        - RULES_HOME
+      inputs:
+        - labels
+        - milestone
+      limits:
+        max_request_bytes: 65536
+        max_response_bytes: 65536
+        max_wall_ms: 30000
+        max_stderr_bytes: 8192
+selection_profiles:
+  milestone:
+    filter:
+      milestone: v0.5
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+        - when:
+            label: type:bug
+      order_by:
+        field: created_at
+        direction: asc
+  bug-fix:
+    filter:
+      label: type:bug
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+      order_by:
+        field: created_at
+        direction: asc

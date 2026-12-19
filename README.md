@@ -92,6 +92,7 @@ GitHub-hosted runners — the runner is selected from repository visibility.
 | --- | --- |
 | 0 | success |
 | 64 | usage error / unknown command |
+| 65 | invalid configuration (`validate-config`) |
 | 69 | recognized but not implemented yet |
 
 ## License

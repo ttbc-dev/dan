@@ -1,0 +1,8 @@
+{
+  "schema": "dan.config/v1",
+  "repository_policy": {
+    "readiness": { "rules": [], "allow_empty": true }
+  },
+  "selection_profiles": {},
+  "surprise": true
+}
