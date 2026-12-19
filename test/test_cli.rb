@@ -3,6 +3,7 @@
 require_relative "test_helper"
 require "open3"
 require "rbconfig"
+require "timeout"
 
 class TestCli < Minitest::Test
   EXE = File.expand_path("../exe/dan", __dir__)
@@ -84,6 +85,27 @@ class TestCli < Minitest::Test
     assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
     assert_includes stderr, "not a valid dan.config/v1"
     assert_includes stderr, "non-finite number"
+  end
+
+  def test_validate_config_bounds_source_reads
+    skip "requires /dev/zero" unless File.readable?("/dev/zero")
+
+    stdout = stderr = status = nil
+    Open3.popen3(RbConfig.ruby, EXE, "validate-config", "/dev/zero") do |_in, out, err, thr|
+      begin
+        Timeout.timeout(15) do
+          stdout = out.read
+          stderr = err.read
+          status = thr.value
+        end
+      rescue Timeout::Error
+        Process.kill("KILL", thr.pid)
+        thr.value
+        flunk "validate-config read the config path without the byte bound"
+      end
+    end
+    assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
+    assert_includes stderr, "unsupported extension"
   end
 
   def test_validate_config_usage_errors
