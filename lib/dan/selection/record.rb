@@ -313,6 +313,20 @@ module Dan
             )
           end
         end
+        # First-match wins, and an UNKNOWN predicate never matches: a
+        # recorded rule_index requires a tier and forbids
+        # predicate_unknown; predicate_unknown forbids a matched rule
+        # (spec section 6/9).
+        if evaluation.priority.rule_index && evaluation.priority.tier.nil?
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "priority"], code: "matched rule without an assigned tier", detail: nil)
+          )
+        end
+        if evaluation.priority.rule_index && evaluation.priority.predicate_unknown
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["evaluations", index, "priority"], code: "matched rule recorded for an unknown predicate", detail: nil)
+          )
+        end
         if evaluation.readiness.outcome != readiness_aggregate(evaluation.readiness.rules)
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "readiness"], code: "outcome does not match recorded rule results", detail: nil)
@@ -327,6 +341,16 @@ module Dan
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "result does not match observed edges", detail: nil)
           )
+        end
+        if payload
+          expected = dependency_blockers(ident, payload, observed)
+          recorded = evaluation.dependency.blockers
+          key = ->(b) { [b.repository.host, b.repository.repository, b.issue] }
+          unless recorded.sort_by(&key) == expected.sort_by(&key)
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "dependency", "blockers"], code: "blockers do not match observed edges", detail: nil)
+            )
+          end
         end
         if payload && evaluation.availability.result != availability_aggregate(observed[ident], payload.coverage)
           raise Schema::Error.new(
@@ -426,22 +450,7 @@ module Dan
     def self.dependency_aggregate(ident, payload, observed)
       outcomes = payload.dependencies.filter_map do |edge|
         next unless edge.source == ident
-        if edge.target.nil?
-          :unknown
-        else
-          target_issue = observed[edge.target]
-          if target_issue.state == :closed
-            case target_issue.state_reason
-            when "completed" then nil
-            when "not_planned", "duplicate" then :blocked
-            else :unknown
-            end
-          elsif target_issue.state.nil?
-            :unknown
-          else
-            :blocked
-          end
-        end
+        dependency_edge_outcome(edge, observed)
       end
       if outcomes.include?(:blocked)
         :blocked
@@ -449,6 +458,35 @@ module Dan
         :unknown
       else
         :resolved
+      end
+    end
+
+    # The known incomplete prerequisites (spec section 8) for one issue,
+    # recomputed from the retained edges: every edge target whose fold is
+    # :blocked. Recorded blockers must equal this set.
+    def self.dependency_blockers(ident, payload, observed)
+      payload.dependencies.filter_map do |edge|
+        next unless edge.source == ident
+        edge.target if dependency_edge_outcome(edge, observed) == :blocked
+      end
+    end
+
+    # One edge's fold: nil for a complete prerequisite, :blocked for a
+    # known incomplete one, :unknown for anything unproven.
+    def self.dependency_edge_outcome(edge, observed)
+      return :unknown if edge.target.nil?
+
+      target_issue = observed[edge.target]
+      if target_issue.state == :closed
+        case target_issue.state_reason
+        when "completed" then nil
+        when "not_planned", "duplicate" then :blocked
+        else :unknown
+        end
+      elsif target_issue.state.nil?
+        :unknown
+      else
+        :blocked
       end
     end
 

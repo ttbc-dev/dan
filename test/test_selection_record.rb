@@ -287,6 +287,83 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "rule results"
   end
 
+  def test_rejects_inconsistent_priority_evidence
+    # A matched rule without a tier is contradictory (spec section 9:
+    # first match assigns the tier index).
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["priority"]["tier"] = nil
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "assigned tier"
+
+    # An UNKNOWN predicate never matches, so a matched rule_index
+    # alongside predicate_unknown is contradictory (spec section 6).
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["priority"]["predicate_unknown"] = true
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "unknown predicate"
+
+    # predicate_unknown with no matched rule is the legitimate default-
+    # tier demotion and stays valid.
+    data = fixture("selection-record.json")
+    data["evaluations"][1]["priority"]["predicate_unknown"] = true
+    data["digest"] = semantic_digest(data)
+    assert Dan::Domain::Loader.record(data)
+  end
+
+  def test_rejects_dependency_blockers_inconsistent_with_edges
+    # Give sel2 a retained edge to sel1, which is observed open — a
+    # known incomplete prerequisite (spec section 8) — so sel2's fold
+    # is BLOCKED and sel1 is its only blocker.
+    blocker_ref = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel1"
+    }
+    blocked = lambda do
+      data = fixture("selection-record.json")
+      data["snapshot"]["payload"]["dependencies"] << {
+        "source" => { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+                      "issue" => "I_kwDO_sel2" },
+        "target" => blocker_ref.dup,
+        "target_ref" => nil,
+        "origin" => "github_native"
+      }
+      data["evaluations"][1]["dependency"]["result"] = "BLOCKED"
+      data
+    end
+
+    # A correctly recorded known blocker decodes.
+    data = blocked.call
+    data["evaluations"][1]["dependency"]["blockers"] = [blocker_ref]
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # A missing blocker cannot stand.
+    data = blocked.call
+    data["evaluations"][1]["dependency"]["blockers"] = []
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "blockers do not match observed edges"
+
+    # A duplicated blocker cannot stand.
+    data = blocked.call
+    data["evaluations"][1]["dependency"]["blockers"] = [blocker_ref, blocker_ref]
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "blockers do not match observed edges"
+
+    # A fabricated blocker not among the known prerequisites cannot stand.
+    data = blocked.call
+    data["evaluations"][1]["dependency"]["blockers"] = [
+      { "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+        "issue" => "I_kwDO_sel2" }
+    ]
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "blockers do not match observed edges"
+  end
+
   def test_rejects_candidates_over_max_candidates
     data = fixture("selection-record.json")
     second_ref = select_issue(data, 1, 1)
