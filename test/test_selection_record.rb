@@ -141,6 +141,17 @@ class TestSelectionRecord < Minitest::Test
     end
   end
 
+  def test_rejects_record_digest_mismatch_at_digest_check
+    # The fixture is a fully consistent record whose only defect is a
+    # wrong digest — it must fail at the digest comparison itself, not
+    # at some earlier check that would leave digest verification
+    # unexercised.
+    error = assert_raises(Dan::Schema::Error) do
+      decode("invalid/record-digest-mismatch.json")
+    end
+    assert_includes error.message, "digest does not match semantic record content"
+  end
+
   def test_rejects_unselected_candidate_membership
     error = assert_raises(Dan::Schema::Error) do
       decode("invalid/record-candidate-not-selected.json")
