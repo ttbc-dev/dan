@@ -1,0 +1,99 @@
+# Dan
+
+Dan is a deterministic, read-only **Work Selection Engine**. It returns an ordered
+list of single-issue candidates plus explainable decisions; it neither authorizes
+work nor mutates issues.
+
+This repository currently contains the **M0 bootstrap**: the module skeleton,
+executable entry point, dependency manifest, test runner, toolchain pins, and CI.
+The selection pipeline itself is implemented in later milestones per
+[docs/technical-spec-v0.1.md](docs/technical-spec-v0.1.md) §12.
+
+## Requirements
+
+- CRuby **3.4.x or 4.0.x** (minimum supported series: 3.4; see `toolchain.json`).
+  Daily development uses **CRuby 4.0.10** (`.ruby-version`).
+- Bundler (`gem install bundler` if your Ruby does not ship it).
+
+## Development commands
+
+```bash
+# install dependencies (rake + minitest only; Dan has no runtime dependencies)
+bundle install
+
+# run every required check: syntax-check all files, then the test suite
+bundle exec rake            # same as `bundle exec rake check`
+bundle exec rake syntax     # ruby -c over lib/, exe/, test/
+bundle exec rake test       # minitest suite
+
+# language-level semantic oracle: run the suite under CRuby 4.0.10
+# with frozen string literals enabled (toolchain.json "oracle")
+RUBYOPT="--enable-frozen-string-literal" bundle exec rake test
+
+# CLI smoke
+ruby exe/dan version
+ruby exe/dan help
+```
+
+A clean checkout must run `bundle exec rake` successfully on **both** CRuby
+3.4.x and 4.0.x — this is what CI enforces. Loading `lib/dan` performs no
+network access, reads no credentials, and does not touch MCP.
+
+## Toolchain pins
+
+`toolchain.json` (`dan.toolchain/v1`) is the machine-readable record of:
+
+- the development/oracle CRuby version and the `--enable-frozen-string-literal`
+  oracle flag,
+- the exact patch versions in the 3.4.x/4.0.x compatibility matrix (kept in sync
+  with the CI matrix),
+- the pinned Spinel compiler (tag `2026.11.29`, commit
+  `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`), recorded independently of the
+  Ruby pins with source and target metadata.
+
+**Native compilation via Spinel is pinned but not yet verified** — the scaffold
+makes no native-support claim; unrun checks are recorded as NOT RUN, never PASS.
+
+## Layout
+
+```text
+exe/dan            executable entry point
+lib/dan.rb         Core entry point (requires every module below)
+lib/dan/
+  domain.rb        IssueRef, Issue, Snapshot, DependencyEdge, decisions
+  policy.rb        strict config schema, merging, predicate evaluator
+  readiness.rb     engine, builtin rules, custom rule adapter
+  dependency.rb    extraction strategies + deterministic resolver
+  availability.rb  closed/in-flight/caller exclusion checks
+  priority.rb      ordered rules, stable sort
+  selection.rb     immutable pipeline and records
+  adapters.rb      github source, taisan selector, optional mcp
+  cli.rb           command dispatch and rendering
+test/              minitest suite + fixtures
+toolchain.json     machine-readable toolchain manifest
+```
+
+Core code is explicit Ruby: no `eval`/`exec`-family or `send`-family dynamic
+dispatch, `method_missing`, `define_method`, `const_missing`, `binding`, or
+`RUBY_ENGINE`/`RUBY_VERSION` runtime branching, and no `Hash#inspect`
+serialization (enforced by `test/test_bootstrap.rb`, including evasion-form
+coverage).
+
+## CI
+
+`.github/workflows/ci.yml` runs syntax checks and the test suite on the CRuby
+3.4.x/4.0.x matrix plus a 4.0.10 frozen-string-literal oracle leg. While the
+repository is private, jobs run on Blacksmith runners; when public, on standard
+GitHub-hosted runners — the runner is selected from repository visibility.
+
+## CLI exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | success |
+| 64 | usage error / unknown command |
+| 69 | recognized but not implemented yet |
+
+## License
+
+MIT — see [LICENSE](LICENSE).
