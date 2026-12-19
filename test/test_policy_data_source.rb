@@ -180,6 +180,23 @@ class TestPolicyDataSource < Minitest::Test
     assert_equal 1000.0, Dan::Policy::DataSource.load_json('{"a": 1e3}')["a"]
   end
 
+  def test_numeric_underscore_placement_is_strict
+    doc = Dan::Policy::DataSource.load_yaml(
+      "ok1: 1_2\nok2: 1_000.5\nbad1: 1_\nbad2: 1__2\nbad3: 1_.5\nbad4: 1._5\n"
+    )
+    assert_equal 12, doc["ok1"]
+    assert_equal 1000.5, doc["ok2"]
+    assert_equal "1_", doc["bad1"]
+    assert_equal "1__2", doc["bad2"]
+    assert_equal "1_.5", doc["bad3"]
+    assert_equal "1._5", doc["bad4"]
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!int 1_\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged integer"
+  end
+
   def test_non_finite_numbers_rejected
     ["a: 1e9999\n", "a: 1.0e9999\n", "a: -1.0e9999\n", "a: !!float 1.0e9999\n"].each do |src|
       error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
