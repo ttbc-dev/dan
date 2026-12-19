@@ -279,6 +279,22 @@ class TestBootstrap < Minitest::Test
                     "#{doc} is referenced by README/CLI but omitted from spec.files"
   end
 
+  def test_internal_review_artifacts_are_not_tracked
+    root = File.expand_path("..", __dir__)
+    tracked = Dir.chdir(root) do
+      `git ls-files -- .review-target.md 2>/dev/null`.lines.map(&:strip) -
+        `git ls-files -d -- .review-target.md 2>/dev/null`.lines.map(&:strip)
+    end
+    assert_empty tracked, ".review-target.md is tracked in the repository"
+    ignored = Dir.chdir(root) { system("git", "check-ignore", "-q", "--no-index", ".review-target.md") }
+    unless ignored
+      ignored = File.readlines(File.join(root, ".gitignore"), chomp: true)
+        .reject { |l| l.lstrip.start_with?("#") }
+        .any? { |l| l.strip.match?(%r{(?:^|/)\.?review-target\.md$}) }
+    end
+    assert ignored, ".review-target.md is not covered by .gitignore"
+  end
+
   def test_every_lib_file_declares_frozen_string_literal
     missing = lib_files.reject do |file|
       File.foreach(file).first(3).any? { |l| l.include?("frozen_string_literal: true") }
