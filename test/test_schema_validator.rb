@@ -19,6 +19,21 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "3")
   end
 
+  def test_prefix_items_validates_leading_elements
+    schema = {
+      "type" => "array",
+      "prefixItems" => [{ "type" => "string", "pattern" => "/" }],
+      "items" => { "type" => "string" }
+    }
+    assert valid?(schema, ["/opt/tool", "arg", "arg2"])
+    refute valid?(schema, ["ruby", "arg"])          # argv[0] must carry a path
+    refute valid?(schema, ["/opt/tool", 42])        # items still applies past the prefix
+    refute valid?(schema, [42, "/opt/tool"])        # prefix position is not a suggestion
+    errors = validate(schema, ["ruby"])
+    assert errors.any? { |v| v.code == "violates pattern" },
+      "expected a pattern violation, got #{errors.inspect}"
+  end
+
   def test_byte_bound_independent_of_char_bound
     schema = { "type" => "string", "maxLength" => 8, "x-maxBytes" => 4 }
     assert valid?(schema, "abcd")

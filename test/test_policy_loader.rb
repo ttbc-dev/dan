@@ -90,7 +90,8 @@ class TestPolicyLoader < Minitest::Test
       "unregistered-custom.json" => "rule references an unregistered custom rule",
       "ambiguous-condition.json" => "matches no alternative, expected exactly one",
       "bad-param-type.json" => "rule param has wrong type",
-      "bad-schema-id.json" => "expected constant value"
+      "bad-schema-id.json" => "expected constant value",
+      "custom-argv-bare-name.json" => "violates pattern"
     }
     expectations.each do |name, code|
       error = assert_raises(Dan::Schema::Error) { load(File.join("invalid", name)) }
