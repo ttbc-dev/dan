@@ -109,15 +109,32 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "\\" + ("u" * 41))
   end
 
-  def test_pattern_class_opening_bracket_is_literal_member
-    schema = { "type" => "string", "pattern" => "^[]a]+$" }
-    assert valid?(schema, "a]")
-    assert valid?(schema, "]a")
-    refute valid?(schema, "b")
+  def test_pattern_empty_class_follows_ecma_semantics
+    # ECMA-262: "[]" is an empty class that never matches; Ruby would
+    # read the ']' as a literal member, so the two must not conflate.
+    empty = { "type" => "string", "pattern" => "^[]a]+$" }
+    refute valid?(empty, "a]")
+    refute valid?(empty, "]a")
 
-    negated = { "type" => "string", "pattern" => "^[^]]+$" }
-    assert valid?(negated, "abc")
-    refute valid?(negated, "a]b")
+    # "[^]" is a negated empty class — it matches any single character,
+    # including a line terminator and "]" itself.
+    negated = { "type" => "string", "pattern" => "^[^]$" }
+    assert valid?(negated, "x")
+    assert valid?(negated, "]")
+    assert valid?(negated, "\n")
+    refute valid?(negated, "ab")
+
+    # After "[^]" closes, a following "]" is an outside literal.
+    followed = { "type" => "string", "pattern" => "^[^]]$" }
+    assert valid?(followed, "a]")
+    assert valid?(followed, "]]")
+    refute valid?(followed, "a")
+
+    # A "]" deeper inside a class body still closes normally.
+    body = { "type" => "string", "pattern" => "^[^a]$" }
+    refute valid?(body, "a")
+    assert valid?(body, "b")
+    assert valid?(body, "]")
   end
 
   def test_unique_items_error_count_is_bounded

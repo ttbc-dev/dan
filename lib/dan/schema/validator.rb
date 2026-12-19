@@ -307,12 +307,14 @@ module Dan
       # become \A and \z, because ECMA anchors are whole-string while
       # Ruby's are line anchors that a "\n"-carrying value can bypass.
       # Escaped backslashes pass through untouched, so a literal
-      # \\uXXXX keeps its meaning, and a "]" that opens a character
-      # class body (as in "[]a]" or "[^]]") is literal, not a closer.
+      # \\uXXXX keeps its meaning. A "]" always closes a class in
+      # ECMA-262 — "[]" is an empty class that never matches and "[^]"
+      # a negated empty class matching any character — while Ruby reads
+      # a class-first "]" as a literal member, so those two forms are
+      # rewritten to [^\s\S] and [\s\S].
       def translate_pattern(pattern)
         out = +""
-        in_class = false
-        class_start = false
+        class_open = 0 # 0: outside a class; 1: "[" emitted; 2: "[^" emitted; 3: class body
         i = 0
         while i < pattern.length
           char = pattern[i]
@@ -324,19 +326,27 @@ module Dan
               out << pattern[i, 2]
               i += 2
             end
-            class_start = false
+            class_open = 3 if class_open == 1 || class_open == 2
             next
           end
-          if in_class
-            if char == "]" && !class_start
-              in_class = false
-            elsif !(class_start && char == "^")
-              class_start = false
+          if class_open > 0
+            if char == "]"
+              if class_open == 1
+                out.slice!(-1, 1)
+                out << "[^\\s\\S]"
+              elsif class_open == 2
+                out.slice!(-2, 2)
+                out << "[\\s\\S]"
+              else
+                out << char
+              end
+              class_open = 0
+            else
+              class_open = class_open == 1 && char == "^" ? 2 : 3
+              out << char
             end
-            out << char
           elsif char == "["
-            in_class = true
-            class_start = true
+            class_open = 1
             out << char
           elsif char == "^"
             out << "\\A"

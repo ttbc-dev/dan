@@ -236,6 +236,44 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "observed edges"
   end
 
+  def test_rejects_availability_contradicted_by_observed_state
+    # An open in-flight fact makes sel1's AVAILABLE claim inconsistent
+    # (spec section 8: known active PR/in-flight is BLOCKED).
+    data = fixture("selection-record.json")
+    sel1 = data["snapshot"]["payload"]["issues"].find { |i| i["issue"] == "I_kwDO_sel1" }
+    sel1["in_flight"] = [{ "kind" => "pull_request", "ref" => "PR_x", "state" => "open" }]
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed state"
+
+    # A closed issue cannot claim AVAILABLE.
+    data = fixture("selection-record.json")
+    sel1 = data["snapshot"]["payload"]["issues"].find { |i| i["issue"] == "I_kwDO_sel1" }
+    sel1["state"] = "closed"
+    sel1["state_reason"] = "completed"
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed state"
+
+    # Incomplete in_flight coverage downgrades availability to UNKNOWN.
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["coverage"]["in_flight"] = "incomplete"
+    data["snapshot"]["payload"]["complete"] = false
+    data["coverage"]["in_flight"] = "incomplete"
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed state"
+
+    # Proving sel2's in-flight set empty makes its recorded UNKNOWN
+    # inconsistent.
+    data = fixture("selection-record.json")
+    sel2 = data["snapshot"]["payload"]["issues"].find { |i| i["issue"] == "I_kwDO_sel2" }
+    sel2["in_flight"] = []
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed state"
+  end
+
   def test_rejects_not_applicable_rule_with_contradictory_result
     # rules[1] is NOT_APPLICABLE + SKIP: recording PASS there is
     # contradictory evidence, so the fold yields :unknown and the READY
@@ -320,6 +358,7 @@ class TestSelectionRecord < Minitest::Test
       if payload_issue
         payload_issue["revision"] ||= "rev-selected"
         payload_issue["content_digest"] ||= "c" * 64
+        payload_issue["in_flight"] ||= []
       end
       payload["dependencies"].delete_if { |e| e["source"]["issue"] == issue["issue"] }
       realign_payload_digest(data)

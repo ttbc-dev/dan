@@ -6,7 +6,7 @@
     "core_version": "0.1.0"
   },
   "snapshot": {
-    "digest": "09df69905a60d0571332145a93f51a03ec7969cd8e56f54606e9626bda8b7c06",
+    "digest": "55da03cd92d04c3b435812868acc8c8b7b4aa6c2e1ef402733bfd991b6d20525",
     "ref": "snapshots/2026-12-18-minimal.json",
     "payload": {
       "schema": "dan.snapshot/v1",
@@ -40,7 +40,7 @@
           "state_reason": null,
           "created_at": "2026-12-10T00:00:00Z",
           "updated_at": "2026-12-18T00:00:00Z",
-          "in_flight": null
+          "in_flight": []
         },
         {
           "repository": {
@@ -231,7 +231,7 @@
   "limits": {
     "max_candidates": 8
   },
-  "digest": "78478a0d4fc3442b31b37f840d5851c627e91dc3d7f9d9ed33479cdca031c12f",
+  "digest": "f6760af42b413cb6e21b54eae904825a7f2e867894cf3c1a5073ec33e57837b4",
   "operational": {
     "started_at": "2026-12-18T00:00:01Z",
     "finished_at": "2026-12-18T00:00:02Z",

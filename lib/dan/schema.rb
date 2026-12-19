@@ -33,8 +33,8 @@ module Dan
       Validator.new(document(schema_id)) { |ref_id| document(ref_id) }
     end
 
-    # Returns an array of violation strings; empty means the document is
-    # structurally valid.
+    # Returns an array of Schema::Violation objects; empty means the
+    # document is structurally valid.
     def self.check(schema_id, data)
       validator_for(schema_id).errors_for(data)
     end
