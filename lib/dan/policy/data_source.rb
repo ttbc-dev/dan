@@ -22,6 +22,7 @@ module Dan
     module DataSource
       MAX_SOURCE_BYTES = 262_144
       MAX_YAML_NODES = 8192
+      MAX_YAML_DEPTH = 32
 
       NULL_WORDS = ["", "~", "null"].freeze
       BOOL_WORDS = { "true" => true, "false" => false }.freeze
@@ -71,7 +72,12 @@ module Dan
       # without changing their plain-data construction.
       CONTAINER_TAGS = %w[seq map].freeze
 
-      def convert_node(node, budget)
+      def convert_node(node, budget, depth = 0)
+        if depth > MAX_YAML_DEPTH
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["$"], code: "exceeds maximum nesting depth", detail: MAX_YAML_DEPTH)
+          )
+        end
         budget[0] += 1
         if budget[0] > MAX_YAML_NODES
           raise Schema::Error.new(
@@ -86,10 +92,10 @@ module Dan
           resolve_scalar(node)
         when Psych::Nodes::Sequence
           check_container_tag!(node)
-          node.children.map { |child| convert_node(child, budget) }
+          node.children.map { |child| convert_node(child, budget, depth + 1) }
         when Psych::Nodes::Mapping
           check_container_tag!(node)
-          convert_mapping(node, budget)
+          convert_mapping(node, budget, depth)
         when Psych::Nodes::Alias
           raise Schema::Error.new(
             Schema::Violation.new(path: ["$"], code: "YAML alias is not permitted", detail: node.anchor)
@@ -113,10 +119,10 @@ module Dan
         )
       end
 
-      def convert_mapping(node, budget)
+      def convert_mapping(node, budget, depth)
         out = {}
         node.children.each_slice(2) do |key_node, value_node|
-          key = convert_node(key_node, budget)
+          key = convert_node(key_node, budget, depth + 1)
           unless key.is_a?(String)
             raise Schema::Error.new(
               Schema::Violation.new(path: ["$"], code: "YAML mapping key must be a plain string", detail: nil)
@@ -127,7 +133,7 @@ module Dan
               Schema::Violation.new(path: ["$"], code: "duplicate mapping key", detail: key)
             )
           end
-          out[key] = convert_node(value_node, budget)
+          out[key] = convert_node(value_node, budget, depth + 1)
         end
         out
       end
@@ -175,7 +181,7 @@ module Dan
               Schema::Violation.new(path: ["$"], code: "invalid tagged float", detail: nil)
             )
           end
-          Float(value.delete("_"))
+          finite_float(value.delete("_"))
         else
           raise Schema::Error.new(
             Schema::Violation.new(path: ["$"], code: "unsupported YAML scalar tag", detail: nil)
@@ -183,11 +189,23 @@ module Dan
         end
       end
 
+      # Numeric literals that overflow Float range must not silently
+      # become Infinity: the accepted grammars cannot spell a non-finite
+      # value, so overflow is refused like any other invalid scalar.
+      def finite_float(value)
+        result = Float(value)
+        return result if result.finite?
+
+        raise Schema::Error.new(
+          Schema::Violation.new(path: ["$"], code: "non-finite number", detail: nil)
+        )
+      end
+
       def implicit_scalar(value)
         return nil if NULL_WORDS.include?(value)
         return BOOL_WORDS[value] if BOOL_WORDS.key?(value)
         return Integer(value.delete("_"), 10) if INT_SHAPE.match?(value)
-        return Float(value.delete("_")) if FLOAT_SHAPE.match?(value)
+        return finite_float(value.delete("_")) if FLOAT_SHAPE.match?(value)
 
         value
       end
@@ -395,7 +413,7 @@ module Dan
           slice = @text[start...@pos]
           invalid!("invalid number or literal") unless slice && NUMBER.match?(slice)
           if slice.include?(".") || slice.include?("e") || slice.include?("E")
-            Float(slice)
+            DataSource.finite_float(slice)
           else
             Integer(slice, 10)
           end

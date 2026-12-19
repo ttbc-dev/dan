@@ -154,6 +154,42 @@ class TestPolicyDataSource < Minitest::Test
     assert_includes error.violations.map(&:code), "exceeds byte bound"
   end
 
+  def test_yaml_deep_nesting_rejected
+    depth = Dan::Policy::DataSource::MAX_YAML_DEPTH + 1
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("- " * depth + "x")
+    end
+    assert_includes error.violations.map(&:code), "exceeds maximum nesting depth"
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("{" + "a: {" * depth + "}" * depth + "}")
+    end
+    assert_includes error.violations.map(&:code), "exceeds maximum nesting depth"
+
+    doc = Dan::Policy::DataSource.load_yaml("- " * Dan::Policy::DataSource::MAX_YAML_DEPTH + "x")
+    refute_nil doc
+  end
+
+  def test_non_finite_numbers_rejected
+    ["a: 1.0e9999\n", "a: -1.0e9999\n", "a: !!float 1.0e9999\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "non-finite number"
+    end
+
+    ["1e9999", "-1e9999", "1.5e9999", "[1e9999]"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_json(src)
+      end
+      assert_includes error.violations.map(&:code), "non-finite number"
+    end
+
+    assert_equal 1.0e300, Dan::Policy::DataSource.load_yaml("a: 1.0e300\n")["a"]
+    assert_equal 0.0, Dan::Policy::DataSource.load_json("1e-9999")
+    assert_equal 10**30, Dan::Policy::DataSource.load_json("1" + "0" * 30)
+  end
+
   def test_malformed_inputs_raise_schema_error
     assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json("{") }
     assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: [unclosed") }
