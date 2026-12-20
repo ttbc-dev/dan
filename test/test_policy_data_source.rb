@@ -243,6 +243,23 @@ class TestPolicyDataSource < Minitest::Test
     assert_nil Dan::Policy::DataSource.load_yaml("a: !!null \"\"\n")["a"]
   end
 
+  def test_explicit_tags_apply_to_quoted_scalars
+    assert_equal 1, Dan::Policy::DataSource.load_yaml("a: !!int \"1\"\n")["a"]
+    assert_equal false, Dan::Policy::DataSource.load_yaml("a: !!bool \"false\"\n")["a"]
+    assert_equal "1", Dan::Policy::DataSource.load_yaml("a: !!str 1\n")["a"]
+    assert_equal "true", Dan::Policy::DataSource.load_yaml("a: \"true\"\n")["a"]
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!int \"abc\"\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged integer"
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!binary \"eA==\"\n")
+    end
+    assert_includes error.violations.map(&:code), "unsupported YAML scalar tag"
+  end
+
   def test_yaml_parse_failure_covers_encoding_errors
     # The adapter-boundary notes require classifying parse failure by
     # outcome, not exception class: invalid UTF-8 is Psych::SyntaxError on

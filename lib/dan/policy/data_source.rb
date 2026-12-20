@@ -139,8 +139,9 @@ module Dan
       end
 
       # Explicit tags resolve only through the standard scalar tags; any
-      # other tag — including executable class tags — is refused. Plain
-      # untagged scalars resolve through a strict core-schema subset;
+      # other tag — including executable class tags — is refused, and an
+      # explicit tag applies even to a quoted scalar. Plain untagged
+      # scalars resolve through a strict core-schema subset; untagged
       # quoted scalars are always strings.
       def resolve_scalar(node)
         tag = node.tag
@@ -151,10 +152,11 @@ module Dan
         end
 
         explicit = tag && tag.length > TAG_PREFIX.length ? tag[TAG_PREFIX.length..] : nil
-        return node.value if node.quoted || explicit == "str"
-        return implicit_scalar(node.value) if explicit.nil?
+        return node.value if explicit == "str"
+        return resolve_tagged(node.value, explicit) unless explicit.nil?
+        return node.value if node.quoted
 
-        resolve_tagged(node.value, explicit)
+        implicit_scalar(node.value)
       end
 
       def resolve_tagged(value, name)
