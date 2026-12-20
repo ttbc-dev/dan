@@ -63,14 +63,14 @@ class TestReadinessEngine < Minitest::Test
     ReadinessPolicy.new(rules: rules, allow_empty: allow_empty)
   end
 
-  def custom_rule(id: "custom/design-approved", version: 1, inputs: ["approvals"])
+  def custom_rule(id: "custom/design-approved", version: 1, inputs: ["approvals"], max_request_bytes: 65_536, max_response_bytes: 65_536)
     Dan::Policy::CustomRule.new(
       id: id, version: version,
       argv: ["/opt/rules/design-check", "--strict"],
       env_allowlist: ["RULES_HOME"],
       inputs: inputs,
       limits: Dan::Policy::RuleLimits.new(
-        max_request_bytes: 65_536, max_response_bytes: 65_536,
+        max_request_bytes: max_request_bytes, max_response_bytes: max_response_bytes,
         max_wall_ms: 30_000, max_stderr_bytes: 8192
       )
     )
@@ -492,6 +492,8 @@ class TestReadinessEngine < Minitest::Test
     skip = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req, result: "SKIP", reason_code: "not_applicable"), external: nil) })
     assert_equal :unknown, skip.outcome
 
+    cyclic = {}
+    cyclic["self"] = cyclic
     cases = {
       "malformed_rule_result" => [
         ->(_req) { Observation.new(response: "PASS", external: nil) },
@@ -501,6 +503,7 @@ class TestReadinessEngine < Minitest::Test
         ->(req) { Observation.new(response: response_for(req).merge("evidence" => { "nested" => { "a" => 1 } }), external: nil) },
         ->(req) { Observation.new(response: response_for(req).merge("reason_code" => false), external: nil) },
         ->(req) { Observation.new(response: response_for(req).merge("evidence" => false), external: nil) },
+        ->(_req) { Observation.new(response: cyclic, external: nil) },
         ->(_req) { { "schema" => "dan.rule/v1" } },
         ->(_req) { nil },
         ->(_req) { "not an observation" }
@@ -514,7 +517,8 @@ class TestReadinessEngine < Minitest::Test
         ->(req) { Observation.new(response: response_for(req).merge("rule" => { "id" => "custom/design-approved", "version" => 2 }), external: nil) }
       ],
       "malformed_rule_metadata" => [
-        ->(req) { Observation.new(response: response_for(req), external: { "executable" => { "id" => "host", "version" => 1 } }) }
+        ->(req) { Observation.new(response: response_for(req), external: { "executable" => { "id" => "host", "version" => 1 } }) },
+        ->(req) { Observation.new(response: response_for(req), external: cyclic) }
       ],
       "rule_exception" => [
         ->(_req) { raise "host exploded" }
@@ -631,6 +635,209 @@ class TestReadinessEngine < Minitest::Test
     assert_equal({ "artifact" => "design.md", "window" => { "days" => 7 } }, config)
   end
 
+  def test_unbounded_injected_structure_is_unknown
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+
+    evaluate = lambda do |facts:, rule_entry: rule|
+      Engine.evaluate(
+        target, readiness_policy([rule_entry]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+    end
+
+    # Cyclic injected fact: bounded before any recursive walk, so it is
+    # recorded UNKNOWN instead of escaping as SystemStackError.
+    cyclic = {}
+    cyclic["self"] = cyclic
+    assessment = evaluate.call(facts: { "approvals" => cyclic })
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+    assert_empty host.requests
+
+    # Nesting past the system's data bound is UNKNOWN, not a stack fault.
+    deep = "x"
+    40.times { deep = [deep] }
+    assessment = evaluate.call(facts: { "approvals" => deep })
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+
+    # A shared (DAG, acyclic) reference is not a cycle and stays valid.
+    shared = { "v" => 1 }
+    assessment = evaluate.call(facts: { "approvals" => [shared, shared] })
+    assert_equal :ready, assessment.outcome
+
+    # Cyclic rule params make the rule config malformed, not a crash.
+    cyclic_params = {}
+    cyclic_params["self"] = cyclic_params
+    bad = entry(type: "custom/design-approved", version: 1, params: cyclic_params)
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # Cyclic `when` is bounded before condition evaluation recurses.
+    cyclic_when = {}
+    cyclic_when["all"] = [cyclic_when]
+    bad = entry(type: "custom/design-approved", version: 1, params: { "a" => 1 }, when_condition: cyclic_when)
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # Cyclic or over-deep rule version is bounded the same way: it flows
+    # into the frozen request, so it must not reach deep_freeze/digest.
+    cyclic_version = {}
+    cyclic_version["self"] = cyclic_version
+    bad = entry(type: "custom/design-approved", version: cyclic_version, params: { "a" => 1 })
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    deep_version = "v"
+    40.times { deep_version = [deep_version] }
+    bad = entry(type: "custom/design-approved", version: deep_version, params: { "a" => 1 })
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # A non-String rule type can never address a rule and must not reach
+    # the type dispatch (start_with?) at all.
+    bad = entry(type: :design, version: 1, params: {})
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # The builtin path bounds injected facts before the evaluator runs:
+    # a cyclic fact makes the evaluation UNKNOWN and the evaluator is
+    # never invoked.
+    called = false
+    evaluator = ->(_issue, _params, _facts) { called = true; RuleResult.new(result: :pass, reason_code: "ok", evidence: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([entry(type: "builtin/required_section")]),
+      facts: { "approvals" => cyclic }, builtin_evaluators: { "builtin/required_section" => evaluator }
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+    refute called
+  end
+
+  def test_evaluation_does_not_freeze_caller_entry
+    target = issue
+    type = +"custom/design-approved"
+    version = +"1"
+    params = { "artifact" => "design.md" }
+    when_node = { "label" => "type:bug" }
+    rule = entry(type: type, version: version, params: params, when_condition: when_node)
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => ["alice"] }, rule_host: host
+    )
+
+    # The frozen request/outcome are built from copies; the caller's
+    # injected strings and hashes stay mutable after evaluation.
+    refute_predicate type, :frozen?
+    refute_predicate version, :frozen?
+    refute_predicate params, :frozen?
+    refute_predicate when_node, :frozen?
+    outcome = assessment.rules.first
+    assert_equal "custom/design-approved", outcome.rule_id
+    assert_predicate outcome.rule_id, :frozen?
+    refute_same type, outcome.rule_id
+  end
+
+  def test_rule_byte_limits_are_enforced
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    facts = { "approvals" => ["alice"] }
+
+    registration = lambda do |request_bytes:, response_bytes:|
+      Dan::Policy::CustomRule.new(
+        id: "custom/design-approved", version: 1,
+        argv: ["/opt/rules/design-check", "--strict"],
+        env_allowlist: ["RULES_HOME"], inputs: ["approvals"],
+        limits: Dan::Policy::RuleLimits.new(
+          max_request_bytes: request_bytes, max_response_bytes: response_bytes,
+          max_wall_ms: 30_000, max_stderr_bytes: 8192
+        )
+      )
+    end
+
+    # A request over the declared bound never reaches the host.
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [registration.call(request_bytes: 1, response_bytes: 65_536)],
+      facts: facts, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "request_too_large", assessment.rules.first.reason_code
+    assert_empty host.requests
+
+    # An oversized response is rejected before it is trusted.
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [registration.call(request_bytes: 65_536, response_bytes: 1)],
+      facts: facts, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "response_too_large", assessment.rules.first.reason_code
+    assert_equal 1, host.requests.length
+
+    # A shallow but oversized injected fact is also rejected at bound
+    # cost: the limit is measured before the digest/freeze/validate work
+    # and the host is never called.
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [registration.call(request_bytes: 4096, response_bytes: 65_536)],
+      facts: { "approvals" => ["a" * 10_000] }, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "request_too_large", assessment.rules.first.reason_code
+    assert_empty host.requests
+
+    # Limits at or above the actual sizes keep the rule running.
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [registration.call(request_bytes: 65_536, response_bytes: 65_536)],
+      facts: facts, rule_host: host
+    )
+    assert_equal :ready, assessment.outcome
+
+    # The limit is measured on the placeholder-id request, whose width
+    # must equal the emitted request exactly: the real emitted size is
+    # the acceptance boundary — the real size passes and one byte below
+    # it is rejected before the host is called.
+    emitted = host.requests.last
+    actual_bytes = Dan::Schema::CanonicalJson.bounded_size(emitted, 1 << 20, Dan::Schema::Validator::MAX_DEPTH)
+    assert_kind_of Integer, actual_bytes
+
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [registration.call(request_bytes: actual_bytes, response_bytes: 65_536)],
+      facts: facts, rule_host: host
+    )
+    assert_equal :ready, assessment.outcome
+    assert_equal 1, host.requests.length
+
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [registration.call(request_bytes: actual_bytes - 1, response_bytes: 65_536)],
+      facts: facts, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "request_too_large", assessment.rules.first.reason_code
+    assert_empty host.requests
+  end
+
   def test_issue_projection_validates_as_observed_issue
     wire = issue.to_h
     violations = Dan::Schema.check_ref("dan.snapshot/v1#/$defs/observedIssue", wire)
@@ -716,11 +923,21 @@ class TestReadinessEngine < Minitest::Test
       entry(type: "builtin/required_section", when_condition: { "label" => "type:bug" }),
       entry(type: "builtin/required_section", when_condition: { "label" => "type:never" })
     ]
-    custom_rules = [custom_rule(inputs: ["approvals"]), custom_rule(id: "custom/other", inputs: [])]
+    custom_rules = [
+      custom_rule(inputs: ["approvals"]),
+      custom_rule(id: "custom/other", inputs: []),
+      custom_rule(id: "custom/tight", inputs: [], max_request_bytes: 1),
+      custom_rule(id: "custom/tight-response", inputs: ["approvals"], max_response_bytes: 1)
+    ]
+    cyclic_params = {}
+    cyclic_params["self"] = cyclic_params
     custom_entries = [
       entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" }),
       entry(type: "custom/other", version: 1, params: {}),
-      entry(type: "custom/unregistered", version: 1, params: {})
+      entry(type: "custom/unregistered", version: 1, params: {}),
+      entry(type: "custom/tight", version: 1, params: {}),
+      entry(type: "custom/tight-response", version: 1, params: {}),
+      entry(type: "custom/design-approved", version: 1, params: cyclic_params)
     ]
     hosts = {
       "none" => nil,
@@ -754,7 +971,8 @@ class TestReadinessEngine < Minitest::Test
     %w[not_applicable applicability_unknown rule_unavailable rule_exception
        malformed_rule_result unregistered_rule missing_input
        rule_host_unavailable rule_observation_missing rule_identity_mismatch
-       malformed_rule_metadata section_present section_missing].each do |reason|
+       malformed_rule_metadata malformed_rule_config request_too_large
+       response_too_large section_present section_missing].each do |reason|
       assert_includes reasons, reason, "expected an outcome with reason #{reason}"
     end
 
