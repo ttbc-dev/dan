@@ -1,0 +1,19 @@
+{
+  "schema": "dan.config/v1",
+  "repository_policy": {
+    "readiness": {
+      "rules": [],
+      "allow_empty": true
+    },
+    "dependencies": {
+      "strategies": [
+        {
+          "type": "markdown_section",
+          "section": "a\nb",
+          "absent": "unknown"
+        }
+      ]
+    }
+  },
+  "selection_profiles": {}
+}

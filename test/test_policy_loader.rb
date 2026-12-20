@@ -91,13 +91,25 @@ class TestPolicyLoader < Minitest::Test
       "ambiguous-condition.json" => "matches no alternative, expected exactly one",
       "bad-param-type.json" => "rule param has wrong type",
       "bad-schema-id.json" => "expected constant value",
-      "custom-argv-bare-name.json" => "violates pattern"
+      "custom-argv-bare-name.json" => "violates pattern",
+      "bad-section.json" => "matches no alternative, expected exactly one",
+      "bad-section-empty.json" => "matches no alternative, expected exactly one"
     }
     expectations.each do |name, code|
       error = assert_raises(Dan::Schema::Error) { load(File.join("invalid", name)) }
       assert_includes error.violations.map(&:code), code,
                       "#{name}: expected violation #{code}, got #{error.violations.map(&:code)}"
     end
+  end
+
+  def test_version_space_matches_rule_contract
+    data = fixture("valid-full.json")
+    data["repository_policy"]["custom_rules"].first["version"] = 4294967295
+    data["repository_policy"]["readiness"]["rules"].each do |r|
+      r["version"] = 4294967295 if r["type"] == "custom/design-approved"
+    end
+    config = Dan::Policy::Loader.config(data)
+    assert_equal 4294967295, config.repository_policy.readiness.rules.last.version
   end
 
   def test_rule_with_missing_required_param_rejected

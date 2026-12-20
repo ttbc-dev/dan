@@ -170,7 +170,7 @@
           "pattern": "^(builtin|custom)/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$",
           "description": "builtin/<name> must name a registered built-in rule; custom/<id> must match a custom_rules registration, including its version."
         },
-        "version": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
         "params": {
           "type": "object",
           "maxProperties": 32,
@@ -193,7 +193,7 @@
           "type": "string",
           "pattern": "^custom/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
         },
-        "version": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
         "argv": {
           "type": "array",
           "prefixItems": [{ "$ref": "#/$defs/executablePath" }],
@@ -247,7 +247,7 @@
           "required": ["type", "section", "absent"],
           "properties": {
             "type": { "const": "markdown_section" },
-            "section": { "$ref": "dan.snapshot/v1#/$defs/boundedText" },
+            "section": { "$ref": "#/$defs/sectionName" },
             "absent": {
               "enum": ["empty", "unknown"],
               "description": "What an absent optional section means under complete observation: an empty edge set or Unknown."
@@ -299,6 +299,13 @@
           "description": "Profile priority; null or absent means no profile-level priority."
         }
       }
+    },
+    "sectionName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "description": "A markdown section heading: a single non-empty line, free of all control characters including tab, line feed and carriage return — stricter than snapshot boundedText (which permits multiline display text)."
     },
     "executablePath": {
       "type": "string",
