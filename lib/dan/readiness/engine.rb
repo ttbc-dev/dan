@@ -149,12 +149,13 @@ module Dan
         end
         config = copy_value(entry.params)
         rule = { "id" => entry.type, "version" => entry.version }
+        issue_projection = copy_value(issue.to_h)
         request = {
           "schema" => "dan.rule/v1",
           "message" => "request",
-          "request_id" => request_id(rule, issue, payload_facts, config),
+          "request_id" => request_id(rule, issue_projection, payload_facts, config),
           "rule" => rule,
-          "issue" => copy_value(issue.to_h),
+          "issue" => issue_projection,
           "facts" => payload_facts,
           "config" => config
         }
@@ -168,18 +169,12 @@ module Dan
         nil
       end
 
-      def request_id(rule, issue, payload_facts, config)
+      def request_id(rule, issue_projection, payload_facts, config)
         digest = Schema::CanonicalJson.digest(
           REQUEST_DIGEST_PREFIX,
           {
             "rule" => rule,
-            "issue" => [
-              issue.identity.repository.host,
-              issue.identity.repository.repository,
-              issue.identity.issue
-            ],
-            "revision" => issue.revision,
-            "content_digest" => issue.content_digest,
+            "issue" => issue_projection,
             "facts" => payload_facts,
             "config" => config
           }
@@ -276,13 +271,13 @@ module Dan
         end
 
         external = observation.external
-        if external && !Schema.check_ref(EXTERNAL_REF, external).empty?
+        if !external.nil? && !Schema.check_ref(EXTERNAL_REF, external).empty?
           return unknown_outcome(entry, "malformed_rule_metadata")
         end
 
         build_outcome(
           entry, :applicable, result_value, response["reason_code"],
-          response["evidence"], external && Domain.deep_freeze(copy_value(external))
+          response["evidence"], external.nil? ? nil : Domain.deep_freeze(copy_value(external))
         )
       end
 
@@ -294,7 +289,7 @@ module Dan
           result: result,
           reason_code: reason_code && copy_value(reason_code),
           evidence: evidence && Domain.deep_freeze(copy_value(evidence)),
-          config: entry.params,
+          config: copy_value(entry.params),
           external: external
         )
       end

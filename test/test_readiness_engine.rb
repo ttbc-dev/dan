@@ -499,6 +499,8 @@ class TestReadinessEngine < Minitest::Test
         ->(req) { Observation.new(response: response_for(req).merge("extra" => 1), external: nil) },
         ->(req) { Observation.new(response: response_for(req).merge("result" => "MAYBE"), external: nil) },
         ->(req) { Observation.new(response: response_for(req).merge("evidence" => { "nested" => { "a" => 1 } }), external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("reason_code" => false), external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("evidence" => false), external: nil) },
         ->(_req) { { "schema" => "dan.rule/v1" } },
         ->(_req) { nil },
         ->(_req) { "not an observation" }
@@ -548,6 +550,85 @@ class TestReadinessEngine < Minitest::Test
     assert_equal external, hosted.rules.first.external
     assert_predicate hosted.rules.first.external, :frozen?
     assert_empty Dan::Schema.check_ref("dan.selection-record/v1#/$defs/externalExecution", hosted.rules.first.external)
+  end
+
+  def test_request_id_binds_full_issue_projection
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    facts = { "approvals" => ["alice"] }
+
+    request_id_for = lambda do |target|
+      host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+      Engine.evaluate(
+        target, readiness_policy([rule]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+      host.requests.first["request_id"]
+    end
+
+    # Deterministic: identical request content carries an identical id.
+    assert_equal request_id_for.call(issue), request_id_for.call(issue)
+
+    # Any difference in the sent issue projection changes the request id;
+    # the response binding covers the whole projection, not only
+    # identity + revision + content_digest.
+    base = request_id_for.call(issue)
+    variants = {
+      "labels" => issue(labels: ["type:feature"]),
+      "milestone" => issue(milestone: "v0.6"),
+      "title" => issue(title: "t2"),
+      "issue_id" => issue(issue_id: "I_kwDO_2")
+    }
+    variants.each do |field, variant|
+      refute_equal base, request_id_for.call(variant), "#{field} change must change request_id"
+    end
+  end
+
+  def test_falsy_external_metadata_is_unknown
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    facts = { "approvals" => ["alice"] }
+
+    # A falsy non-nil external bypasses nothing: only nil means absent,
+    # anything else must validate as externalExecution or the whole
+    # observation is UNKNOWN.
+    [false, "not-metadata", ["a"], 0].each do |external|
+      host = StubHost.new { |req| Observation.new(response: response_for(req), external: external) }
+      assessment = Engine.evaluate(
+        target, readiness_policy([rule]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+      outcome = assessment.rules.first
+      assert_equal :unknown, assessment.outcome, "external=#{external.inspect} must be UNKNOWN"
+      assert_equal "malformed_rule_metadata", outcome.reason_code, "external=#{external.inspect}"
+      assert_nil outcome.external
+    end
+  end
+
+  def test_outcome_config_is_copied_and_frozen
+    target = issue
+    params = { "artifact" => "design.md", "window" => { "days" => 7 } }
+    rule = entry(type: "custom/design-approved", version: 1, params: params)
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => ["alice"] }, rule_host: host
+    )
+
+    config = assessment.rules.first.config
+    assert_equal params, config
+    refute_same params, config
+    assert_predicate config, :frozen?
+    assert_predicate config["window"], :frozen?
+
+    # Later caller mutation of the injected entry params cannot rewrite
+    # the recorded config.
+    params["artifact"] = "other.md"
+    params["window"]["days"] = 0
+    assert_equal({ "artifact" => "design.md", "window" => { "days" => 7 } }, config)
   end
 
   def test_issue_projection_validates_as_observed_issue
