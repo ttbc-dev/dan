@@ -179,7 +179,7 @@ class TestEligibility < Minitest::Test
     assert_equal :pass, assessment.readiness.rules.first.result
 
     # Without an evaluator the readiness evidence is still recorded, as UNKNOWN.
-    unknown = Dan::Eligibility.assess(rejected, effective)
+    unknown = Dan::Eligibility.assess(rejected, effective, builtin_evaluators: {})
     assert_equal :ineligible, unknown.scope.result
     assert_equal :unknown, unknown.readiness.outcome
     assert_equal "rule_unavailable", unknown.readiness.rules.first.reason_code
