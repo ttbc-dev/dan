@@ -550,6 +550,15 @@ class TestReadinessEngine < Minitest::Test
     assert_empty Dan::Schema.check_ref("dan.selection-record/v1#/$defs/externalExecution", hosted.rules.first.external)
   end
 
+  def test_issue_projection_validates_as_observed_issue
+    wire = issue.to_h
+    violations = Dan::Schema.check_ref("dan.snapshot/v1#/$defs/observedIssue", wire)
+    assert_empty violations, violations.map(&:message).join("; ")
+    assert_equal "open", wire["state"]
+    assert_equal REPO["repository"], wire["repository"]["repository"]
+    assert_equal 7, wire["display_number"]
+  end
+
   def test_evidence_and_config_are_retained_per_rule
     target = issue
     params = { "section" => "Acceptance Criteria" }
