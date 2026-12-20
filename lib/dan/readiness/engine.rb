@@ -238,7 +238,7 @@ module Dan
           facts.key?(name) && !facts[name].nil?
         end
         unless missing.empty?
-          return unknown_outcome(entry, "missing_input", { "missing_inputs" => missing })
+          return unknown_outcome(entry, "missing_input", missing_input_evidence(missing))
         end
 
         request = build_request(issue, entry, registration, facts)
@@ -292,15 +292,27 @@ module Dan
           rule_version: entry.version,
           applicability: applicability,
           result: result,
-          reason_code: reason_code,
-          evidence: evidence,
+          reason_code: reason_code && copy_value(reason_code),
+          evidence: evidence && Domain.deep_freeze(copy_value(evidence)),
           config: entry.params,
           external: external
         )
       end
 
+      # Evidence attached to an UNKNOWN outcome is itself bounded: an
+      # evidence shape that would not fit dan.rule/v1#/$defs/evidence is
+      # dropped rather than carried into the record. The outcome is
+      # already UNKNOWN, so dropping it can never promote a result.
       def unknown_outcome(entry, reason_code, evidence = nil)
+        evidence = nil unless valid_evidence?(evidence)
         build_outcome(entry, :applicable, :unknown, reason_code, evidence, nil)
+      end
+
+      # Missing declared inputs as bounded evidence: the evidence array
+      # bound (16) is smaller than the registration input bound (32), so
+      # the listed names are capped and the total is recorded separately.
+      def missing_input_evidence(missing)
+        { "missing_inputs" => missing.first(16), "missing_input_total" => missing.length }
       end
 
       def valid_id?(value)

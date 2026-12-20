@@ -372,7 +372,7 @@ class TestReadinessEngine < Minitest::Test
     missing = Engine.evaluate(target, readiness_policy([rule]), custom_rules: [registration], facts: {}, rule_host: host)
     assert_equal :unknown, missing.outcome
     assert_equal "missing_input", missing.rules.first.reason_code
-    assert_equal({ "missing_inputs" => ["approvals"] }, missing.rules.first.evidence)
+    assert_equal({ "missing_inputs" => ["approvals"], "missing_input_total" => 1 }, missing.rules.first.evidence)
     assert_empty host.requests
 
     nil_value = Engine.evaluate(
@@ -557,6 +557,147 @@ class TestReadinessEngine < Minitest::Test
     assert_equal "open", wire["state"]
     assert_equal REPO["repository"], wire["repository"]["repository"]
     assert_equal 7, wire["display_number"]
+  end
+
+  def test_missing_input_evidence_is_bounded
+    target = issue
+    declared = (1..20).map { |i| "input#{i}" }
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: declared)
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+
+    result = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: {}, rule_host: host
+    )
+    outcome = result.rules.first
+    assert_equal :unknown, outcome.result
+    assert_equal "missing_input", outcome.reason_code
+    assert_equal 16, outcome.evidence["missing_inputs"].length
+    assert_equal 20, outcome.evidence["missing_input_total"]
+    assert_empty host.requests
+    assert_empty Dan::Schema.check_ref("dan.rule/v1#/$defs/evidence", outcome.evidence)
+    assert_empty Dan::Schema.check_ref(
+      "dan.selection-record/v1#/$defs/ruleEvaluation", record_wire(outcome)
+    )
+  end
+
+  def test_host_owned_response_cannot_mutate_recorded_evidence
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    retained = nil
+    host = StubHost.new do |req|
+      response = response_for(req, evidence: { "approvals" => ["alice"] })
+      retained = response
+      Observation.new(response: response, external: nil)
+    end
+
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => ["alice"] }, rule_host: host
+    )
+    outcome = assessment.rules.first
+    assert_equal :ready, assessment.outcome
+    assert_equal({ "approvals" => ["alice"] }, outcome.evidence)
+    assert_predicate outcome.evidence, :frozen?
+    assert_predicate outcome.evidence["approvals"], :frozen?
+    assert_predicate outcome.reason_code, :frozen?
+    refute_predicate retained, :frozen?
+
+    # A host that keeps and mutates its response hash afterwards cannot
+    # change the recorded evidence.
+    retained["evidence"]["approvals"] << "mallory"
+    assert_equal ["alice"], outcome.evidence["approvals"]
+    assert_equal({ "approvals" => ["alice"] }, outcome.evidence)
+  end
+
+  def test_every_outcome_fits_the_record_rule_evaluation_schema
+    target = issue
+    passing = ->(_i, _p, _f) { RuleResult.new(result: :pass, reason_code: "section_present", evidence: { "section" => "Acceptance Criteria" }) }
+    failing = ->(_i, _p, _f) { RuleResult.new(result: :fail, reason_code: "section_missing", evidence: nil) }
+    raising = ->(_i, _p, _f) { raise ArgumentError, "bad" }
+    malformed = ->(_i, _p, _f) { :pass }
+
+    builtin_table = {
+      "builtin/required_section" => passing,
+      "builtin/required_label" => failing,
+      "builtin/checklist_resolved" => raising,
+      "builtin/non_empty_section" => malformed
+    }
+    builtin_rules = [
+      entry(type: "builtin/required_section"),
+      entry(type: "builtin/required_label", params: { "label" => "type:bug" }),
+      entry(type: "builtin/checklist_resolved", params: {}),
+      entry(type: "builtin/non_empty_section", params: { "section" => "Steps" }),
+      entry(type: "builtin/decisions_resolved", params: { "section" => "Decisions", "allow_missing" => true, "require_rationale" => true }),
+      entry(type: "builtin/required_section", version: 2),
+      entry(type: "builtin/required_section", when_condition: { "label" => "type:bug" }),
+      entry(type: "builtin/required_section", when_condition: { "label" => "type:never" })
+    ]
+    custom_rules = [custom_rule(inputs: ["approvals"]), custom_rule(id: "custom/other", inputs: [])]
+    custom_entries = [
+      entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" }),
+      entry(type: "custom/other", version: 1, params: {}),
+      entry(type: "custom/unregistered", version: 1, params: {})
+    ]
+    hosts = {
+      "none" => nil,
+      "raising" => RaisingHost.new,
+      "missing_observation" => StubHost.new { |_req| Observation.new(response: nil, external: nil) },
+      "misaddressed" => StubHost.new { |req| Observation.new(response: response_for(req).merge("request_id" => "req-other"), external: nil) },
+      "bad_metadata" => StubHost.new { |req| Observation.new(response: response_for(req), external: { "executable" => { "id" => "h", "version" => 1 } }) },
+      "malformed" => StubHost.new { |_req| Observation.new(response: "PASS", external: nil) },
+      "passing" => StubHost.new { |req| Observation.new(response: response_for(req, evidence: { "approvals" => ["alice"] }), external: nil) }
+    }
+
+    outcomes = []
+    [["labels", ["type:bug"]], ["unobserved", nil], ["other", ["type:feature"]]].each do |_label, labels|
+      target_issue = issue(labels: labels)
+      Engine.evaluate(
+        target_issue,
+        readiness_policy(builtin_rules + custom_entries),
+        custom_rules: custom_rules, facts: {}, builtin_evaluators: builtin_table
+      ).rules.each { |outcome| outcomes << outcome }
+      hosts.each_value do |host|
+        Engine.evaluate(
+          target_issue,
+          readiness_policy(custom_entries), custom_rules: custom_rules,
+          facts: { "approvals" => ["alice"] }, rule_host: host
+        ).rules.each { |outcome| outcomes << outcome }
+      end
+    end
+
+    assert_operator outcomes.length, :>, 40
+    reasons = outcomes.map(&:reason_code).uniq
+    %w[not_applicable applicability_unknown rule_unavailable rule_exception
+       malformed_rule_result unregistered_rule missing_input
+       rule_host_unavailable rule_observation_missing rule_identity_mismatch
+       malformed_rule_metadata section_present section_missing].each do |reason|
+      assert_includes reasons, reason, "expected an outcome with reason #{reason}"
+    end
+
+    outcomes.each do |outcome|
+      violations = Dan::Schema.check_ref(
+        "dan.selection-record/v1#/$defs/ruleEvaluation", record_wire(outcome)
+      )
+      assert_empty violations,
+                   "#{outcome.rule_id}/#{outcome.reason_code} does not fit ruleEvaluation: #{violations.map(&:message).join('; ')}"
+    end
+  end
+
+  def record_wire(outcome)
+    wire = {
+      "rule_id" => outcome.rule_id,
+      "rule_version" => outcome.rule_version,
+      "applicability" => Dan::Domain::Results.wire(outcome.applicability),
+      "result" => Dan::Domain::Results.wire(outcome.result),
+      "reason_code" => outcome.reason_code,
+      "evidence" => outcome.evidence,
+      "config" => outcome.config
+    }
+    wire["external"] = outcome.external if outcome.external
+    wire
   end
 
   def test_evidence_and_config_are_retained_per_rule
