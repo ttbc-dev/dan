@@ -9,7 +9,7 @@ module Dan
     # is an invalid policy, not a SKIP. Param types are the shallow JSON
     # classes "string", "boolean", "integer"; entries list required keys,
     # then permitted optional keys — unknown params make the entry invalid.
-    BUILTIN_RULES = {
+    BUILTIN_RULES = Domain.deep_freeze({
       "builtin/required_section" => {
         "version" => 1,
         "required" => { "section" => "string" },
@@ -39,6 +39,6 @@ module Dan
         },
         "optional" => {}
       }
-    }.freeze
+    })
   end
 end
