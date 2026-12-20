@@ -326,7 +326,8 @@
               "type": "array",
               "items": { "$ref": "#/$defs/ruleEvaluation" },
               "maxItems": 64
-            }
+            },
+            "empty_readiness_opt_in": { "type": "boolean" }
           }
         },
         "dependency": {

@@ -92,6 +92,7 @@ module Dan
           end
           check(data, target, path, depth, errors, new_doc, ref_chain + 1)
         end
+        return if errors.size >= MAX_ERRORS
 
         if schema.key?("const") && data != schema["const"]
           errors << Violation.new(path: path, code: "expected constant value", detail: schema["const"])

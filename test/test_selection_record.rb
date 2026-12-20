@@ -355,10 +355,14 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "observed state"
 
     # Incomplete in_flight coverage downgrades availability to UNKNOWN.
+    # No issue can be selected under incomplete coverage, so sel1 is
+    # deselected to keep the record reaching the availability fold.
     data = fixture("selection-record.json")
     data["snapshot"]["payload"]["coverage"]["in_flight"] = "incomplete"
     data["snapshot"]["payload"]["complete"] = false
     data["coverage"]["in_flight"] = "incomplete"
+    data["evaluations"][0]["selected"] = false
+    data["candidates"] = []
     realign_payload_digest(data)
     error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
     assert_includes error.message, "observed state"
@@ -643,6 +647,60 @@ class TestSelectionRecord < Minitest::Test
     rec = decode("selection-record.json")
     assert_raises(FrozenError) { rec.evaluations << nil }
     assert_raises(FrozenError) { rec.policy.effective["filter"] = {} }
+  end
+
+  def test_rejects_selected_under_incomplete_coverage
+    # spec section 6: an uncompleted required read fails the entire
+    # live selection, so a record declared under incomplete observation
+    # coverage cannot legitimately name a selected issue.
+    incomplete = lambda do
+      data = fixture("selection-record.json")
+      data["coverage"]["issues"] = "incomplete"
+      data["snapshot"]["payload"]["coverage"]["issues"] = "incomplete"
+      data["snapshot"]["payload"]["complete"] = false
+      data
+    end
+
+    # An incomplete observation still carries per-issue evidence.
+    data = incomplete.call
+    data["evaluations"][0]["selected"] = false
+    data["candidates"] = []
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # But it cannot name a selected issue.
+    data = incomplete.call
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "incomplete observation coverage"
+  end
+
+  def test_empty_readiness_opt_in_allows_ready_with_no_applicable_rules
+    # spec section 6: an issue with zero applicable mandatory rules is
+    # Ready only under the policy's explicit empty-readiness opt-in;
+    # the record carries that claim so the fold can be verified.
+    empty = lambda do |opt_in|
+      data = fixture("selection-record.json")
+      readiness = data["evaluations"][1]["readiness"]
+      readiness["rules"] = []
+      readiness["outcome"] = "READY"
+      readiness["empty_readiness_opt_in"] = opt_in unless opt_in.nil?
+      data
+    end
+
+    # Under the opt-in, READY with zero applicable rules decodes and
+    # round-trips.
+    data = empty.call(true)
+    realign_payload_digest(data)
+    rec = Dan::Domain::Loader.record(data)
+    assert_equal true, rec.evaluations[1].readiness.empty_readiness_opt_in
+    assert Dan::Domain::Loader.record(rec.to_h)
+
+    # Without the opt-in, READY with zero applicable rules cannot stand.
+    data = empty.call(nil)
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "outcome does not match recorded rule results"
   end
 
   # Digest over the semantic document the same way Record#semantic_h

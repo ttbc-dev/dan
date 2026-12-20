@@ -342,6 +342,19 @@ class TestSchemaValidator < Minitest::Test
     assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
   end
 
+  def test_ref_result_respects_error_cap
+    # A $ref target that fills the error cap must not let sibling
+    # keywords at the referencing node append past it.
+    schema = {
+      "$defs" => { "fail_all" => { "items" => { "const" => "zz" } } },
+      "$ref" => "#/$defs/fail_all",
+      "const" => ["x"]
+    }
+    errors = validate(schema, ["a"] * (Dan::Schema::Validator::MAX_ERRORS + 10))
+    refute_empty errors
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
   def test_x_max_bytes_surfaces_undecodable_subtree_as_violation
     # CanonicalJson.emit rejects undecodable bytes; inside validation
     # that must surface as a violation, not an escaping exception.

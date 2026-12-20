@@ -47,7 +47,7 @@ module Dan
 
     DependencyOutcome = Data.define(:result, :reasons, :blockers)
 
-    ReadinessReport = Data.define(:outcome, :rules)
+    ReadinessReport = Data.define(:outcome, :rules, :empty_readiness_opt_in)
 
     # Priority evidence: matched tier, first matching rule index (nil for
     # the default tier) and whether a predicate evaluated UNKNOWN.
@@ -158,33 +158,37 @@ module Dan
         {
           "issue" => ref_h(entry.issue),
           "scope" => stage_h(entry.scope),
-          "readiness" => {
-            "outcome" => Domain::Results.wire(entry.readiness.outcome),
-            "rules" => entry.readiness.rules.map do |rule|
-              h = {
-                "rule_id" => rule.rule_id,
-                "rule_version" => rule.rule_version,
-                "applicability" => Domain::Results.wire(rule.applicability),
-                "result" => Domain::Results.wire(rule.result),
-                "reason_code" => rule.reason_code,
-                "evidence" => rule.evidence,
-                "config" => rule.config
-              }
-              if rule.external
-                h["external"] = {
-                  "executable" => {
-                    "id" => rule.external.executable.id,
-                    "version" => rule.external.executable.version
-                  },
-                  "argv_digest" => rule.external.argv_digest,
-                  "input_digest" => rule.external.input_digest,
-                  "response" => rule.external.response,
-                  "observation" => rule.external.observation
+          "readiness" => begin
+            h = {
+              "outcome" => Domain::Results.wire(entry.readiness.outcome),
+              "rules" => entry.readiness.rules.map do |rule|
+                rh = {
+                  "rule_id" => rule.rule_id,
+                  "rule_version" => rule.rule_version,
+                  "applicability" => Domain::Results.wire(rule.applicability),
+                  "result" => Domain::Results.wire(rule.result),
+                  "reason_code" => rule.reason_code,
+                  "evidence" => rule.evidence,
+                  "config" => rule.config
                 }
+                if rule.external
+                  rh["external"] = {
+                    "executable" => {
+                      "id" => rule.external.executable.id,
+                      "version" => rule.external.executable.version
+                    },
+                    "argv_digest" => rule.external.argv_digest,
+                    "input_digest" => rule.external.input_digest,
+                    "response" => rule.external.response,
+                    "observation" => rule.external.observation
+                  }
+                end
+                rh
               end
-              h
-            end
-          },
+            }
+            h["empty_readiness_opt_in"] = true if entry.readiness.empty_readiness_opt_in
+            h
+          end,
           "dependency" => {
             "result" => Domain::Results.wire(entry.dependency.result),
             "reasons" => entry.dependency.reasons,
@@ -327,7 +331,8 @@ module Dan
           ),
           readiness: ReadinessReport.new(
             outcome: Domain::Results.outcome(entry["readiness"]["outcome"]),
-            rules: entry["readiness"]["rules"].map { |rule| decode_rule_evaluation(rule) }.freeze
+            rules: entry["readiness"]["rules"].map { |rule| decode_rule_evaluation(rule) }.freeze,
+            empty_readiness_opt_in: entry["readiness"]["empty_readiness_opt_in"] == true
           ),
           dependency: DependencyOutcome.new(
             result: Domain::Results.outcome(dep["result"]),
@@ -360,6 +365,14 @@ module Dan
                  evaluation.availability.result == :available
             raise Schema::Error.new(
               Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome is not selectable", detail: nil)
+            )
+          end
+          # An uncompleted required read fails the entire live selection
+          # (spec section 6), so no record can legitimately name a
+          # selected issue under an incomplete observation.
+          unless coverage.complete?
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome recorded under incomplete observation coverage", detail: nil)
             )
           end
           if payload && !observed[ident].proposal_bound?
@@ -397,7 +410,9 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "availability"], code: "caller exclusion not reflected as blocked", detail: ident.issue)
           )
         end
-        if evaluation.readiness.outcome != readiness_aggregate(evaluation.readiness.rules)
+        if evaluation.readiness.outcome != readiness_aggregate(
+          evaluation.readiness.rules, evaluation.readiness.empty_readiness_opt_in
+        )
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "readiness"], code: "outcome does not match recorded rule results", detail: nil)
           )
@@ -497,11 +512,12 @@ module Dan
     # NOT_READY, otherwise any UNKNOWN wins UNKNOWN, otherwise READY.
     # Non-applicable rules are excluded; an unknown applicability or an
     # inconclusive result on an applicable mandatory rule is UNKNOWN.
-    # Zero applicable mandatory rules folds to UNKNOWN — readiness is
-    # never an implicit PASS without an established mandatory check
-    # (spec section 9); dan.selection-record/v1 carries no empty-readiness
-    # opt-in flag to verify.
-    def self.readiness_aggregate(rules)
+    # Zero applicable mandatory rules folds to UNKNOWN unless the record
+    # declares the policy's explicit empty-readiness opt-in — readiness is
+    # never an implicit PASS without an established mandatory check (spec
+    # section 6/9). The flag is a retained claim bound by policy digest;
+    # the wire cannot prove the configured policy opted in.
+    def self.readiness_aggregate(rules, empty_readiness_opt_in)
       contributions = rules.filter_map do |rule|
         if rule.applicability == :not_applicable
           # SKIP means proved not applicable; any other recorded result
@@ -515,7 +531,9 @@ module Dan
       end
       if contributions.include?(:fail)
         :not_ready
-      elsif contributions.empty? || contributions.include?(:unknown)
+      elsif contributions.empty?
+        empty_readiness_opt_in ? :ready : :unknown
+      elsif contributions.include?(:unknown)
         :unknown
       else
         :ready
