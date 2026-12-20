@@ -141,6 +141,17 @@ class TestSelectionRecord < Minitest::Test
     end
   end
 
+  def test_rejects_record_digest_mismatch_at_digest_check
+    # The fixture is a fully consistent record whose only defect is a
+    # wrong digest — it must fail at the digest comparison itself, not
+    # at some earlier check that would leave digest verification
+    # unexercised.
+    error = assert_raises(Dan::Schema::Error) do
+      decode("invalid/record-digest-mismatch.json")
+    end
+    assert_includes error.message, "digest does not match semantic record content"
+  end
+
   def test_rejects_unselected_candidate_membership
     error = assert_raises(Dan::Schema::Error) do
       decode("invalid/record-candidate-not-selected.json")
@@ -344,10 +355,14 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "observed state"
 
     # Incomplete in_flight coverage downgrades availability to UNKNOWN.
+    # No issue can be selected under incomplete coverage, so sel1 is
+    # deselected to keep the record reaching the availability fold.
     data = fixture("selection-record.json")
     data["snapshot"]["payload"]["coverage"]["in_flight"] = "incomplete"
     data["snapshot"]["payload"]["complete"] = false
     data["coverage"]["in_flight"] = "incomplete"
+    data["evaluations"][0]["selected"] = false
+    data["candidates"] = []
     realign_payload_digest(data)
     error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
     assert_includes error.message, "observed state"
@@ -452,6 +467,151 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "blockers do not match observed edges"
   end
 
+  def test_duplicate_edges_dedupe_expected_blockers
+    # Two identical retained edges name one prerequisite — the recorded
+    # blocker set deduplicates them (spec section 8 set semantics).
+    sel1 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel1"
+    }
+    sel2 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel2"
+    }
+    duped = lambda do
+      data = fixture("selection-record.json")
+      edge = {
+        "source" => sel2, "target" => sel1.dup, "target_ref" => nil,
+        "origin" => "github_native"
+      }
+      data["snapshot"]["payload"]["dependencies"].concat([edge, edge.dup])
+      data["evaluations"][1]["dependency"]["result"] = "BLOCKED"
+      data
+    end
+
+    # A deduplicated recorded blocker set decodes.
+    data = duped.call
+    data["evaluations"][1]["dependency"]["blockers"] = [sel1]
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # Duplicating the recorded blocker to match the duplicated edge
+    # cannot stand — the expected set is deduplicated.
+    data = duped.call
+    data["evaluations"][1]["dependency"]["blockers"] = [sel1, sel1]
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "blockers do not match observed edges"
+  end
+
+  def test_dependency_cycle_among_unresolved_members_is_blocked
+    # spec section 8: a strongly connected cyclic prerequisite
+    # subgraph among unresolved members is BLOCKED — members cannot
+    # fold to UNKNOWN merely because no member is proven complete.
+    sel1 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel1"
+    }
+    sel2 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel2"
+    }
+    edge = lambda do |source, target|
+      { "source" => source, "target" => target, "target_ref" => nil, "origin" => "github_native" }
+    end
+    cycle = lambda do
+      data = fixture("selection-record.json")
+      data["snapshot"]["payload"]["dependencies"].concat(
+        [edge.call(sel1, sel2), edge.call(sel2, sel1)]
+      )
+      # sel1 can no longer be selected once its dependency is BLOCKED.
+      data["evaluations"][0]["selected"] = false
+      data["candidates"] = []
+      data["evaluations"][0]["dependency"]["result"] = "BLOCKED"
+      data["evaluations"][0]["dependency"]["blockers"] = [sel2]
+      data["evaluations"][1]["dependency"]["result"] = "BLOCKED"
+      data["evaluations"][1]["dependency"]["blockers"] = [sel1]
+      data
+    end
+
+    # Correctly recorded cycle members decode.
+    data = cycle.call
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # A cycle member folded to UNKNOWN cannot stand.
+    data = cycle.call
+    data["evaluations"][0]["dependency"]["result"] = "UNKNOWN"
+    data["evaluations"][0]["dependency"]["blockers"] = []
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed edges"
+
+    # A complete member breaks the cycle: sel1's edge to sel2 then
+    # points at a complete prerequisite and sel1 becomes selectable
+    # again, while sel2 still blocks on the open sel1.
+    data = cycle.call
+    issue = data["snapshot"]["payload"]["issues"].find { |i| i["issue"] == "I_kwDO_sel2" }
+    issue["state"] = "closed"
+    issue["state_reason"] = "completed"
+    data["evaluations"][0]["selected"] = true
+    data["candidates"] = [sel1.merge("display_number" => 21, "tier" => 0)]
+    data["evaluations"][0]["dependency"]["result"] = "RESOLVED"
+    data["evaluations"][0]["dependency"]["blockers"] = []
+    data["evaluations"][1]["availability"]["result"] = "BLOCKED"
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+  end
+
+  def test_rejects_candidates_out_of_tier_order
+    # Rank order is tier-ascending (spec section 9): candidates naming
+    # a higher-tier issue before a lower-tier one cannot stand.
+    data = fixture("selection-record.json")
+    first = select_issue(data, 0, 5)
+    second = select_issue(data, 1, 0)
+    data["candidates"] = [first.merge("tier" => 5), second.merge("tier" => 0)]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "ascending tier order"
+
+    # Tier-ascending candidates decode.
+    data = fixture("selection-record.json")
+    first = select_issue(data, 0, 0)
+    second = select_issue(data, 1, 5)
+    data["candidates"] = [first.merge("tier" => 0), second.merge("tier" => 5)]
+    data["digest"] = semantic_digest(data)
+    assert Dan::Domain::Loader.record(data)
+  end
+
+  def test_retains_external_rule_execution_metadata
+    # Externally executed rules retain executable identity, argv/input
+    # digests and response/observation metadata (spec section 7.1).
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["readiness"]["rules"][0]["external"] = {
+      "executable" => { "id" => "ext/section-check", "version" => 3 },
+      "argv_digest" => "a" * 64,
+      "input_digest" => "b" * 64,
+      "response" => { "verdict" => "pass" },
+      "observation" => { "exit_status" => 0 }
+    }
+    data["digest"] = semantic_digest(data)
+    record = Dan::Domain::Loader.record(data)
+    ext = record.evaluations[0].readiness.rules[0].external
+    assert_equal "ext/section-check", ext.executable.id
+    assert_equal 3, ext.executable.version
+    assert_equal "a" * 64, ext.argv_digest
+    assert_equal "b" * 64, ext.input_digest
+  end
+
+  def test_rejects_incomplete_external_execution_metadata
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["readiness"]["rules"][0]["external"] = {
+      "executable" => { "id" => "ext/x", "version" => 1 }
+    }
+    data["digest"] = semantic_digest(data)
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+  end
+
   def test_rejects_candidates_over_max_candidates
     data = fixture("selection-record.json")
     second_ref = select_issue(data, 1, 1)
@@ -487,6 +647,107 @@ class TestSelectionRecord < Minitest::Test
     rec = decode("selection-record.json")
     assert_raises(FrozenError) { rec.evaluations << nil }
     assert_raises(FrozenError) { rec.policy.effective["filter"] = {} }
+  end
+
+  def test_rejects_selected_under_incomplete_coverage
+    # spec section 6: an uncompleted required read fails the entire
+    # live selection, so a record declared under incomplete observation
+    # coverage cannot legitimately name a selected issue.
+    incomplete = lambda do
+      data = fixture("selection-record.json")
+      data["coverage"]["issues"] = "incomplete"
+      data["snapshot"]["payload"]["coverage"]["issues"] = "incomplete"
+      data["snapshot"]["payload"]["complete"] = false
+      data
+    end
+
+    # An incomplete observation still carries per-issue evidence.
+    data = incomplete.call
+    data["evaluations"][0]["selected"] = false
+    data["candidates"] = []
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # But it cannot name a selected issue.
+    data = incomplete.call
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "incomplete observation coverage"
+  end
+
+  def test_empty_readiness_opt_in_allows_ready_with_no_applicable_rules
+    # spec section 6: an issue with zero applicable mandatory rules is
+    # Ready only under the policy's explicit empty-readiness opt-in;
+    # the record carries that claim so the fold can be verified.
+    empty = lambda do |opt_in|
+      data = fixture("selection-record.json")
+      readiness = data["evaluations"][1]["readiness"]
+      readiness["rules"] = []
+      readiness["outcome"] = "READY"
+      if opt_in.nil?
+        readiness.delete("empty_readiness_opt_in")
+      else
+        readiness["empty_readiness_opt_in"] = opt_in
+      end
+      data
+    end
+
+    # Under the opt-in, READY with zero applicable rules decodes and
+    # round-trips.
+    data = empty.call(true)
+    realign_payload_digest(data)
+    rec = Dan::Domain::Loader.record(data)
+    assert_equal true, rec.evaluations[1].readiness.empty_readiness_opt_in
+    assert Dan::Domain::Loader.record(rec.to_h)
+
+    # Without the opt-in, READY with zero applicable rules cannot stand.
+    data = empty.call(false)
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "outcome does not match recorded rule results"
+
+    # The flag is a required wire field: a readiness object that omits
+    # it is malformed, not an implicit opt-out.
+    data = empty.call(nil)
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "missing required key"
+  end
+
+  def test_decode_record_deep_freezes_input_and_output
+    # decode_record is public; calling it directly — not only through
+    # Loader.record — must still yield a fully immutable record.
+    data = fixture("selection-record.json")
+    rec = Dan::Selection.decode_record(data)
+    assert_predicate data, :frozen?
+    assert_raises(FrozenError) { rec.policy.effective["filter"] = {} }
+    assert_raises(FrozenError) do
+      rec.evaluations.first.readiness.rules.first.config["section"] = "x"
+    end
+    assert_raises(FrozenError) { rec.evaluations.first.scope.reasons << "x" }
+    assert_raises(FrozenError) { rec.operational.request_ids << "x" }
+  end
+
+  def test_rejects_observed_issue_missing_from_evaluations
+    # spec sections 4/9: the record accounts for every evaluated issue
+    # — an observed issue silently absent from evaluations is hidden
+    # evidence, and the record must not decode.
+    data = fixture("selection-record.json")
+    data["evaluations"].delete_if { |e| e["issue"]["issue"] == "I_kwDO_sel2" }
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed issue missing from evaluations"
+  end
+
+  def test_rejects_contradictory_complete_flag_in_payload
+    # A payload claiming complete: false while every coverage aspect is
+    # complete is contradictory input — rejected at snapshot load, so a
+    # record can never ground a selection on it.
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["complete"] = false
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "complete"
   end
 
   # Digest over the semantic document the same way Record#semantic_h

@@ -57,10 +57,69 @@ end
     refute_equal snap_a.digest, snap_c.digest
   end
 
+  def test_mislabeled_utf8_string_is_emitted_as_utf8
+    # Valid UTF-8 bytes under a non-UTF-8 tag must still serialize to
+    # identical canonical output — the tag is not part of the value.
+    mislabeled = "日本語".dup.force_encoding(Encoding::ASCII_8BIT)
+    assert_equal '"日本語"', Dan::Schema::CanonicalJson.emit(mislabeled)
+    assert_equal JSON.generate("日本語"), Dan::Schema::CanonicalJson.emit(mislabeled)
+  end
+
+  def test_undecodable_bytes_cannot_be_serialized
+    # Broken bytes have no canonical UTF-8 form; serializing one —
+    # directly or nested — must fail rather than emit corrupt output.
+    bad = "ab\xff".b
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(bad) }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit({ "k" => bad }) }
+  end
+
   def test_digest_matches_taisan_prefix_convention
     digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
     require "digest"
     expected = Digest::SHA256.hexdigest('proposal-v1:{"schema":"proposal-v1"}')
     assert_equal expected, digest
+  end
+
+  def test_bounded_size_matches_emitted_size_within_limit
+    doc = {
+      "b" => 1,
+      "a" => { "z" => nil, "y" => [true, "x"] },
+      "esc" => "a\nb\t\"\\",
+      "multi" => "日本語",
+      "float" => 1.5,
+      "list" => [1, -23, false, nil]
+    }
+    exact = Dan::Schema::CanonicalJson.emit(doc).bytesize
+    assert_equal exact, Dan::Schema::CanonicalJson.bounded_size(doc, exact, 32)
+    # One byte under the exact size reports only a lower bound.
+    assert_operator Dan::Schema::CanonicalJson.bounded_size(doc, exact - 1, 32), :>, exact - 1
+  end
+
+  def test_bounded_size_stops_past_the_limit
+    # Measuring an over-bound input must not consume the whole
+    # subtree — the returned lower bound clears the limit without ever
+    # approaching the full serialized size.
+    doc = { "k#{'x' * 5000}" => "v", "rest" => ["y" * 5000] }
+    full = Dan::Schema::CanonicalJson.emit(doc).bytesize
+    partial = Dan::Schema::CanonicalJson.bounded_size(doc, 64, 32)
+    assert_operator partial, :>, 64
+    assert_operator partial, :<, full
+  end
+
+  def test_bounded_size_reports_overdepth
+    nested = "leaf"
+    40.times { nested = { "a" => nested } }
+    assert_equal :too_deep, Dan::Schema::CanonicalJson.bounded_size(nested, 1024 * 1024, 32)
+
+    shallow = { "a" => { "b" => "leaf" } }
+    assert_equal Dan::Schema::CanonicalJson.emit(shallow).bytesize,
+                 Dan::Schema::CanonicalJson.bounded_size(shallow, 1024, 32)
+  end
+
+  def test_bounded_size_rejects_undecodable_bytes
+    bad = "ab\xff".b
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.bounded_size({ "k" => bad }, 1024, 32)
+    end
   end
 end

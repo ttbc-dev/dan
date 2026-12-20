@@ -94,18 +94,22 @@ module Dan
           end
           check(data, target, path, depth, errors, new_doc, ref_chain + 1)
         end
+        return if errors.size >= MAX_ERRORS
 
         if schema.key?("const") && data != schema["const"]
           errors << Violation.new(path: path, code: "expected constant value", detail: schema["const"])
         end
+        return if errors.size >= MAX_ERRORS
 
         if (enum = schema["enum"]) && enum.none? { |v| v == data }
           errors << Violation.new(path: path, code: "value is not one of the allowed values", detail: enum)
         end
+        return if errors.size >= MAX_ERRORS
 
         if (all = schema["allOf"])
           all.each { |sub| check(data, sub, path, depth, errors, doc, ref_chain) }
         end
+        return if errors.size >= MAX_ERRORS
 
         if (any = schema["anyOf"])
           branches = any.map { |sub| sub_errors(data, sub, depth, ref_chain, doc) }
@@ -122,6 +126,7 @@ module Dan
             end
           end
         end
+        return if errors.size >= MAX_ERRORS
 
         if (one = schema["oneOf"])
           matched = one.count { |sub| sub_errors(data, sub, depth, ref_chain, doc).empty? }
@@ -131,6 +136,7 @@ module Dan
             errors << Violation.new(path: path, code: code, detail: matched)
           end
         end
+        return if errors.size >= MAX_ERRORS
 
         types = Array(schema["type"])
         if types.any? && types.none? { |t| type_match?(data, t) }
@@ -141,15 +147,31 @@ module Dan
           )
           return
         end
+        return if errors.size >= MAX_ERRORS
 
         if (bytes = schema["x-maxBytes"])
-          if !data.is_a?(String) && subtree_too_deep?(data)
-            errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
-          else
-            actual = data.is_a?(String) ? data.bytesize : CanonicalJson.emit(data).bytesize
-            if actual > bytes
-              errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
+          actual =
+            if data.is_a?(String)
+              data.bytesize
+            else
+              # The bounded measure never serializes an over-bound
+              # subtree: it counts canonical bytes and stops at the
+              # declared limit, so size enforcement stays a real
+              # resource bound rather than O(input) emit work. It also
+              # rejects over-depth nesting before recursion can
+              # overflow, and surfaces undecodable bytes as a
+              # violation instead of an escaping exception.
+              begin
+                CanonicalJson.bounded_size(data, bytes, MAX_DEPTH)
+              rescue Error
+                errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
+                nil
+              end
             end
+          if actual == :too_deep
+            errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
+          elsif actual && actual > bytes
+            errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
           end
         end
 
@@ -165,23 +187,6 @@ module Dan
         errors = []
         check(data, schema, ["$"], depth, errors, doc, ref_chain)
         errors
-      end
-
-      # Iterative depth probe for the x-maxBytes byte-size check:
-      # CanonicalJson.emit walks values recursively, so a deeply nested
-      # node must be rejected before serialization can overflow the stack.
-      def subtree_too_deep?(node)
-        stack = [[node, 0]]
-        until stack.empty?
-          current, depth = stack.pop
-          return true if depth > MAX_DEPTH
-
-          case current
-          when Hash then current.each_value { |v| stack.push([v, depth + 1]) }
-          when Array then current.each { |v| stack.push([v, depth + 1]) }
-          end
-        end
-        false
       end
 
       # Returns [document_root, target_schema]. A local "#/..." pointer
@@ -244,17 +249,25 @@ module Dan
       end
 
       def check_object(data, schema, path, depth, errors, doc)
+        return if errors.size >= MAX_ERRORS
+
         props = schema["properties"] || {}
 
         Array(schema["required"]).each do |key|
+          break if errors.size >= MAX_ERRORS
+
           unless data.key?(key)
             errors << Violation.new(path: path, code: "missing required key", detail: key)
           end
         end
 
-        if (max = schema["maxProperties"]) && data.size > max
+        if (max = schema["maxProperties"]) && data.size > max && errors.size < MAX_ERRORS
           errors << Violation.new(path: path, code: "exceeds maximum property count", detail: max)
         end
+        # Once the declared size bound is violated the node is invalid;
+        # scanning its members only multiplies work past the bound —
+        # the same reason check_array skips uniqueItems/item descent.
+        return if max && data.size > max
 
         if (names = schema["propertyNames"])
           data.each_key do |key|
@@ -279,9 +292,13 @@ module Dan
       end
 
       def check_array(data, schema, path, depth, errors, doc)
+        return if errors.size >= MAX_ERRORS
+
         if (min = schema["minItems"]) && data.size < min
           errors << Violation.new(path: path, code: "below minimum item count", detail: min)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (max = schema["maxItems"]) && data.size > max
           errors << Violation.new(path: path, code: "above maximum item count", detail: max)
         end
@@ -307,7 +324,7 @@ module Dan
             check(item, prefix[i], path + [i], depth + 1, errors, doc, 0)
           end
         end
-        if (items = schema["items"])
+        if (items = schema["items"]) && !(max && data.size > max)
           start = prefix.is_a?(Array) ? prefix.size : 0
           data.each_with_index do |item, i|
             next if i < start
@@ -319,6 +336,8 @@ module Dan
       end
 
       def check_string(data, schema, path, errors)
+        return if errors.size >= MAX_ERRORS
+
         utf8 = data.dup.force_encoding(Encoding::UTF_8)
         unless utf8.valid_encoding?
           errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
@@ -327,21 +346,31 @@ module Dan
         if (min = schema["minLength"]) && utf8.length < min
           errors << Violation.new(path: path, code: "shorter than minimum length", detail: min)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (max = schema["maxLength"]) && utf8.length > max
           errors << Violation.new(path: path, code: "longer than maximum length", detail: max)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (pattern = schema["pattern"]) && !regexp(pattern).match?(utf8)
           errors << Violation.new(path: path, code: "violates pattern", detail: pattern)
         end
+        return if errors.size >= MAX_ERRORS
+
         if schema[FORMAT_KEY] == "date-time" && !date_time?(utf8)
           errors << Violation.new(path: path, code: "not a normalized RFC3339 UTC timestamp", detail: nil)
         end
       end
 
       def check_number(data, schema, path, errors)
+        return if errors.size >= MAX_ERRORS
+
         if (min = schema["minimum"]) && data < min
           errors << Violation.new(path: path, code: "below minimum", detail: min)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (max = schema["maximum"]) && data > max
           errors << Violation.new(path: path, code: "above maximum", detail: max)
         end
@@ -420,12 +449,9 @@ module Dan
         return false if hour > 23 || min > 59 || sec > 59
 
         require "date"
-        begin
-          Date.new(year, month, day)
-        rescue Date::Error
-          return false
-        end
-        true
+        # RFC3339 is proleptic Gregorian; Date's default calendar start
+        # would let pre-1582 Julian leap days (e.g. 1500-02-29) pass.
+        Date.valid_date?(year, month, day, Date::GREGORIAN)
       end
     end
   end

@@ -57,6 +57,22 @@ class TestSnapshotLoader < Minitest::Test
     assert_equal "other-owner/other-repo#55", edge.target_ref
   end
 
+  def test_rejects_noncanonical_content_digest
+    # content_digest binds issue content by the canonical s1-issue-v1
+    # digest — an arbitrary string is not a valid source binding.
+    data = fixture("snapshot-complete.json")
+    data["issues"][0]["content_digest"] = "x"
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+  end
+
+  def test_rejects_unbounded_timestamp_fraction
+    # The dateTime def bounds fractional seconds; an arbitrarily long
+    # fraction is not a bounded string.
+    data = fixture("snapshot-complete.json")
+    data["issues"][0]["updated_at"] = "2026-12-01T00:00:00.#{"1" * 20}Z"
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+  end
+
   def test_rejects_resolved_dependency_target_not_observed
     data = fixture("snapshot-complete.json")
     data["dependencies"][0]["target"]["issue"] = "I_kwDO_unseen"
@@ -150,6 +166,16 @@ class TestSnapshotLoader < Minitest::Test
   def test_complete_requires_complete_coverage
     error = assert_raises(Dan::Schema::Error) { decode("invalid/snapshot-inconsistent-complete.json") }
     assert_includes error.message, "complete: true"
+  end
+
+  def test_rejects_complete_false_with_all_coverage_complete
+    # The flag and the aspect marks must agree in both directions:
+    # complete: false alongside all-complete coverage is contradictory
+    # input, not a validly partial observation.
+    data = fixture("snapshot-complete.json")
+    data["complete"] = false
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+    assert_includes error.message, "complete: false"
   end
 
   def test_complete_false_partial_observation_loads

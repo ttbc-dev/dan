@@ -263,7 +263,34 @@
         "evidence": {
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/evidence" }]
         },
-        "config": { "$ref": "#/$defs/boundedJson" }
+        "config": { "$ref": "#/$defs/boundedJson" },
+        "external": { "$ref": "#/$defs/externalExecution" }
+      }
+    },
+    "externalExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "executable",
+        "argv_digest",
+        "input_digest",
+        "response",
+        "observation"
+      ],
+      "properties": {
+        "executable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          }
+        },
+        "argv_digest": { "$ref": "#/$defs/digest" },
+        "input_digest": { "$ref": "#/$defs/digest" },
+        "response": { "$ref": "#/$defs/boundedJson" },
+        "observation": { "$ref": "#/$defs/boundedJson" }
       }
     },
     "evaluation": {
@@ -292,13 +319,17 @@
         "readiness": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["outcome", "rules"],
+          "required": ["outcome", "rules", "empty_readiness_opt_in"],
           "properties": {
             "outcome": { "enum": ["READY", "NOT_READY", "UNKNOWN"] },
             "rules": {
               "type": "array",
               "items": { "$ref": "#/$defs/ruleEvaluation" },
               "maxItems": 64
+            },
+            "empty_readiness_opt_in": {
+              "type": "boolean",
+              "description": "The effective policy's explicit empty-readiness opt-in (spec section 6): a READY outcome with zero applicable mandatory rules requires true. Required so the claim is explicit on the wire — absence is malformed, not an implicit opt-out."
             }
           }
         },

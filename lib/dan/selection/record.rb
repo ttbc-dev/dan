@@ -24,13 +24,22 @@ module Dan
     # recorded field origins.
     PolicyBinding = Data.define(:revision, :profile, :digest, :effective, :origins)
 
+    # Retained execution metadata for an externally executed rule (spec
+    # section 7.1): executable identity/version, argv and input digests,
+    # and the recorded response/observation metadata. Absent for rules
+    # evaluated in-process.
+    ExternalExecutable = Data.define(:id, :version)
+    ExternalExecution = Data.define(
+      :executable, :argv_digest, :input_digest, :response, :observation
+    )
+
     # One rule's recorded evaluation: applicability decided separately
     # from the rule outcome (spec section 7). config retains the rule's
     # effective configuration for faithful reproduction (product-spec
     # section 9).
     RuleEvaluation = Data.define(
       :rule_id, :rule_version, :applicability, :result, :reason_code, :evidence,
-      :config
+      :config, :external
     )
 
     # A stage outcome plus ordered reason codes.
@@ -38,7 +47,7 @@ module Dan
 
     DependencyOutcome = Data.define(:result, :reasons, :blockers)
 
-    ReadinessReport = Data.define(:outcome, :rules)
+    ReadinessReport = Data.define(:outcome, :rules, :empty_readiness_opt_in)
 
     # Priority evidence: matched tier, first matching rule index (nil for
     # the default tier) and whether a predicate evaluated UNKNOWN.
@@ -149,20 +158,37 @@ module Dan
         {
           "issue" => ref_h(entry.issue),
           "scope" => stage_h(entry.scope),
-          "readiness" => {
-            "outcome" => Domain::Results.wire(entry.readiness.outcome),
-            "rules" => entry.readiness.rules.map do |rule|
-              {
-                "rule_id" => rule.rule_id,
-                "rule_version" => rule.rule_version,
-                "applicability" => Domain::Results.wire(rule.applicability),
-                "result" => Domain::Results.wire(rule.result),
-                "reason_code" => rule.reason_code,
-                "evidence" => rule.evidence,
-                "config" => rule.config
-              }
-            end
-          },
+          "readiness" => begin
+            h = {
+              "outcome" => Domain::Results.wire(entry.readiness.outcome),
+              "rules" => entry.readiness.rules.map do |rule|
+                rh = {
+                  "rule_id" => rule.rule_id,
+                  "rule_version" => rule.rule_version,
+                  "applicability" => Domain::Results.wire(rule.applicability),
+                  "result" => Domain::Results.wire(rule.result),
+                  "reason_code" => rule.reason_code,
+                  "evidence" => rule.evidence,
+                  "config" => rule.config
+                }
+                if rule.external
+                  rh["external"] = {
+                    "executable" => {
+                      "id" => rule.external.executable.id,
+                      "version" => rule.external.executable.version
+                    },
+                    "argv_digest" => rule.external.argv_digest,
+                    "input_digest" => rule.external.input_digest,
+                    "response" => rule.external.response,
+                    "observation" => rule.external.observation
+                  }
+                end
+                rh
+              end
+            }
+            h["empty_readiness_opt_in"] = entry.readiness.empty_readiness_opt_in
+            h
+          end,
           "dependency" => {
             "result" => Domain::Results.wire(entry.dependency.result),
             "reasons" => entry.dependency.reasons,
@@ -202,12 +228,17 @@ module Dan
       end
     end
 
-    # Decodes a validated dan.selection-record/v1 document. Verifies the
-    # embedded snapshot payload against its declared digest and the
-    # declared selection digest against the semantic content; also checks
-    # that evaluations are identity-unique and candidates are exactly the
-    # selected evaluations in order.
+    # Decodes a validated dan.selection-record/v1 document. The input is
+    # deep-frozen first so every nested hash and array reachable from
+    # the returned record — policy effective config, rule config and
+    # evidence, reason lists — is immutable after verification, on this
+    # entry point too, not only via Loader.record. Verifies the embedded
+    # snapshot payload against its declared digest and the declared
+    # selection digest against the semantic content; also checks that
+    # evaluations are identity-unique, cover every observed issue, and
+    # that candidates are exactly the selected evaluations in order.
     def self.decode_record(data)
+      data = Domain.deep_freeze(data)
       scope = data["scope"].map { |entry| Domain::Loader.decode_repository(entry) }.freeze
       scope_keys = scope.map { |repo| [repo.host, repo.repository] }.freeze
       cov = data["coverage"]
@@ -239,6 +270,7 @@ module Dan
       observed = {}
       payload&.issues&.each { |issue| observed[issue.identity] = issue }
       observed.freeze
+      cycle_members = payload && unresolved_cycle_members(payload, observed)
 
       exclusions = data["exclusions"].each_with_index.map do |entry, index|
         ref = Domain::Loader.decode_issue_ref(entry)
@@ -304,7 +336,8 @@ module Dan
           ),
           readiness: ReadinessReport.new(
             outcome: Domain::Results.outcome(entry["readiness"]["outcome"]),
-            rules: entry["readiness"]["rules"].map { |rule| decode_rule_evaluation(rule) }.freeze
+            rules: entry["readiness"]["rules"].map { |rule| decode_rule_evaluation(rule) }.freeze,
+            empty_readiness_opt_in: entry["readiness"]["empty_readiness_opt_in"] == true
           ),
           dependency: DependencyOutcome.new(
             result: Domain::Results.outcome(dep["result"]),
@@ -337,6 +370,14 @@ module Dan
                  evaluation.availability.result == :available
             raise Schema::Error.new(
               Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome is not selectable", detail: nil)
+            )
+          end
+          # An uncompleted required read fails the entire live selection
+          # (spec section 6), so no record can legitimately name a
+          # selected issue under an incomplete observation.
+          unless coverage.complete?
+            raise Schema::Error.new(
+              Schema::Violation.new(path: ["evaluations", index, "selected"], code: "selected outcome recorded under incomplete observation coverage", detail: nil)
             )
           end
           if payload && !observed[ident].proposal_bound?
@@ -374,7 +415,9 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "availability"], code: "caller exclusion not reflected as blocked", detail: ident.issue)
           )
         end
-        if evaluation.readiness.outcome != readiness_aggregate(evaluation.readiness.rules)
+        if evaluation.readiness.outcome != readiness_aggregate(
+          evaluation.readiness.rules, evaluation.readiness.empty_readiness_opt_in
+        )
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "readiness"], code: "outcome does not match recorded rule results", detail: nil)
           )
@@ -384,13 +427,13 @@ module Dan
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "resolved outcome recorded with known blockers", detail: nil)
           )
         end
-        if payload && evaluation.dependency.result != dependency_aggregate(ident, payload, observed)
+        if payload && evaluation.dependency.result != dependency_aggregate(ident, payload, observed, cycle_members)
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "dependency"], code: "result does not match observed edges", detail: nil)
           )
         end
         if payload
-          expected = dependency_blockers(ident, payload, observed)
+          expected = dependency_blockers(ident, payload, observed, cycle_members)
           recorded = evaluation.dependency.blockers
           key = ->(b) { [b.repository.host, b.repository.repository, b.issue] }
           unless recorded.sort_by(&key) == expected.sort_by(&key)
@@ -407,6 +450,23 @@ module Dan
       end
       evaluations = evaluations.freeze
 
+      # Every issue the retained snapshot observed must appear in
+      # evaluations — the record accounts for every evaluated issue,
+      # selected or not (spec sections 4, 9). An evaluation is already
+      # required to name an observed issue, so the two sets must match:
+      # an observed issue absent from evaluations is hidden evidence,
+      # not an unevaluated one.
+      if payload
+        missing = observed.each_key.find { |ident| !seen[ident] }
+        if missing
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["evaluations"], code: "observed issue missing from evaluations", detail: missing.issue
+            )
+          )
+        end
+      end
+
       candidates = data["candidates"].each_with_index.map do |entry, index|
         issue_ref = Domain::Loader.decode_issue_ref(entry)
         unless selected_keys[issue_ref.identity]
@@ -422,6 +482,14 @@ module Dan
       end
       if candidates.map { |c| [c.issue.identity, c.issue.display_number, c.tier] } != selected
         raise Schema::Error.new("candidates are not the selected evaluations in order")
+      end
+
+      # Rank order is tier-ascending (spec section 9); a later candidate
+      # on an earlier tier contradicts the recorded ranking rationale.
+      # Within-tier order is the configured stable sort — decidable only
+      # from the retained policy, so it is not re-verified here.
+      if candidates.each_cons(2).any? { |before, after| after.tier < before.tier }
+        raise Schema::Error.new("candidates are not in ascending tier order")
       end
 
       if candidates.size > data["limits"]["max_candidates"]
@@ -466,11 +534,12 @@ module Dan
     # NOT_READY, otherwise any UNKNOWN wins UNKNOWN, otherwise READY.
     # Non-applicable rules are excluded; an unknown applicability or an
     # inconclusive result on an applicable mandatory rule is UNKNOWN.
-    # Zero applicable mandatory rules folds to UNKNOWN — readiness is
-    # never an implicit PASS without an established mandatory check
-    # (spec section 9); dan.selection-record/v1 carries no empty-readiness
-    # opt-in flag to verify.
-    def self.readiness_aggregate(rules)
+    # Zero applicable mandatory rules folds to UNKNOWN unless the record
+    # declares the policy's explicit empty-readiness opt-in — readiness is
+    # never an implicit PASS without an established mandatory check (spec
+    # section 6/9). The flag is a retained claim bound by policy digest;
+    # the wire cannot prove the configured policy opted in.
+    def self.readiness_aggregate(rules, empty_readiness_opt_in)
       contributions = rules.filter_map do |rule|
         if rule.applicability == :not_applicable
           # SKIP means proved not applicable; any other recorded result
@@ -484,7 +553,9 @@ module Dan
       end
       if contributions.include?(:fail)
         :not_ready
-      elsif contributions.empty? || contributions.include?(:unknown)
+      elsif contributions.empty?
+        empty_readiness_opt_in ? :ready : :unknown
+      elsif contributions.include?(:unknown)
         :unknown
       else
         :ready
@@ -493,13 +564,15 @@ module Dan
 
     # Deterministic dependency fold over the retained observation (spec
     # section 8): a known incomplete prerequisite — open, or closed with
-    # a not_planned/duplicate reason — is BLOCKED; an unresolvable
-    # target, missing state or unknown closure reason is UNKNOWN; only
-    # all-complete fully observed dependencies yield RESOLVED.
-    def self.dependency_aggregate(ident, payload, observed)
+    # a not_planned/duplicate reason, or a member of a cyclic
+    # prerequisite subgraph among unresolved members — is BLOCKED; an
+    # unresolvable target, missing state or unknown closure reason is
+    # UNKNOWN; only all-complete fully observed dependencies yield
+    # RESOLVED.
+    def self.dependency_aggregate(ident, payload, observed, cycle_members)
       outcomes = payload.dependencies.filter_map do |edge|
         next unless edge.source == ident
-        dependency_edge_outcome(edge, observed)
+        dependency_edge_outcome(edge, observed, cycle_members)
       end
       if outcomes.include?(:blocked)
         :blocked
@@ -513,17 +586,55 @@ module Dan
     # The known incomplete prerequisites (spec section 8) for one issue,
     # recomputed from the retained edges: every edge target whose fold is
     # :blocked. Recorded blockers must equal this set.
-    def self.dependency_blockers(ident, payload, observed)
+    def self.dependency_blockers(ident, payload, observed, cycle_members)
       payload.dependencies.filter_map do |edge|
         next unless edge.source == ident
-        edge.target if dependency_edge_outcome(edge, observed) == :blocked
+        edge.target if dependency_edge_outcome(edge, observed, cycle_members) == :blocked
+      end.uniq # blockers are a set — duplicate edges name one prerequisite
+    end
+
+    # Issues on a cyclic prerequisite subgraph whose members are all
+    # unresolved — anything not closed/completed (spec section 8). Such
+    # a cycle is itself a known incomplete prerequisite and folds to
+    # BLOCKED; a cycle containing a complete member blocks nothing.
+    # Membership means the issue can reach itself through edges between
+    # unresolved nodes only.
+    def self.unresolved_cycle_members(payload, observed)
+      unresolved = lambda do |ident|
+        issue = observed[ident]
+        issue.nil? || issue.state != :closed || issue.state_reason != "completed"
       end
+      adjacency = {}
+      payload.dependencies.each do |edge|
+        next if edge.target.nil?
+        next unless unresolved.call(edge.source) && unresolved.call(edge.target)
+
+        (adjacency[edge.source] ||= []) << edge.target
+      end
+      members = {}
+      adjacency.each_key do |start|
+        seen = {}
+        stack = adjacency[start].dup
+        until stack.empty?
+          node = stack.pop
+          next if seen[node]
+          seen[node] = true
+          if node == start
+            members[start] = true
+            break
+          end
+          stack.concat(adjacency[node] || [])
+        end
+      end
+      members
     end
 
     # One edge's fold: nil for a complete prerequisite, :blocked for a
-    # known incomplete one, :unknown for anything unproven.
-    def self.dependency_edge_outcome(edge, observed)
+    # known incomplete one (including an unresolved-cycle member),
+    # :unknown for anything unproven.
+    def self.dependency_edge_outcome(edge, observed, cycle_members)
       return :unknown if edge.target.nil?
+      return :blocked if cycle_members[edge.target]
 
       target_issue = observed[edge.target]
       if target_issue.state == :closed
@@ -577,6 +688,16 @@ module Dan
     end
 
     def self.decode_rule_evaluation(entry)
+      ext = entry["external"]
+      external = ext && ExternalExecution.new(
+        executable: ExternalExecutable.new(
+          id: ext["executable"]["id"], version: ext["executable"]["version"]
+        ),
+        argv_digest: ext["argv_digest"],
+        input_digest: ext["input_digest"],
+        response: ext["response"],
+        observation: ext["observation"]
+      )
       RuleEvaluation.new(
         rule_id: entry["rule_id"],
         rule_version: entry["rule_version"],
@@ -584,7 +705,8 @@ module Dan
         result: Domain::Results.outcome(entry["result"]),
         reason_code: entry["reason_code"],
         evidence: entry["evidence"],
-        config: entry["config"]
+        config: entry["config"],
+        external: external
       )
     end
   end

@@ -162,7 +162,8 @@
       "evidence": null,
       "config": {}
      }
-    ]
+    ],
+    "empty_readiness_opt_in": false
    },
    "dependency": {
     "result": "RESOLVED",
@@ -207,7 +208,8 @@
       },
       "config": {}
      }
-    ]
+    ],
+    "empty_readiness_opt_in": false
    },
    "dependency": {
     "result": "UNKNOWN",

@@ -166,6 +166,27 @@ class TestSchemaValidator < Minitest::Test
     assert_equal "above maximum item count", errors[0].code
   end
 
+  def test_items_not_validated_after_max_items_violation
+    # An over-bounds collection is already invalid; its members must not
+    # be traversed — the resource bound would be void otherwise.
+    schema = { "type" => "array", "maxItems" => 2, "items" => { "type" => "integer" } }
+    errors = validate(schema, [1, 2, "x", "y", "z"])
+    assert_equal 1, errors.size
+    assert_equal "above maximum item count", errors[0].code
+  end
+
+  def test_properties_not_scanned_after_max_properties_violation
+    schema = {
+      "type" => "object",
+      "maxProperties" => 1,
+      "properties" => { "a" => { "type" => "integer" } },
+      "additionalProperties" => false
+    }
+    errors = validate(schema, { "a" => "x", "b" => 1, "c" => 2 })
+    assert_equal 1, errors.size
+    assert_equal "exceeds maximum property count", errors[0].code
+  end
+
   def test_non_utf8_labelled_strings_are_checked_as_utf8
     schema = { "type" => "string", "minLength" => 2, "maxLength" => 2, "pattern" => "^日本$" }
     assert valid?(schema, "日本".dup.force_encoding(Encoding::ASCII_8BIT))
@@ -182,6 +203,15 @@ class TestSchemaValidator < Minitest::Test
     refute valid?(schema, "2026-02-30T00:00:00Z")
     refute valid?(schema, "2026-12-19T00:00:00+09:00")
     refute valid?(schema, "not-a-time")
+  end
+
+  def test_date_time_uses_gregorian_calendar
+    # RFC3339 is proleptic Gregorian — a Julian leap day before the
+    # Gregorian reform must not validate.
+    schema = { "type" => "string", "format" => "date-time" }
+    assert valid?(schema, "2000-02-29T00:00:00Z")
+    refute valid?(schema, "1900-02-29T00:00:00Z")
+    refute valid?(schema, "1500-02-29T00:00:00Z")
   end
 
   def test_ref_siblings_still_apply
@@ -300,5 +330,69 @@ class TestSchemaValidator < Minitest::Test
     errors = validate({ "anyOf" => [branch, branch] }, {})
     refute_empty errors
     assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
+  def test_missing_required_keys_respect_error_cap
+    schema = {
+      "type" => "object",
+      "required" => (1..100).map { |i| "k#{i}" }
+    }
+    errors = validate(schema, {})
+    refute_empty errors
+    assert errors.all? { |v| v.code == "missing required key" }
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
+  def test_max_errors_is_absolute_cap_across_keywords
+    # Earlier keyword failures filling the cap must not let later
+    # keywords at the same node append past it.
+    schema = {
+      "allOf" => [{ "const" => 0 }] * (Dan::Schema::Validator::MAX_ERRORS + 10),
+      "enum" => [-1],
+      "oneOf" => [{ "const" => 1 }, { "const" => 2 }],
+      "type" => "object"
+    }
+    errors = validate(schema, 5)
+    refute_empty errors
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
+  def test_ref_result_respects_error_cap
+    # A $ref target that fills the error cap must not let sibling
+    # keywords at the referencing node append past it.
+    schema = {
+      "$defs" => { "fail_all" => { "items" => { "const" => "zz" } } },
+      "$ref" => "#/$defs/fail_all",
+      "const" => ["x"]
+    }
+    errors = validate(schema, ["a"] * (Dan::Schema::Validator::MAX_ERRORS + 10))
+    refute_empty errors
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
+  def test_x_max_bytes_surfaces_undecodable_subtree_as_violation
+    # CanonicalJson.emit rejects undecodable bytes; inside validation
+    # that must surface as a violation, not an escaping exception.
+    bad = "ab\xff".b
+    errors = validate({ "x-maxBytes" => 1024 }, { "k" => bad })
+    assert errors.any? { |v| v.code == "not valid UTF-8" },
+      "expected a UTF-8 violation, got #{errors.inspect}"
+  end
+
+  def test_x_max_bytes_bounds_measurement_work
+    # An over-bound subtree must not be serialized in full: the
+    # violation is reported from a bounded measure, so member count
+    # and member size far beyond the limit cannot amplify the work —
+    # same shape as the maxItems/maxProperties early rejections.
+    schema = {
+      "type" => "object",
+      "x-maxBytes" => 64,
+      "maxProperties" => 4,
+      "additionalProperties" => { "type" => "string", "maxLength" => 8 }
+    }
+    oversized = (1..500).to_h { |i| ["key#{i}", "value#{i}"] }
+    errors = validate(schema, oversized)
+    assert errors.any? { |v| v.code == "exceeds byte bound" },
+      "expected a byte-bound violation, got #{errors.inspect}"
   end
 end
