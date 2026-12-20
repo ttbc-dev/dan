@@ -68,6 +68,19 @@ class TestBootstrap < Minitest::Test
            "require 'dan' pulled in external features (network/credentials/MCP must be absent):\n#{err}"
   end
 
+  # Every shipped file must load on its own: a file that references another
+  # dan module require_relative's it instead of relying on require order in
+  # dan.rb (which would make `require "dan/readiness"` alone raise NameError).
+  def test_every_lib_file_is_independently_requireable
+    lib = File.expand_path("../lib", __dir__)
+    failures = lib_files.filter_map do |file|
+      feature = file.delete_prefix("#{lib}/").delete_suffix(".rb")
+      _out, err, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", "require #{feature.dump}")
+      "#{feature}: #{err}" unless status.success?
+    end
+    assert_empty failures, failures.join("\n")
+  end
+
   # Comment-stripped logical lines of a source text, shared by the guard
   # tests and the evasion meta-tests.
   def scanned_lines(text)
