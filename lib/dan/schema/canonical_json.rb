@@ -98,6 +98,83 @@ module Dan
         require "digest"
         Digest::SHA256.hexdigest(prefix + emit(node))
       end
+
+      # Canonical byte size of node for x-maxBytes enforcement: counts
+      # emitted bytes without building the document (member order does
+      # not change the total, so keys never sort). The walk aborts as
+      # soon as the accumulated count exceeds limit — the partial count
+      # is returned as a lower bound — so an over-bound input costs
+      # O(limit) instead of a full serialization. Returns :too_deep
+      # when data nesting deeper than max_depth is reached first.
+      def bounded_size(node, limit, max_depth)
+        measure_bounded(node, 0, limit, max_depth)
+      end
+
+      def measure_bounded(node, depth, limit, max_depth)
+        return :too_deep if depth > max_depth
+
+        case node
+        when Hash
+          total = 2 # {}
+          node.each_with_index do |(key, value), index|
+            unless key.is_a?(String)
+              raise Error, "object key is not a string and cannot be serialized"
+            end
+
+            total += 1 unless index.zero? # member separator
+            total += measure_string(key, limit - total)
+            return total if total > limit
+
+            total += 1 # key/value separator
+            size = measure_bounded(value, depth + 1, limit, max_depth)
+            return size unless size.is_a?(Integer)
+
+            total += size
+            return total if total > limit
+          end
+          total
+        when Array
+          total = 2 # []
+          node.each_with_index do |value, index|
+            total += 1 unless index.zero?
+            return total if total > limit
+
+            size = measure_bounded(value, depth + 1, limit, max_depth)
+            return size unless size.is_a?(Integer)
+
+            total += size
+            return total if total > limit
+          end
+          total
+        when String
+          measure_string(node, limit)
+        when Integer
+          emit_integer(node).bytesize
+        when Float
+          emit_float(node).bytesize
+        when true then 4
+        when false then 5
+        when nil then 4
+        else
+          raise Error, "value cannot be serialized"
+        end
+      end
+
+      # Emitted byte size of one string, aborting early past limit.
+      def measure_string(value, limit)
+        utf8 = value.dup.force_encoding(Encoding::UTF_8)
+        unless utf8.valid_encoding?
+          raise Error, "string is not valid UTF-8 and cannot be serialized"
+        end
+
+        total = 2 # quotes
+        utf8.each_char do |char|
+          escaped = ESCAPES[char]
+          total += escaped ? escaped.bytesize : char.ord < 0x20 ? 6 : char.bytesize
+          return total if total > limit
+        end
+        total
+      end
     end
   end
 end

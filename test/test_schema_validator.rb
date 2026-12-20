@@ -363,4 +363,21 @@ class TestSchemaValidator < Minitest::Test
     assert errors.any? { |v| v.code == "not valid UTF-8" },
       "expected a UTF-8 violation, got #{errors.inspect}"
   end
+
+  def test_x_max_bytes_bounds_measurement_work
+    # An over-bound subtree must not be serialized in full: the
+    # violation is reported from a bounded measure, so member count
+    # and member size far beyond the limit cannot amplify the work —
+    # same shape as the maxItems/maxProperties early rejections.
+    schema = {
+      "type" => "object",
+      "x-maxBytes" => 64,
+      "maxProperties" => 4,
+      "additionalProperties" => { "type" => "string", "maxLength" => 8 }
+    }
+    oversized = (1..500).to_h { |i| ["key#{i}", "value#{i}"] }
+    errors = validate(schema, oversized)
+    assert errors.any? { |v| v.code == "exceeds byte bound" },
+      "expected a byte-bound violation, got #{errors.inspect}"
+  end
 end

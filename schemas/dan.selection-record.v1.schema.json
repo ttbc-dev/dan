@@ -319,7 +319,7 @@
         "readiness": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["outcome", "rules"],
+          "required": ["outcome", "rules", "empty_readiness_opt_in"],
           "properties": {
             "outcome": { "enum": ["READY", "NOT_READY", "UNKNOWN"] },
             "rules": {
@@ -327,7 +327,10 @@
               "items": { "$ref": "#/$defs/ruleEvaluation" },
               "maxItems": 64
             },
-            "empty_readiness_opt_in": { "type": "boolean" }
+            "empty_readiness_opt_in": {
+              "type": "boolean",
+              "description": "The effective policy's explicit empty-readiness opt-in (spec section 6): a READY outcome with zero applicable mandatory rules requires true. Required so the claim is explicit on the wire — absence is malformed, not an implicit opt-out."
+            }
           }
         },
         "dependency": {

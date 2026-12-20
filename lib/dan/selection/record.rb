@@ -186,7 +186,7 @@ module Dan
                 rh
               end
             }
-            h["empty_readiness_opt_in"] = true if entry.readiness.empty_readiness_opt_in
+            h["empty_readiness_opt_in"] = entry.readiness.empty_readiness_opt_in
             h
           end,
           "dependency" => {
@@ -228,12 +228,17 @@ module Dan
       end
     end
 
-    # Decodes a validated dan.selection-record/v1 document. Verifies the
-    # embedded snapshot payload against its declared digest and the
-    # declared selection digest against the semantic content; also checks
-    # that evaluations are identity-unique and candidates are exactly the
-    # selected evaluations in order.
+    # Decodes a validated dan.selection-record/v1 document. The input is
+    # deep-frozen first so every nested hash and array reachable from
+    # the returned record — policy effective config, rule config and
+    # evidence, reason lists — is immutable after verification, on this
+    # entry point too, not only via Loader.record. Verifies the embedded
+    # snapshot payload against its declared digest and the declared
+    # selection digest against the semantic content; also checks that
+    # evaluations are identity-unique, cover every observed issue, and
+    # that candidates are exactly the selected evaluations in order.
     def self.decode_record(data)
+      data = Domain.deep_freeze(data)
       scope = data["scope"].map { |entry| Domain::Loader.decode_repository(entry) }.freeze
       scope_keys = scope.map { |repo| [repo.host, repo.repository] }.freeze
       cov = data["coverage"]
@@ -444,6 +449,23 @@ module Dan
         end
       end
       evaluations = evaluations.freeze
+
+      # Every issue the retained snapshot observed must appear in
+      # evaluations — the record accounts for every evaluated issue,
+      # selected or not (spec sections 4, 9). An evaluation is already
+      # required to name an observed issue, so the two sets must match:
+      # an observed issue absent from evaluations is hidden evidence,
+      # not an unevaluated one.
+      if payload
+        missing = observed.each_key.find { |ident| !seen[ident] }
+        if missing
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["evaluations"], code: "observed issue missing from evaluations", detail: missing.issue
+            )
+          )
+        end
+      end
 
       candidates = data["candidates"].each_with_index.map do |entry, index|
         issue_ref = Domain::Loader.decode_issue_ref(entry)

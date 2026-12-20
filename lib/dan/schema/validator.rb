@@ -148,26 +148,28 @@ module Dan
         return if errors.size >= MAX_ERRORS
 
         if (bytes = schema["x-maxBytes"])
-          if !data.is_a?(String) && subtree_too_deep?(data)
-            errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
-          else
-            actual =
-              if data.is_a?(String)
-                data.bytesize
-              else
-                # emit rejects undecodable bytes — surface that as a
-                # violation at this node rather than an exception
-                # escaping mid-validation.
-                begin
-                  CanonicalJson.emit(data).bytesize
-                rescue Error
-                  errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
-                  nil
-                end
+          actual =
+            if data.is_a?(String)
+              data.bytesize
+            else
+              # The bounded measure never serializes an over-bound
+              # subtree: it counts canonical bytes and stops at the
+              # declared limit, so size enforcement stays a real
+              # resource bound rather than O(input) emit work. It also
+              # rejects over-depth nesting before recursion can
+              # overflow, and surfaces undecodable bytes as a
+              # violation instead of an escaping exception.
+              begin
+                CanonicalJson.bounded_size(data, bytes, MAX_DEPTH)
+              rescue Error
+                errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
+                nil
               end
-            if actual && actual > bytes
-              errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
             end
+          if actual == :too_deep
+            errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
+          elsif actual && actual > bytes
+            errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
           end
         end
 
@@ -183,23 +185,6 @@ module Dan
         errors = []
         check(data, schema, ["$"], depth, errors, doc, ref_chain)
         errors
-      end
-
-      # Iterative depth probe for the x-maxBytes byte-size check:
-      # CanonicalJson.emit walks values recursively, so a deeply nested
-      # node must be rejected before serialization can overflow the stack.
-      def subtree_too_deep?(node)
-        stack = [[node, 0]]
-        until stack.empty?
-          current, depth = stack.pop
-          return true if depth > MAX_DEPTH
-
-          case current
-          when Hash then current.each_value { |v| stack.push([v, depth + 1]) }
-          when Array then current.each { |v| stack.push([v, depth + 1]) }
-          end
-        end
-        false
       end
 
       # Returns [document_root, target_schema]. A local "#/..." pointer

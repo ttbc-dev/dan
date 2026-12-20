@@ -74,8 +74,13 @@ module Dan
           dependencies: coverage_h["dependencies"].to_sym,
           in_flight: coverage_h["in_flight"].to_sym
         )
+        # The snapshot-level flag must agree with the declared aspect
+        # coverage in both directions: a contradictory pair is invalid
+        # input, not something downstream stages may reinterpret.
         if data["complete"] && !coverage.complete?
           raise Schema::Error.new("complete: true requires every coverage aspect to be 'complete'")
+        elsif !data["complete"] && coverage.complete?
+          raise Schema::Error.new("complete: false contradicts every coverage aspect being 'complete'")
         end
 
         src = data["source"]
@@ -121,7 +126,6 @@ module Dan
 
       def record(data)
         Schema.assert_valid!("dan.selection-record/v1", data)
-        data = Domain.deep_freeze(data)
         Selection.decode_record(data)
       end
 

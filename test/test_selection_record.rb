@@ -684,7 +684,11 @@ class TestSelectionRecord < Minitest::Test
       readiness = data["evaluations"][1]["readiness"]
       readiness["rules"] = []
       readiness["outcome"] = "READY"
-      readiness["empty_readiness_opt_in"] = opt_in unless opt_in.nil?
+      if opt_in.nil?
+        readiness.delete("empty_readiness_opt_in")
+      else
+        readiness["empty_readiness_opt_in"] = opt_in
+      end
       data
     end
 
@@ -697,10 +701,53 @@ class TestSelectionRecord < Minitest::Test
     assert Dan::Domain::Loader.record(rec.to_h)
 
     # Without the opt-in, READY with zero applicable rules cannot stand.
-    data = empty.call(nil)
+    data = empty.call(false)
     realign_payload_digest(data)
     error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
     assert_includes error.message, "outcome does not match recorded rule results"
+
+    # The flag is a required wire field: a readiness object that omits
+    # it is malformed, not an implicit opt-out.
+    data = empty.call(nil)
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "missing required key"
+  end
+
+  def test_decode_record_deep_freezes_input_and_output
+    # decode_record is public; calling it directly — not only through
+    # Loader.record — must still yield a fully immutable record.
+    data = fixture("selection-record.json")
+    rec = Dan::Selection.decode_record(data)
+    assert_predicate data, :frozen?
+    assert_raises(FrozenError) { rec.policy.effective["filter"] = {} }
+    assert_raises(FrozenError) do
+      rec.evaluations.first.readiness.rules.first.config["section"] = "x"
+    end
+    assert_raises(FrozenError) { rec.evaluations.first.scope.reasons << "x" }
+    assert_raises(FrozenError) { rec.operational.request_ids << "x" }
+  end
+
+  def test_rejects_observed_issue_missing_from_evaluations
+    # spec sections 4/9: the record accounts for every evaluated issue
+    # — an observed issue silently absent from evaluations is hidden
+    # evidence, and the record must not decode.
+    data = fixture("selection-record.json")
+    data["evaluations"].delete_if { |e| e["issue"]["issue"] == "I_kwDO_sel2" }
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "observed issue missing from evaluations"
+  end
+
+  def test_rejects_contradictory_complete_flag_in_payload
+    # A payload claiming complete: false while every coverage aspect is
+    # complete is contradictory input — rejected at snapshot load, so a
+    # record can never ground a selection on it.
+    data = fixture("selection-record.json")
+    data["snapshot"]["payload"]["complete"] = false
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "complete"
   end
 
   # Digest over the semantic document the same way Record#semantic_h

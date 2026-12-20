@@ -3,7 +3,7 @@
   "observed_at": "2026-12-19T00:00:00Z",
   "source": { "adapter": "github", "version": "1" },
   "scope": [{ "host": "github.com", "repository": "opaque-repo-a" }],
-  "complete": false,
+  "complete": true,
   "issues": [
     {
       "repository": { "host": "github.com", "repository": "opaque-repo-a" },

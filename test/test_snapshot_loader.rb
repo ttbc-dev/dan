@@ -168,6 +168,16 @@ class TestSnapshotLoader < Minitest::Test
     assert_includes error.message, "complete: true"
   end
 
+  def test_rejects_complete_false_with_all_coverage_complete
+    # The flag and the aspect marks must agree in both directions:
+    # complete: false alongside all-complete coverage is contradictory
+    # input, not a validly partial observation.
+    data = fixture("snapshot-complete.json")
+    data["complete"] = false
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+    assert_includes error.message, "complete: false"
+  end
+
   def test_complete_false_partial_observation_loads
     snap = decode("snapshot-missing-facts.json")
     assert_equal false, snap.complete

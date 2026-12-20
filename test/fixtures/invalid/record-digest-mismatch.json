@@ -164,7 +164,8 @@
             "evidence": null,
             "config": {}
           }
-        ]
+        ],
+        "empty_readiness_opt_in": false
       },
       "dependency": {
         "result": "RESOLVED",
@@ -211,7 +212,8 @@
               "section": "Acceptance Criteria"
             }
           }
-        ]
+        ],
+        "empty_readiness_opt_in": false
       },
       "dependency": {
         "result": "UNKNOWN",

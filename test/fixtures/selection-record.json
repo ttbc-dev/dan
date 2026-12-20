@@ -164,7 +164,8 @@
             "evidence": null,
             "config": {}
           }
-        ]
+        ],
+        "empty_readiness_opt_in": false
       },
       "dependency": {
         "result": "RESOLVED",
@@ -211,7 +212,8 @@
               "section": "Acceptance Criteria"
             }
           }
-        ]
+        ],
+        "empty_readiness_opt_in": false
       },
       "dependency": {
         "result": "UNKNOWN",
@@ -248,7 +250,7 @@
   "limits": {
     "max_candidates": 8
   },
-  "digest": "99cc23efdc2477592baefa50d45dada108ac601a91d276a76e675c70dd8788aa",
+  "digest": "29a22ee5cdb0c6938386aef31b0ceec693071ba6309eac261667153b1a240adf",
   "operational": {
     "started_at": "2026-12-18T00:00:01Z",
     "finished_at": "2026-12-18T00:00:02Z",
