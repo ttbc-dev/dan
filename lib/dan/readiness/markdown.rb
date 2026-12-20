@@ -18,11 +18,9 @@ module Dan
       FENCE_OPEN = /\A {0,3}(\x60{3,}|~{3,})(.*)\z/
       FENCE_CLOSE = /\A {0,3}(\x60{3,}|~{3,})[ \t]*\z/
       ATX_HEADING = /\A {0,3}([#]{1,6})[ \t]+(.*)\z/
-      CLOSING_HASHES = /[ \t]+#+[ \t]*\z/
       LIST_ITEM = /\A {0,3}([-+*]|\d{1,9}[.)])[ \t]+(.*)\z/
       CHECKBOX = /\A\[([ xX])\](?:[ \t]+(.*))?\z/
-      ANNOTATION = /\A(.+?)[ \t]*\u2014[ \t]*(.+)\z/
-      RATIONALE = /\A(.+?)\.([ \t]+)(.+)\z/
+      RATIONALE_SEPARATOR = /\.([ \t]+)/
 
       module_function
 
@@ -129,8 +127,27 @@ module Dan
         matched = ATX_HEADING.match(line.text)
         return nil unless matched
 
-        title = matched[2].sub(CLOSING_HASHES, "").strip
+        title = strip_closing_hashes(matched[2]).strip
         Heading.new(level: matched[1].length, title: title, line_number: line.number)
+      end
+
+      # Removes an optional closing sequence of # characters preceded by
+      # a space or tab, using byte-indexed scans from the end so a long
+      # whitespace run cannot cause regex backtracking.
+      def strip_closing_hashes(content)
+        text = content.rstrip
+        bytesize = text.bytesize
+        hash_start = bytesize
+        while hash_start.positive? && text.getbyte(hash_start - 1) == 35
+          hash_start -= 1
+        end
+        return text if hash_start == bytesize
+        return text if hash_start.zero?
+
+        preceding = text.getbyte(hash_start - 1)
+        return text unless preceding == 32 || preceding == 9
+
+        text.byteslice(0, hash_start).rstrip
       end
 
       # Returns every matching section's line set. A section extends
@@ -253,22 +270,40 @@ module Dan
       end
 
       def checked_decision_kind(content, require_rationale)
-        matched = ANNOTATION.match(content)
-        return "missing_chosen_option" unless matched
-
-        annotation = matched[2].strip
-        return "missing_chosen_option" if annotation.empty?
+        annotation = annotation_part(content)
+        return "missing_chosen_option" if annotation.nil?
         return nil unless require_rationale
 
-        split = RATIONALE.match(annotation)
-        return "missing_rationale" unless split
-
-        option = split[1].strip
-        rationale = split[3].strip
-        return "missing_chosen_option" if option.empty?
-        return "missing_rationale" if rationale.empty?
+        split = split_rationale(annotation)
+        return "missing_rationale" if split.nil?
+        return "missing_chosen_option" if split[0].empty?
+        return "missing_rationale" if split[1].empty?
 
         nil
+      end
+
+      # Splits at the first em dash without backtracking regexes.
+      def annotation_part(content)
+        before, separator, after = content.partition("\u2014")
+        return nil if separator.empty?
+
+        annotation = after.strip
+        return nil if before.strip.empty? || annotation.empty?
+
+        annotation
+      end
+
+      # Finds the first period followed by whitespace using a linear
+      # scan; the chosen option and rationale must both be non-empty.
+      def split_rationale(annotation)
+        matched = RATIONALE_SEPARATOR.match(annotation)
+        return nil if matched.nil?
+
+        option = annotation[0...matched.begin(0)].strip
+        rationale = annotation[matched.end(0)..].strip
+        return nil if option.empty? || rationale.empty?
+
+        [option, rationale]
       end
     end
 

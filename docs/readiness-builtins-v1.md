@@ -77,7 +77,10 @@ Markdown subset:
 - **Decision items**: single-line list items inside the decisions section.
   Lines are not joined; a multi-line rationale is outside the subset.
 
-Everything outside this subset is literal text and is never executed.
+Everything outside this subset is literal text and is never executed. Parsing
+is linear in the body length: closing heading hashes, em-dash annotations and
+rationale separators are scanned without unbounded regex backtracking, so long
+whitespace runs cannot consume quadratic time.
 
 ## Rule semantics, reason codes and evidence
 

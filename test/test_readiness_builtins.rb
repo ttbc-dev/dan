@@ -2,6 +2,7 @@
 
 require_relative "test_helper"
 require "json"
+require "timeout"
 
 class TestReadinessBuiltins < Minitest::Test
   Engine = Dan::Readiness::Engine
@@ -214,6 +215,36 @@ class TestReadinessBuiltins < Minitest::Test
       )
       assert_empty record_violations,
                    outcome.rule_id + " record: " + record_violations.map(&:message).join("; ")
+    end
+  end
+
+  def test_long_whitespace_runs_do_not_blow_up
+    Timeout.timeout(5) do
+      heading = evaluate_rule(
+        "builtin/required_section",
+        { "section" => "Acceptance Criteria" },
+        issue(body: "## a" + (" " * 20_000) + "x\n")
+      )
+      assert_equal :fail, heading.result
+      assert_equal "section_missing", heading.reason_code
+
+      annotation = evaluate_rule(
+        "builtin/decisions_resolved",
+        { "section" => "Decisions required", "allow_missing" => false, "require_rationale" => true },
+        issue(body: "## Decisions required\n\n- [x] a" + (" " * 20_000) + "x\n")
+      )
+      assert_equal :fail, annotation.result
+      assert_equal "decisions_unresolved", annotation.reason_code
+      assert_equal ["missing_chosen_option"], annotation.evidence["unresolved_kinds"]
+
+      rationale = evaluate_rule(
+        "builtin/decisions_resolved",
+        { "section" => "Decisions required", "allow_missing" => false, "require_rationale" => true },
+        issue(body: "## Decisions required\n\n- [x] a \u2014 Option" + (" " * 20_000) + "x\n")
+      )
+      assert_equal :fail, rationale.result
+      assert_equal "decisions_unresolved", rationale.reason_code
+      assert_equal ["missing_rationale"], rationale.evidence["unresolved_kinds"]
     end
   end
 
