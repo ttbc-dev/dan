@@ -1,0 +1,576 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+class TestReadinessEngine < Minitest::Test
+  Engine = Dan::Readiness::Engine
+  RuleEntry = Dan::Policy::RuleEntry
+  ReadinessPolicy = Dan::Policy::ReadinessPolicy
+  RuleResult = Dan::Readiness::RuleResult
+  Observation = Dan::Readiness::Observation
+  RuleOutcome = Dan::Readiness::RuleOutcome
+
+  REPO = { "host" => "github.com", "repository" => "opaque-repo-a" }.freeze
+
+  # Injected external rule host stub: records every request and returns
+  # whatever the block produces.
+  class StubHost
+    attr_reader :requests
+
+    def initialize(&block)
+      @block = block
+      @requests = []
+    end
+
+    def observe(request)
+      @requests << request
+      @block.call(request)
+    end
+  end
+
+  # A host whose observation method always raises.
+  class RaisingHost
+    def observe(_request)
+      raise "boom"
+    end
+  end
+
+  def issue(labels: ["type:bug"], milestone: "v0.5", issue_id: "I_kwDO_1", title: "t", body: "b")
+    Dan::Domain::Issue.new(
+      ref: Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(
+          repository: Dan::Domain::RepositoryRef.new(
+            host: REPO["host"], repository: REPO["repository"]
+          ),
+          issue: issue_id
+        ),
+        display_number: 7
+      ),
+      revision: "rev-1",
+      content_digest: "a" * 64,
+      title: title, body: body, labels: labels, milestone: milestone,
+      state: :open, state_reason: nil,
+      created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+      in_flight: []
+    )
+  end
+
+  def entry(type: "builtin/required_section", version: 1, params: { "section" => "Acceptance Criteria" }, when_condition: nil)
+    RuleEntry.new(type: type, version: version, params: params, when: when_condition)
+  end
+
+  def readiness_policy(rules, allow_empty: false)
+    ReadinessPolicy.new(rules: rules, allow_empty: allow_empty)
+  end
+
+  def custom_rule(id: "custom/design-approved", version: 1, inputs: ["approvals"])
+    Dan::Policy::CustomRule.new(
+      id: id, version: version,
+      argv: ["/opt/rules/design-check", "--strict"],
+      env_allowlist: ["RULES_HOME"],
+      inputs: inputs,
+      limits: Dan::Policy::RuleLimits.new(
+        max_request_bytes: 65_536, max_response_bytes: 65_536,
+        max_wall_ms: 30_000, max_stderr_bytes: 8192
+      )
+    )
+  end
+
+  def synthetic(applicability, result)
+    RuleOutcome.new(
+      rule_id: "builtin/required_section", rule_version: 1,
+      applicability: applicability, result: result,
+      reason_code: "synthetic", evidence: nil, config: {}, external: nil
+    )
+  end
+
+  def response_for(request, result: "PASS", reason_code: "ok", evidence: nil)
+    {
+      "schema" => "dan.rule/v1",
+      "message" => "response",
+      "request_id" => request["request_id"],
+      "rule" => request["rule"],
+      "result" => result,
+      "reason_code" => reason_code,
+      "reason" => nil,
+      "evidence" => evidence
+    }
+  end
+
+  def custom_policy(rules, custom_rules, allow_empty: false)
+    readiness_policy(rules, allow_empty: allow_empty)
+  end
+
+  # --- aggregation truth table -------------------------------------------
+
+  def test_aggregate_truth_table_fail_outranks_unknown
+    pass = synthetic(:applicable, :pass)
+    fail = synthetic(:applicable, :fail)
+    unknown = synthetic(:applicable, :unknown)
+    rule_skip = synthetic(:applicable, :skip)
+    not_applicable = synthetic(:not_applicable, :skip)
+    contradictory = synthetic(:not_applicable, :pass)
+    unknown_applicability = synthetic(:unknown, :unknown)
+
+    table = [
+      [[], false, :unknown],
+      [[], true, :ready],
+      [[pass], false, :ready],
+      [[fail], false, :not_ready],
+      [[unknown], false, :unknown],
+      [[rule_skip], false, :unknown],
+      [[not_applicable], false, :unknown],
+      [[not_applicable], true, :ready],
+      [[contradictory], true, :unknown],
+      [[unknown_applicability], true, :unknown],
+      [[pass, fail], false, :not_ready],
+      [[pass, unknown], false, :unknown],
+      [[fail, unknown], false, :not_ready],
+      [[fail, unknown_applicability], false, :not_ready],
+      [[fail, not_applicable], false, :not_ready],
+      [[unknown, not_applicable], false, :unknown],
+      [[pass, not_applicable], false, :ready],
+      [[pass, rule_skip], false, :unknown],
+      [[pass, pass], false, :ready],
+      [[fail, fail], false, :not_ready],
+      [[unknown, unknown], true, :unknown]
+    ]
+
+    table.each do |outcomes, allow_empty, expected|
+      actual = Engine.aggregate(outcomes, allow_empty: allow_empty)
+      label = outcomes.map { |o| [o.applicability, o.result] }
+      assert_equal expected, actual, "aggregate(#{label.inspect}, allow_empty: #{allow_empty})"
+    end
+  end
+
+  def test_aggregate_matches_frozen_record_fold
+    pairs = [
+      [:applicable, :pass], [:applicable, :fail], [:applicable, :unknown],
+      [:applicable, :skip], [:not_applicable, :skip], [:not_applicable, :pass],
+      [:unknown, :unknown], [:unknown, :skip], [:unknown, :pass]
+    ]
+    sequences = [[]]
+    1.upto(3) do |length|
+      pairs.repeated_permutation(length) { |combo| sequences << combo }
+    end
+
+    sequences.each do |combo|
+      outcomes = combo.map { |app, res| synthetic(app, res) }
+      records = combo.map do |app, res|
+        Dan::Selection::RuleEvaluation.new(
+          rule_id: "builtin/required_section", rule_version: 1,
+          applicability: app, result: res,
+          reason_code: "synthetic", evidence: nil, config: {}, external: nil
+        )
+      end
+      [false, true].each do |opt_in|
+        assert_equal Dan::Selection.readiness_aggregate(records, opt_in),
+                     Engine.aggregate(outcomes, allow_empty: opt_in),
+                     "parity for #{combo.inspect} allow_empty=#{opt_in}"
+      end
+    end
+  end
+
+  def test_rule_outcome_serializes_into_record_valid_rule_evaluation
+    evaluator = ->(_issue, _params, _facts) { RuleResult.new(result: :pass, reason_code: "section_present", evidence: { "section" => "Acceptance Criteria" }) }
+    assessment = Engine.evaluate(
+      issue, readiness_policy([entry]),
+      builtin_evaluators: { "builtin/required_section" => evaluator }
+    )
+    outcome = assessment.rules.first
+    wire = {
+      "rule_id" => outcome.rule_id,
+      "rule_version" => outcome.rule_version,
+      "applicability" => Dan::Domain::Results.wire(outcome.applicability),
+      "result" => Dan::Domain::Results.wire(outcome.result),
+      "reason_code" => outcome.reason_code,
+      "evidence" => outcome.evidence,
+      "config" => outcome.config
+    }
+    violations = Dan::Schema.check_ref("dan.selection-record/v1#/$defs/ruleEvaluation", wire)
+    assert_empty violations, "rule outcome does not fit the record schema: #{violations.map(&:message).join('; ')}"
+  end
+
+  # --- applicability ------------------------------------------------------
+
+  def test_applicability_unknown_is_not_skip
+    calls = []
+    evaluator = lambda do |_issue, _params, _facts|
+      calls << true
+      RuleResult.new(result: :pass, reason_code: "section_present", evidence: nil)
+    end
+    table = { "builtin/required_section" => evaluator }
+
+    # match -> applicable -> rule invoked
+    matched = Engine.evaluate(
+      issue(labels: ["type:bug"]),
+      readiness_policy([entry(when_condition: { "label" => "type:bug" })]),
+      builtin_evaluators: table
+    )
+    assert_equal 1, calls.length
+    assert_equal :applicable, matched.rules.first.applicability
+    assert_equal :pass, matched.rules.first.result
+    assert_equal :ready, matched.outcome
+
+    # no_match -> proved non-applicability -> SKIP, rule not invoked
+    skipped = Engine.evaluate(
+      issue(labels: ["type:feature"]),
+      readiness_policy([entry(when_condition: { "label" => "type:bug" })]),
+      builtin_evaluators: table
+    )
+    assert_equal 1, calls.length, "rule must not run when applicability is definitely false"
+    assert_equal :not_applicable, skipped.rules.first.applicability
+    assert_equal :skip, skipped.rules.first.result
+    assert_equal "not_applicable", skipped.rules.first.reason_code
+    assert_equal :unknown, skipped.outcome, "zero applicable rules without opt-in is UNKNOWN"
+
+    # unobserved labels -> applicability UNKNOWN, never SKIP, rule not invoked
+    unknown = Engine.evaluate(
+      issue(labels: nil),
+      readiness_policy([entry(when_condition: { "label" => "type:bug" })]),
+      builtin_evaluators: table
+    )
+    assert_equal 1, calls.length, "rule must not run when applicability is unknown"
+    assert_equal :unknown, unknown.rules.first.applicability
+    assert_equal :unknown, unknown.rules.first.result
+    assert_equal "applicability_unknown", unknown.rules.first.reason_code
+    refute_equal :skip, unknown.rules.first.result
+    assert_equal :unknown, unknown.outcome
+
+    # nil `when` applies to every issue in scope
+    unconditional = Engine.evaluate(
+      issue(labels: nil), readiness_policy([entry]),
+      builtin_evaluators: table
+    )
+    assert_equal 2, calls.length
+    assert_equal :applicable, unconditional.rules.first.applicability
+    assert_equal :ready, unconditional.outcome
+  end
+
+  def test_applicability_unknown_combines_with_siblings
+    passing = ->(_issue, _params, _facts) { RuleResult.new(result: :pass, reason_code: "ok", evidence: nil) }
+    failing = ->(_issue, _params, _facts) { RuleResult.new(result: :fail, reason_code: "missing", evidence: nil) }
+    undecided = entry(type: "builtin/required_section", when_condition: { "label" => "type:bug" })
+    sibling = entry(type: "builtin/required_label", params: { "label" => "x" })
+
+    with_pass = Engine.evaluate(
+      issue(labels: nil),
+      readiness_policy([undecided, sibling]),
+      builtin_evaluators: { "builtin/required_section" => passing, "builtin/required_label" => passing }
+    )
+    assert_equal :unknown, with_pass.outcome
+
+    with_fail = Engine.evaluate(
+      issue(labels: nil),
+      readiness_policy([undecided, sibling]),
+      builtin_evaluators: { "builtin/required_section" => passing, "builtin/required_label" => failing }
+    )
+    assert_equal :not_ready, with_fail.outcome, "a definite FAIL outranks an UNKNOWN applicability"
+  end
+
+  # --- empty readiness ----------------------------------------------------
+
+  def test_zero_applicable_rules_requires_allow_empty
+    non_applicable = entry(when_condition: { "label" => "type:bug" })
+    target = issue(labels: ["type:feature"])
+
+    without = Engine.evaluate(target, readiness_policy([non_applicable], allow_empty: false))
+    assert_equal :unknown, without.outcome
+    assert_equal false, without.empty_readiness_opt_in
+    assert_equal :skip, without.rules.first.result
+
+    with = Engine.evaluate(target, readiness_policy([non_applicable], allow_empty: true))
+    assert_equal :ready, with.outcome
+    assert_equal true, with.empty_readiness_opt_in
+
+    # An empty rule list is legal only through the same opt-in; the
+    # engine still fails closed if such a policy reaches it.
+    empty_closed = Engine.evaluate(target, readiness_policy([], allow_empty: false))
+    assert_equal :unknown, empty_closed.outcome
+    assert_empty empty_closed.rules
+    assert_equal false, empty_closed.empty_readiness_opt_in
+
+    empty_open = Engine.evaluate(target, readiness_policy([], allow_empty: true))
+    assert_equal :ready, empty_open.outcome
+    assert_equal true, empty_open.empty_readiness_opt_in
+  end
+
+  # --- built-in rule evaluation ------------------------------------------
+
+  def test_unregistered_or_failing_rule_is_unknown
+    target = issue
+
+    # Unknown built-in id / version mismatch: fail closed even if a
+    # policy object reached the engine without loader validation.
+    unknown_id = Engine.evaluate(target, readiness_policy([entry(type: "builtin/not_a_rule")]))
+    assert_equal :unknown, unknown_id.outcome
+    assert_equal "unregistered_rule", unknown_id.rules.first.reason_code
+
+    bad_version = Engine.evaluate(target, readiness_policy([entry(version: 2)]))
+    assert_equal :unknown, bad_version.outcome
+    assert_equal "unregistered_rule", bad_version.rules.first.reason_code
+
+    # No evaluator registered yet (#7): rule_unavailable, never PASS.
+    missing = Engine.evaluate(target, readiness_policy([entry]))
+    assert_equal :unknown, missing.outcome
+    assert_equal "rule_unavailable", missing.rules.first.reason_code
+    assert_equal :applicable, missing.rules.first.applicability
+    assert_equal :unknown, missing.rules.first.result
+
+    # Rule exception -> UNKNOWN with the exception class as evidence.
+    raising = { "builtin/required_section" => ->(_i, _p, _f) { raise ArgumentError, "bad" } }
+    raised = Engine.evaluate(target, readiness_policy([entry]), builtin_evaluators: raising)
+    assert_equal :unknown, raised.outcome
+    assert_equal "rule_exception", raised.rules.first.reason_code
+    assert_equal({ "exception" => "ArgumentError" }, raised.rules.first.evidence)
+
+    # Malformed results are rejected: wrong type, unknown result value,
+    # bad reason code, oversized or non-flat evidence.
+    malformed_returns = [
+      :pass,
+      { result: :pass, reason_code: "ok", evidence: nil },
+      RuleResult.new(result: :bogus, reason_code: "ok", evidence: nil),
+      RuleResult.new(result: :pass, reason_code: "", evidence: nil),
+      RuleResult.new(result: :pass, reason_code: "bad\ncode", evidence: nil),
+      RuleResult.new(result: :pass, reason_code: "ok", evidence: { "nested" => { "a" => 1 } }),
+      RuleResult.new(result: :pass, reason_code: "ok", evidence: (1..17).to_h { |i| ["k#{i}", i] })
+    ]
+    malformed_returns.each_with_index do |returned, index|
+      table = { "builtin/required_section" => ->(_i, _p, _f) { returned } }
+      result = Engine.evaluate(target, readiness_policy([entry]), builtin_evaluators: table)
+      assert_equal :unknown, result.outcome, "malformed return #{index} must be UNKNOWN"
+      assert_equal "malformed_rule_result", result.rules.first.reason_code, "malformed return #{index}"
+    end
+
+    # Valid FAIL -> NOT_READY; valid SKIP on an applicable rule -> UNKNOWN.
+    failing = { "builtin/required_section" => ->(_i, _p, _f) { RuleResult.new(result: :fail, reason_code: "section_missing", evidence: { "section" => "Acceptance Criteria" }) } }
+    not_ready = Engine.evaluate(target, readiness_policy([entry]), builtin_evaluators: failing)
+    assert_equal :not_ready, not_ready.outcome
+    assert_equal :fail, not_ready.rules.first.result
+    assert_equal "section_missing", not_ready.rules.first.reason_code
+
+    skipping = { "builtin/required_section" => ->(_i, _p, _f) { RuleResult.new(result: :skip, reason_code: "not_applicable", evidence: nil) } }
+    skipped = Engine.evaluate(target, readiness_policy([entry], allow_empty: true), builtin_evaluators: skipping)
+    assert_equal :unknown, skipped.outcome, "an applicable rule returning SKIP leaves no established check"
+  end
+
+  def test_custom_rule_requires_registration_and_declared_inputs
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |request| Observation.new(response: response_for(request), external: nil) }
+
+    unregistered = Engine.evaluate(target, readiness_policy([rule]), custom_rules: [], rule_host: host)
+    assert_equal :unknown, unregistered.outcome
+    assert_equal "unregistered_rule", unregistered.rules.first.reason_code
+    assert_empty host.requests
+
+    wrong_version = Engine.evaluate(target, readiness_policy([rule]), custom_rules: [custom_rule(version: 2)], rule_host: host)
+    assert_equal "unregistered_rule", wrong_version.rules.first.reason_code
+    assert_empty host.requests
+
+    missing = Engine.evaluate(target, readiness_policy([rule]), custom_rules: [registration], facts: {}, rule_host: host)
+    assert_equal :unknown, missing.outcome
+    assert_equal "missing_input", missing.rules.first.reason_code
+    assert_equal({ "missing_inputs" => ["approvals"] }, missing.rules.first.evidence)
+    assert_empty host.requests
+
+    nil_value = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => nil }, rule_host: host
+    )
+    assert_equal "missing_input", nil_value.rules.first.reason_code
+    assert_empty host.requests
+
+    no_host = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => ["alice"] }, rule_host: nil
+    )
+    assert_equal :unknown, no_host.outcome
+    assert_equal "rule_host_unavailable", no_host.rules.first.reason_code
+  end
+
+  def test_custom_rule_request_carries_only_declared_inputs
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |request| Observation.new(response: response_for(request), external: nil) }
+    injected_facts = {
+      "approvals" => ["alice", "bob"],
+      "token" => "ghp_secret_value",
+      "unrelated_issue" => "I_other"
+    }
+
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: injected_facts, rule_host: host
+    )
+
+    assert_equal :ready, assessment.outcome
+    assert_equal 1, host.requests.length
+    request = host.requests.first
+    assert_predicate request, :frozen?
+    assert_equal({ "approvals" => ["alice", "bob"] }, request["facts"])
+    refute request["facts"].key?("token")
+    refute request["facts"].key?("unrelated_issue")
+    assert_equal "dan.rule/v1", request["schema"]
+    assert_equal "request", request["message"]
+    assert_equal({ "id" => "custom/design-approved", "version" => 1 }, request["rule"])
+    assert_equal({ "artifact" => "design.md" }, request["config"])
+    assert_equal target.to_h, request["issue"]
+    assert_empty Dan::Schema.check_ref("dan.rule/v1#/$defs/request", request)
+    serialized = Dan::Schema::CanonicalJson.emit(request)
+    refute_includes serialized, "ghp_secret_value"
+    refute_includes serialized, "I_other"
+
+    # Injected caller data is copied, never frozen or mutated.
+    refute_predicate injected_facts, :frozen?
+    refute_predicate injected_facts["approvals"], :frozen?
+
+    # Deterministic request id: same inputs -> same id; changed facts -> new id.
+    second = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: injected_facts, rule_host: host
+    )
+    assert_equal request["request_id"], host.requests.last["request_id"]
+    assert_equal assessment, second
+
+    changed = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => ["mallory"] }, rule_host: host
+    )
+    refute_equal request["request_id"], host.requests.last["request_id"]
+    assert_equal :ready, changed.outcome
+  end
+
+  def test_malformed_rule_request_is_unknown
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |request| Observation.new(response: response_for(request), external: nil) }
+
+    # A declared fact that cannot appear in bounded JSON makes the request invalid.
+    result = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: { "approvals" => [Object.new] }, rule_host: host
+    )
+    assert_equal :unknown, result.outcome
+    assert_equal "malformed_rule_request", result.rules.first.reason_code
+    assert_empty host.requests
+  end
+
+  def test_malformed_or_misaddressed_observation_is_unknown
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    facts = { "approvals" => ["alice"] }
+
+    evaluate_with = lambda do |host|
+      Engine.evaluate(
+        target, readiness_policy([rule]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+    end
+
+    # Valid PASS observation.
+    passing = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req), external: nil) })
+    assert_equal :ready, passing.outcome
+    assert_equal :pass, passing.rules.first.result
+    assert_equal "ok", passing.rules.first.reason_code
+    assert_nil passing.rules.first.external
+
+    # Valid FAIL observation.
+    failing = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req, result: "FAIL", reason_code: "not_approved"), external: nil) })
+    assert_equal :not_ready, failing.outcome
+    assert_equal :fail, failing.rules.first.result
+
+    # Valid UNKNOWN and SKIP observations stay in the closed algebra.
+    unknown = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req, result: "UNKNOWN", reason_code: "host_unknown"), external: nil) })
+    assert_equal :unknown, unknown.outcome
+    assert_equal :unknown, unknown.rules.first.result
+
+    skip = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req, result: "SKIP", reason_code: "not_applicable"), external: nil) })
+    assert_equal :unknown, skip.outcome
+
+    cases = {
+      "malformed_rule_result" => [
+        ->(_req) { Observation.new(response: "PASS", external: nil) },
+        ->(_req) { Observation.new(response: { "schema" => "dan.rule/v1" }, external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("extra" => 1), external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("result" => "MAYBE"), external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("evidence" => { "nested" => { "a" => 1 } }), external: nil) },
+        ->(_req) { { "schema" => "dan.rule/v1" } },
+        ->(_req) { nil },
+        ->(_req) { "not an observation" }
+      ],
+      "rule_observation_missing" => [
+        ->(_req) { Observation.new(response: nil, external: nil) }
+      ],
+      "rule_identity_mismatch" => [
+        ->(req) { Observation.new(response: response_for(req).merge("request_id" => "req-other"), external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("rule" => { "id" => "custom/other", "version" => 1 }), external: nil) },
+        ->(req) { Observation.new(response: response_for(req).merge("rule" => { "id" => "custom/design-approved", "version" => 2 }), external: nil) }
+      ],
+      "malformed_rule_metadata" => [
+        ->(req) { Observation.new(response: response_for(req), external: { "executable" => { "id" => "host", "version" => 1 } }) }
+      ],
+      "rule_exception" => [
+        ->(_req) { raise "host exploded" }
+      ]
+    }
+
+    cases.each do |expected_reason, builders|
+      builders.each_with_index do |builder, index|
+        host = StubHost.new { |req| builder.call(req) }
+        assessment = evaluate_with.call(host)
+        outcome = assessment.rules.first
+        assert_equal :unknown, assessment.outcome, "#{expected_reason} case #{index} must be UNKNOWN"
+        assert_equal :unknown, outcome.result, "#{expected_reason} case #{index}"
+        assert_equal expected_reason, outcome.reason_code, "#{expected_reason} case #{index}"
+      end
+    end
+
+    raising = evaluate_with.call(RaisingHost.new)
+    assert_equal :unknown, raising.outcome
+    assert_equal "rule_exception", raising.rules.first.reason_code
+    assert_equal({ "exception" => "RuntimeError" }, raising.rules.first.evidence)
+
+    # Valid external metadata is retained and frozen.
+    external = {
+      "executable" => { "id" => "host", "version" => 1 },
+      "argv_digest" => "b" * 64,
+      "input_digest" => "c" * 64,
+      "response" => { "result" => "PASS" },
+      "observation" => { "duration_ms" => 12 }
+    }
+    hosted = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req), external: external) })
+    assert_equal :ready, hosted.outcome
+    assert_equal external, hosted.rules.first.external
+    assert_predicate hosted.rules.first.external, :frozen?
+    assert_empty Dan::Schema.check_ref("dan.selection-record/v1#/$defs/externalExecution", hosted.rules.first.external)
+  end
+
+  def test_evidence_and_config_are_retained_per_rule
+    target = issue
+    params = { "section" => "Acceptance Criteria" }
+    evaluator = ->(_i, _p, _f) { RuleResult.new(result: :pass, reason_code: "section_present", evidence: { "section" => "Acceptance Criteria" }) }
+    assessment = Engine.evaluate(
+      target,
+      readiness_policy([
+        entry(params: params),
+        entry(type: "builtin/required_label", params: { "label" => "type:bug" })
+      ]),
+      builtin_evaluators: { "builtin/required_section" => evaluator }
+    )
+    assert_equal 2, assessment.rules.length
+    first = assessment.rules.first
+    assert_equal "builtin/required_section", first.rule_id
+    assert_equal 1, first.rule_version
+    assert_equal params, first.config
+    assert_equal({ "section" => "Acceptance Criteria" }, first.evidence)
+    second = assessment.rules.last
+    assert_equal "builtin/required_label", second.rule_id
+    assert_equal "rule_unavailable", second.reason_code
+    assert_equal :unknown, assessment.outcome
+  end
+end
