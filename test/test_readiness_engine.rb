@@ -513,7 +513,9 @@ class TestReadinessEngine < Minitest::Test
         ->(req) { Observation.new(response: response_for(req).merge("rule" => { "id" => "custom/design-approved", "version" => 2 }), external: nil) }
       ],
       "malformed_rule_metadata" => [
-        ->(req) { Observation.new(response: response_for(req), external: { "executable" => { "id" => "host", "version" => 1 } }) }
+        ->(req) { Observation.new(response: response_for(req), external: { "executable" => { "id" => "host", "version" => 1 } }) },
+        ->(req) { Observation.new(response: response_for(req), external: false) },
+        ->(req) { Observation.new(response: response_for(req), external: "not-metadata") }
       ],
       "rule_exception" => [
         ->(_req) { raise "host exploded" }

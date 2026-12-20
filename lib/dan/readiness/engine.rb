@@ -276,7 +276,7 @@ module Dan
         end
 
         external = observation.external
-        if external && !Schema.check_ref(EXTERNAL_REF, external).empty?
+        unless external.nil? || Schema.check_ref(EXTERNAL_REF, external).empty?
           return unknown_outcome(entry, "malformed_rule_metadata")
         end
 
