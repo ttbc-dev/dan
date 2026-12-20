@@ -569,6 +569,24 @@
           ]
         }
       }
+    },
+    {
+      "name": "inline_unclosed_comment_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\npending <!--\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            5
+          ]
+        }
+      }
     }
   ],
   "decision_cases": [
@@ -878,6 +896,32 @@
           "decisions": 1,
           "resolved": 0,
           "unresolved": 1
+        }
+      }
+    },
+    {
+      "name": "inline_unclosed_comment_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\npending <!--\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 3,
+          "resolved": 1,
+          "unresolved": 2,
+          "unresolved_lines": [
+            4,
+            5
+          ],
+          "unresolved_kinds": [
+            "not_checklist_item",
+            "unchecked"
+          ]
         }
       }
     }

@@ -48,7 +48,8 @@ Markdown subset:
 - **ATX headings only**: up to three leading spaces, one to six `#` characters,
   at least one space or tab, then the title; an optional closing sequence of
   `#` characters preceded by whitespace is stripped. Heading titles are trimmed
-  and compared case-insensitively; internal whitespace is not normalized.
+  and compared case-insensitively; internal whitespace is not normalized. A
+  title that cannot be compared case-insensitively is treated as not matching.
   Setext headings and indented code headings are outside the subset.
 - **Section boundaries**: a section starts after its heading and ends at the
   next heading of the same or a higher level. Nested lower-level headings stay
@@ -64,8 +65,10 @@ Markdown subset:
 - **HTML comment blocks**: a line beginning with an HTML comment (up to three
   leading spaces) opens a comment block that ends at `-->` or at the end of the
   body. Comment block lines are blank for structural parsing, including text
-  after the closing marker on the same line. Comments inside a fenced block are
-  literal code content.
+  after the closing marker on the same line. A `<!--` that starts after other
+  text is stripped only when its `-->` closes on the same line; an unclosed
+  inline opener stays literal text and never hides following lines. Comments
+  inside a fenced block are literal code content.
 - **Task list items**: up to three leading spaces, a list marker (`-`, `+`,
   `*` or an ordered marker `1.` / `1)`), whitespace, then `[ ]`, `[x]` or `[X]`
   followed by whitespace or end of line. Four-space-indented lines are code and
@@ -80,7 +83,10 @@ Everything outside this subset is literal text and is never executed.
 Evidence objects are bounded (`dan.rule/v1#/$defs/evidence`): flat scalar or
 scalar-array values, at most 16 properties and 4096 bytes. Line numbers are
 1-based original body line numbers. Lists of line numbers are capped at 16
-entries; counts are retained in separate integer fields.
+entries; counts are retained in separate integer fields. Section names echoed
+in evidence are UTF-8-safely truncated to at most 3072 bytes so a maximum-length
+multibyte section param still fits the evidence bound; the full value remains in
+the rule configuration.
 
 ### `builtin/required_section`
 

@@ -54,6 +54,7 @@ module Dan
       LABEL_MAX_LENGTH = 256
       CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
       EVIDENCE_LIST_LIMIT = 16
+      EVIDENCE_SECTION_MAX_BYTES = 3072
 
       module_function
 
@@ -65,12 +66,12 @@ module Dan
         set = Markdown.section_lines(Markdown.scan(issue.body), section)
         if set.count.positive?
           result(:pass, "section_present", {
-            "section" => section,
+            "section" => evidence_section(section),
             "section_count" => set.count
           })
         else
           result(:fail, "section_missing", {
-            "section" => section,
+            "section" => evidence_section(section),
             "section_count" => 0
           })
         end
@@ -85,19 +86,19 @@ module Dan
         content_lines = Markdown.non_empty_lines(set.lines).length
         if set.count.zero?
           result(:fail, "section_missing", {
-            "section" => section,
+            "section" => evidence_section(section),
             "section_count" => 0,
             "content_lines" => 0
           })
         elsif content_lines.zero?
           result(:fail, "section_empty", {
-            "section" => section,
+            "section" => evidence_section(section),
             "section_count" => set.count,
             "content_lines" => 0
           })
         else
           result(:pass, "section_non_empty", {
-            "section" => section,
+            "section" => evidence_section(section),
             "section_count" => set.count,
             "content_lines" => content_lines
           })
@@ -126,7 +127,7 @@ module Dan
           set = Markdown.section_lines(scanned, section)
           if set.count.zero?
             return result(:fail, "section_missing", {
-              "section" => section,
+              "section" => evidence_section(section),
               "section_count" => 0,
               "checked_items" => 0,
               "unchecked_items" => 0,
@@ -134,7 +135,7 @@ module Dan
             })
           end
           scope = set.lines
-          base = { "section" => section, "section_count" => set.count }
+          base = { "section" => evidence_section(section), "section_count" => set.count }
         else
           scope = scanned
           base = { "scope" => "body" }
@@ -174,7 +175,7 @@ module Dan
         require_rationale = params["require_rationale"]
         set = Markdown.section_lines(Markdown.scan(issue.body), section)
         if set.count.zero?
-          evidence = { "section" => section, "section_count" => 0 }
+          evidence = { "section" => evidence_section(section), "section_count" => 0 }
           if allow_missing
             return result(:pass, "section_missing_allowed", evidence.merge({ "allow_missing" => true }))
           end
@@ -185,7 +186,7 @@ module Dan
         unresolved = items.select { |item| item.state == :unresolved }
         resolved_count = items.length - unresolved.length
         evidence = {
-          "section" => section,
+          "section" => evidence_section(section),
           "section_count" => set.count,
           "decisions" => items.length,
           "resolved" => resolved_count,
@@ -202,6 +203,21 @@ module Dan
         else
           result(:fail, "decisions_unresolved", evidence)
         end
+      end
+
+      # Section params may be up to 1024 characters, which can exceed
+      # the 4096-byte evidence bound when multibyte. Echo a UTF-8-safe
+      # bounded prefix in evidence; the full value remains in config.
+      def evidence_section(section)
+        return section if section.bytesize <= EVIDENCE_SECTION_MAX_BYTES
+
+        out = +""
+        section.each_char do |char|
+          break if out.bytesize + char.bytesize > EVIDENCE_SECTION_MAX_BYTES
+
+          out << char
+        end
+        out
       end
 
       def result(outcome, reason_code, evidence)

@@ -190,6 +190,33 @@ class TestReadinessBuiltins < Minitest::Test
     end
   end
 
+  def test_max_length_multibyte_section_evidence_stays_bounded
+    section = "\u{1F600}" * 1024
+    assert_equal 4096, section.bytesize
+    target = issue(body: "## " + section + "\n\n- [x] pick \u2014 Option A. Reason.\n")
+    outcomes = [
+      evaluate_rule("builtin/required_section", { "section" => section }, target),
+      evaluate_rule("builtin/non_empty_section", { "section" => section }, target),
+      evaluate_rule("builtin/checklist_resolved", { "section" => section }, target),
+      evaluate_rule(
+        "builtin/decisions_resolved",
+        { "section" => section, "allow_missing" => false, "require_rationale" => true },
+        target
+      )
+    ]
+    outcomes.each do |outcome|
+      refute_equal "malformed_rule_result", outcome.reason_code, outcome.rule_id
+      assert_equal :pass, outcome.result, outcome.rule_id
+      violations = Dan::Schema.check_ref("dan.rule/v1#/$defs/evidence", outcome.evidence)
+      assert_empty violations, outcome.rule_id + ": " + violations.map(&:message).join("; ")
+      record_violations = Dan::Schema.check_ref(
+        "dan.selection-record/v1#/$defs/ruleEvaluation", record_wire(outcome)
+      )
+      assert_empty record_violations,
+                   outcome.rule_id + " record: " + record_violations.map(&:message).join("; ")
+    end
+  end
+
   def test_all_outcomes_fit_rule_and_record_contracts
     outcomes = []
     data = fixture_cases

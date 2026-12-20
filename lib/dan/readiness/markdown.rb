@@ -27,11 +27,14 @@ module Dan
       module_function
 
       # Scans a body into lines annotated with fence and comment state.
-      # HTML comment blocks outside fences are removed; a block line that
-      # opens or closes a comment is blanked entirely so trailing text
-      # cannot become a heading. An unclosed comment extends to the end
-      # of the body. Fenced lines are kept for non-empty checks but
-      # excluded from structural parsing.
+      # Only a line that starts with an HTML comment opens a comment
+      # block; a block line that opens or closes it is blanked entirely
+      # so trailing text cannot become a heading, and an unclosed block
+      # comment extends to the end of the body. A comment that starts
+      # after other text is stripped only when it closes on the same
+      # line; an unclosed inline marker stays literal text and never
+      # hides following lines. Fenced lines are kept for non-empty
+      # checks but excluded from structural parsing.
       def scan(body)
         result = []
         fence = nil
@@ -64,10 +67,28 @@ module Dan
             result << Line.new(number: number, text: "", fenced: false, fence_marker: false)
             next
           end
-          stripped, in_comment = strip_comments(text, false)
+          stripped = strip_inline_comments(text)
           result << Line.new(number: number, text: stripped, fenced: false, fence_marker: false)
         end
         result
+      end
+
+      # Removes only complete <!-- ... --> comments on one line. An
+      # unclosed inline opener remains literal so it cannot swallow the
+      # rest of the body.
+      def strip_inline_comments(text)
+        out = +""
+        rest = text
+        loop do
+          open = rest.index("<!--")
+          return out + rest if open.nil?
+
+          close = rest.index("-->", open + 4)
+          return out + rest if close.nil?
+
+          out << rest[0...open]
+          rest = rest[(close + 3)..] || ""
+        end
       end
 
       def starts_with_comment?(text)
