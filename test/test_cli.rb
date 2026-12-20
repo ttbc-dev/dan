@@ -3,6 +3,7 @@
 require_relative "test_helper"
 require "open3"
 require "rbconfig"
+require "timeout"
 
 class TestCli < Minitest::Test
   EXE = File.expand_path("../exe/dan", __dir__)
@@ -38,10 +39,82 @@ class TestCli < Minitest::Test
   end
 
   def test_planned_commands_fail_closed_not_implemented
-    %w[select explain replay validate-config].each do |cmd|
+    %w[select explain replay].each do |cmd|
       _stdout, stderr, status = run_cli(cmd)
       assert_equal Dan::CLI::EXIT_NOT_IMPLEMENTED, status.exitstatus, "#{cmd} must exit EXIT_NOT_IMPLEMENTED"
       assert_includes stderr, "not implemented"
     end
+  end
+
+  FIXTURES = File.expand_path("fixtures/config", __dir__)
+  EXAMPLE = File.expand_path("../docs/dan.config.example.yaml", __dir__)
+
+  def test_validate_config_accepts_valid_json
+    stdout, _stderr, status = run_cli("validate-config", File.join(FIXTURES, "valid-full.json"))
+    assert_equal 0, status.exitstatus
+    assert_includes stdout, "valid dan.config/v1"
+  end
+
+  def test_validate_config_accepts_example_yaml
+    stdout, _stderr, status = run_cli("validate-config", EXAMPLE)
+    assert_equal 0, status.exitstatus
+    assert_includes stdout, "valid dan.config/v1"
+  end
+
+  def test_validate_config_rejects_invalid_and_names_violations
+    _stdout, stderr, status = run_cli(
+      "validate-config", File.join(FIXTURES, "invalid", "empty-rules.json")
+    )
+    assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
+    assert_includes stderr, "not a valid dan.config/v1"
+    assert_includes stderr, "allow_empty"
+  end
+
+  def test_validate_config_rejects_unsafe_yaml
+    _stdout, stderr, status = run_cli(
+      "validate-config", File.join(FIXTURES, "invalid", "yaml-alias.yaml")
+    )
+    assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
+    assert_includes stderr, "alias"
+  end
+
+  def test_validate_config_rejects_non_finite_params
+    _stdout, stderr, status = run_cli(
+      "validate-config", File.join(FIXTURES, "invalid", "non-finite-params.json")
+    )
+    assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
+    assert_includes stderr, "not a valid dan.config/v1"
+    assert_includes stderr, "non-finite number"
+  end
+
+  def test_validate_config_bounds_source_reads
+    skip "requires /dev/zero" unless File.readable?("/dev/zero")
+
+    stdout = stderr = status = nil
+    Open3.popen3(RbConfig.ruby, EXE, "validate-config", "/dev/zero") do |_in, out, err, thr|
+      begin
+        Timeout.timeout(15) do
+          stdout = out.read
+          stderr = err.read
+          status = thr.value
+        end
+      rescue Timeout::Error
+        Process.kill("KILL", thr.pid)
+        thr.value
+        flunk "validate-config read the config path without the byte bound"
+      end
+    end
+    assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
+    assert_includes stderr, "unsupported extension"
+  end
+
+  def test_validate_config_usage_errors
+    _stdout, stderr, status = run_cli("validate-config")
+    assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
+    assert_includes stderr, "Usage"
+
+    _stdout, stderr, status = run_cli("validate-config", "/nonexistent/file.json")
+    assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
+    assert_includes stderr, "cannot read"
   end
 end

@@ -1,0 +1,27 @@
+{
+  "schema": "dan.config/v1",
+  "repository_policy": {
+    "readiness": {
+      "rules": [
+        { "type": "custom/unregistered", "version": 1, "params": {}, "when": null }
+      ],
+      "allow_empty": false
+    },
+    "custom_rules": [
+      {
+        "id": "custom/other-rule",
+        "version": 1,
+        "argv": ["/opt/rules/other"],
+        "env_allowlist": [],
+        "inputs": [],
+        "limits": {
+          "max_request_bytes": 65536,
+          "max_response_bytes": 65536,
+          "max_wall_ms": 30000,
+          "max_stderr_bytes": 8192
+        }
+      }
+    ]
+  },
+  "selection_profiles": {}
+}

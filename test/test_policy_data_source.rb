@@ -1,0 +1,294 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "json"
+require "psych"
+
+class TestPolicyDataSource < Minitest::Test
+  FIXTURES = File.expand_path("fixtures/config", __dir__)
+
+  def yaml(name)
+    Dan::Policy::DataSource.load_yaml(File.read(File.join(FIXTURES, name)))
+  end
+
+  def json(name)
+    Dan::Policy::DataSource.load_json(File.read(File.join(FIXTURES, name)))
+  end
+
+  def test_yaml_scalars_resolve_typed
+    doc = Dan::Policy::DataSource.load_yaml(<<~YAML)
+      null_v:
+      tilde: ~
+      null_w: null
+      true_v: true
+      false_v: false
+      int_v: 42
+      neg_v: -7
+      float_v: 1.5
+      exp_v: 1.0e3
+      quoted_int: "42"
+      word: hello
+      version: v0.1
+    YAML
+
+    assert_nil doc["null_v"]
+    assert_nil doc["tilde"]
+    assert_nil doc["null_w"]
+    assert_equal true, doc["true_v"]
+    assert_equal false, doc["false_v"]
+    assert_equal 42, doc["int_v"]
+    assert_equal(-7, doc["neg_v"])
+    assert_equal 1.5, doc["float_v"]
+    assert_equal 1000.0, doc["exp_v"]
+    assert_equal "42", doc["quoted_int"]
+    assert_equal "hello", doc["word"]
+    assert_equal "v0.1", doc["version"]
+  end
+
+  def test_yaml_nested_structures_decode
+    doc = Dan::Policy::DataSource.load_yaml(<<~YAML)
+      schema: dan.config/v1
+      list:
+        - a
+        - b
+      nested:
+        inner:
+          - 1
+          - 2
+    YAML
+    assert_equal "dan.config/v1", doc["schema"]
+    assert_equal %w[a b], doc["list"]
+    assert_equal [1, 2], doc["nested"]["inner"]
+  end
+
+  def test_yaml_quoted_scalars_stay_strings
+    doc = Dan::Policy::DataSource.load_yaml("a: 'true'\nb: \"123\"\n")
+    assert_equal "true", doc["a"]
+    assert_equal "123", doc["b"]
+  end
+
+  def test_example_config_loads_and_validates
+    doc = Dan::Policy::DataSource.load_yaml(
+      File.read(File.expand_path("../docs/dan.config.example.yaml", __dir__))
+    )
+    config = Dan::Policy::Loader.config(doc)
+    assert_equal 4, config.repository_policy.readiness.rules.size
+    assert_equal 2, config.selection_profiles.size
+  end
+
+  def test_json_duplicate_keys_are_rejected_like_yaml
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_json('{"a": 1, "a": 2}')
+    end
+    assert_includes error.violations.map(&:code), "duplicate mapping key"
+  end
+
+  def test_json_scalars_and_structure
+    doc = Dan::Policy::DataSource.load_json(
+      '{"a": [1, -2.5, 1e3, true, false, null], "b": {"c": "x"}, "d": "é"}'
+    )
+    assert_equal [1, -2.5, 1000.0, true, false, nil], doc["a"]
+    assert_equal({ "c" => "x" }, doc["b"])
+    assert_equal "é", doc["d"]
+  end
+
+  def test_json_escape_and_surrogate_handling
+    doc = Dan::Policy::DataSource.load_json('{"s": "a\nb\\\\é"}')
+    assert_equal "a\nb\\é", doc["s"]
+
+    assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_json("{\"s\": \"\xFF\"}")
+    end
+    assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_json('{"s": "\ud800"}')
+    end
+  end
+
+  def test_json_rejects_malformed_forms
+    ['{"a":}', '{"a" 1}', '[1,]', '{"a":1,}', 'NaN', '{]', '"x" "y"', '01', 'tru'].each do |src|
+      assert_raises(Dan::Schema::Error, "expected rejection: #{src}") do
+        Dan::Policy::DataSource.load_json(src)
+      end
+    end
+  end
+
+  def test_json_rejects_trailing_content_and_control_chars
+    assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json('{"a":1} x') }
+    assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_json("{\"a\":\"x\ty\"}")
+    end
+  end
+
+  def test_invalid_fixtures_rejected
+    error = assert_raises(Dan::Schema::Error) { json("invalid/dup-json-key.json") }
+    assert_includes error.violations.map(&:code), "duplicate mapping key"
+
+    error = assert_raises(Dan::Schema::Error) { yaml("invalid/dup-yaml-key.yaml") }
+    assert_includes error.violations.map(&:code), "duplicate mapping key"
+
+    error = assert_raises(Dan::Schema::Error) { yaml("invalid/yaml-alias.yaml") }
+    assert_includes error.violations.map(&:code), "YAML alias is not permitted"
+
+    error = assert_raises(Dan::Schema::Error) { yaml("invalid/yaml-unsafe-tag.yaml") }
+    assert_includes error.violations.map(&:code), "unsafe YAML tag"
+
+    error = assert_raises(Dan::Schema::Error) { yaml("invalid/yaml-multi-doc.yaml") }
+    assert_includes error.violations.map(&:code), "expected exactly one YAML document"
+
+    error = assert_raises(Dan::Schema::Error) { yaml("invalid/yaml-tagged-scalar.yaml") }
+    assert_includes error.violations.map(&:code), "invalid tagged integer"
+  end
+
+  def test_non_string_mapping_key_rejected
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("42: value\n")
+    end
+    assert_includes error.violations.map(&:code), "YAML mapping key must be a plain string"
+  end
+
+  def test_oversize_input_rejected
+    big = "x: " + "a" * (Dan::Policy::DataSource::MAX_SOURCE_BYTES + 1)
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml(big) }
+    assert_includes error.violations.map(&:code), "exceeds byte bound"
+
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json(big) }
+    assert_includes error.violations.map(&:code), "exceeds byte bound"
+  end
+
+  def test_yaml_deep_nesting_rejected
+    depth = Dan::Policy::DataSource::MAX_YAML_DEPTH + 1
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("- " * depth + "x")
+    end
+    assert_includes error.violations.map(&:code), "exceeds maximum nesting depth"
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("{" + "a: {" * depth + "}" * depth + "}")
+    end
+    assert_includes error.violations.map(&:code), "exceeds maximum nesting depth"
+
+    doc = Dan::Policy::DataSource.load_yaml("- " * Dan::Policy::DataSource::MAX_YAML_DEPTH + "x")
+    refute_nil doc
+  end
+
+  def test_yaml_float_grammar_matches_json_forms
+    doc = Dan::Policy::DataSource.load_yaml("a: 1e3\nb: !!float 1e3\nc: .5\nd: 1.\n")
+    assert_equal 1000.0, doc["a"]
+    assert_equal 1000.0, doc["b"]
+    assert_equal ".5", doc["c"]
+    assert_equal "1.", doc["d"]
+
+    assert_equal 1000.0, Dan::Policy::DataSource.load_json('{"a": 1e3}')["a"]
+  end
+
+  def test_numeric_underscore_placement_is_strict
+    doc = Dan::Policy::DataSource.load_yaml(
+      "ok1: 1_2\nok2: 1_000.5\nbad1: 1_\nbad2: 1__2\nbad3: 1_.5\nbad4: 1._5\n"
+    )
+    assert_equal 12, doc["ok1"]
+    assert_equal 1000.5, doc["ok2"]
+    assert_equal "1_", doc["bad1"]
+    assert_equal "1__2", doc["bad2"]
+    assert_equal "1_.5", doc["bad3"]
+    assert_equal "1._5", doc["bad4"]
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!int 1_\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged integer"
+  end
+
+  def test_non_finite_numbers_rejected
+    ["a: 1e9999\n", "a: 1.0e9999\n", "a: -1.0e9999\n", "a: !!float 1.0e9999\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "non-finite number"
+    end
+
+    ["1e9999", "-1e9999", "1.5e9999", "[1e9999]"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_json(src)
+      end
+      assert_includes error.violations.map(&:code), "non-finite number"
+    end
+
+    assert_equal 1.0e300, Dan::Policy::DataSource.load_yaml("a: 1.0e300\n")["a"]
+    assert_equal 0.0, Dan::Policy::DataSource.load_json("1e-9999")
+    assert_equal 10**30, Dan::Policy::DataSource.load_json("1" + "0" * 30)
+  end
+
+  def test_leading_zero_scalars_stay_strings
+    doc = Dan::Policy::DataSource.load_yaml("a: 0123\nb: 0_1\nc: 01.5\nd: 0.5\ne: 0e3\n")
+    assert_equal "0123", doc["a"]
+    assert_equal "0_1", doc["b"]
+    assert_equal "01.5", doc["c"]
+    assert_equal 0.5, doc["d"]
+    assert_equal 0.0, doc["e"]
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!float 0123.0\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged float"
+  end
+
+  def test_tagged_null_validates_token
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!null garbage\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged null"
+
+    assert_nil Dan::Policy::DataSource.load_yaml("a: !!null null\n")["a"]
+    assert_nil Dan::Policy::DataSource.load_yaml("a: !!null ~\n")["a"]
+    assert_nil Dan::Policy::DataSource.load_yaml("a: !!null \"\"\n")["a"]
+  end
+
+  def test_explicit_tags_apply_to_quoted_scalars
+    assert_equal 1, Dan::Policy::DataSource.load_yaml("a: !!int \"1\"\n")["a"]
+    assert_equal false, Dan::Policy::DataSource.load_yaml("a: !!bool \"false\"\n")["a"]
+    assert_equal "1", Dan::Policy::DataSource.load_yaml("a: !!str 1\n")["a"]
+    assert_equal "true", Dan::Policy::DataSource.load_yaml("a: \"true\"\n")["a"]
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!int \"abc\"\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid tagged integer"
+
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: !!binary \"eA==\"\n")
+    end
+    assert_includes error.violations.map(&:code), "unsupported YAML scalar tag"
+  end
+
+  def test_yaml_parse_failure_covers_encoding_errors
+    # The adapter-boundary notes require classifying parse failure by
+    # outcome, not exception class: invalid UTF-8 is Psych::SyntaxError on
+    # CRuby but Encoding::CompatibilityError under Spinel psych.
+    bad = +"a: \xFF\xFE\n"
+    bad.force_encoding(Encoding::UTF_8)
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml(bad) }
+    assert_includes error.violations.map(&:code), "invalid YAML"
+
+    original = Psych.method(:parse_stream)
+    Psych.define_singleton_method(:parse_stream) { |*| raise Encoding::CompatibilityError }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: 1\n") }
+    assert_includes error.violations.map(&:code), "invalid YAML"
+  ensure
+    Psych.define_singleton_method(:parse_stream, original)
+  end
+
+  def test_json_string_mixes_raw_and_escaped_non_ascii
+    assert_equal "éé", Dan::Policy::DataSource.load_json('"\u00e9é"')
+    assert_equal "éé", Dan::Policy::DataSource.load_json('"é\u00e9"')
+    assert_equal "é\u{1F600}", Dan::Policy::DataSource.load_json('"é\ud83d\ude00"')
+  end
+
+  def test_malformed_inputs_raise_schema_error
+    assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json("{") }
+    assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: [unclosed") }
+  end
+
+  def test_empty_yaml_document_is_nil
+    assert_nil Dan::Policy::DataSource.load_yaml("\n")
+  end
+end

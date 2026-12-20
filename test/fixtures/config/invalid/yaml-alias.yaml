@@ -1,0 +1,8 @@
+schema: dan.config/v1
+repository_policy:
+  readiness: &shared
+    rules: []
+    allow_empty: true
+  dependencies:
+    strategies: *shared
+selection_profiles: {}
