@@ -96,14 +96,17 @@ module Dan
         if schema.key?("const") && data != schema["const"]
           errors << Violation.new(path: path, code: "expected constant value", detail: schema["const"])
         end
+        return if errors.size >= MAX_ERRORS
 
         if (enum = schema["enum"]) && enum.none? { |v| v == data }
           errors << Violation.new(path: path, code: "value is not one of the allowed values", detail: enum)
         end
+        return if errors.size >= MAX_ERRORS
 
         if (all = schema["allOf"])
           all.each { |sub| check(data, sub, path, depth, errors, doc, ref_chain) }
         end
+        return if errors.size >= MAX_ERRORS
 
         if (any = schema["anyOf"])
           branches = any.map { |sub| sub_errors(data, sub, depth, ref_chain, doc) }
@@ -120,6 +123,7 @@ module Dan
             end
           end
         end
+        return if errors.size >= MAX_ERRORS
 
         if (one = schema["oneOf"])
           matched = one.count { |sub| sub_errors(data, sub, depth, ref_chain, doc).empty? }
@@ -129,6 +133,7 @@ module Dan
             errors << Violation.new(path: path, code: code, detail: matched)
           end
         end
+        return if errors.size >= MAX_ERRORS
 
         types = Array(schema["type"])
         if types.any? && types.none? { |t| type_match?(data, t) }
@@ -139,6 +144,7 @@ module Dan
           )
           return
         end
+        return if errors.size >= MAX_ERRORS
 
         if (bytes = schema["x-maxBytes"])
           if !data.is_a?(String) && subtree_too_deep?(data)
@@ -255,6 +261,8 @@ module Dan
       end
 
       def check_object(data, schema, path, depth, errors, doc)
+        return if errors.size >= MAX_ERRORS
+
         props = schema["properties"] || {}
 
         Array(schema["required"]).each do |key|
@@ -288,9 +296,13 @@ module Dan
       end
 
       def check_array(data, schema, path, depth, errors, doc)
+        return if errors.size >= MAX_ERRORS
+
         if (min = schema["minItems"]) && data.size < min
           errors << Violation.new(path: path, code: "below minimum item count", detail: min)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (max = schema["maxItems"]) && data.size > max
           errors << Violation.new(path: path, code: "above maximum item count", detail: max)
         end
@@ -318,6 +330,8 @@ module Dan
       end
 
       def check_string(data, schema, path, errors)
+        return if errors.size >= MAX_ERRORS
+
         utf8 = data.dup.force_encoding(Encoding::UTF_8)
         unless utf8.valid_encoding?
           errors << Violation.new(path: path, code: "not valid UTF-8", detail: nil)
@@ -326,21 +340,31 @@ module Dan
         if (min = schema["minLength"]) && utf8.length < min
           errors << Violation.new(path: path, code: "shorter than minimum length", detail: min)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (max = schema["maxLength"]) && utf8.length > max
           errors << Violation.new(path: path, code: "longer than maximum length", detail: max)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (pattern = schema["pattern"]) && !regexp(pattern).match?(utf8)
           errors << Violation.new(path: path, code: "violates pattern", detail: pattern)
         end
+        return if errors.size >= MAX_ERRORS
+
         if schema[FORMAT_KEY] == "date-time" && !date_time?(utf8)
           errors << Violation.new(path: path, code: "not a normalized RFC3339 UTC timestamp", detail: nil)
         end
       end
 
       def check_number(data, schema, path, errors)
+        return if errors.size >= MAX_ERRORS
+
         if (min = schema["minimum"]) && data < min
           errors << Violation.new(path: path, code: "below minimum", detail: min)
         end
+        return if errors.size >= MAX_ERRORS
+
         if (max = schema["maximum"]) && data > max
           errors << Violation.new(path: path, code: "above maximum", detail: max)
         end

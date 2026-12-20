@@ -328,6 +328,20 @@ class TestSchemaValidator < Minitest::Test
     assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
   end
 
+  def test_max_errors_is_absolute_cap_across_keywords
+    # Earlier keyword failures filling the cap must not let later
+    # keywords at the same node append past it.
+    schema = {
+      "allOf" => [{ "const" => 0 }] * (Dan::Schema::Validator::MAX_ERRORS + 10),
+      "enum" => [-1],
+      "oneOf" => [{ "const" => 1 }, { "const" => 2 }],
+      "type" => "object"
+    }
+    errors = validate(schema, 5)
+    refute_empty errors
+    assert_operator errors.size, :<=, Dan::Schema::Validator::MAX_ERRORS
+  end
+
   def test_x_max_bytes_surfaces_undecodable_subtree_as_violation
     # CanonicalJson.emit rejects undecodable bytes; inside validation
     # that must surface as a violation, not an escaping exception.

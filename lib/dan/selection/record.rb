@@ -24,13 +24,22 @@ module Dan
     # recorded field origins.
     PolicyBinding = Data.define(:revision, :profile, :digest, :effective, :origins)
 
+    # Retained execution metadata for an externally executed rule (spec
+    # section 7.1): executable identity/version, argv and input digests,
+    # and the recorded response/observation metadata. Absent for rules
+    # evaluated in-process.
+    ExternalExecutable = Data.define(:id, :version)
+    ExternalExecution = Data.define(
+      :executable, :argv_digest, :input_digest, :response, :observation
+    )
+
     # One rule's recorded evaluation: applicability decided separately
     # from the rule outcome (spec section 7). config retains the rule's
     # effective configuration for faithful reproduction (product-spec
     # section 9).
     RuleEvaluation = Data.define(
       :rule_id, :rule_version, :applicability, :result, :reason_code, :evidence,
-      :config
+      :config, :external
     )
 
     # A stage outcome plus ordered reason codes.
@@ -152,7 +161,7 @@ module Dan
           "readiness" => {
             "outcome" => Domain::Results.wire(entry.readiness.outcome),
             "rules" => entry.readiness.rules.map do |rule|
-              {
+              h = {
                 "rule_id" => rule.rule_id,
                 "rule_version" => rule.rule_version,
                 "applicability" => Domain::Results.wire(rule.applicability),
@@ -161,6 +170,19 @@ module Dan
                 "evidence" => rule.evidence,
                 "config" => rule.config
               }
+              if rule.external
+                h["external"] = {
+                  "executable" => {
+                    "id" => rule.external.executable.id,
+                    "version" => rule.external.executable.version
+                  },
+                  "argv_digest" => rule.external.argv_digest,
+                  "input_digest" => rule.external.input_digest,
+                  "response" => rule.external.response,
+                  "observation" => rule.external.observation
+                }
+              end
+              h
             end
           },
           "dependency" => {
@@ -425,6 +447,14 @@ module Dan
         raise Schema::Error.new("candidates are not the selected evaluations in order")
       end
 
+      # Rank order is tier-ascending (spec section 9); a later candidate
+      # on an earlier tier contradicts the recorded ranking rationale.
+      # Within-tier order is the configured stable sort — decidable only
+      # from the retained policy, so it is not re-verified here.
+      if candidates.each_cons(2).any? { |before, after| after.tier < before.tier }
+        raise Schema::Error.new("candidates are not in ascending tier order")
+      end
+
       if candidates.size > data["limits"]["max_candidates"]
         raise Schema::Error.new("candidates exceed declared max_candidates")
       end
@@ -618,6 +648,16 @@ module Dan
     end
 
     def self.decode_rule_evaluation(entry)
+      ext = entry["external"]
+      external = ext && ExternalExecution.new(
+        executable: ExternalExecutable.new(
+          id: ext["executable"]["id"], version: ext["executable"]["version"]
+        ),
+        argv_digest: ext["argv_digest"],
+        input_digest: ext["input_digest"],
+        response: ext["response"],
+        observation: ext["observation"]
+      )
       RuleEvaluation.new(
         rule_id: entry["rule_id"],
         rule_version: entry["rule_version"],
@@ -625,7 +665,8 @@ module Dan
         result: Domain::Results.outcome(entry["result"]),
         reason_code: entry["reason_code"],
         evidence: entry["evidence"],
-        config: entry["config"]
+        config: entry["config"],
+        external: external
       )
     end
   end

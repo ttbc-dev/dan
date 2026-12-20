@@ -559,6 +559,55 @@ class TestSelectionRecord < Minitest::Test
     assert Dan::Domain::Loader.record(data)
   end
 
+  def test_rejects_candidates_out_of_tier_order
+    # Rank order is tier-ascending (spec section 9): candidates naming
+    # a higher-tier issue before a lower-tier one cannot stand.
+    data = fixture("selection-record.json")
+    first = select_issue(data, 0, 5)
+    second = select_issue(data, 1, 0)
+    data["candidates"] = [first.merge("tier" => 5), second.merge("tier" => 0)]
+    data["digest"] = semantic_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "ascending tier order"
+
+    # Tier-ascending candidates decode.
+    data = fixture("selection-record.json")
+    first = select_issue(data, 0, 0)
+    second = select_issue(data, 1, 5)
+    data["candidates"] = [first.merge("tier" => 0), second.merge("tier" => 5)]
+    data["digest"] = semantic_digest(data)
+    assert Dan::Domain::Loader.record(data)
+  end
+
+  def test_retains_external_rule_execution_metadata
+    # Externally executed rules retain executable identity, argv/input
+    # digests and response/observation metadata (spec section 7.1).
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["readiness"]["rules"][0]["external"] = {
+      "executable" => { "id" => "ext/section-check", "version" => 3 },
+      "argv_digest" => "a" * 64,
+      "input_digest" => "b" * 64,
+      "response" => { "verdict" => "pass" },
+      "observation" => { "exit_status" => 0 }
+    }
+    data["digest"] = semantic_digest(data)
+    record = Dan::Domain::Loader.record(data)
+    ext = record.evaluations[0].readiness.rules[0].external
+    assert_equal "ext/section-check", ext.executable.id
+    assert_equal 3, ext.executable.version
+    assert_equal "a" * 64, ext.argv_digest
+    assert_equal "b" * 64, ext.input_digest
+  end
+
+  def test_rejects_incomplete_external_execution_metadata
+    data = fixture("selection-record.json")
+    data["evaluations"][0]["readiness"]["rules"][0]["external"] = {
+      "executable" => { "id" => "ext/x", "version" => 1 }
+    }
+    data["digest"] = semantic_digest(data)
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+  end
+
   def test_rejects_candidates_over_max_candidates
     data = fixture("selection-record.json")
     second_ref = select_issue(data, 1, 1)
