@@ -102,6 +102,16 @@ class TestPolicyLoader < Minitest::Test
     end
   end
 
+  def test_builtin_rules_registry_is_deeply_frozen
+    spec = Dan::Readiness::BUILTIN_RULES["builtin/required_section"]
+    assert spec.frozen?
+    assert spec["required"].frozen?
+    assert spec["optional"].frozen?
+    assert_raises(FrozenError) { spec["version"] = 99 }
+    assert_raises(FrozenError) { spec["required"]["section"] = "integer" }
+    assert_raises(FrozenError) { spec["optional"]["bogus"] = "string" }
+  end
+
   def test_version_space_matches_rule_contract
     data = fixture("valid-full.json")
     data["repository_policy"]["custom_rules"].first["version"] = 4294967295
