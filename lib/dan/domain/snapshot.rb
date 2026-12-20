@@ -53,24 +53,7 @@ module Dan
       private
 
       def issue_h(issue)
-        {
-          "repository" => repository_h(issue.identity.repository),
-          "issue" => issue.identity.issue,
-          "display_number" => issue.display_number,
-          "revision" => issue.revision,
-          "content_digest" => issue.content_digest,
-          "title" => issue.title,
-          "body" => issue.body,
-          "labels" => issue.labels,
-          "milestone" => issue.milestone,
-          "state" => issue.state && Results.lower(issue.state),
-          "state_reason" => issue.state_reason,
-          "created_at" => issue.created_at,
-          "updated_at" => issue.updated_at,
-          "in_flight" => issue.in_flight&.map do |fact|
-            { "kind" => fact.kind, "ref" => fact.ref, "state" => fact.state }
-          end
-        }
+        issue.to_h
       end
 
       def edge_h(edge)
