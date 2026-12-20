@@ -66,10 +66,11 @@ Markdown subset:
   leading spaces) opens a comment block that ends at the first `-->` or at the
   end of the body. Comment block lines are blank for structural parsing,
   including text after the closing marker on the same line; a trailing `<!--`
-  after that closing marker is an inline opener and never reopens a block. A
-  `<!--` that starts after other text is stripped only when its `-->` closes on
-  the same line; an unclosed inline opener stays literal text and never hides
-  following lines. Comments inside a fenced block are literal code content.
+  after that closing marker is an inline opener and never reopens a block. Empty
+  comments `<!-->` and `<!--->` count as complete on the same line. A `<!--`
+  that starts after other text is stripped only when it closes on the same
+  line; an unclosed inline opener stays literal text and never hides following
+  lines. Comments inside a fenced block are literal code content.
 - **Task list items**: up to three leading spaces, a list marker (`-`, `+`,
   `*` or an ordered marker `1.` / `1)`), whitespace, then `[ ]`, `[x]` or `[X]`
   followed by whitespace or end of line. Four-space-indented lines are code and

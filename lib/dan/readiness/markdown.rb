@@ -62,7 +62,7 @@ module Dan
           end
           if starts_with_comment?(text)
             open = text.index("<!--")
-            in_comment = text.index("-->", open + 4).nil?
+            in_comment = comment_end(text, open).nil?
             result << Line.new(number: number, text: "", fenced: false, fence_marker: false)
             next
           end
@@ -82,12 +82,23 @@ module Dan
           open = text.index("<!--", cursor)
           return out + text[cursor..] if open.nil?
 
-          close = text.index("-->", open + 4)
-          return out + text[cursor..] if close.nil?
+          close_end = comment_end(text, open)
+          return out + text[cursor..] if close_end.nil?
 
           out << text[cursor...open]
-          cursor = close + 3
+          cursor = close_end
         end
+      end
+
+      # Returns the index just after a complete HTML comment starting at
+      # open, or nil when it does not close. Empty comments <!--> and
+      # <!---> close abruptly and are complete on the same line.
+      def comment_end(text, open)
+        return open + 5 if text[open, 5] == "<!-->"
+        return open + 6 if text[open, 6] == "<!--->"
+
+        close = text.index("-->", open + 4)
+        close && close + 3
       end
 
       def starts_with_comment?(text)
