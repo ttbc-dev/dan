@@ -587,6 +587,42 @@
           ]
         }
       }
+    },
+    {
+      "name": "comment_line_with_trailing_unclosed_inline_opener_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\n<!-- note --> <!--\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            5
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_continuation_close_with_trailing_inline_opener_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\n<!-- note\n--> <!--\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            6
+          ]
+        }
+      }
     }
   ],
   "decision_cases": [
@@ -921,6 +957,93 @@
           "unresolved_kinds": [
             "not_checklist_item",
             "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_line_with_trailing_unclosed_inline_opener_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n<!-- note --> <!--\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1,
+          "unresolved_lines": [
+            5
+          ],
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_continuation_close_with_trailing_inline_opener_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n<!-- note\n--> <!--\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1,
+          "unresolved_lines": [
+            6
+          ],
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "lowercase_none_marker",
+      "body": "## Decisions required\n\nnone\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "no_decisions_required",
+        "evidence": {
+          "decisions": 0,
+          "resolved": 0,
+          "unresolved": 0
+        }
+      }
+    },
+    {
+      "name": "none_prefixed_prose_fails_closed",
+      "body": "## Decisions required\n\nNone of the options work yet\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 0,
+          "unresolved": 1,
+          "unresolved_kinds": [
+            "not_checklist_item"
           ]
         }
       }

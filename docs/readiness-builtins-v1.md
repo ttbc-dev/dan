@@ -63,12 +63,13 @@ Markdown subset:
   checklist and decision parsing; an unclosed fence extends to the end of the
   body.
 - **HTML comment blocks**: a line beginning with an HTML comment (up to three
-  leading spaces) opens a comment block that ends at `-->` or at the end of the
-  body. Comment block lines are blank for structural parsing, including text
-  after the closing marker on the same line. A `<!--` that starts after other
-  text is stripped only when its `-->` closes on the same line; an unclosed
-  inline opener stays literal text and never hides following lines. Comments
-  inside a fenced block are literal code content.
+  leading spaces) opens a comment block that ends at the first `-->` or at the
+  end of the body. Comment block lines are blank for structural parsing,
+  including text after the closing marker on the same line; a trailing `<!--`
+  after that closing marker is an inline opener and never reopens a block. A
+  `<!--` that starts after other text is stripped only when its `-->` closes on
+  the same line; an unclosed inline opener stays literal text and never hides
+  following lines. Comments inside a fenced block are literal code content.
 - **Task list items**: up to three leading spaces, a list marker (`-`, `+`,
   `*` or an ordered marker `1.` / `1)`), whitespace, then `[ ]`, `[x]` or `[X]`
   followed by whitespace or end of line. Four-space-indented lines are code and
@@ -133,8 +134,9 @@ are checked.
 Parses decision entries in every matching section. If the section is absent,
 `allow_missing: true` yields PASS `section_missing_allowed`; `allow_missing:
 false` yields FAIL `section_missing`. A present section with only blank lines,
-comments, heading lines or exact `None` / `None.` markers has no decisions and
-passes with `no_decisions_required`.
+comments, heading lines or an exact case-insensitive `None` / `None.` marker
+(the whole trimmed line, with no additional prose) has no decisions and passes
+with `no_decisions_required`.
 
 Every other non-blank content line is a decision entry. Plain prose is
 unresolved (`not_checklist_item`); a bullet without a checkbox is unresolved

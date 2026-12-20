@@ -52,7 +52,7 @@ module Dan
             next
           end
           if in_comment
-            _stripped, in_comment = strip_comments(text, true)
+            in_comment = text.index("-->").nil?
             result << Line.new(number: number, text: "", fenced: false, fence_marker: false)
             next
           end
@@ -63,7 +63,8 @@ module Dan
             next
           end
           if starts_with_comment?(text)
-            _stripped, in_comment = strip_comments(text, false)
+            open = text.index("<!--")
+            in_comment = text.index("-->", open + 4).nil?
             result << Line.new(number: number, text: "", fenced: false, fence_marker: false)
             next
           end
@@ -120,27 +121,6 @@ module Dan
 
         marker = matched[1]
         marker[0] == fence[0] && marker.length >= fence[1]
-      end
-
-      def strip_comments(text, in_comment)
-        out = +""
-        rest = text
-        loop do
-          if in_comment
-            close = rest.index("-->")
-            return [out, true] if close.nil?
-
-            rest = rest[(close + 3)..] || ""
-            in_comment = false
-          else
-            open = rest.index("<!--")
-            return [out + rest, false] if open.nil?
-
-            out << rest[0...open]
-            rest = rest[(open + 4)..] || ""
-            in_comment = true
-          end
-        end
       end
 
       def heading(line)
