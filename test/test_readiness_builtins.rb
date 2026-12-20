@@ -245,6 +245,14 @@ class TestReadinessBuiltins < Minitest::Test
       assert_equal :fail, rationale.result
       assert_equal "decisions_unresolved", rationale.reason_code
       assert_equal ["missing_rationale"], rationale.evidence["unresolved_kinds"]
+
+      inline_comments = evaluate_rule(
+        "builtin/checklist_resolved",
+        { "section" => "Acceptance Criteria" },
+        issue(body: "## Acceptance Criteria\n\n" + ("<!-- -->" * 5000) + "\n")
+      )
+      assert_equal :fail, inline_comments.result
+      assert_equal "checklist_missing", inline_comments.reason_code
     end
   end
 
@@ -340,6 +348,25 @@ class TestReadinessBuiltins < Minitest::Test
       error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(doc) }
       assert_includes error.violations.map(&:code), code, name
     end
+
+    base = JSON.parse(File.read(File.join(CONFIG_FIXTURES, "valid-minimal.json")))
+    loader_cases = [
+      ["builtin/required_section", { "section" => "x" * 1025 }],
+      ["builtin/checklist_resolved", { "section" => "" }],
+      ["builtin/decisions_resolved", {
+        "section" => "a\nb", "allow_missing" => false, "require_rationale" => true
+      }],
+      ["builtin/required_label", { "label" => "x" * 257 }]
+    ]
+    loader_cases.each do |type, params|
+      doc = JSON.parse(JSON.generate(base))
+      doc["repository_policy"]["readiness"] = {
+        "rules" => [{ "type" => type, "version" => 1, "params" => params, "when" => nil }],
+        "allow_empty" => false
+      }
+      error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(doc) }
+      assert_includes error.violations.map(&:code), "rule param violates constraint", type
+    end
   end
 
   def test_evaluation_is_deterministic_and_non_mutating
@@ -368,6 +395,21 @@ class TestReadinessBuiltins < Minitest::Test
     refute_predicate facts["unused"], :frozen?
     assert_equal body, target.body
     assert_equal ["type:bug"], labels
+
+    mutable_section = +"Acceptance Criteria"
+    mutable_label = +"type:bug"
+    mutable_policy = ReadinessPolicy.new(
+      rules: [
+        entry("builtin/required_section", { "section" => mutable_section }),
+        entry("builtin/required_label", { "label" => mutable_label })
+      ],
+      allow_empty: false
+    )
+    mutable_outcome = Engine.evaluate(target, mutable_policy)
+    assert_equal :ready, mutable_outcome.outcome
+    refute_predicate mutable_section, :frozen?
+    refute_predicate mutable_label, :frozen?
+    refute_predicate mutable_policy.rules.first.params["section"], :frozen?
   end
 
   def test_public_example_and_contract_cover_all_builtins

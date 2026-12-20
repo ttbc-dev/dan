@@ -77,16 +77,16 @@ module Dan
       # rest of the body.
       def strip_inline_comments(text)
         out = +""
-        rest = text
+        cursor = 0
         loop do
-          open = rest.index("<!--")
-          return out + rest if open.nil?
+          open = text.index("<!--", cursor)
+          return out + text[cursor..] if open.nil?
 
-          close = rest.index("-->", open + 4)
-          return out + rest if close.nil?
+          close = text.index("-->", open + 4)
+          return out + text[cursor..] if close.nil?
 
-          out << rest[0...open]
-          rest = rest[(close + 3)..] || ""
+          out << text[cursor...open]
+          cursor = close + 3
         end
       end
 
@@ -301,8 +301,6 @@ module Dan
 
         option = annotation[0...matched.begin(0)].strip
         rationale = annotation[matched.end(0)..].strip
-        return nil if option.empty? || rationale.empty?
-
         [option, rationale]
       end
     end

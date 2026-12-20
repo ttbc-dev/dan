@@ -1047,6 +1047,27 @@
           ]
         }
       }
+    },
+    {
+      "name": "empty_option_before_rationale_reports_missing_chosen_option",
+      "body": "## Decisions required\n\n- [x] pick — . Because.\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 0,
+          "unresolved": 1,
+          "unresolved_kinds": [
+            "missing_chosen_option"
+          ]
+        }
+      }
     }
   ]
 }
