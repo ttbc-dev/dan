@@ -170,8 +170,10 @@ module Dan
             end
           if actual == :too_deep
             errors << Violation.new(path: path, code: "exceeds maximum nesting depth", detail: MAX_DEPTH)
+            return
           elsif actual && actual > bytes
             errors << Violation.new(path: path, code: "exceeds byte bound", detail: [actual, bytes])
+            return
           end
         end
 

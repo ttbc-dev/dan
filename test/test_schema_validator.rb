@@ -379,6 +379,19 @@ class TestSchemaValidator < Minitest::Test
       "expected a UTF-8 violation, got #{errors.inspect}"
   end
 
+  def test_x_max_bytes_short_circuits_child_validation
+    # Once the node exceeds its declared byte bound, validating its
+    # children would multiply work past the bound; the violation is
+    # final for the subtree.
+    schema = {
+      "type" => "object",
+      "x-maxBytes" => 32,
+      "properties" => { "n" => { "type" => "integer" } }
+    }
+    errors = validate(schema, { "n" => "not an integer", "pad" => "x" * 100 })
+    assert_equal ["exceeds byte bound"], errors.map(&:code)
+  end
+
   def test_x_max_bytes_bounds_measurement_work
     # An over-bound subtree must not be serialized in full: the
     # violation is reported from a bounded measure, so member count

@@ -116,6 +116,16 @@ end
                  Dan::Schema::CanonicalJson.bounded_size(shallow, 1024, 32)
   end
 
+  def test_bounded_size_bounds_oversized_string_and_bignum_work
+    # Measurement must stay within the limit-sized budget even for a
+    # string or integer whose full form is far larger than the limit.
+    huge = "x" * 1_000_000
+    assert_operator Dan::Schema::CanonicalJson.bounded_size(huge, 64, 32), :>, 64
+
+    bignum = 1 << 1_000_000
+    assert_operator Dan::Schema::CanonicalJson.bounded_size(bignum, 64, 32), :>, 64
+  end
+
   def test_bounded_size_rejects_undecodable_bytes
     bad = "ab\xff".b
     assert_raises(Dan::Schema::Error) do

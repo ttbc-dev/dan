@@ -149,7 +149,7 @@ module Dan
         when String
           measure_string(node, limit)
         when Integer
-          emit_integer(node).bytesize
+          measure_integer(node, limit)
         when Float
           emit_float(node).bytesize
         when true then 4
@@ -160,9 +160,25 @@ module Dan
         end
       end
 
-      # Emitted byte size of one string, aborting early past limit.
+      # Emitted byte size of one integer, bounded by limit: a magnitude
+      # wider than 4 * (limit + 1) bits has more than limit + 1 decimal
+      # digits, so it is over-bound without materializing its digits.
+      def measure_integer(value, limit)
+        return 0 if limit.negative?
+        return limit + 1 if value.abs.bit_length > (limit + 1) * 4
+
+        emit_integer(value).bytesize
+      end
+
+      # Emitted byte size of one string, aborting early past limit. The
+      # copy and UTF-8 validation touch only a limit-sized prefix: an
+      # emitted string is at least as long as its input bytes, so a
+      # longer input is over-bound without scanning or duplicating it.
       def measure_string(value, limit)
-        utf8 = value.dup.force_encoding(Encoding::UTF_8)
+        return 0 if limit.negative?
+        return limit + 1 if value.bytesize > limit
+
+        utf8 = value.byteslice(0, value.bytesize).force_encoding(Encoding::UTF_8)
         unless utf8.valid_encoding?
           raise Error, "string is not valid UTF-8 and cannot be serialized"
         end
