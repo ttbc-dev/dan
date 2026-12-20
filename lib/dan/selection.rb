@@ -5,3 +5,5 @@ module Dan
   module Selection
   end
 end
+
+require_relative "selection/record"

@@ -1,0 +1,50 @@
+# frozen_string_literal: true
+
+require_relative "schema/validator"
+
+module Dan
+  # Registry for the frozen versioned JSON contracts under schemas/
+  # (technical-spec sections 4, 7.1, 9). Schema documents are the
+  # load-bearing public contract: loaders validate decoded input against
+  # them before building domain values.
+  module Schema
+    ROOT = File.expand_path("../../schemas", __dir__)
+
+    FILES = {
+      "dan.snapshot/v1" => "dan.snapshot.v1.schema.json",
+      "dan.rule/v1" => "dan.rule.v1.schema.json",
+      "dan.selection-record/v1" => "dan.selection-record.v1.schema.json"
+    }.freeze
+
+    # Reads and parses a frozen schema document. Raises Schema::Error when
+    # the id is unknown or the file cannot be read or parsed.
+    def self.document(schema_id)
+      name = FILES.fetch(schema_id) do
+        raise Error.new(Violation.new(path: ["$"], code: "unrecognized schema id", detail: schema_id))
+      end
+      require "json"
+      path = File.join(ROOT, name)
+      JSON.parse(File.read(path))
+    rescue Errno::ENOENT, JSON::ParserError => e
+      raise Error.new(Violation.new(path: ["$"], code: "schema unreadable", detail: e.message))
+    end
+
+    def self.validator_for(schema_id)
+      Validator.new(document(schema_id)) { |ref_id| document(ref_id) }
+    end
+
+    # Returns an array of Schema::Violation objects; empty means the
+    # document is structurally valid.
+    def self.check(schema_id, data)
+      validator_for(schema_id).errors_for(data)
+    end
+
+    # Raises Schema::Error listing every violation when invalid.
+    def self.assert_valid!(schema_id, data)
+      violations = check(schema_id, data)
+      return if violations.empty?
+
+      raise Error.new(violations, schema_id)
+    end
+  end
+end

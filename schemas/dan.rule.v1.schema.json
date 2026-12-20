@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dan.rule/v1",
+  "title": "dan.rule/v1",
+  "description": "Frozen one-request/one-response JSON contract between Dan Core and an external custom-rule process (technical-spec section 7.1). Not a security sandbox. Every field is required, including nullable ones. result is closed under the rule algebra PASS/FAIL/UNKNOWN/SKIP; a rule exception, malformed result or absent declared input is UNKNOWN, never PASS. evidence is a bounded object.",
+  "anyOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/response" }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "x-maxBytes": 512
+    },
+    "reasonText": {
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$"
+    },
+    "scalar": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "number" },
+        {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$"
+        }
+      ]
+    },
+    "evidenceValue": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalar" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/scalar" },
+          "maxItems": 16
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/evidenceValue" },
+      "maxProperties": 16,
+      "x-maxBytes": 4096
+    },
+    "jsonValue": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalar" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jsonValue" },
+          "maxItems": 256
+        },
+        {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/jsonValue" },
+          "maxProperties": 256
+        }
+      ]
+    },
+    "boundedJson": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/jsonValue" },
+      "maxProperties": 256,
+      "x-maxBytes": 16384
+    },
+    "ruleRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "message",
+        "request_id",
+        "rule",
+        "issue",
+        "facts",
+        "config"
+      ],
+      "properties": {
+        "schema": { "const": "dan.rule/v1" },
+        "message": { "const": "request" },
+        "request_id": { "$ref": "#/$defs/id" },
+        "rule": { "$ref": "#/$defs/ruleRef" },
+        "issue": { "$ref": "dan.snapshot/v1#/$defs/observedIssue" },
+        "facts": { "$ref": "#/$defs/boundedJson" },
+        "config": { "$ref": "#/$defs/boundedJson" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "message",
+        "request_id",
+        "rule",
+        "result",
+        "reason_code",
+        "reason",
+        "evidence"
+      ],
+      "properties": {
+        "schema": { "const": "dan.rule/v1" },
+        "message": { "const": "response" },
+        "request_id": { "$ref": "#/$defs/id" },
+        "rule": { "$ref": "#/$defs/ruleRef" },
+        "result": { "enum": ["PASS", "FAIL", "UNKNOWN", "SKIP"] },
+        "reason_code": { "$ref": "#/$defs/id" },
+        "reason": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/reasonText" }]
+        },
+        "evidence": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/evidence" }]
+        }
+      }
+    }
+  }
+}

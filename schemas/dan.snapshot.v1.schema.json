@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dan.snapshot/v1",
+  "title": "dan.snapshot/v1",
+  "description": "Frozen normalized observation contract for Dan v0.1 (technical-spec section 4). Identity is scoped and opaque: (host, repository, issue). display_number, title and URL are metadata and never identity. Every field is required, including nullable ones; null records an unobserved fact and is distinct from false or []. Semantic digests cover every field except observed_at. String bounds are characters; x-maxBytes bounds UTF-8 bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "observed_at",
+    "source",
+    "scope",
+    "complete",
+    "issues",
+    "dependencies",
+    "coverage"
+  ],
+  "properties": {
+    "schema": { "const": "dan.snapshot/v1" },
+    "observed_at": { "$ref": "#/$defs/dateTime" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "version"],
+      "properties": {
+        "adapter": { "$ref": "#/$defs/adapter" },
+        "version": { "$ref": "#/$defs/id" }
+      }
+    },
+    "scope": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/repository" },
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true
+    },
+    "complete": { "type": "boolean" },
+    "issues": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/observedIssue" },
+      "minItems": 0,
+      "maxItems": 4096
+    },
+    "dependencies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/dependencyEdge" },
+      "minItems": 0,
+      "maxItems": 8192
+    },
+    "coverage": { "$ref": "#/$defs/coverage" }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "x-maxBytes": 512
+    },
+    "adapter": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dateTime": {
+      "type": "string",
+      "maxLength": 30,
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "boundedText": {
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$"
+    },
+    "bodyText": {
+      "type": "string",
+      "maxLength": 262144,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]*$"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "coverageMark": {
+      "enum": ["complete", "incomplete", "unknown"]
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "repository"],
+      "properties": {
+        "host": { "$ref": "#/$defs/id" },
+        "repository": { "$ref": "#/$defs/id" }
+      }
+    },
+    "issueIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "issue"],
+      "properties": {
+        "repository": { "$ref": "#/$defs/repository" },
+        "issue": { "$ref": "#/$defs/id" }
+      }
+    },
+    "issueRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "issue", "display_number"],
+      "properties": {
+        "repository": { "$ref": "#/$defs/repository" },
+        "issue": { "$ref": "#/$defs/id" },
+        "display_number": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 }
+          ]
+        }
+      }
+    },
+    "inFlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ref", "state"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/id" },
+        "ref": { "$ref": "#/$defs/id" },
+        "state": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        }
+      }
+    },
+    "observedIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "issue",
+        "display_number",
+        "revision",
+        "content_digest",
+        "title",
+        "body",
+        "labels",
+        "milestone",
+        "state",
+        "state_reason",
+        "created_at",
+        "updated_at",
+        "in_flight"
+      ],
+      "properties": {
+        "repository": { "$ref": "#/$defs/repository" },
+        "issue": { "$ref": "#/$defs/id" },
+        "display_number": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 }
+          ]
+        },
+        "revision": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "content_digest": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }]
+        },
+        "title": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/boundedText" }]
+        },
+        "body": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/bodyText" }]
+        },
+        "labels": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/label" },
+              "maxItems": 64
+            }
+          ]
+        },
+        "milestone": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "state": {
+          "anyOf": [{ "type": "null" }, { "enum": ["open", "closed"] }]
+        },
+        "state_reason": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "created_at": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/dateTime" }]
+        },
+        "updated_at": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/dateTime" }]
+        },
+        "in_flight": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/inFlight" },
+              "maxItems": 32
+            }
+          ]
+        }
+      }
+    },
+    "dependencyEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "target", "target_ref", "origin"],
+      "properties": {
+        "source": { "$ref": "#/$defs/issueIdentity" },
+        "target": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/issueIdentity" }],
+          "description": "Resolved scoped identity; null when unresolvable, then target_ref retains the raw evidence."
+        },
+        "target_ref": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }]
+        },
+        "origin": {
+          "$ref": "#/$defs/id",
+          "description": "Extraction provenance, e.g. github_native or markdown_section:Dependencies."
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issues", "dependencies", "in_flight"],
+      "properties": {
+        "issues": { "$ref": "#/$defs/coverageMark" },
+        "dependencies": { "$ref": "#/$defs/coverageMark" },
+        "in_flight": { "$ref": "#/$defs/coverageMark" }
+      }
+    }
+  }
+}

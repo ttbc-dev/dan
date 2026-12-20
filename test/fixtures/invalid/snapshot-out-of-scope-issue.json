@@ -1,0 +1,31 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-12-19T00:00:00Z",
+  "source": { "adapter": "github", "version": "1" },
+  "scope": [{ "host": "github.com", "repository": "opaque-repo-a" }],
+  "complete": false,
+  "issues": [
+    {
+      "repository": { "host": "github.com", "repository": "unauthorized-repo" },
+      "issue": "I_kwDO_out",
+      "display_number": 3,
+      "revision": null,
+      "content_digest": null,
+      "title": null,
+      "body": null,
+      "labels": null,
+      "milestone": null,
+      "state": null,
+      "state_reason": null,
+      "created_at": null,
+      "updated_at": null,
+      "in_flight": null
+    }
+  ],
+  "dependencies": [],
+  "coverage": {
+    "issues": "incomplete",
+    "dependencies": "complete",
+    "in_flight": "unknown"
+  }
+}
