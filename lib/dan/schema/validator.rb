@@ -268,6 +268,10 @@ module Dan
         if (max = schema["maxProperties"]) && data.size > max && errors.size < MAX_ERRORS
           errors << Violation.new(path: path, code: "exceeds maximum property count", detail: max)
         end
+        # Once the declared size bound is violated the node is invalid;
+        # scanning its members only multiplies work past the bound —
+        # the same reason check_array skips uniqueItems/item descent.
+        return if max && data.size > max
 
         additional = schema["additionalProperties"]
         data.each do |key, value|
@@ -304,7 +308,7 @@ module Dan
             end
           end
         end
-        if (items = schema["items"])
+        if (items = schema["items"]) && !(max && data.size > max)
           data.each_with_index do |item, i|
             return if errors.size >= MAX_ERRORS
 
@@ -415,12 +419,9 @@ module Dan
         return false if hour > 23 || min > 59 || sec > 59
 
         require "date"
-        begin
-          Date.new(year, month, day)
-        rescue Date::Error
-          return false
-        end
-        true
+        # RFC3339 is proleptic Gregorian; Date's default calendar start
+        # would let pre-1582 Julian leap days (e.g. 1500-02-29) pass.
+        Date.valid_date?(year, month, day, Date::GREGORIAN)
       end
     end
   end

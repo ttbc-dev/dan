@@ -463,6 +463,43 @@ class TestSelectionRecord < Minitest::Test
     assert_includes error.message, "blockers do not match observed edges"
   end
 
+  def test_duplicate_edges_dedupe_expected_blockers
+    # Two identical retained edges name one prerequisite — the recorded
+    # blocker set deduplicates them (spec section 8 set semantics).
+    sel1 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel1"
+    }
+    sel2 = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-id" },
+      "issue" => "I_kwDO_sel2"
+    }
+    duped = lambda do
+      data = fixture("selection-record.json")
+      edge = {
+        "source" => sel2, "target" => sel1.dup, "target_ref" => nil,
+        "origin" => "github_native"
+      }
+      data["snapshot"]["payload"]["dependencies"].concat([edge, edge.dup])
+      data["evaluations"][1]["dependency"]["result"] = "BLOCKED"
+      data
+    end
+
+    # A deduplicated recorded blocker set decodes.
+    data = duped.call
+    data["evaluations"][1]["dependency"]["blockers"] = [sel1]
+    realign_payload_digest(data)
+    assert Dan::Domain::Loader.record(data)
+
+    # Duplicating the recorded blocker to match the duplicated edge
+    # cannot stand — the expected set is deduplicated.
+    data = duped.call
+    data["evaluations"][1]["dependency"]["blockers"] = [sel1, sel1]
+    realign_payload_digest(data)
+    error = assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.record(data) }
+    assert_includes error.message, "blockers do not match observed edges"
+  end
+
   def test_dependency_cycle_among_unresolved_members_is_blocked
     # spec section 8: a strongly connected cyclic prerequisite
     # subgraph among unresolved members is BLOCKED — members cannot

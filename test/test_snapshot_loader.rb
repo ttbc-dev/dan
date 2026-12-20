@@ -65,6 +65,14 @@ class TestSnapshotLoader < Minitest::Test
     assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
   end
 
+  def test_rejects_unbounded_timestamp_fraction
+    # The dateTime def bounds fractional seconds; an arbitrarily long
+    # fraction is not a bounded string.
+    data = fixture("snapshot-complete.json")
+    data["issues"][0]["updated_at"] = "2026-12-01T00:00:00.#{"1" * 20}Z"
+    assert_raises(Dan::Schema::Error) { Dan::Domain::Loader.snapshot(data) }
+  end
+
   def test_rejects_resolved_dependency_target_not_observed
     data = fixture("snapshot-complete.json")
     data["dependencies"][0]["target"]["issue"] = "I_kwDO_unseen"

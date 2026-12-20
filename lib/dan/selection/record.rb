@@ -520,7 +520,7 @@ module Dan
       payload.dependencies.filter_map do |edge|
         next unless edge.source == ident
         edge.target if dependency_edge_outcome(edge, observed, cycle_members) == :blocked
-      end
+      end.uniq # blockers are a set — duplicate edges name one prerequisite
     end
 
     # Issues on a cyclic prerequisite subgraph whose members are all
