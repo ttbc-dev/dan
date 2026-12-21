@@ -75,7 +75,8 @@ class TestTaisanWire < Minitest::Test
     validator = taisan_validator
     %w[request.json success-response.json empty-response.json failure-response.json].each do |name|
       errors = validator.errors_for(fixture(name))
-      assert_empty errors.map(&:code), "fixture #{name} failed Taisan schema: #{errors.map(&:message).join('; ')}"
+      details = errors.map { |v| "#{v.path.join('/')}: #{v.code}" }.join("; ")
+      assert_empty errors.map(&:code), "fixture #{name} failed Taisan schema: #{details}"
     end
 
     assert_equal "ok", fixture("success-response.json")["status"]
