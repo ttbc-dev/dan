@@ -678,7 +678,13 @@ module Dan
           started_at: Domain.deep_freeze(copy_data(operational["started_at"])),
           finished_at: Domain.deep_freeze(copy_data(operational["finished_at"])),
           duration_ms: Domain.deep_freeze(copy_data(operational["duration_ms"])),
-          request_ids: Domain.deep_freeze(copy_data(operational["request_ids"] || EMPTY_LIST)),
+          # request_ids defaults to empty only when the caller omits the
+          # key: an explicit nil or wrong type flows through the copy and
+          # fails the record schema check — silently coercing it would
+          # rewrite retained metadata the digest does not cover.
+          request_ids: Domain.deep_freeze(copy_data(
+            operational.key?("request_ids") ? operational["request_ids"] : EMPTY_LIST
+          )),
           environment: Domain.deep_freeze(copy_data(operational["environment"]))
         )
       end

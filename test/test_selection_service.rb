@@ -1504,6 +1504,39 @@ class TestSelectionService < Minitest::Test
     refute ids.frozen?
   end
 
+  # request_ids defaults to empty only when the key is omitted — an
+  # explicit nil or wrong type is malformed input, not a rewriteable
+  # default: operational is excluded from the selection digest, so
+  # silently coercing it would let a malformed retained envelope replay
+  # as a successful record with rewritten metadata.
+  def test_request_ids_type_is_fail_closed
+    assert_raises(Dan::Schema::Error) do
+      service.run(
+        snapshot: backlog_snapshot, config: backlog_config,
+        profile: "milestone", max_candidates: 2,
+        operational: { "request_ids" => false }
+      )
+    end
+
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    [false, nil].each do |bad|
+      crafted = result.record.with(
+        operational: result.record.operational.with(request_ids: bad)
+      )
+      assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+    end
+
+    omitted = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2,
+      operational: { "environment" => "local" }
+    )
+    assert_empty omitted.record.operational.request_ids
+  end
+
   # A retained effective-policy filter is untrusted input: schema
   # validation walks it without memoization, so a shared-reference
   # condition DAG would amplify traversal exponentially. Copying must
