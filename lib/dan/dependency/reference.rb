@@ -24,9 +24,12 @@ module Dan
       # Deliberately linear patterns over bounded issue text; no
       # backtracking nests. The lookbehinds keep word boundaries out of
       # regex counting: an identifier character, dot, slash, hyphen or
-      # another hash before the token means it is literal text.
-      URL = %r@(?<![A-Za-z0-9_./-])https://([A-Za-z0-9.-]{1,254})/([A-Za-z0-9_.-]{1,100})/([A-Za-z0-9_.-]{1,100})/issues/([0-9]+)@
-      QUALIFIED = %r@(?<![A-Za-z0-9_./#-])([A-Za-z0-9_.-]{1,100})/([A-Za-z0-9_.-]{1,100})\#([0-9]+)@
+      # another hash before the token means it is literal text. The
+      # designator classes carry no length cap of their own: the frozen
+      # grammar bounds them by character set only, and an over-long raw
+      # token is handled by the retention bound in Extract.
+      URL = %r@(?<![A-Za-z0-9_./-])https://([A-Za-z0-9.-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/issues/([0-9]+)@
+      QUALIFIED = %r@(?<![A-Za-z0-9_./#-])([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)\#([0-9]+)@
       BARE = %r@(?<![A-Za-z0-9_./#-])\#([0-9]+)@
 
       # Ordered by precedence: a URL match consumes its span first, then

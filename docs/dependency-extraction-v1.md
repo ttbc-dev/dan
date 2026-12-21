@@ -55,7 +55,9 @@ evidence (see retention below), never silently dropped and never resolved.
 Token boundaries: a `#` preceded by an identifier character, `.`, `/`, `-` or
 another `#` is not a reference (so `owner/repo#N` is one qualified token, and
 `abc#12` is text). Hostnames allow letters, digits, dots and hyphens;
-repository designators allow letters, digits, `_`, `.`, `-`.
+repository designators allow letters, digits, `_`, `.`, `-`. The designator
+classes carry no length bound of their own; a raw token past the 512-byte
+`target_ref` bound is retained as unrepresentable evidence (see retention).
 
 ## Markdown section strategy (`markdown_section`)
 
@@ -149,7 +151,9 @@ input ordering — therefore yield identical arrays and identical digests.
   `incomplete` or `unknown` — never `complete` — so the evidence cannot
   disappear downstream.
 - Edge `origin` strings are `github_native` and
-  `markdown_section:<Section name>` exactly.
+  `markdown_section:<Section name>` exactly. A `markdown_section` strategy
+  whose origin would exceed the `dan.snapshot/v1` `id` bound (512 bytes) is
+  rejected at configuration load, never truncated.
 - The adapter passes deep-frozen immutable values; extraction never mutates or
   freezes its inputs.
 - A `NativeRef` whose shape violates the adapter contract (a non-String `raw`)

@@ -159,6 +159,42 @@ class TestDependencyExtract < Minitest::Test
     assert_empty result.unresolved
   end
 
+  # The frozen grammar bounds designators by character set only — no
+  # undocumented length cap. Designators longer than the old 100/254
+  # limits still extract and resolve while the raw token fits the
+  # 512-byte target_ref bound.
+  def test_long_designators_extract_and_resolve
+    long_repo = "acme/" + ("r" * 150)
+    long_host = ("h" * 260) + ".example"
+    repo_q = Dan::Domain::RepositoryRef.new(host: "github.com", repository: long_repo).freeze
+    repo_u = Dan::Domain::RepositoryRef.new(host: long_host, repository: "acme/widgets").freeze
+    body = "## Dependencies\n\n- #{long_repo}#7\n- https://#{long_host}/acme/widgets/issues/3"
+    source = issue(repo: REPO_A, number: 1, body: body, ident: "I_src")
+    target_q = issue(repo: repo_q, number: 7, body: "x", ident: "I_q")
+    target_u = issue(repo: repo_u, number: 3, body: "x", ident: "I_u")
+    result = Dan::Dependency::Extract.run(
+      issues: [source, target_q, target_u], scope: scope + [repo_q, repo_u],
+      policy: policy([markdown_strategy])
+    )
+
+    assert_equal 2, result.edges.length
+    assert_equal [identity(repo_q, "I_q"), identity(repo_u, "I_u")],
+                 result.edges.map(&:target)
+    assert_empty result.unresolved
+  end
+
+  # The 512-byte retention bound still applies to designator tokens:
+  # a raw past it is unrepresentable evidence, not an edge.
+  def test_oversize_designator_token_becomes_unresolved_evidence
+    body = "## Dependencies\n\n- acme/#{'r' * 600}#7"
+    source = issue(repo: REPO_A, number: 1, body: body, ident: "I_src")
+    result = extract([source], policy([markdown_strategy]))
+
+    assert_empty result.edges
+    assert_equal 1, result.unresolved.length
+    assert_equal "reference_unrepresentable", result.unresolved.first.reason_code
+  end
+
   # INV-004: references outside the authorized scope are never resolved
   # and never broaden the observation — the raw token is retained.
   def test_out_of_scope_designator_stays_unresolved
