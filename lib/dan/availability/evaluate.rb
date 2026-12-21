@@ -12,6 +12,17 @@ module Dan
     # :available, :blocked or :unknown.
     Assessment = Data.define(:result, :reasons)
 
+    # Caller-exclusion match evidence: whether any exclusion matched the
+    # issue's scoped identity and whether any matched by non-null display
+    # number within the same scoped repository. Single source of truth for
+    # exclusion matching (the selection pipeline uses the same helper to
+    # compute the record fold's excluded flag).
+    Match = Data.define(:by_identity, :by_number) do
+      def excluded?
+        by_identity || by_number
+      end
+    end
+
     # Frozen reason vocabulary (docs/availability-v1.md).
     REASON_EXCLUDED_IDENTITY = "caller_excluded_identity"
     REASON_EXCLUDED_DISPLAY_NUMBER = "caller_excluded_display_number"
@@ -65,11 +76,6 @@ module Dan
       unless policy.nil? || policy.is_a?(Policy::AvailabilityPolicy)
         raise ArgumentError, "policy must be an AvailabilityPolicy or nil"
       end
-      exclusions.each do |ref|
-        unless ref.is_a?(Domain::IssueRef)
-          raise ArgumentError, "exclusions must be IssueRef values"
-        end
-      end
 
       seen = {}
 
@@ -78,19 +84,9 @@ module Dan
       # number within the same scoped repository. A null display number
       # never matches by number and numbers never collide across
       # repositories.
-      ident = issue.identity
-      excluded_by_identity = false
-      excluded_by_number = false
-      exclusions.each do |ref|
-        excluded_by_identity = true if ref.identity == ident
-        if !ref.display_number.nil? &&
-           ref.identity.repository == ident.repository &&
-           ref.display_number == issue.display_number
-          excluded_by_number = true
-        end
-      end
-      seen[REASON_EXCLUDED_IDENTITY] = true if excluded_by_identity
-      seen[REASON_EXCLUDED_DISPLAY_NUMBER] = true if excluded_by_number
+      match = exclusion_match(issue, exclusions)
+      seen[REASON_EXCLUDED_IDENTITY] = true if match.by_identity
+      seen[REASON_EXCLUDED_DISPLAY_NUMBER] = true if match.by_number
 
       # In-flight facts: unobserved facts or incomplete in-flight
       # coverage are UNKNOWN, never "no active work".
@@ -141,6 +137,34 @@ module Dan
         end
       reasons = CANONICAL_REASONS.select { |code| seen.key?(code) }.freeze
       Assessment.new(result: result, reasons: reasons)
+    end
+
+    # Matches caller exclusions against one issue: by equal scoped opaque
+    # identity, or by a non-null display number equal to the issue's
+    # display number within the same scoped repository. Pure; inputs are
+    # not mutated or frozen.
+    def exclusion_match(issue, exclusions)
+      unless issue.is_a?(Domain::Issue)
+        raise ArgumentError, "issue must be a Domain::Issue"
+      end
+      exclusions.each do |ref|
+        unless ref.is_a?(Domain::IssueRef)
+          raise ArgumentError, "exclusions must be IssueRef values"
+        end
+      end
+
+      ident = issue.identity
+      by_identity = false
+      by_number = false
+      exclusions.each do |ref|
+        by_identity = true if ref.identity == ident
+        if !ref.display_number.nil? &&
+           ref.identity.repository == ident.repository &&
+           ref.display_number == issue.display_number
+          by_number = true
+        end
+      end
+      Match.new(by_identity: by_identity, by_number: by_number)
     end
   end
 end

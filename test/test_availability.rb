@@ -85,26 +85,73 @@ class TestAvailability < Minitest::Test
 
   # INV-005: the availability result equals the frozen record verification
   # fold (Selection::Record.availability_aggregate) for every fixture case.
+  # The excluded flag comes from the same exclusion_match helper the
+  # pipeline uses, so matching semantics have one source of truth.
   def test_record_fold_parity
     cases.each do |entry|
       observed = decode_issue(entry["issue"])
-      excluded = entry["exclusions"].map { |ref| decode_exclusion(ref) }.any? do |ref|
-        ref.identity == observed.identity ||
-          (!ref.display_number.nil? &&
-            ref.identity.repository == observed.identity.repository &&
-            ref.display_number == observed.display_number)
-      end
+      exclusions = entry["exclusions"].map { |ref| decode_exclusion(ref) }
+      excluded = Dan::Availability.exclusion_match(observed, exclusions).excluded?
       expected_fold = Dan::Selection.availability_aggregate(
         observed, decode_coverage(entry["coverage"]), excluded
       )
       actual = Dan::Availability.evaluate(
-        observed,
-        coverage: decode_coverage(entry["coverage"]),
-        exclusions: entry["exclusions"].map { |ref| decode_exclusion(ref) }
+        observed, coverage: decode_coverage(entry["coverage"]), exclusions: exclusions
       )
       assert_equal expected_fold, actual.result,
                    "record fold mismatch for case #{entry['name']}"
     end
+  end
+
+  # FIND-001: exclusion_match exposes both match kinds independently.
+  def test_exclusion_match_reports_both_kinds
+    observed = issue(ident: "I_1", number: 7)
+    match = Dan::Availability.exclusion_match(
+      observed, [exclusion(ident: "I_1", number: nil), exclusion(ident: "I_2", number: 7)]
+    )
+
+    assert_equal true, match.by_identity
+    assert_equal true, match.by_number
+    assert_predicate match, :excluded?
+
+    none = Dan::Availability.exclusion_match(observed, [])
+    assert_equal false, none.by_identity
+    assert_equal false, none.by_number
+    refute_predicate none, :excluded?
+  end
+
+  # INV-002 (unit): a display number in another repository never collides.
+  def test_cross_repository_display_number_does_not_collide
+    observed = issue(ident: "I_1", repo: REPO_A, number: 1)
+    match = Dan::Availability.exclusion_match(
+      observed, [exclusion(ident: "I_2", repo: REPO_B, number: 1)]
+    )
+
+    refute_predicate match, :excluded?
+    result = Dan::Availability.evaluate(
+      observed, coverage: coverage,
+      exclusions: [exclusion(ident: "I_2", repo: REPO_B, number: 1)]
+    )
+    assert_equal :available, result.result
+  end
+
+  # 要文脈: issue.state is a Symbol; a string state fails closed, never
+  # promotes to AVAILABLE.
+  def test_string_issue_state_fails_closed
+    observed = Dan::Domain::Issue.new(
+      ref: Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: "I_1"),
+        display_number: 1
+      ),
+      revision: "rev-1", content_digest: "ab" * 32, title: "t", body: "b",
+      labels: [], milestone: nil, state: "open", state_reason: nil,
+      created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+      in_flight: []
+    )
+    result = Dan::Availability.evaluate(observed, coverage: coverage)
+
+    assert_equal :blocked, result.result
+    assert_equal ["issue_state_not_selectable"], result.reasons
   end
 
   # INV-002: identity exclusion blocks even when the display number differs.

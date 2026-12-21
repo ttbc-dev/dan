@@ -33,6 +33,19 @@ A wrong input type is a caller contract violation (`ArgumentError`); data
 failures in the facts become reason codes, never raised errors and never
 silent successes.
 
+Input types (frozen): `issue.state` is a Symbol (`:open`, `:closed`); an
+expected string state such as `"open"` does not match `selectable_states`
+and fails closed to BLOCKED, never AVAILABLE. `InFlightFact.state` is the
+raw observed String (`"open"`, `"draft"`, `"closed"`, `"merged"`, or
+`nil`).
+
+`Dan::Availability.exclusion_match(issue, exclusions)` is the single source
+of truth for exclusion matching: it returns `Match(by_identity, by_number)`
+with `excluded?` = either match. The selection pipeline (issue #12) uses
+this same helper to compute the `excluded` flag it passes to the frozen
+`Selection::Record.availability_aggregate` fold, so record verification and
+availability evaluation cannot diverge on matching semantics.
+
 ## Caller exclusions
 
 Caller exclusions always block, regardless of rank, priority, dependency or
