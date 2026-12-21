@@ -16,7 +16,7 @@
   "auth": {
     "method": "ambient gh token",
     "scopes_header": "gist, read:org, repo",
-    "probe_methods": ["GET"],
+    "probe_methods": ["GET", "POST"],
     "tracker_mutation": false
   },
   "toolchain": {

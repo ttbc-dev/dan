@@ -89,6 +89,26 @@ class TestGitHubMapping < Minitest::Test
       assert_nil result.value
     end
 
+    # INV-027: a PR node id is rejected even without the `pull_request`
+    # marker key — a PR-shaped payload is never emitted as an issue fact.
+    pr_node = fixture("rest-issue").merge("node_id" => "PR_kwDOWRKngM8AAAABYn35SA")
+    refute pr_node.key?("pull_request")
+    result = Mapping.issue_facts(pr_node, repository: REPO_DAN)
+    refute result.ok?
+    assert_equal "not_an_issue", result.detail
+
+    # A PR node id classifies as not_an_issue even when the remaining
+    # identity fields are missing — a PR-shaped payload is never an issue,
+    # so the failure vocabulary reports invalid_request rather than a
+    # retryable source_unavailable/missing_identity.
+    ["number", nil].each do |number|
+      broken = pr_node.merge("number" => number)
+      result = Mapping.issue_facts(broken, repository: REPO_DAN)
+      refute result.ok?
+      assert_equal "invalid_request", result.failure_code
+      assert_equal "not_an_issue", result.detail
+    end
+
     boundary = fixture("graphql-pr-number-boundary")
     assert_includes boundary["errors"].map { |error| error["type"] }, "NOT_FOUND"
     assert_equal Mapping::FAILURE_SOURCE, Mapping.read_failure(404)
@@ -727,6 +747,9 @@ class TestGitHubMapping < Minitest::Test
   def test_fixtures_are_sanitized
     forbidden = [/ghp_/, /github_pat_/, /gho_/, /Authorization:/i, /Bearer\s/i, /token=/i,
                  /avatar_url/, /@users\.noreply/,
+                 # Keep this key set in sync with IDENTITY_KEYS in
+                 # experiments/github-api/sanitize.py.
+                 /"(actor|actors|assignee|assignees|author|creator|createdBy|editor|lastEditedBy|mergedBy|merged_by|participants|requestedReviewer|requested_reviewer|requested_reviewers|requested_team|requested_teams|user|users|viewer)":/,
                  %r{[?&](?:[a-z0-9_-]+[-_])?(signature|sig|sign|hmac)=(?!redacted\b)[^&\s"'\\]+}i]
     allowed_owners = %w[ttbc-dev cli external-owner]
     owners = []

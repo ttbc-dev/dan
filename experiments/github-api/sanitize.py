@@ -5,9 +5,11 @@ Reads <rawdir>/* (produced by probe.sh) and writes the fixture set under
 test/fixtures/github/. Sanitization is a strict projection:
 
 - only the fields the mapping contract consumes (or needs for shape
-  evidence) are retained;
+  evidence) are retained — REST issue/PR payloads are field-projected
+  and GraphQL captures keep exactly their queried shape;
 - user / assignee / creator identities, avatars, emails and URLs to user
-  profiles are dropped;
+  profiles are dropped — identity-bearing keys are removed recursively
+  from every written document;
 - any repository owner outside the project allowlist is replaced by
   "external-owner"; the allowlist is derived here and checked statically
   by test/test_github_mapping.rb. Owners are discovered on every
@@ -105,6 +107,36 @@ def scrub_credential_params(node):
         return [scrub_credential_params(v) for v in node]
     if isinstance(node, dict):
         return {k: scrub_credential_params(v) for k, v in node.items()}
+    return node
+
+
+# Identity-bearing keys are dropped wherever they appear, so a GraphQL
+# capture written as-queried can never carry a user/assignee/creator
+# field into a fixture (the "identities are dropped" claim applies to
+# every written document, not only field-projected REST payloads).
+# The set covers GraphQL (author/assignees/mergedBy/participants/…)
+# and REST (merged_by/requested_reviewers/…) identity field names;
+# keep it in sync with the forbidden-key pattern in
+# test/test_github_mapping.rb (test_fixtures_are_sanitized).
+IDENTITY_KEYS = {
+    "actor", "actors", "assignee", "assignees", "author", "creator",
+    "createdBy", "editor", "lastEditedBy", "mergedBy", "merged_by",
+    "participants", "requestedReviewer", "requested_reviewer",
+    "requested_reviewers", "requested_team", "requested_teams",
+    "user", "users", "viewer",
+}
+
+dropped_identity_keys = []
+
+
+def drop_identity_fields(node):
+    if isinstance(node, dict):
+        for key in node:
+            if key in IDENTITY_KEYS:
+                dropped_identity_keys.append(key)
+        return {k: drop_identity_fields(v) for k, v in node.items() if k not in IDENTITY_KEYS}
+    if isinstance(node, list):
+        return [drop_identity_fields(v) for v in node]
     return node
 
 
@@ -232,7 +264,7 @@ written = []
 
 
 def write(name, doc):
-    doc = sanitize_owners(doc, all_owners)
+    doc = sanitize_owners(drop_identity_fields(doc), all_owners)
     with open(os.path.join(OUT, name), "w") as fh:
         json.dump(doc, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
@@ -371,3 +403,9 @@ write(
 )
 
 print(f"wrote {len(written)} sanitized fixtures into {OUT}: {', '.join(sorted(written))}")
+if dropped_identity_keys:
+    # A dropped key means a probe queried an identity field — the second
+    # line held, but the first line (probes must not request them) was
+    # violated and should be fixed in the capture query.
+    counts = sorted((k, dropped_identity_keys.count(k)) for k in set(dropped_identity_keys))
+    print("dropped identity-bearing keys:", ", ".join(f"{k} x{n}" for k, n in counts))

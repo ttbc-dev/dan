@@ -11,8 +11,8 @@ module Dan
       # turns recorded GitHub REST/GraphQL payloads into dan.snapshot/v1
       # observedIssue facts, in-flight pull-request associations, native
       # dependency references and read coverage marks. No network, process,
-      # environment, clock or filesystem access (the only file read is the
-      # stdlib digest lazy require when a digest is computed, matching
+      # environment, clock or filesystem access (the only file reads are
+      # the stdlib digest and date lazy requires, matching
       # Schema::CanonicalJson): the HTTP client, credential handling and
       # pagination loop belong to the GitHubSourceAdapter (issue #14).
       #
@@ -107,7 +107,15 @@ module Dan
 
           node_id = payload["node_id"]
           number = payload["number"]
-          unless valid_id?(node_id) && number.is_a?(Integer) && number >= 1 && number <= NUMBER_MAX
+          return failure(FAILURE_SOURCE, "missing_identity") unless valid_id?(node_id)
+
+          # A PR node id (`PR_...`) is a pull request even when the
+          # `pull_request` marker key is absent — rejected as not-an-issue
+          # before the remaining identity fields are checked, so a
+          # PR-shaped payload can never be emitted as an issue fact.
+          return failure(FAILURE_INVALID, "not_an_issue") if node_id.start_with?("PR_")
+
+          unless number.is_a?(Integer) && number >= 1 && number <= NUMBER_MAX
             return failure(FAILURE_SOURCE, "missing_identity")
           end
 

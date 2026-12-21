@@ -283,5 +283,15 @@ class TestAvailability < Minitest::Test
         Dan::Availability.exclusion_match(observed, bad)
       end
     end
+
+    # in_flight is the same class of caller-contract input: a non-Array
+    # value or a non-InFlightFact element raises ArgumentError, never
+    # NoMethodError mid-iteration.
+    ["open", [nil], [Object.new.freeze], [{ "state" => "open" }]].each do |bad|
+      bad_issue = issue(ident: "I_1", in_flight: bad)
+      assert_raises(ArgumentError, "in_flight #{bad.inspect[0, 40]}") do
+        Dan::Availability.evaluate(bad_issue, coverage: coverage)
+      end
+    end
   end
 end

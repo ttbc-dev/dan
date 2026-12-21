@@ -76,6 +76,10 @@ module Dan
       unless policy.nil? || policy.is_a?(Policy::AvailabilityPolicy)
         raise ArgumentError, "policy must be an AvailabilityPolicy or nil"
       end
+      facts = issue.in_flight
+      unless facts.nil? || (facts.is_a?(Array) && facts.all? { |fact| fact.is_a?(Domain::InFlightFact) })
+        raise ArgumentError, "issue.in_flight must be nil or an Array of InFlightFact values"
+      end
 
       seen = {}
 
@@ -90,7 +94,6 @@ module Dan
 
       # In-flight facts: unobserved facts or incomplete in-flight
       # coverage are UNKNOWN, never "no active work".
-      facts = issue.in_flight
       if facts.nil?
         seen[REASON_IN_FLIGHT_UNOBSERVED] = true
       else
