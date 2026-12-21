@@ -316,20 +316,37 @@ class TestReadinessBuiltins < Minitest::Test
 
   def test_invalid_params_fail_closed
     target = issue
-    invalid = [
+    # Shallow-contract violations (missing/wrong-typed/unknown params):
+    # rejected by the engine's param contract before any evaluator runs,
+    # so the outcome is malformed_rule_config with no evaluator evidence.
+    shallow = [
       ["builtin/required_section", {}],
-      ["builtin/required_section", { "section" => "" }],
-      ["builtin/required_section", { "section" => "a\nb" }],
       ["builtin/required_section", { "section" => "Acceptance Criteria", "extra" => true }],
-      ["builtin/non_empty_section", { "section" => "x" * 1025 }],
-      ["builtin/required_label", { "label" => "" }],
-      ["builtin/required_label", { "label" => "bad\u0000label" }],
-      ["builtin/checklist_resolved", { "section" => "" }],
       ["builtin/checklist_resolved", { "section" => "Acceptance Criteria", "bogus" => 1 }],
       ["builtin/decisions_resolved", { "section" => "Decisions required", "allow_missing" => true }],
       ["builtin/decisions_resolved", {
         "section" => "Decisions required", "allow_missing" => "yes", "require_rationale" => true
-      }]
+      }],
+      # Past the recorded config bound (boundedJson scalar max 1024).
+      ["builtin/non_empty_section", { "section" => "x" * 1025 }],
+      # A control character in a param cannot be recorded as outcome
+      # config (boundedJson), so the engine rejects it as malformed.
+      ["builtin/required_label", { "label" => "bad\u0000label" }]
+    ]
+    shallow.each do |type, params|
+      outcome = evaluate_rule(type, params, target)
+      assert_equal :unknown, outcome.result, type
+      assert_equal "malformed_rule_config", outcome.reason_code, type
+      assert_nil outcome.evidence, type
+    end
+
+    # Grammar violations (shallow-conforming params past the section/label
+    # text contracts): rejected by the evaluator, invalid_rule_config.
+    invalid = [
+      ["builtin/required_section", { "section" => "" }],
+      ["builtin/required_section", { "section" => "a\nb" }],
+      ["builtin/required_label", { "label" => "" }],
+      ["builtin/checklist_resolved", { "section" => "" }]
     ]
     invalid.each do |type, params|
       outcome = evaluate_rule(type, params, target)
@@ -351,7 +368,7 @@ class TestReadinessBuiltins < Minitest::Test
 
     base = JSON.parse(File.read(File.join(CONFIG_FIXTURES, "valid-minimal.json")))
     loader_cases = [
-      ["builtin/required_section", { "section" => "x" * 1025 }],
+      ["builtin/required_section", { "section" => "a\nb" }],
       ["builtin/checklist_resolved", { "section" => "" }],
       ["builtin/decisions_resolved", {
         "section" => "a\nb", "allow_missing" => false, "require_rationale" => true

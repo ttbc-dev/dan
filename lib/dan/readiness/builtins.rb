@@ -45,6 +45,40 @@ module Dan
       }
     })
 
+    # Semantic parameter contract of one built-in rule spec — the same
+    # check the policy loader applies to configured rules, kept beside
+    # the registry so every consumer (loader, engine) shares one
+    # mechanism. params must already be a validated Hash with string
+    # keys. Returns nil when params conform, or [code, detail] naming
+    # the first violation in the loader's check order: required
+    # presence/kind, unknown keys, optional kinds.
+    def self.builtin_param_violation(spec, params)
+      allowed = spec["required"].merge(spec["optional"])
+      spec["required"].each do |key, kind|
+        return ["missing required rule param", key] unless params.key?(key)
+        return ["rule param has wrong type", [key, kind]] unless param_kind?(params[key], kind)
+      end
+      params.each_key do |key|
+        return ["unknown rule param", key] unless allowed.key?(key)
+      end
+      spec["optional"].each do |key, kind|
+        if params.key?(key) && !param_kind?(params[key], kind)
+          return ["rule param has wrong type", [key, kind]]
+        end
+      end
+      nil
+    end
+
+    # The shallow JSON kinds named by BUILTIN_RULES param contracts.
+    def self.param_kind?(value, kind)
+      case kind
+      when "string" then value.is_a?(String)
+      when "boolean" then value == true || value == false
+      when "integer" then value.is_a?(Integer)
+      else false
+      end
+    end
+
     # In-process evaluator table: rule id => callable(issue, params,
     # facts) returning a RuleResult. Each rule is pure and deterministic;
     # an absent evaluator makes an applicable rule UNKNOWN

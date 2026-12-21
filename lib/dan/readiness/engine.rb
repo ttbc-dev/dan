@@ -44,8 +44,21 @@ module Dan
       ID_REF = "dan.rule/v1#/$defs/id"
       EVIDENCE_REF = "dan.rule/v1#/$defs/evidence"
       EXTERNAL_REF = "dan.selection-record/v1#/$defs/externalExecution"
+      RULE_ENTRY_REF = "dan.config/v1#/$defs/ruleEntry"
+      FACTS_REF = "dan.rule/v1#/$defs/boundedJson"
+      OUTCOME_CONFIG_REF = "dan.selection-record/v1#/$defs/boundedJson"
+
+      # The condition AST has no byte bound of its own in the schema;
+      # bound its canonical size to the system's JSON data bound
+      # (boundedJson) so a shared-reference DAG cannot expand schema
+      # validation, condition evaluation or the copy without limit.
+      CONDITION_MAX_BYTES = 16_384
 
       REQUEST_DIGEST_PREFIX = "dan.rule-request/v1:"
+
+      # Same width as a real request_id ("req-" + 64 hex) so the byte
+      # limit measured on the placeholder equals the emitted request size.
+      REQUEST_ID_PLACEHOLDER = "req-" + "0" * 64
 
       module_function
 
@@ -104,9 +117,25 @@ module Dan
         end
       end
 
-      # Evaluates one configured rule entry: applicability first, then the
-      # rule itself only when it is applicable.
+      # Evaluates one configured rule entry: the injected entry is copied
+      # into bounded containers first, then applicability, then the rule
+      # itself only when it is applicable.
       def evaluate_rule(issue, entry, custom_rules: EMPTY_CUSTOM_RULES, facts: EMPTY_FACTS, rule_host: nil, builtin_evaluators: Builtins::EVALUATORS)
+        bound = safe_entry(entry)
+        unless bound
+          # The malformed fallback still must produce a conforming
+          # ruleEvaluation: a rejected type/version is recorded only
+          # when it itself satisfies the record's id/version contract.
+          return unknown_outcome(
+            entry.with(
+              type: valid_id?(entry.type) ? entry.type : "unknown",
+              version: valid_rule_version?(entry.version) ? entry.version : 1,
+              params: EMPTY_FACTS, when: nil
+            ),
+            "malformed_rule_config"
+          )
+        end
+        entry = bound
         case applicability_for(entry, issue)
         when :not_applicable
           build_outcome(entry, :not_applicable, :skip, "not_applicable", nil, nil)
@@ -120,6 +149,46 @@ module Dan
             evaluate_custom(issue, entry, custom_rules, facts, rule_host)
           end
         end
+      end
+
+      # A caller-injected rule entry is trusted only after satisfying
+      # the frozen ruleEntry contract — type pattern, integer version
+      # range, bounded params and a schema-valid `when` condition — and
+      # being copied into fresh bounded containers. Validation runs on
+      # the raw injected structure (the validator is depth- and
+      # error-bounded), so a cyclic or over-deep field is rejected here
+      # instead of reaching a recursive walk, and the copies keep
+      # evaluation and the frozen request from freezing or following
+      # caller-owned structure. A conforming entry also guarantees the
+      # recorded outcome's rule id/version/config fit ruleEvaluation.
+      def safe_entry(entry)
+        unless entry.when.nil?
+          size = Schema::CanonicalJson.bounded_size(entry.when, CONDITION_MAX_BYTES, Schema::Validator::MAX_DEPTH)
+          return nil if size == :too_deep || size > CONDITION_MAX_BYTES
+        end
+        return nil unless Schema.check_ref(
+          RULE_ENTRY_REF,
+          {
+            "type" => entry.type, "version" => entry.version,
+            "params" => entry.params, "when" => entry.when
+          }
+        ).empty?
+        # ruleEntry bounds params' size and property count but leaves
+        # values unconstrained; the recorded outcome config must satisfy
+        # the tighter boundedJson contract (bounded scalars and
+        # containers). Params outside it are malformed config here, for
+        # every rule type, instead of producing an outcome whose
+        # recorded config cannot validate as ruleEvaluation.
+        return nil unless Schema.check_ref(OUTCOME_CONFIG_REF, entry.params).empty?
+
+        entry.with(
+          type: copy_value(entry.type),
+          version: copy_value(entry.version),
+          params: copy_value(entry.params),
+          when: entry.when.nil? ? nil : copy_value(entry.when)
+        )
+      rescue Schema::Error
+        nil
       end
 
       # Applicability is decided separately from the rule outcome: a nil
@@ -143,21 +212,60 @@ module Dan
       # content. Returns nil when the assembled request is not a valid
       # dan.rule/v1 request.
       def build_request(issue, entry, registration, facts)
+        limit = registration.limits.max_request_bytes
+        budget = limit
         payload_facts = {}
         registration.inputs.each do |name|
+          # Each declared input is measured on the raw value before it
+          # is copied, against the *remaining* byte budget: the declared
+          # bound limits the total traversal and copy cost across all
+          # inputs, not each input in isolation. An over-limit measure
+          # rejects as request_too_large; an unbounded or unserializable
+          # value is a malformed request, matching the copy path.
+          size = Schema::CanonicalJson.bounded_size(facts[name], budget, Schema::Validator::MAX_DEPTH)
+          return nil if size == :too_deep
+          return :too_large if size > budget
+
+          budget -= size
           payload_facts[name] = copy_value(facts[name])
         end
+        # Config and the issue projection go through the same
+        # measure-then-copy gate as the declared inputs: the declared
+        # bound limits the total copy cost of building the request, not
+        # only the facts. An over-limit component is rejected before it
+        # is duplicated; an over-deep or unserializable one is malformed.
+        size = Schema::CanonicalJson.bounded_size(entry.params, budget, Schema::Validator::MAX_DEPTH)
+        return nil if size == :too_deep
+        return :too_large if size > budget
+
+        budget -= size
         config = copy_value(entry.params)
         rule = { "id" => entry.type, "version" => entry.version }
+        projection = issue.to_h
+        size = Schema::CanonicalJson.bounded_size(projection, budget, Schema::Validator::MAX_DEPTH)
+        return nil if size == :too_deep
+        return :too_large if size > budget
+
+        issue_projection = copy_value(projection)
         request = {
           "schema" => "dan.rule/v1",
           "message" => "request",
-          "request_id" => request_id(rule, issue, payload_facts, config),
+          "request_id" => REQUEST_ID_PLACEHOLDER,
           "rule" => rule,
-          "issue" => copy_value(issue.to_h),
+          "issue" => issue_projection,
           "facts" => payload_facts,
           "config" => config
         }
+        # The declared byte bound is a resource bound: it is measured
+        # before the O(size) digest/freeze/validate work so an over-limit
+        # request is rejected at bound cost, not after building it. An
+        # over-deep assembled request is malformed, matching the
+        # per-input measurement.
+        size = Schema::CanonicalJson.bounded_size(request, limit, Schema::Validator::MAX_DEPTH)
+        return nil if size == :too_deep
+        return :too_large if size > limit
+
+        request["request_id"] = request_id(rule, issue_projection, payload_facts, config)
         Domain.deep_freeze(request)
         return nil unless Schema.check_ref(REQUEST_REF, request).empty?
 
@@ -168,18 +276,12 @@ module Dan
         nil
       end
 
-      def request_id(rule, issue, payload_facts, config)
+      def request_id(rule, issue_projection, payload_facts, config)
         digest = Schema::CanonicalJson.digest(
           REQUEST_DIGEST_PREFIX,
           {
             "rule" => rule,
-            "issue" => [
-              issue.identity.repository.host,
-              issue.identity.repository.repository,
-              issue.identity.issue
-            ],
-            "revision" => issue.revision,
-            "content_digest" => issue.content_digest,
+            "issue" => issue_projection,
             "facts" => payload_facts,
             "config" => config
           }
@@ -192,14 +294,33 @@ module Dan
         unless spec && spec["version"] == entry.version
           return unknown_outcome(entry, "unregistered_rule")
         end
+        # The registry's param contract is enforced on injected policies
+        # exactly as the loader enforces it on configured ones — an
+        # evaluator only ever sees contract-conforming params.
+        if Dan::Readiness.builtin_param_violation(spec, entry.params)
+          return unknown_outcome(entry, "malformed_rule_config")
+        end
         evaluator = builtin_evaluators[entry.type]
         unless evaluator
           return unknown_outcome(entry, "rule_unavailable")
         end
 
+        # The evaluator receives the same bounded copy guarantee as the
+        # request path: injected facts must satisfy the wire facts
+        # contract (boundedJson — bounded canonical size, bounded
+        # structure) before a copy runs, so a shared-reference DAG
+        # cannot expand past it and a non-Hash facts argument is
+        # malformed input rather than a crash.
+        return unknown_outcome(entry, "malformed_rule_request") unless Schema.check_ref(FACTS_REF, facts).empty?
+
+        begin
+          bound_facts = copy_value(facts)
+        rescue Schema::Error
+          return unknown_outcome(entry, "malformed_rule_request")
+        end
         result =
           begin
-            evaluator.call(issue, entry.params, facts)
+            evaluator.call(issue, entry.params, bound_facts)
           rescue StandardError => e
             return unknown_outcome(entry, "rule_exception", exception_evidence(e))
           end
@@ -234,6 +355,8 @@ module Dan
           return unknown_outcome(entry, "unregistered_rule")
         end
 
+        return unknown_outcome(entry, "malformed_rule_request") unless Schema.check_ref(FACTS_REF, facts).empty?
+
         missing = registration.inputs.reject do |name|
           facts.key?(name) && !facts[name].nil?
         end
@@ -243,6 +366,7 @@ module Dan
 
         request = build_request(issue, entry, registration, facts)
         return unknown_outcome(entry, "malformed_rule_request") if request.nil?
+        return unknown_outcome(entry, "request_too_large") if request == :too_large
         return unknown_outcome(entry, "rule_host_unavailable") if rule_host.nil?
 
         observation =
@@ -251,18 +375,29 @@ module Dan
           rescue StandardError => e
             return unknown_outcome(entry, "rule_exception", exception_evidence(e))
           end
-        validate_observation(entry, request, observation)
+        validate_observation(entry, request, observation, registration.limits)
       end
 
       # An external observation is trusted only after both halves validate
       # against the frozen contracts and the response addresses exactly
       # the request that was sent.
-      def validate_observation(entry, request, observation)
+      def validate_observation(entry, request, observation, limits)
         unless observation.is_a?(Observation)
           return unknown_outcome(entry, "malformed_rule_result")
         end
         response = observation.response
         return unknown_outcome(entry, "rule_observation_missing") if response.nil?
+        # The byte bound is measured before full schema validation so an
+        # oversized response is rejected at bound cost: bounded_size
+        # aborts at the declared limit. An unbounded or unserializable
+        # response is a malformed result, matching the validation path.
+        begin
+          size = Schema::CanonicalJson.bounded_size(response, limits.max_response_bytes, Schema::Validator::MAX_DEPTH)
+        rescue Schema::Error
+          return unknown_outcome(entry, "malformed_rule_result")
+        end
+        return unknown_outcome(entry, "malformed_rule_result") if size == :too_deep
+        return unknown_outcome(entry, "response_too_large") if size > limits.max_response_bytes
         unless Schema.check_ref(RESPONSE_REF, response).empty?
           return unknown_outcome(entry, "malformed_rule_result")
         end
@@ -275,26 +410,39 @@ module Dan
           return unknown_outcome(entry, "malformed_rule_result")
         end
 
+        # Host-supplied external metadata gets the same bound-cost gate
+        # as the response: the byte/depth bound is measured at the
+        # declared response limit before full schema validation, so a
+        # host cannot force unbounded validation or copy work on an
+        # oversized or over-deep payload. An unserializable or over-deep
+        # value is malformed metadata; an over-limit one is too large.
         external = observation.external
-        unless external.nil? || Schema.check_ref(EXTERNAL_REF, external).empty?
-          return unknown_outcome(entry, "malformed_rule_metadata")
+        unless external.nil?
+          begin
+            external_size = Schema::CanonicalJson.bounded_size(external, limits.max_response_bytes, Schema::Validator::MAX_DEPTH)
+          rescue Schema::Error
+            return unknown_outcome(entry, "malformed_rule_metadata")
+          end
+          return unknown_outcome(entry, "malformed_rule_metadata") if external_size == :too_deep
+          return unknown_outcome(entry, "metadata_too_large") if external_size > limits.max_response_bytes
+          return unknown_outcome(entry, "malformed_rule_metadata") unless Schema.check_ref(EXTERNAL_REF, external).empty?
         end
 
         build_outcome(
           entry, :applicable, result_value, response["reason_code"],
-          response["evidence"], external && Domain.deep_freeze(copy_value(external))
+          response["evidence"], external.nil? ? nil : Domain.deep_freeze(copy_value(external))
         )
       end
 
       def build_outcome(entry, applicability, result, reason_code, evidence, external)
         RuleOutcome.new(
-          rule_id: entry.type,
+          rule_id: copy_value(entry.type),
           rule_version: entry.version,
           applicability: applicability,
           result: result,
           reason_code: reason_code && copy_value(reason_code),
           evidence: evidence && Domain.deep_freeze(copy_value(evidence)),
-          config: entry.params,
+          config: copy_value(entry.params),
           external: external
         )
       end
@@ -308,15 +456,29 @@ module Dan
         build_outcome(entry, :applicable, :unknown, reason_code, evidence, nil)
       end
 
-      # Missing declared inputs as bounded evidence: the evidence array
-      # bound (16) is smaller than the registration input bound (32), so
-      # the listed names are capped and the total is recorded separately.
+      # Missing declared inputs as bounded evidence: the listed names
+      # are capped at 16 AND the evidence hash itself must fit the
+      # schema's 4096-byte bound — names may each approach the 512-byte
+      # id bound, so names are dropped until it validates rather than
+      # losing the diagnostic wholesale to valid_evidence?.
       def missing_input_evidence(missing)
-        { "missing_inputs" => missing.first(16), "missing_input_total" => missing.length }
+        listed = missing.first(16)
+        loop do
+          evidence = { "missing_inputs" => listed, "missing_input_total" => missing.length }
+          return evidence if listed.empty? || valid_evidence?(evidence)
+
+          listed = listed[0...-1]
+        end
       end
 
       def valid_id?(value)
         value.is_a?(String) && Schema.check_ref(ID_REF, value).empty?
+      end
+
+      # dan.config/v1 ruleEntry and dan.selection-record/v1
+      # ruleEvaluation share the same version bound.
+      def valid_rule_version?(value)
+        value.is_a?(Integer) && value >= 1 && value <= 4_294_967_295
       end
 
       def valid_evidence?(value)
@@ -328,15 +490,44 @@ module Dan
       end
 
       # Copies injected data into fresh, frozen containers so evaluating
-      # an issue never freezes or mutates caller-owned values.
-      def copy_value(node)
+      # an issue never freezes or mutates caller-owned values. The walk
+      # is bounded like every other structural traversal in the system:
+      # nesting past the validator's data bound or a cyclic reference
+      # raises Schema::Error instead of recursing without limit, so an
+      # injected structure can never escape evaluation as a stack fault.
+      # A shared acyclic reference is not a cycle — only containers on
+      # the current copy path are tracked.
+      def copy_value(node, depth = 0, active = {})
         case node
-        when Hash
-          node.each_with_object({}) do |(key, value), copy|
-            copy[copy_value(key)] = copy_value(value)
-          end.freeze
-        when Array
-          node.map { |value| copy_value(value) }.freeze
+        when Hash, Array
+          if depth > Schema::Validator::MAX_DEPTH
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["$"], code: "exceeds maximum nesting depth",
+                detail: Schema::Validator::MAX_DEPTH
+              )
+            )
+          end
+          id = node.object_id
+          if active[id]
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["$"], code: "cyclic value cannot be copied", detail: nil
+              )
+            )
+          end
+          active[id] = true
+          begin
+            if node.is_a?(Hash)
+              node.each_with_object({}) do |(key, value), copy|
+                copy[copy_value(key, depth + 1, active)] = copy_value(value, depth + 1, active)
+              end.freeze
+            else
+              node.map { |value| copy_value(value, depth + 1, active) }.freeze
+            end
+          ensure
+            active.delete(id)
+          end
         when String
           node.dup.freeze
         else

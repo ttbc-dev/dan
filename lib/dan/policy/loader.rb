@@ -171,6 +171,8 @@ module Dan
 
         rules.each_with_index do |rule, i|
           path = ["repository_policy", "readiness", "rules", i]
+          check_condition!(rule, path)
+          check_recorded_params!(rule, path)
           if rule.type.start_with?("builtin/")
             check_builtin!(rule, path)
           else
@@ -184,7 +186,56 @@ module Dan
               )
             end
           end
+          check_condition!(rule, path)
+          check_recorded_params!(rule, path)
         end
+      end
+
+      # The condition AST has no byte bound of its own in the config
+      # schema; the engine bounds it at CONDITION_MAX_BYTES. A `when`
+      # past that bound is a schema-valid document that deterministically
+      # evaluates to UNKNOWN/malformed_rule_config on every issue — an
+      # invalid configuration, rejected here like the params bound. The
+      # engine keeps the same check for injected policies that never
+      # pass through this loader.
+      def check_condition!(rule, path)
+        return if rule.when.nil?
+
+        size = Schema::CanonicalJson.bounded_size(
+          rule.when,
+          Dan::Readiness::Engine::CONDITION_MAX_BYTES,
+          Schema::Validator::MAX_DEPTH
+        )
+        return if size.is_a?(Integer) && size <= Dan::Readiness::Engine::CONDITION_MAX_BYTES
+
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: path + ["when"],
+            code: "rule when exceeds the engine condition bound",
+            detail: size
+          )
+        )
+      end
+
+      # ruleEntry bounds params' size and property count only; the
+      # recorded outcome config must satisfy the tighter boundedJson
+      # contract (bounded scalars and containers). A params value legal
+      # here but illegal there would load and then deterministically
+      # evaluate to UNKNOWN/malformed_rule_config on every issue — an
+      # invalid configuration, so it is rejected like every other
+      # semantic param violation. The engine keeps the same check for
+      # injected policies that never pass through this loader.
+      def check_recorded_params!(rule, path)
+        violations = Schema.check_ref(Dan::Readiness::Engine::OUTCOME_CONFIG_REF, rule.params)
+        return if violations.empty?
+
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: path + ["params"],
+            code: "rule params exceed the recorded config bound",
+            detail: violations.map(&:code)
+          )
+        )
       end
 
       def check_builtin!(rule, path)
@@ -205,35 +256,17 @@ module Dan
         check_params!(rule, spec, path)
       end
 
+      # The contract itself lives beside the registry so the engine
+      # enforces the same rule on injected policies; this adapter only
+      # turns the first violation into a Schema::Error.
       def check_params!(rule, spec, path)
-        allowed = spec["required"].merge(spec["optional"])
-        spec["required"].each do |key, kind|
-          unless rule.params.key?(key)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "missing required rule param", detail: key)
-            )
-          end
-          unless param_kind?(rule.params[key], kind)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "rule param has wrong type", detail: [key, kind])
-            )
-          end
+        violation = Dan::Readiness.builtin_param_violation(spec, rule.params)
+        if violation
+          raise Schema::Error.new(
+            Schema::Violation.new(path: path, code: violation[0], detail: violation[1])
+          )
         end
-        rule.params.each_key do |key|
-          unless allowed.key?(key)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "unknown rule param", detail: key)
-            )
-          end
-        end
-        spec["optional"].each do |key, kind|
-          if rule.params.key?(key) && !param_kind?(rule.params[key], kind)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "rule param has wrong type", detail: [key, kind])
-            )
-          end
-        end
-        check_param_values!(rule, allowed, path)
+        check_param_values!(rule, spec, path)
       end
 
       # Built-in rule string params reuse the shared text grammars: a
@@ -245,7 +278,8 @@ module Dan
         "label" => "dan.snapshot/v1#/$defs/label"
       }.freeze
 
-      def check_param_values!(rule, allowed, path)
+      def check_param_values!(rule, spec, path)
+        allowed = spec["required"].merge(spec["optional"])
         allowed.each do |key, kind|
           next unless kind == "string" && rule.params.key?(key)
 
@@ -262,15 +296,6 @@ module Dan
               detail: [key, violations.first.code]
             )
           )
-        end
-      end
-
-      def param_kind?(value, kind)
-        case kind
-        when "string" then value.is_a?(String)
-        when "boolean" then value == true || value == false
-        when "integer" then value.is_a?(Integer)
-        else false
         end
       end
     end
