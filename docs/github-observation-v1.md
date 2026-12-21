@@ -39,7 +39,7 @@ Executable examples (all verified live unless marked otherwise):
 | Native blocking | `GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking` | 200 `[]` (`rest-dependencies.json`) | `per_page`/`page` + `Link` |
 | Dependency summary | `issue_dependencies_summary` on the issue payload / `issueDependenciesSummary` in GraphQL | `{"blocked_by":0,"total_blocked_by":0,"blocking":0,"total_blocking":0}` for issues; null/absent for PRs | inline |
 | GraphQL issue + dependencies | `repository.issue(number:){ blockedBy(first:) blocking(first:) closedByPullRequestsReferences(first:) issueDependenciesSummary }` | connections with `totalCount` + `pageInfo { hasNextPage endCursor }` (`graphql-issue-13.json`, `graphql-associations.json`) | `first` (max 100) + cursor |
-| Closing-linked PRs | GraphQL `Issue.closedByPullRequestsReferences` | #8 → PR #33 `MERGED`; #10 → PR #35 `OPEN`; #12 → PR #40 `OPEN`; #13 → none (`graphql-associations.json`, `graphql-issue-8.json`) | cursor |
+| Closing-linked PRs | GraphQL `Issue.closedByPullRequestsReferences` | #8 → PR #33 `MERGED`; #10 → PR #35 `OPEN`; #12 → PR #40 `OPEN`; #13 → none (`graphql-associations.json`, `graphql-issue-8.json`, `graphql-issue-12.json`) | cursor |
 | Cross-referenced events | GraphQL `Issue.timelineItems(itemTypes: [CROSS_REFERENCED_EVENT])`; REST `GET /repos/{owner}/{repo}/issues/{number}/timeline` | #10: 6 events (issues #12/#13/#23 + PRs #33 `MERGED`, #35 `OPEN`, #40 `OPEN`); taisan#745: cross-repo issues/PR with `isCrossRepository: true` (`graphql-cross-repo-association.json`) | cursor / `per_page` |
 | Pull request facts | `GET /repos/{owner}/{repo}/pulls/{number}` | 200 with `state`, `draft`, `merged`, `merged_at` (`rest-pr-payload.json` carries the same `draft`/`pull_request.merged_at` on the issue payload) | none |
 | Error bodies | `GET /repos/{owner}/{repo}/issues/999999` (404), invalid token (401) | `{"message":"Not Found",...}`, `{"message":"Bad credentials",...}` (`rest-errors.json`) | — |
@@ -270,6 +270,7 @@ out-of-scope repository owner is replaced by `external-owner`):
 | `graphql-issue-13.json` | GraphQL issue + empty dependencies + empty closing references |
 | `graphql-associations.json` | #10 closing-linked PR #35 + 6 timeline cross-references |
 | `graphql-issue-8.json` | #8 closed/completed with merged PR #33 |
+| `graphql-issue-12.json` | #12 open with closing-linked PR #40 `OPEN` |
 | `graphql-closed-reasons.json` | COMPLETED / NOT_PLANNED / DUPLICATE examples |
 | `graphql-cross-repo-association.json` | taisan#745 cross-repo issue/PR associations |
 | `graphql-pr-number-boundary.json` | GraphQL `NOT_FOUND` for PR number 1 |

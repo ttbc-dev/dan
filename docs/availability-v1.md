@@ -118,7 +118,11 @@ issue_state_unobserved
 ```
 
 The result equals the frozen `Selection::Record.availability_aggregate` fold
-for the same inputs (record emission is issue #12).
+for the same inputs under the frozen `[:open]` policy — the only policy a
+schema-valid `dan.config/v1` can produce (record emission is issue #12).
+The record fold does not read `policy.selectable_states`; a hand-built
+non-default policy is outside the validated contract, mirroring the
+dependency fold's documented known limitation.
 
 ## Independence
 

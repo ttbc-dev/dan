@@ -738,6 +738,15 @@ class TestGitHubMapping < Minitest::Test
     assert_equal not_planned["closed_at"], ruby15["lastEditedAt"]
     assert_equal "2026-12-14T08:34:55Z", ruby15["lastEditedAt"]
     assert_equal "2026-12-14T08:34:56Z", ruby15["updatedAt"]
+
+    # Doc claim: dan#12 has closing-linked PR #40 OPEN.
+    issue12 = fixture("graphql-issue-12")["data"]["repository"]["issue"]
+    assert_equal 12, issue12["number"]
+    assert_equal "OPEN", issue12["state"]
+    closing12 = issue12["closedByPullRequestsReferences"]["nodes"]
+    assert_equal 1, closing12.size
+    assert_equal "PR_kwDOWRKngM8AAAABYpI_yg", closing12.first["id"]
+    assert_equal "OPEN", closing12.first["state"]
   end
 
   # INV-009: sanitization replaces only the owner segment of repository

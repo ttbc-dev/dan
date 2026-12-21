@@ -183,6 +183,7 @@ required_raw = list(REST_ISSUES) + [
     "graphql_issue_13.json",
     "graphql_issue_10.json",
     "graphql_issue_8.json",
+    "graphql_issue_12.json",
     "graphql_closed_reasons.json",
     "graphql_pr_number_1.json",
     "graphql_pagination.json",
@@ -307,6 +308,7 @@ for raw_name, out_name in [
     ("graphql_issue_13.json", "graphql-issue-13.json"),
     ("graphql_issue_10.json", "graphql-associations.json"),
     ("graphql_issue_8.json", "graphql-issue-8.json"),
+    ("graphql_issue_12.json", "graphql-issue-12.json"),
     ("graphql_closed_reasons.json", "graphql-closed-reasons.json"),
     ("graphql_pr_number_1.json", "graphql-pr-number-boundary.json"),
 ]:
