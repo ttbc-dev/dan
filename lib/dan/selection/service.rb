@@ -1,0 +1,616 @@
+# frozen_string_literal: true
+
+require_relative "../domain/freeze"
+require_relative "../domain/identity"
+require_relative "../domain/results"
+require_relative "../domain/snapshot"
+require_relative "../eligibility"
+require_relative "../readiness/engine"
+require_relative "../dependency/resolver"
+require_relative "../availability/evaluate"
+require_relative "../priority/rank"
+require_relative "../policy/loader"
+require_relative "../policy/resolver"
+require_relative "../schema"
+require_relative "../schema/canonical_json"
+require_relative "../version"
+require_relative "record"
+
+module Dan
+  module Selection
+    # The pure selection pipeline (technical-spec sections 2, 6, 9;
+    # docs/selection-service-v1.md): composes eligibility, readiness,
+    # dependency resolution, availability and priority over one retained
+    # snapshot and effective policy, and emits a dan.selection-record/v1
+    # record. No network, process, environment, clock or filesystem access:
+    # operational metadata is caller-supplied and external rules run only
+    # through the injected rule_host.
+    module Service
+      SELECTOR_ID = "dan"
+      SELECTOR_VERSION = 1
+      EFFECTIVE_POLICY_DIGEST_PREFIX = "dan.effective-policy/v1:"
+
+      # The frozen dan.selection-record/v1 verification fold assumes the
+      # default completion reason; a non-default policy is rejected
+      # fail-closed (follow-up from issue #9).
+      SUPPORTED_COMPLETED_STATE_REASONS = ["completed"].freeze
+
+      # Result of a selection or replay: a Record on success, or a
+      # top-level Failure (no record) for invocation failures.
+      Result = Data.define(:record, :failure)
+      Failure = Data.define(:reason_code, :detail)
+
+      OPERATIONAL_KEYS = %w[started_at finished_at duration_ms request_ids environment].freeze
+      EMPTY_EXCLUSIONS = [].freeze
+      EMPTY_FACTS = {}.freeze
+      EMPTY_LIST = [].freeze
+      UNSET = Policy::Resolver::UNSET
+
+      MAX_CANDIDATES_MIN = 1
+      MAX_CANDIDATES_MAX = 32
+
+      module_function
+
+      # Runs one selection over a validated snapshot and a dan.config/v1
+      # document. Raises Schema::Error / ArgumentError for invalid input
+      # (distinct from a valid empty selection); top-level invocation
+      # failures (incomplete observation coverage, priority invocation
+      # failure) return a Result with a Failure and no record.
+      def run(snapshot:, config:, max_candidates:, profile: nil, filter: UNSET, priority: UNSET,
+              exclusions: EMPTY_EXCLUSIONS, rule_host: nil, facts_by_issue: EMPTY_FACTS,
+              operational: nil, policy_revision: nil, snapshot_ref: nil, retain_snapshot: true)
+        validate_inputs!(snapshot, config, exclusions, facts_by_issue, max_candidates,
+                         retain_snapshot, snapshot_ref, policy_revision, profile)
+        operational_envelope = build_operational_envelope(operational)
+
+        config_copy = copy_data(config)
+        config_decoded = Policy::Loader.config(config_copy)
+        filter_arg = filter.equal?(UNSET) ? UNSET : copy_data(filter)
+        priority_arg = priority.equal?(UNSET) ? UNSET : copy_data(priority)
+        effective = Policy::Resolver.resolve(
+          config_decoded, profile_name: profile, filter: filter_arg, priority: priority_arg
+        )
+        check_completion_policy!(effective.repository_policy)
+        exclusions_sorted = canonical_exclusions!(exclusions, snapshot)
+
+        execute(
+          snapshot: snapshot, effective: effective, config_doc: config_copy,
+          exclusions: exclusions_sorted, max_candidates: max_candidates,
+          rule_host: rule_host, facts_by_issue: facts_by_issue,
+          operational: operational_envelope, policy_revision: policy_revision,
+          snapshot_ref: snapshot_ref, retain_snapshot: retain_snapshot
+        )
+      end
+
+      # Replays a retained record from its inline snapshot payload and
+      # retained effective policy. External-rule results are reused from
+      # the record (matched by request_id) and no process is spawned; the
+      # recomputed semantic digest must equal the retained digest or the
+      # result carries a replay_mismatch failure. `facts_by_issue` must
+      # reproduce the facts of the original invocation so custom-rule
+      # request ids match.
+      def replay(record, facts_by_issue: EMPTY_FACTS)
+        unless record.is_a?(Selection::Record)
+          raise ArgumentError, "record must be a Selection::Record"
+        end
+        unless facts_by_issue.is_a?(Hash)
+          raise ArgumentError, "facts_by_issue must be a Hash"
+        end
+        snapshot = record.snapshot.payload
+        if snapshot.nil?
+          raise ArgumentError, "replay requires the retained snapshot payload"
+        end
+
+        effective_doc = record.policy.effective
+        config_copy = copy_data(effective_doc["config"])
+        config_decoded = Policy::Loader.config(config_copy)
+        effective = effective_policy_from_document(effective_doc, config_decoded)
+        check_completion_policy!(effective.repository_policy)
+
+        result = execute(
+          snapshot: snapshot, effective: effective, config_doc: config_copy,
+          exclusions: record.exclusions, max_candidates: record.limits.max_candidates,
+          rule_host: ReplayHost.new(record), facts_by_issue: facts_by_issue,
+          operational: record.operational,
+          policy_revision: record.policy.revision,
+          snapshot_ref: record.snapshot.ref, retain_snapshot: true
+        )
+        return Result.new(record: result.record, failure: replay_mismatch(record, result.record)) if result.failure
+        if result.record.digest != record.digest
+          return Result.new(record: result.record, failure: replay_mismatch(record, result.record))
+        end
+
+        result
+      end
+
+      def execute(snapshot:, effective:, config_doc:, exclusions:, max_candidates:, rule_host:,
+                  facts_by_issue:, operational:, policy_revision:, snapshot_ref:, retain_snapshot:)
+        unless snapshot.coverage.complete?
+          return Result.new(
+            record: nil,
+            failure: Failure.new(
+              reason_code: "incomplete_observation",
+              detail: Domain.deep_freeze(
+                {
+                  "coverage" => {
+                    "issues" => Domain::Results.lower(snapshot.coverage.issues),
+                    "dependencies" => Domain::Results.lower(snapshot.coverage.dependencies),
+                    "in_flight" => Domain::Results.lower(snapshot.coverage.in_flight)
+                  }
+                }
+              )
+            )
+          )
+        end
+
+        repo_policy = effective.repository_policy
+        observed = snapshot.issues.sort_by { |issue| identity_key(issue.identity) }
+
+        stage_data = {}
+        observed.each do |issue|
+          identity = issue.identity
+          stage_data[identity] = {
+            issue: issue,
+            scope: Eligibility.evaluate(issue, effective),
+            readiness: Readiness::Engine.evaluate(
+              issue, repo_policy.readiness,
+              custom_rules: repo_policy.custom_rules,
+              facts: facts_for(identity, facts_by_issue),
+              rule_host: rule_host
+            ),
+            dependency: Dependency::Resolver.resolve(identity, snapshot, repo_policy.dependencies),
+            availability: Availability.evaluate(
+              issue, coverage: snapshot.coverage, exclusions: exclusions,
+              policy: repo_policy.availability
+            )
+          }
+        end
+
+        selectable = observed.select do |issue|
+          data = stage_data[issue.identity]
+          data[:scope].result == :eligible &&
+            data[:readiness].outcome == :ready &&
+            data[:dependency].result == :resolved &&
+            data[:availability].result == :available &&
+            issue.proposal_bound?
+        end
+
+        ranking = Priority.rank(
+          issues: selectable, policy: effective.priority, max_candidates: max_candidates
+        )
+        unless ranking.failure.nil?
+          return Result.new(
+            record: nil,
+            failure: Failure.new(
+              reason_code: ranking.failure.reason_code,
+              detail: failure_detail(ranking.failure)
+            )
+          )
+        end
+
+        priority_by_identity = {}
+        ranking.evaluations.each do |evaluation|
+          priority_by_identity[evaluation.identity] = PriorityOutcome.new(
+            tier: evaluation.tier, rule_index: evaluation.rule_index,
+            predicate_unknown: evaluation.predicate_unknown
+          )
+        end
+        selected_ids = {}
+        ranking.selected.each { |evaluation| selected_ids[evaluation.identity] = true }
+
+        # Selected evaluations come first in candidate rank order, then
+        # the non-selected evaluations in canonical identity order; this
+        # matches the frozen record verification (candidates are the
+        # selected evaluations in order) and stays deterministic.
+        evaluations = []
+        ranking.selected.each do |evaluation|
+          evaluations << build_evaluation(
+            stage_data[evaluation.identity], priority_by_identity[evaluation.identity], true
+          )
+        end
+        observed.each do |issue|
+          identity = issue.identity
+          next if selected_ids.key?(identity)
+
+          evaluations << build_evaluation(
+            stage_data[identity],
+            priority_by_identity[identity] ||
+              PriorityOutcome.new(tier: nil, rule_index: nil, predicate_unknown: false),
+            false
+          )
+        end
+        evaluations = evaluations.freeze
+
+        candidates = ranking.selected.map do |evaluation|
+          Candidate.new(issue: stage_data[evaluation.identity][:issue].ref, tier: evaluation.tier)
+        end.freeze
+
+        effective_doc = effective_policy_document(effective, config_doc)
+        policy_binding = PolicyBinding.new(
+          revision: policy_revision,
+          profile: effective.profile,
+          digest: Schema::CanonicalJson.digest(EFFECTIVE_POLICY_DIGEST_PREFIX, effective_doc),
+          effective: effective_doc,
+          origins: FieldOrigins.new(
+            filter: effective.field_origins["filter"],
+            priority: effective.field_origins["priority"]
+          )
+        )
+
+        base = Record.new(
+          selector: SelectorId.new(
+            id: SELECTOR_ID, version: SELECTOR_VERSION, core_version: Dan::VERSION
+          ),
+          snapshot: SnapshotBinding.new(
+            digest: snapshot.digest, ref: snapshot_ref,
+            payload: retain_snapshot ? snapshot : nil
+          ),
+          policy: policy_binding,
+          scope: snapshot.scope,
+          coverage: snapshot.coverage,
+          exclusions: exclusions,
+          strategies: strategy_bindings(repo_policy),
+          evaluations: evaluations,
+          candidates: candidates,
+          limits: Limits.new(max_candidates: max_candidates),
+          digest: nil,
+          operational: operational
+        )
+        record = Record.new(
+          selector: base.selector, snapshot: base.snapshot, policy: base.policy,
+          scope: base.scope, coverage: base.coverage, exclusions: base.exclusions,
+          strategies: base.strategies, evaluations: base.evaluations,
+          candidates: base.candidates, limits: base.limits,
+          digest: base.compute_digest, operational: base.operational
+        )
+        Schema.assert_valid!("dan.selection-record/v1", record.to_h)
+        Result.new(record: record, failure: nil)
+      end
+
+      def build_evaluation(data, priority_outcome, selected)
+        issue = data[:issue]
+        IssueEvaluation.new(
+          issue: issue.ref,
+          scope: StageResult.new(result: data[:scope].result, reasons: data[:scope].reasons),
+          readiness: readiness_report(data[:readiness]),
+          dependency: DependencyOutcome.new(
+            result: data[:dependency].result,
+            reasons: data[:dependency].reasons,
+            blockers: data[:dependency].blockers
+          ),
+          availability: StageResult.new(
+            result: data[:availability].result, reasons: data[:availability].reasons
+          ),
+          priority: priority_outcome,
+          selected: selected
+        )
+      end
+
+      def readiness_report(assessment)
+        ReadinessReport.new(
+          outcome: assessment.outcome,
+          rules: assessment.rules.map { |outcome| rule_evaluation(outcome) }.freeze,
+          empty_readiness_opt_in: assessment.empty_readiness_opt_in
+        )
+      end
+
+      def rule_evaluation(outcome)
+        RuleEvaluation.new(
+          rule_id: outcome.rule_id,
+          rule_version: outcome.rule_version,
+          applicability: outcome.applicability,
+          result: outcome.result,
+          reason_code: outcome.reason_code,
+          evidence: outcome.evidence,
+          config: outcome.config,
+          external: external_execution(outcome.external)
+        )
+      end
+
+      def external_execution(external)
+        return nil if external.nil?
+
+        executable = external["executable"]
+        ExternalExecution.new(
+          executable: ExternalExecutable.new(
+            id: executable["id"], version: executable["version"]
+          ),
+          argv_digest: external["argv_digest"],
+          input_digest: external["input_digest"],
+          response: external["response"],
+          observation: external["observation"]
+        )
+      end
+
+      # The retained effective policy document: the validated config
+      # document plus the resolved profile, filter, priority and field
+      # origins. Replay reconstructs the EffectivePolicy from it.
+      def effective_policy_document(effective, config_doc)
+        document = {
+          "config" => config_doc,
+          "profile" => effective.profile,
+          "filter" => effective.filter,
+          "priority" => effective.priority && priority_to_wire(effective.priority),
+          "origins" => {
+            "filter" => Domain::Results.lower(effective.field_origins["filter"]),
+            "priority" => Domain::Results.lower(effective.field_origins["priority"])
+          }
+        }
+        Domain.deep_freeze(document)
+      end
+
+      def effective_policy_from_document(document, config)
+        origins = document["origins"]
+        priority = document["priority"] &&
+                   Policy::Loader.decode_priority(copy_data(document["priority"]))
+        Policy::EffectivePolicy.new(
+          repository_policy: config.repository_policy,
+          profile: document["profile"],
+          filter: document["filter"],
+          priority: priority,
+          field_origins: config.repository_policy.origins.merge(
+            "filter" => origins["filter"].to_sym,
+            "priority" => origins["priority"].to_sym
+          ).freeze
+        )
+      end
+
+      def priority_to_wire(policy)
+        order = policy.order_by
+        {
+          "rules" => policy.rules.map do |rule|
+            { "when" => rule.when, "mandatory" => rule.mandatory == true }
+          end,
+          "order_by" => order && {
+            "field" => order_field_wire(order.field),
+            "direction" => order_direction_wire(order.direction)
+          }
+        }
+      end
+
+      def order_field_wire(field)
+        case field
+        when :created_at then "created_at"
+        when :identity then "identity"
+        else raise ArgumentError, "unknown order_by field"
+        end
+      end
+
+      def order_direction_wire(direction)
+        case direction
+        when :asc then "asc"
+        when :desc then "desc"
+        else raise ArgumentError, "unknown order_by direction"
+        end
+      end
+
+      def strategy_bindings(repo_policy)
+        repo_policy.dependencies.strategies.map do |strategy|
+          id =
+            case strategy.type
+            when :github_native then "dependency-github-native"
+            when :markdown_section then "dependency-markdown-section"
+            else raise ArgumentError, "unknown dependency strategy type"
+            end
+          effective = {
+            "type" => strategy_type_wire(strategy.type),
+            "section" => strategy.section,
+            "absent" => strategy_absent_wire(strategy.absent)
+          }
+          StrategyBinding.new(id: id, version: 1, effective: Domain.deep_freeze(effective))
+        end.freeze
+      end
+
+      def strategy_type_wire(type)
+        case type
+        when :github_native then "github_native"
+        when :markdown_section then "markdown_section"
+        else raise ArgumentError, "unknown dependency strategy type"
+        end
+      end
+
+      def strategy_absent_wire(absent)
+        case absent
+        when nil then nil
+        when :empty then "empty"
+        when :unknown then "unknown"
+        else raise ArgumentError, "unknown dependency strategy absent contract"
+        end
+      end
+
+      def check_completion_policy!(repo_policy)
+        return if repo_policy.dependencies.completed_state_reasons == SUPPORTED_COMPLETED_STATE_REASONS
+
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: ["repository_policy", "dependencies", "completed_state_reasons"],
+            code: "non-default completed_state_reasons are not supported by dan.selection-record/v1 verification",
+            detail: nil
+          )
+        )
+      end
+
+      def canonical_exclusions!(exclusions, snapshot)
+        scope_keys = snapshot.scope.map { |repo| [repo.host, repo.repository] }
+        seen = {}
+        exclusions.each do |ref|
+          repo = ref.identity.repository
+          unless scope_keys.include?([repo.host, repo.repository])
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["exclusions"], code: "exclusion outside declared scope",
+                detail: ref.identity.issue
+              )
+            )
+          end
+          if seen.key?(ref.identity)
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["exclusions"], code: "duplicate scoped exclusion identity",
+                detail: ref.identity.issue
+              )
+            )
+          end
+          seen[ref.identity] = true
+        end
+        exclusions.sort_by do |ref|
+          [
+            ref.identity.repository.host, ref.identity.repository.repository,
+            ref.identity.issue,
+            ref.display_number.nil? ? 0 : 1, ref.display_number || 0
+          ]
+        end.freeze
+      end
+
+      def validate_inputs!(snapshot, config, exclusions, facts_by_issue, max_candidates,
+                           retain_snapshot, snapshot_ref, policy_revision, profile)
+        raise ArgumentError, "snapshot must be a Domain::Snapshot" unless snapshot.is_a?(Domain::Snapshot)
+        raise ArgumentError, "config must be a Hash" unless config.is_a?(Hash)
+        unless exclusions.is_a?(Array) && exclusions.all? { |ref| ref.is_a?(Domain::IssueRef) }
+          raise ArgumentError, "exclusions must be an Array of IssueRef values"
+        end
+        unless facts_by_issue.is_a?(Hash) &&
+               facts_by_issue.all? do |key, value|
+                 key.is_a?(Domain::IssueIdentity) && value.is_a?(Hash)
+               end
+          raise ArgumentError, "facts_by_issue must map IssueIdentity to Hash values"
+        end
+        unless max_candidates.is_a?(Integer) &&
+               max_candidates >= MAX_CANDIDATES_MIN && max_candidates <= MAX_CANDIDATES_MAX
+          raise ArgumentError, "max_candidates must be an Integer in 1..32"
+        end
+        unless retain_snapshot == true || retain_snapshot == false
+          raise ArgumentError, "retain_snapshot must be a boolean"
+        end
+        if retain_snapshot == false && snapshot_ref.nil?
+          raise ArgumentError, "retain_snapshot false requires a snapshot_ref"
+        end
+        unless snapshot_ref.nil? || snapshot_ref.is_a?(String)
+          raise ArgumentError, "snapshot_ref must be a String or nil"
+        end
+        unless policy_revision.nil? || policy_revision.is_a?(String)
+          raise ArgumentError, "policy_revision must be a String or nil"
+        end
+        unless profile.nil? || profile.is_a?(String)
+          raise ArgumentError, "profile must be a String or nil"
+        end
+      end
+
+      def build_operational_envelope(operational)
+        if operational.nil?
+          return OperationalEnvelope.new(
+            started_at: nil, finished_at: nil, duration_ms: nil,
+            request_ids: EMPTY_LIST, environment: nil
+          )
+        end
+        unless operational.is_a?(Hash)
+          raise ArgumentError, "operational must be a Hash or nil"
+        end
+        operational.each_key do |key|
+          unless key.is_a?(String) && OPERATIONAL_KEYS.include?(key)
+            raise ArgumentError, "unknown operational key"
+          end
+        end
+        OperationalEnvelope.new(
+          started_at: copy_data(operational["started_at"]),
+          finished_at: copy_data(operational["finished_at"]),
+          duration_ms: copy_data(operational["duration_ms"]),
+          request_ids: copy_data(operational["request_ids"] || EMPTY_LIST),
+          environment: copy_data(operational["environment"])
+        )
+      end
+
+      def facts_for(identity, facts_by_issue)
+        facts_by_issue.fetch(identity, EMPTY_FACTS)
+      end
+
+      def failure_detail(failure)
+        detail = {}
+        detail["rule_index"] = failure.rule_index unless failure.rule_index.nil?
+        unless failure.identity.nil?
+          repo = failure.identity.repository
+          detail["identity"] = {
+            "repository" => { "host" => repo.host, "repository" => repo.repository },
+            "issue" => failure.identity.issue
+          }
+        end
+        Domain.deep_freeze(detail)
+      end
+
+      def replay_mismatch(record, recomputed)
+        Failure.new(
+          reason_code: "replay_mismatch",
+          detail: Domain.deep_freeze(
+            {
+              "expected_digest" => record.digest,
+              "actual_digest" => recomputed && recomputed.digest
+            }
+          )
+        )
+      end
+
+      def copy_data(node)
+        case node
+        when Hash
+          node.each_with_object({}) do |(key, value), copy|
+            copy[copy_data(key)] = copy_data(value)
+          end
+        when Array
+          node.map { |value| copy_data(value) }
+        when String
+          node.dup
+        else
+          node
+        end
+      end
+
+      def identity_key(identity)
+        [identity.repository.host, identity.repository.repository, identity.issue]
+      end
+
+      # Replay host: returns retained external-rule observations matched
+      # by request_id and never spawns a process. A missing retained
+      # observation yields a nil response, so the Engine records UNKNOWN.
+      class ReplayHost
+        def initialize(record)
+          observations = {}
+          record.evaluations.each do |evaluation|
+            evaluation.readiness.rules.each do |rule|
+              external = rule.external
+              next if external.nil?
+
+              response = external.response
+              next unless response.is_a?(Hash)
+
+              request_id = response["request_id"]
+              next if request_id.nil? || observations.key?(request_id)
+
+              observations[request_id] = Readiness::Observation.new(
+                response: response,
+                external: {
+                  "executable" => {
+                    "id" => external.executable.id,
+                    "version" => external.executable.version
+                  },
+                  "argv_digest" => external.argv_digest,
+                  "input_digest" => external.input_digest,
+                  "response" => external.response,
+                  "observation" => external.observation
+                }
+              )
+            end
+          end
+          @observations = observations.freeze
+        end
+
+        def observe(request)
+          if request.is_a?(Hash)
+            retained = @observations[request["request_id"]]
+            return retained unless retained.nil?
+          end
+          Readiness::Observation.new(response: nil, external: nil)
+        end
+      end
+    end
+  end
+end
