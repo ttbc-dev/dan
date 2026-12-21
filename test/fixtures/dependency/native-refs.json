@@ -1,0 +1,78 @@
+{
+  "scope": [
+    { "host": "github.com", "repository": "acme/widgets" },
+    { "host": "github.com", "repository": "acme/parts" }
+  ],
+  "issues": [
+    {
+      "repository": { "host": "github.com", "repository": "acme/widgets" },
+      "issue": "I_abc_1",
+      "display_number": 1,
+      "revision": "rev-a1",
+      "content_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "title": "Ship the thing",
+      "body": "## Objective\n\nShip it.",
+      "labels": [],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": { "host": "github.com", "repository": "acme/widgets" },
+      "issue": "I_abc_2",
+      "display_number": 2,
+      "revision": "rev-a2",
+      "content_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "title": "Prepare the thing",
+      "body": "## Objective\n\nPrepare it.",
+      "labels": [],
+      "milestone": null,
+      "state": "closed",
+      "state_reason": "completed",
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": { "host": "github.com", "repository": "acme/parts" },
+      "issue": "I_def_7",
+      "display_number": 7,
+      "revision": "rev-b7",
+      "content_digest": "3333333333333333333333333333333333333333333333333333333333333333",
+      "title": "Build the part",
+      "body": "## Objective\n\nBuild it.",
+      "labels": ["type:feature"],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z",
+      "in_flight": []
+    }
+  ],
+  "native_refs": [
+    {
+      "source": {
+        "repository": { "host": "github.com", "repository": "acme/widgets" },
+        "issue": "I_abc_1"
+      },
+      "host": "github.com",
+      "repository": "acme/widgets",
+      "number": 2,
+      "raw": "acme/widgets#2"
+    },
+    {
+      "source": {
+        "repository": { "host": "github.com", "repository": "acme/widgets" },
+        "issue": "I_abc_1"
+      },
+      "host": "github.com",
+      "repository": "acme/parts",
+      "number": 7,
+      "raw": "acme/parts#7"
+    }
+  ]
+}

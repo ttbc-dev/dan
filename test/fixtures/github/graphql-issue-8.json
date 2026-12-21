@@ -1,0 +1,35 @@
+{
+ "data": {
+  "repository": {
+   "issue": {
+    "id": "I_kwDOWRKngM8AAAABpqQDWw",
+    "number": 8,
+    "state": "CLOSED",
+    "stateReason": "COMPLETED",
+    "updatedAt": "2026-12-21T09:58:58Z",
+    "lastEditedAt": null,
+    "closedByPullRequestsReferences": {
+     "totalCount": 1,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "MQ"
+     },
+     "nodes": [
+      {
+       "id": "PR_kwDOWRKngM8AAAABYnaCkA",
+       "number": 33,
+       "state": "MERGED",
+       "isDraft": false,
+       "merged": true,
+       "title": "M1: Implement dependency extraction contracts and Markdown strategy (#8)",
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "nameWithOwner": "ttbc-dev/dan"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

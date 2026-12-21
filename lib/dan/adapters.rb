@@ -9,3 +9,5 @@ module Dan
   module Adapters
   end
 end
+
+require_relative "adapters/github/mapping"

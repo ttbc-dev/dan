@@ -98,6 +98,20 @@ module Dan
             )
           )
         end
+        strategies.each_with_index do |strategy, i|
+          next unless strategy.section
+
+          origin = "markdown_section:" + strategy.section
+          next if Schema.check_ref("dan.snapshot/v1#/$defs/id", origin).empty?
+
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["repository_policy", "dependencies", "strategies", i, "section"],
+              code: "markdown_section origin exceeds the snapshot id bound",
+              detail: nil
+            )
+          )
+        end
         DependencyPolicy.new(
           strategies: strategies,
           completed_state_reasons: (entry["completed_state_reasons"] || ["completed"]).freeze

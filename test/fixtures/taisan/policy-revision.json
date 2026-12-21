@@ -1,0 +1,22 @@
+{
+  "schema": "dan.selector-policy/v1",
+  "selector": "dan",
+  "selector_version": 1,
+  "policy_revision": 7,
+  "config": {
+    "schema": "dan.config/v1",
+    "repository_policy": {
+      "readiness": {
+        "rules": [],
+        "allow_empty": true
+      }
+    },
+    "selection_profiles": {}
+  },
+  "profile": null,
+  "task_defaults": {
+    "constraints": [
+      "Do not change public interfaces."
+    ]
+  }
+}

@@ -264,6 +264,40 @@ class TestPolicyLoader < Minitest::Test
     assert_includes error.violations.map(&:code), "duplicate markdown_section strategy sections"
   end
 
+  # The edge origin "markdown_section:<section>" must fit the
+  # dan.snapshot/v1 id bound (512 bytes); a section name past it is
+  # rejected at load rather than producing unloadable edges.
+  def test_markdown_section_origin_must_fit_the_snapshot_id_bound
+    base = fixture("valid-minimal.json")
+    strategies = ->(section) do
+      [
+        { "type" => "github_native" },
+        { "type" => "markdown_section", "section" => section, "absent" => "empty" }
+      ]
+    end
+
+    # "markdown_section:" is 17 bytes, so 495 ASCII characters fit.
+    ok = JSON.generate(base)
+    doc = JSON.parse(ok)
+    doc["repository_policy"]["dependencies"] = { "strategies" => strategies.call("S" * 495) }
+    config = Dan::Policy::Loader.config(doc)
+    assert_equal "S" * 495, config.repository_policy.dependencies.strategies[1].section
+
+    doc = JSON.parse(ok)
+    doc["repository_policy"]["dependencies"] = { "strategies" => strategies.call("S" * 496) }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(doc) }
+    assert_includes error.violations.map(&:code), "markdown_section origin exceeds the snapshot id bound"
+    violation = error.violations.find { |v| v.code == "markdown_section origin exceeds the snapshot id bound" }
+    assert_equal ["repository_policy", "dependencies", "strategies", 1, "section"], violation.path
+
+    # The bound is bytes, not characters: 200 three-byte characters fit
+    # the 1024-character sectionName grammar but exceed 512 bytes.
+    doc = JSON.parse(ok)
+    doc["repository_policy"]["dependencies"] = { "strategies" => strategies.call("\u3042" * 200) }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(doc) }
+    assert_includes error.violations.map(&:code), "markdown_section origin exceeds the snapshot id bound"
+  end
+
   def test_bad_profile_name_rejected
     data = fixture("valid-minimal.json")
     data["selection_profiles"]["Bad Name"] = {}

@@ -1,0 +1,65 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-12-19T00:00:00Z",
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  },
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "opaque-repo-a"
+    }
+  ],
+  "complete": true,
+  "issues": [
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "opaque-repo-a"
+      },
+      "issue": "I_kwDO_issue1",
+      "display_number": 11,
+      "revision": "rev-1001",
+      "content_digest": "ace9a8bdb0fe66ed1d7092bf901356b52e11b397e70f8eb44b0fda5a62d9568d",
+      "title": "Add rate limiting",
+      "body": "## Objective\n\nLimit requests.\n\n## Acceptance Criteria\n\n- [ ] Bounded",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-01T10:00:00Z",
+      "updated_at": "2026-12-18T09:30:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "opaque-repo-a"
+      },
+      "issue": "I_kwDO_issue2",
+      "display_number": 12,
+      "revision": "rev-1002",
+      "content_digest": "6ae0578db16bb27360a264b10ee0fa6e867905112e867225e6e03f12c0f51147",
+      "title": "Fix flaky test",
+      "body": "## Objective\n\nStabilize suite.",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T08:00:00Z",
+      "updated_at": "2026-12-17T15:00:00Z",
+      "in_flight": []
+    }
+  ],
+  "dependencies": [],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  }
+}

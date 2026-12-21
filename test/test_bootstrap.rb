@@ -295,6 +295,24 @@ class TestBootstrap < Minitest::Test
     assert_empty failures, failures.join("\n")
   end
 
+  # INV-022: require "dan/selection" must also resolve the constants
+  # record.rb dereferences at call time (Domain, Schema, Availability) —
+  # a latent NameError on decode is a missing require, not a feature.
+  def test_selection_module_resolves_its_dependencies
+    lib = File.expand_path("../lib", __dir__)
+    script = <<~RUBY
+      $LOAD_PATH.unshift #{lib.dump}
+      require "dan/selection"
+      missing = %i[Domain Schema Availability].reject { |c| Dan.const_defined?(c) }
+      missing += %i[Loader Results Coverage].reject { |c| Dan::Domain.const_defined?(c) }
+      missing += %i[CanonicalJson Error Violation].reject { |c| Dan::Schema.const_defined?(c) }
+      missing << :"Availability.exclusion_match" unless Dan::Availability.respond_to?(:exclusion_match)
+      exit(missing.empty? ? 0 : 1)
+    RUBY
+    _out, err, status = Open3.capture3(RbConfig.ruby, "-e", script)
+    assert status.success?, "require 'dan/selection' left dependencies unresolved:\n#{err}"
+  end
+
   # Comment-stripped logical lines of a source text, shared by the guard
   # tests and the evasion meta-tests.
   def scanned_lines(text)
