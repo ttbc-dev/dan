@@ -290,6 +290,7 @@ class TestGitHubMapping < Minitest::Test
       "mixed key types" => [{ :kind => "pull_request", "ref" => "PR_x", "state" => nil }],
       "invalid ref" => [fact.merge("ref" => nil)],
       "invalid state" => [fact.merge("state" => 42)],
+      "duplicate ref" => [fact, fact.merge("state" => "merged")],
       "above bound" => Array.new(33) { fact },
     }
     bad.each do |label, in_flight|

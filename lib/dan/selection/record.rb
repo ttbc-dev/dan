@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require_relative "../domain"
+require_relative "../schema"
+require_relative "../availability/evaluate"
+
 module Dan
   module Selection
     # Selector identity: adapter id, selection-semantics version and the

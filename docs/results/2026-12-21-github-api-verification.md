@@ -24,7 +24,8 @@ real APIs. Contract this freezes: [docs/github-observation-v1.md](../github-obse
   `d839062202969f0d38fbf465c8bf96ce4dfb4ae7`
   (`descriptions/api.github.com/api.github.com.json`), fetched read-only
   on 2026-12-21 to pin response schemas and status codes.
-- Probe commands (read-only GET only; no tracker mutation):
+- Probe commands (read-only only: REST GETs plus read-only GraphQL
+  queries over POST /graphql; no tracker mutation):
 
 ```sh
 experiments/github-api/probe.sh --outdir /tmp/github-probe

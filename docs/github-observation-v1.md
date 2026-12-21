@@ -20,12 +20,14 @@ against the live API and frozen with sanitized fixtures
 | Verification date | 2026-12-21 |
 | API | `https://api.github.com` (`X-Github-Api-Version-Selected: 2022-11-28`) |
 | OpenAPI reference | github/rest-api-description commit `d839062202969f0d38fbf465c8bf96ce4dfb4ae7` |
-| Auth | ambient `gh` token (`X-Oauth-Scopes: gist, read:org, repo`); read-only GET probes only |
+| Auth | ambient `gh` token (`X-Oauth-Scopes: gist, read:org, repo`); read-only probes only |
 | Token permissions | repository metadata + issues + pull requests read |
-| Probe script | [experiments/github-api/probe.sh](../experiments/github-api/probe.sh) (read-only GET) |
+| Probe script | [experiments/github-api/probe.sh](../experiments/github-api/probe.sh) (read-only) |
 | Fixture projection | [experiments/github-api/sanitize.py](../experiments/github-api/sanitize.py) |
 
-Every probe was a GET; no tracker mutation was performed.
+Every REST probe was a GET; GraphQL probes are read-only queries sent as
+POST /graphql (`gh api graphql -f query`). No mutation operation and no
+tracker mutation was performed.
 
 ## Endpoint surface
 

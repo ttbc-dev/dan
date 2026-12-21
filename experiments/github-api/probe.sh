@@ -2,8 +2,10 @@
 # experiments/github-api/probe.sh — read-only GitHub API verification for
 # issue #13 (docs/github-observation-v1.md).
 #
-# Runs only GET requests against api.github.com through the ambient `gh`
-# credential (no tracker mutation). Raw captures are written under
+# Runs read-only requests against api.github.com through the ambient `gh`
+# credential: REST probes are GETs; GraphQL probes are read-only queries
+# sent as POST /graphql (gh api graphql -f query). No tracker mutation. Raw
+# captures are written under
 # <outdir>/raw/ and then projected into sanitized fixtures by sanitize.py.
 #
 #   probe.sh --outdir DIR
@@ -34,6 +36,7 @@ mkdir -p "$RAW"
 FAILED=0
 get() { # get <name> <path>
   gh api "$2" > "$RAW/$1.json" 2> "$RAW/$1.err" || { echo "FAIL $1" >&2; FAILED=1; }
+  [ -s "$RAW/$1.json" ] || { echo "FAIL $1 (empty capture)" >&2; FAILED=1; }
 }
 
 # REST issue payloads (issue #13 verification set; public project metadata).
@@ -90,14 +93,18 @@ fi
 get rest_timeline_10 "repos/ttbc-dev/dan/issues/10/timeline?per_page=100"
 
 # Pagination headers: Link rel=next carries a cursor `after=` parameter.
-gh api "repos/ttbc-dev/dan/issues?state=all&per_page=1&page=1" -i 2>/dev/null \
-  | grep -iE '^(HTTP/|link:|x-ratelimit-)' | tr -d '\r' > "$RAW/pagination_rest_headers.txt"
+PAGINATION=$(gh api "repos/ttbc-dev/dan/issues?state=all&per_page=1&page=1" -i 2> "$RAW/pagination_rest.err") \
+  || { echo "FAIL pagination_rest_headers" >&2; FAILED=1; PAGINATION=""; }
+printf '%s\n' "$PAGINATION" | grep -iE '^(HTTP/|link:|x-ratelimit-)' | tr -d '\r' > "$RAW/pagination_rest_headers.txt"
+[ -s "$RAW/pagination_rest_headers.txt" ] \
+  || { echo "FAIL pagination_rest_headers (empty capture)" >&2; FAILED=1; }
 
 # GraphQL: issue fields, dependencies, closing-linked PRs and timeline
 # cross-references (issue #10 has open PR #35 plus merged PR #33 and
 # cross-referenced issues; issue #8 has merged PR #33; #13 has none).
 graphql() { # graphql <name> <query>
   gh api graphql -f query="$2" > "$RAW/$1.json" 2> "$RAW/$1.err" || { echo "FAIL $1" >&2; FAILED=1; }
+  [ -s "$RAW/$1.json" ] || { echo "FAIL $1 (empty capture)" >&2; FAILED=1; }
 }
 
 # A capture whose expected outcome is a GraphQL errors body (gh exits

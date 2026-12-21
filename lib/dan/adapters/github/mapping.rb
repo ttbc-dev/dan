@@ -112,19 +112,26 @@ module Dan
           end
 
           # Caller-supplied in_flight must already be an inFlight-shaped
-          # fact list (nil when unobserved); a malformed argument is a
-          # caller-contract violation, not wire evidence, and fails
-          # closed before it can reach a successful snapshot verbatim.
+          # fact list deduplicated by ref — the shape in_flight_facts
+          # produces (nil when unobserved). A malformed or unnormalized
+          # argument is a caller-contract violation, not wire evidence,
+          # and fails closed before it can reach a successful snapshot
+          # verbatim (duplicate refs would smuggle unmerged states past
+          # merge_fact's conflict rule).
           unless in_flight.nil?
             return failure(FAILURE_INVALID, "in_flight_invalid") unless in_flight.is_a?(Array)
             return failure(FAILURE_INVALID, "in_flight_above_bound") if in_flight.size > IN_FLIGHT_MAX
 
+            refs = {}
             in_flight.each do |fact|
               valid = fact.is_a?(Hash) && fact.size == 3 &&
                       fact.key?("kind") && fact.key?("ref") && fact.key?("state") &&
                       valid_id?(fact["kind"]) && valid_id?(fact["ref"]) &&
                       (fact["state"].nil? || valid_id?(fact["state"]))
               return failure(FAILURE_INVALID, "in_flight_invalid") unless valid
+              return failure(FAILURE_INVALID, "in_flight_invalid") if refs[fact["ref"]]
+
+              refs[fact["ref"]] = true
             end
           end
 
