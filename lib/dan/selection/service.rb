@@ -68,7 +68,8 @@ module Dan
         filter_arg = filter.equal?(UNSET) ? UNSET : copy_data(filter)
         priority_arg = priority.equal?(UNSET) ? UNSET : copy_data(priority)
         effective = Policy::Resolver.resolve(
-          config_decoded, profile_name: profile, filter: filter_arg, priority: priority_arg
+          config_decoded, profile_name: frozen_string(profile),
+          filter: filter_arg, priority: priority_arg
         )
         check_completion_policy!(effective.repository_policy)
         exclusions_sorted = canonical_exclusions!(exclusions, snapshot)
@@ -93,6 +94,27 @@ module Dan
         unless record.is_a?(Selection::Record)
           raise ArgumentError, "record must be a Selection::Record"
         end
+        # Replay only dereferences retained components after checking
+        # their decoded shapes: a hand-assembled record missing a
+        # binding replay reads fails closed instead of crashing on a
+        # nil or wrong-typed field.
+        unless record.snapshot.is_a?(SnapshotBinding) &&
+               (record.snapshot.payload.nil? ||
+                record.snapshot.payload.is_a?(Domain::Snapshot)) &&
+               record.policy.is_a?(PolicyBinding) &&
+               record.exclusions.is_a?(Array) &&
+               record.exclusions.all? { |ref| issue_ref?(ref) } &&
+               record.evaluations.is_a?(Array) &&
+               record.evaluations.all? { |entry| replayable_evaluation?(entry) } &&
+               record.limits.is_a?(Limits) &&
+               record.limits.max_candidates.is_a?(Integer) &&
+               record.operational.is_a?(OperationalEnvelope)
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: [], code: "retained record is malformed", detail: nil
+            )
+          )
+        end
         validate_facts_by_issue!(facts_by_issue)
         snapshot = record.snapshot.payload
         if snapshot.nil?
@@ -100,6 +122,7 @@ module Dan
         end
 
         effective_doc = record.policy.effective
+        malformed_effective_policy! unless effective_doc.is_a?(Hash)
         config_copy = copy_data(effective_doc["config"])
         config_decoded = Policy::Loader.config(config_copy)
         effective = effective_policy_from_document(effective_doc, config_decoded)
@@ -225,8 +248,8 @@ module Dan
 
         effective_doc = effective_policy_document(effective, config_doc)
         policy_binding = PolicyBinding.new(
-          revision: policy_revision,
-          profile: effective.profile,
+          revision: frozen_string(policy_revision),
+          profile: frozen_string(effective.profile),
           digest: Schema::CanonicalJson.digest(EFFECTIVE_POLICY_DIGEST_PREFIX, effective_doc),
           effective: effective_doc,
           origins: FieldOrigins.new(
@@ -240,7 +263,7 @@ module Dan
             id: SELECTOR_ID, version: SELECTOR_VERSION, core_version: Dan::VERSION
           ),
           snapshot: SnapshotBinding.new(
-            digest: snapshot.digest, ref: snapshot_ref,
+            digest: snapshot.digest, ref: frozen_string(snapshot_ref),
             payload: retain_snapshot ? snapshot : nil
           ),
           policy: policy_binding,
@@ -337,17 +360,24 @@ module Dan
         Domain.deep_freeze(document)
       end
 
+      # Fail-closed rejection of a retained effective policy that does
+      # not carry the document shape; run before any field of it is
+      # dereferenced.
+      def malformed_effective_policy!
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: ["policy", "effective"],
+            code: "retained effective policy is malformed",
+            detail: nil
+          )
+        )
+      end
+
       def effective_policy_from_document(document, config)
         unless document.is_a?(Hash) && document["origins"].is_a?(Hash) &&
                valid_origin?(document["origins"]["filter"]) &&
                valid_origin?(document["origins"]["priority"])
-          raise Schema::Error.new(
-            Schema::Violation.new(
-              path: ["policy", "effective"],
-              code: "retained effective policy is malformed",
-              detail: nil
-            )
-          )
+          malformed_effective_policy!
         end
         origins = document["origins"]
         filter = document["filter"]
@@ -596,14 +626,90 @@ module Dan
         )
       end
 
-      def copy_data(node)
+      # Deep shapes replay dereferences inside a retained issue
+      # reference: ReplayHost and availability both follow
+      # identity.repository to name the issue.
+      def issue_ref?(ref)
+        ref.is_a?(Domain::IssueRef) &&
+          ref.identity.is_a?(Domain::IssueIdentity) &&
+          ref.identity.repository.is_a?(Domain::RepositoryRef)
+      end
+
+      # Deep shapes replay dereferences inside a retained issue
+      # evaluation: ReplayHost reads the issue identity and walks
+      # readiness rules, including each external execution's
+      # executable.
+      def replayable_evaluation?(entry)
+        return false unless entry.is_a?(IssueEvaluation) && issue_ref?(entry.issue)
+
+        readiness = entry.readiness
+        return false unless readiness.is_a?(ReadinessReport) &&
+                            readiness.rules.is_a?(Array)
+
+        readiness.rules.all? do |rule|
+          rule.is_a?(RuleEvaluation) &&
+            (rule.external.nil? ||
+             (rule.external.is_a?(ExternalExecution) &&
+              rule.external.executable.is_a?(ExternalExecutable)))
+        end
+      end
+
+      # Strings the record retains are service-owned frozen copies: a
+      # caller mutating its own strings after the run can neither change
+      # recorded content (digest invalidation) nor find its objects
+      # frozen by the service.
+      def frozen_string(value)
+        value.nil? ? nil : value.dup.freeze
+      end
+
+      # Bounded deep copy of untrusted data into fresh containers, the
+      # same gate the engine applies to injected data
+      # (Readiness::Engine.copy_value): nesting past the validator's
+      # data bound or a cyclic reference fails closed with Schema::Error
+      # instead of recursing without limit. A shared acyclic reference
+      # is copied once through the memo — only containers on the current
+      # copy path count as cycles — so a shared-reference DAG cannot
+      # expand the copy past the input size.
+      def copy_data(node, depth = 0, active = {}, copies = {})
         case node
-        when Hash
-          node.each_with_object({}) do |(key, value), copy|
-            copy[copy_data(key)] = copy_data(value)
+        when Hash, Array
+          if depth > Schema::Validator::MAX_DEPTH
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["$"], code: "exceeds maximum nesting depth",
+                detail: Schema::Validator::MAX_DEPTH
+              )
+            )
           end
-        when Array
-          node.map { |value| copy_data(value) }
+          id = node.object_id
+          if active[id]
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["$"], code: "cyclic value cannot be copied", detail: nil
+              )
+            )
+          end
+          memoized = copies[id]
+          return memoized unless memoized.nil?
+
+          copy = node.is_a?(Hash) ? {} : []
+          copies[id] = copy
+          active[id] = true
+          begin
+            if node.is_a?(Hash)
+              node.each do |key, value|
+                copy[copy_data(key, depth + 1, active, copies)] =
+                  copy_data(value, depth + 1, active, copies)
+              end
+            else
+              node.each do |value|
+                copy << copy_data(value, depth + 1, active, copies)
+              end
+            end
+          ensure
+            active.delete(id)
+          end
+          copy
         when String
           node.dup
         else
@@ -620,8 +726,12 @@ module Dan
       # without optional external metadata retains no wire response, so it
       # is re-served as a response synthesized from the retained rule
       # evaluation instead — matched by the issue, rule identity and rule
-      # config the request names. A missing or ambiguous retained
-      # observation yields a nil response, so the Engine records UNKNOWN.
+      # config the request names, and only when the request carries no
+      # declared-input facts (facts are not retained in the record, so a
+      # fact-bound request can never be shown to equal the request the
+      # retained outcome was derived from). A missing, ambiguous or
+      # unverifiable retained observation yields a nil response, so the
+      # Engine records UNKNOWN.
       class ReplayHost
         def initialize(record)
           observations = {}
@@ -683,8 +793,15 @@ module Dan
         # result, reason code and evidence reproduces that outcome. The
         # tuple is served only when it is the single distinct outcome
         # retained for the (issue, rule, config) the request names — an
-        # ambiguous answer is never guessed.
+        # ambiguous answer is never guessed — and only when the request
+        # carries no facts: the request id binds declared-input facts the
+        # record does not retain, so a fact-bound request could differ
+        # from the original invocation without leaving a trace, and a
+        # retained outcome must never verify a request it cannot match.
         def retained_response(request)
+          facts = request["facts"]
+          return nil unless facts.is_a?(Hash) && facts.empty?
+
           issue = request["issue"]
           return nil unless issue.is_a?(Hash)
 

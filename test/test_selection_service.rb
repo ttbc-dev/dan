@@ -137,7 +137,7 @@ class TestSelectionService < Minitest::Test
     end
   end
 
-  def custom_config
+  def custom_config(inputs: ["labels"])
     simple_config(
       rules: [
         { "type" => "custom/echo", "version" => 1, "params" => {}, "when" => nil }
@@ -146,7 +146,7 @@ class TestSelectionService < Minitest::Test
         {
           "id" => "custom/echo", "version" => 1,
           "argv" => ["/opt/rules/echo", "--flag"],
-          "env_allowlist" => [], "inputs" => ["labels"],
+          "env_allowlist" => [], "inputs" => inputs,
           "limits" => {
             "max_request_bytes" => 65_536, "max_response_bytes" => 65_536,
             "max_wall_ms" => 30_000, "max_stderr_bytes" => 8192
@@ -903,8 +903,38 @@ class TestSelectionService < Minitest::Test
 
   # A host response without optional external metadata retains only the
   # rule evaluation; the replay host re-serves the retained outcome so a
-  # live-produced record still replays to the same digest.
+  # live-produced record still replays to the same digest. This is only
+  # faithful when the request carries no declared-input facts: facts are
+  # bound into the request id but not retained in the record, so a
+  # fact-bound request can never be shown to equal the original one.
   def test_replay_response_without_external_metadata
+    data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+
+    host = StubHost.new(result: "PASS", external: false)
+    live = service.run(
+      snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
+      rule_host: host
+    )
+    assert_nil live.failure
+    rule = evaluation(live.record, "I_a").readiness.rules.first
+    assert_equal :pass, rule.result
+    assert_nil rule.external
+    decode_roundtrip(live.record)
+
+    replayed = service.replay(live.record)
+    assert_nil replayed.failure
+    assert_equal live.record.digest, replayed.record.digest
+    assert_equal live.record.semantic_h, replayed.record.semantic_h
+    assert_equal 1, host.calls.length # replay never consulted the live host
+  end
+
+  # A rule with declared inputs observed without external metadata has no
+  # retained fact binding: the request id derives from facts the record
+  # never kept, so the replay host must not serve the retained outcome —
+  # the rule falls to UNKNOWN and replay reports replay_mismatch (fail
+  # closed) even when the caller passes identical facts.
+  def test_replay_fact_bound_request_fails_closed
     data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
     snapshot = Dan::Domain::Loader.snapshot(data)
     facts = { identity(REPO_A, "I_a") => { "labels" => ["type:feature"] } }
@@ -915,16 +945,181 @@ class TestSelectionService < Minitest::Test
       rule_host: host, facts_by_issue: facts
     )
     assert_nil live.failure
-    rule = evaluation(live.record, "I_a").readiness.rules.first
-    assert_equal :pass, rule.result
-    assert_nil rule.external
-    decode_roundtrip(live.record)
+    assert_nil evaluation(live.record, "I_a").readiness.rules.first.external
+    assert_equal 1, host.calls.length
 
-    replayed = service.replay(live.record, facts_by_issue: facts)
-    assert_nil replayed.failure
-    assert_equal live.record.digest, replayed.record.digest
-    assert_equal live.record.semantic_h, replayed.record.semantic_h
-    assert_equal 1, host.calls.length # replay never consulted the live host
+    same_facts = service.replay(live.record, facts_by_issue: facts)
+    refute_nil same_facts.failure
+    assert_equal "replay_mismatch", same_facts.failure.reason_code
+    assert_equal live.record.digest, same_facts.failure.detail["expected_digest"]
+
+    altered = service.replay(
+      live.record,
+      facts_by_issue: { identity(REPO_A, "I_a") => { "labels" => ["type:bug"] } }
+    )
+    assert_equal "replay_mismatch", altered.failure.reason_code
+
+    # A retained outcome observed under non-empty facts is not served
+    # to a fact-free replay request either: a rule declaring inputs
+    # always emits a non-empty facts object (nil for unsupplied names),
+    # so the gate stays closed even when replay supplies no facts.
+    empty = service.replay(live.record, facts_by_issue: {})
+    assert_equal "replay_mismatch", empty.failure.reason_code
+  end
+
+  # Replay checks the retained record's component shapes before
+  # dereferencing them: a malformed retained component fails closed with
+  # Schema::Error, never NoMethodError/TypeError.
+  def test_replay_rejects_malformed_record_shape
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+
+    assert_raises(Dan::Schema::Error) { service.replay(record.with(policy: nil)) }
+    assert_raises(Dan::Schema::Error) { service.replay(record.with(snapshot: nil)) }
+    assert_raises(Dan::Schema::Error) { service.replay(record.with(evaluations: nil)) }
+    assert_raises(Dan::Schema::Error) { service.replay(record.with(exclusions: "x")) }
+    assert_raises(Dan::Schema::Error) do
+      service.replay(record.with(exclusions: ["not-an-issue-ref"]))
+    end
+
+    nil_effective = record.with(policy: record.policy.with(effective: nil))
+    assert_raises(Dan::Schema::Error) { service.replay(nil_effective) }
+    array_effective = record.with(policy: record.policy.with(effective: []))
+    assert_raises(Dan::Schema::Error) { service.replay(array_effective) }
+    string_effective = record.with(policy: record.policy.with(effective: "x"))
+    assert_raises(Dan::Schema::Error) { service.replay(string_effective) }
+
+    # Deep shapes replay dereferences are checked too: the snapshot
+    # payload, issue identities, readiness rules and external
+    # executables fail closed rather than crashing inside ReplayHost.
+    bad_payload = record.with(snapshot: record.snapshot.with(payload: "x"))
+    assert_raises(Dan::Schema::Error) { service.replay(bad_payload) }
+
+    entry = record.evaluations.first
+    bad_issue = record.with(evaluations: [entry.with(issue: nil)])
+    assert_raises(Dan::Schema::Error) { service.replay(bad_issue) }
+    bad_identity = record.with(
+      evaluations: [
+        entry.with(issue: Dan::Domain::IssueRef.new(identity: nil, display_number: 1))
+      ]
+    )
+    assert_raises(Dan::Schema::Error) { service.replay(bad_identity) }
+    bad_exclusion = record.with(
+      exclusions: [Dan::Domain::IssueRef.new(identity: nil, display_number: 1)]
+    )
+    assert_raises(Dan::Schema::Error) { service.replay(bad_exclusion) }
+
+    nil_readiness = record.with(evaluations: [entry.with(readiness: nil)])
+    assert_raises(Dan::Schema::Error) { service.replay(nil_readiness) }
+    bad_rule = record.with(
+      evaluations: [
+        entry.with(readiness: entry.readiness.with(rules: ["x"]))
+      ]
+    )
+    assert_raises(Dan::Schema::Error) { service.replay(bad_rule) }
+    bad_external = Dan::Selection::RuleEvaluation.new(
+      rule_id: "dan.rule/custom", rule_version: "1", applicability: :applicable,
+      result: :pass, reason_code: nil, evidence: nil, config: {},
+      external: Dan::Selection::ExternalExecution.new(
+        executable: nil, argv_digest: nil, input_digest: nil,
+        response: { "request_id" => "req-1" }, observation: nil
+      )
+    )
+    bad_exec = record.with(
+      evaluations: [
+        entry.with(readiness: entry.readiness.with(rules: [bad_external]))
+      ]
+    )
+    assert_raises(Dan::Schema::Error) { service.replay(bad_exec) }
+  end
+
+  # A retained rule outcome outside the result vocabulary reaches the
+  # wire conversion in ReplayHost — Domain::Results.wire raises KeyError
+  # on unknown symbols — but the Engine's host boundary rescues
+  # StandardError into a bounded UNKNOWN, so a crafted record still
+  # fails closed with replay_mismatch rather than crashing or verifying.
+  def test_replay_rejects_out_of_vocabulary_result
+    data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+
+    host = StubHost.new(result: "PASS", external: false)
+    live = service.run(
+      snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
+      rule_host: host
+    )
+    assert_nil live.failure
+
+    entry = live.record.evaluations.first
+    bogus = entry.readiness.rules.first.with(result: :bogus)
+    crafted = live.record.with(
+      evaluations: [entry.with(readiness: entry.readiness.with(rules: [bogus]))]
+    )
+    replayed = service.replay(crafted)
+    assert_equal "replay_mismatch", replayed.failure.reason_code
+  end
+
+  # The record never aliases or freezes caller-owned strings: profile,
+  # policy_revision and snapshot_ref land as service-owned frozen
+  # copies, so mutating the caller's strings after the run neither
+  # changes recorded content nor invalidates the digest.
+  def test_run_isolates_caller_strings
+    profile = +"milestone"
+    revision = +"rev-mutable"
+    snapshot_ref = +"snap-mutable"
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: profile, max_candidates: 2,
+      policy_revision: revision, snapshot_ref: snapshot_ref
+    )
+    assert_nil result.failure
+    record = result.record
+
+    refute profile.frozen?
+    refute revision.frozen?
+    refute snapshot_ref.frozen?
+    assert record.policy.profile.frozen?
+    assert record.policy.revision.frozen?
+    assert record.snapshot.ref.frozen?
+
+    profile << "-mutated"
+    revision << "-mutated"
+    snapshot_ref << "-mutated"
+    assert_equal "milestone", record.policy.profile
+    assert_equal "rev-mutable", record.policy.revision
+    assert_equal "snap-mutable", record.snapshot.ref
+    assert_equal record.compute_digest, record.digest
+  end
+
+  # The service's deep copy of untrusted data is bounded: cyclic or
+  # over-deep structures fail closed with Schema::Error instead of
+  # recursing without limit, and shared acyclic structure is copied once.
+  def test_copy_data_bounded_copy
+    cyclic = { "a" => 1 }
+    cyclic["self"] = cyclic
+    assert_raises(Dan::Schema::Error) { service.copy_data(cyclic) }
+
+    deep = {}
+    34.times { deep = { "n" => deep } }
+    assert_raises(Dan::Schema::Error) { service.copy_data(deep) }
+
+    leaf = { "v" => 1 }
+    shared = [leaf]
+    dag = { "a" => shared, "b" => shared }
+    copied = service.copy_data(dag)
+    assert_same copied["a"], copied["b"]
+    refute_same copied["a"], shared
+    refute_same copied["a"].first, leaf
+
+    # A cyclic caller input reaches the copy gate before schema
+    # validation and fails closed there too.
+    cyclic_config = { "schema" => "dan.config/v1" }
+    cyclic_config["loop"] = cyclic_config
+    assert_raises(Dan::Schema::Error) do
+      service.run(snapshot: backlog_snapshot, config: cyclic_config, max_candidates: 1)
+    end
   end
 
   def tampered_record(record)
