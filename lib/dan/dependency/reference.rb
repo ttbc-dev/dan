@@ -25,8 +25,8 @@ module Dan
       # backtracking nests. The lookbehinds keep word boundaries out of
       # regex counting: an identifier character, dot, slash, hyphen or
       # another hash before the token means it is literal text.
-      URL = %r@(?<![A-Za-z0-9_./-])https://([A-Za-z0-9][A-Za-z0-9.-]{0,253})/([A-Za-z0-9][A-Za-z0-9_.-]{0,99})/([A-Za-z0-9][A-Za-z0-9_.-]{0,99})/issues/([0-9]+)@
-      QUALIFIED = %r@(?<![A-Za-z0-9_./#-])([A-Za-z0-9][A-Za-z0-9_.-]{0,99})/([A-Za-z0-9][A-Za-z0-9_.-]{0,99})\#([0-9]+)@
+      URL = %r@(?<![A-Za-z0-9_./-])https://([A-Za-z0-9.-]{1,254})/([A-Za-z0-9_.-]{1,100})/([A-Za-z0-9_.-]{1,100})/issues/([0-9]+)@
+      QUALIFIED = %r@(?<![A-Za-z0-9_./#-])([A-Za-z0-9_.-]{1,100})/([A-Za-z0-9_.-]{1,100})\#([0-9]+)@
       BARE = %r@(?<![A-Za-z0-9_./#-])\#([0-9]+)@
 
       # Ordered by precedence: a URL match consumes its span first, then

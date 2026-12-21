@@ -111,7 +111,7 @@ scope passed to `run`. Resolution never broadens the scope:
    `target = null` and `target_ref` retaining the raw token. Resolution later
    treats an unresolvable target as UNKNOWN, never RESOLVED.
 3. **Unrepresentable** — a raw token that cannot be carried as `target_ref`
-   (longer than 512 bytes, or containing control characters): no edge;
+   (empty, longer than 512 bytes, or containing control characters): no edge;
    `unresolved(reason: reference_unrepresentable, reference: <raw token>)`.
 
 References to issues outside the selection **Filter** are extracted and

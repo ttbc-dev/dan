@@ -76,6 +76,9 @@ module Dan
         native_by_source = {}
         if use_native
           native_refs.each do |ref|
+            unless ref.raw.is_a?(String)
+              raise ArgumentError, "NativeRef#raw must be a String"
+            end
             (native_by_source[ref.source] ||= []) << ref
           end
         end
@@ -170,7 +173,7 @@ module Dan
       # otherwise an unresolved edge with the raw token retained.
       def append_token(edges, unresolved, issue, token, origin, index, scope_keys)
         raw = token.raw
-        if raw.bytesize > MAX_REF_BYTES || CONTROL_CHARS.match?(raw)
+        if raw.empty? || raw.bytesize > MAX_REF_BYTES || CONTROL_CHARS.match?(raw)
           unresolved << Unresolved.new(
             source: issue.identity, reason_code: REASON_UNREPRESENTABLE, reference: raw
           )

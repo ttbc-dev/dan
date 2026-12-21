@@ -120,6 +120,45 @@ class TestDependencyExtract < Minitest::Test
     assert_nil result.edges.first.target_ref
   end
 
+  # INV-011: the frozen grammar restricts designators by character set
+  # only — repository designators allow `_`, `.`, `-` and hostnames
+  # allow `.`, `-` anywhere, including the first character. Tokens
+  # starting with those characters are extracted, not silently dropped.
+  def test_designators_with_punctuation_leading_characters_extract
+    repo_u = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/_parts").freeze
+    repo_d = Dan::Domain::RepositoryRef.new(host: "hub.example", repository: "-acme/.parts").freeze
+    body = "## Dependencies\n\n- acme/_parts#7\n- https://hub.example/-acme/.parts/issues/3"
+    source = issue(repo: REPO_A, number: 1, body: body, ident: "I_src")
+    target_u = issue(repo: repo_u, number: 7, body: "x", ident: "I_u")
+    target_d = issue(repo: repo_d, number: 3, body: "x", ident: "I_d")
+    result = Dan::Dependency::Extract.run(
+      issues: [source, target_u, target_d], scope: scope + [repo_u, repo_d],
+      policy: policy([markdown_strategy])
+    )
+
+    assert_equal 2, result.edges.length
+    assert_equal [identity(repo_u, "I_u"), identity(repo_d, "I_d")],
+                 result.edges.map(&:target)
+    assert_empty result.unresolved
+  end
+
+  # INV-011: the hostname charset also permits a leading `.`/`-` — a URL
+  # on such a host is extracted and resolved like any other.
+  def test_url_host_with_punctuation_leading_character_extracts
+    repo_h = Dan::Domain::RepositoryRef.new(host: "-hub.example", repository: "acme/widgets").freeze
+    body = "## Dependencies\n\n- https://-hub.example/acme/widgets/issues/3"
+    source = issue(repo: REPO_A, number: 1, body: body, ident: "I_src")
+    target = issue(repo: repo_h, number: 3, body: "x", ident: "I_h")
+    result = Dan::Dependency::Extract.run(
+      issues: [source, target], scope: scope + [repo_h],
+      policy: policy([markdown_strategy])
+    )
+
+    assert_equal 1, result.edges.length
+    assert_equal identity(repo_h, "I_h"), result.edges.first.target
+    assert_empty result.unresolved
+  end
+
   # INV-004: references outside the authorized scope are never resolved
   # and never broaden the observation — the raw token is retained.
   def test_out_of_scope_designator_stays_unresolved
@@ -334,6 +373,34 @@ class TestDependencyExtract < Minitest::Test
     assert_equal 1, result.unresolved.length
     assert_equal "source_not_observed", result.unresolved.first.reason_code
     assert_equal "acme/widgets#2", result.unresolved.first.reference
+  end
+
+  # INV-009: the boundary ArgumentError covers every consumed NativeRef:
+  # a shape violation raises even when the ref's source is unobserved.
+  def test_native_ref_unobserved_source_with_non_string_raw_raises
+    ghost = identity(REPO_A, "I_ghost")
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    refs = [native_ref(ghost, "github.com", "acme/widgets", 2, nil)]
+    error = assert_raises(ArgumentError) do
+      extract([source], policy([native_strategy]), refs)
+    end
+    assert_equal "NativeRef#raw must be a String", error.message
+  end
+
+  # INV-010: an empty raw cannot be carried as target_ref (the
+  # dan.snapshot/v1 id contract requires a non-empty string): it becomes
+  # unrepresentable evidence, never an edge — even when the ref's number
+  # would resolve.
+  def test_native_ref_empty_raw_becomes_unresolved_evidence
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    target = issue(repo: REPO_A, number: 2, body: "x", ident: "I_tgt")
+    refs = [native_ref(source.identity, "github.com", "acme/widgets", 2, "")]
+    result = extract([source, target], policy([native_strategy]), refs)
+
+    assert_empty result.edges
+    assert_equal 1, result.unresolved.length
+    assert_equal "reference_unrepresentable", result.unresolved.first.reason_code
+    assert_equal "", result.unresolved.first.reference
   end
 
   # No strategies configured: no extraction, no evidence.
