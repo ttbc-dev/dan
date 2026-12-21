@@ -112,7 +112,7 @@ On success the host returns the parsed response plus the
 | `executable` | `{ "id": <registration id>, "version": <registration version> }` |
 | `argv_digest` | SHA-256 canonical JSON digest of the registration argv with tag `dan.rule-argv/v1:` |
 | `input_digest` | SHA-256 over `dan.rule-input/v1:` plus the exact UTF-8 request bytes sent |
-| `response` | the parsed `dan.rule/v1` response object |
+| `response` | the parsed `dan.rule/v1` response object (the Engine verifies it echoes the validated response, the same echo contract as `request_id`/`rule`) |
 | `observation` | deterministic metadata: `exit_status`, `stdout_bytes`, `stderr_bytes`, `env_denied` (sorted), `cleanup_verified` |
 
 Observation metadata carries **no timing or volatile fields**, so replay and

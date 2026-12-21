@@ -51,16 +51,32 @@ class TestBootstrap < Minitest::Test
   ADAPTER_COLLABORATOR_ALLOWED =
     /(?<!@)@process\.(?:spawn|kill|waitpid2|clock_gettime)/
 
-  # `ENV` may only appear as an allowlisted-name lookup: `ENV[name]`
-  # (optionally parenthesized) whose key is a bare identifier — never a
-  # literal and never a composed expression, so no literal or computed
-  # key can reach a variable outside the allowlist — or `ENV.key?(name)`
-  # with the same identifier rule. Every literal key form — quotes,
-  # %literals, symbols, `?c`, heredocs, backticks, regex — and every
-  # other access form (`to_h`, `each`, `clone`, `fetch`, …) stay
-  # forbidden.
+  # `ENV` may only appear as an allowlisted-name lookup on the
+  # allowlist-loop variable `name` itself: `ENV[name]` (optionally
+  # parenthesized) or `ENV.key?(name)`. A literal `name` — not just any
+  # identifier — is required because an arbitrary identifier can hold a
+  # computed or injected key (`secret = "GH_TOKEN"; ENV[secret]`) that
+  # would read a variable outside the allowlist. Every other key form —
+  # literals, composed expressions, other identifiers — and every other
+  # access form (`to_h`, `each`, `clone`, `fetch`, …) stay forbidden.
   ADAPTER_ENV_ALLOWED =
-    /ENV(?:\.key\?\(\s*[a-zA-Z_@$][\w@$]*\s*\)|\[(?=\s*(?:[a-zA-Z_@$][\w@$]*|\(\s*[a-zA-Z_@$][\w@$]*\s*\))\s*\]))/
+    /ENV(?:\.key\?\(\s*name\s*\)|\[(?=\s*(?:name|\(\s*name\s*\))\s*\]))/
+
+  # `@process.spawn` may only appear in the explicit-argv pair form: the
+  # argument region (the text up to the call's own `)`) must carry the
+  # `[x, x]` pair of the same identifier (the `[program, argv0]` pair in
+  # spawn_child) and consist only of contract characters — identifiers,
+  # pair brackets, the splat `*`, `:` symbols and separators. Any other
+  # character is a non-pair form: a quoted/backtick/`%`-literal string
+  # command (`spawn(env, "sh -c …")` PATH-searches or shells out even
+  # when the literal itself embeds `[x, x]`), a heredoc, or a composed
+  # argument (`cmd || [x, x]`). Checked on the joined and normalized
+  # forms (the argument list can span physical lines); `[^)]*` keeps the
+  # match inside the call's own parentheses so a distant `[x, x]`
+  # cannot satisfy it.
+  ADAPTER_SPAWN_PAIR =
+    /\[\s*([a-zA-Z_@$][\w@$]*)\s*,\s*\1\s*\]/
+  ADAPTER_SPAWN_ARGS = /\A[\w@$\[\]*:,\s]+\z/
 
   # Process and Kernel may never appear as call receivers inside the
   # adapter boundary: constants (`Process::CLOCK_MONOTONIC`) stay
@@ -92,12 +108,27 @@ class TestBootstrap < Minitest::Test
   # `spawn`/`ENV`/`Process.`/`Kernel.` in any single representation.
   def adapter_forbidden_residuals(text)
     lines = scanned_lines(text)
-    (lines + [lines.join("\n"), normalized_source(text)]).flat_map do |form|
+    whole = [lines.join("\n"), normalized_source(text)]
+    residuals = (lines + whole).flat_map do |form|
       residual = form
         .gsub(ADAPTER_COLLABORATOR_ALLOWED, "")
         .gsub(ADAPTER_ENV_ALLOWED, "")
       form.scan(ADAPTER_ENV_WRITER) + residual.scan(ADAPTER_PRIMITIVE_PATTERN)
-    end.uniq
+    end
+    # The pair-form argument check needs the whole call, which can span
+    # physical lines — applied to the joined and normalized forms. A
+    # `@process.spawn` without parentheses, or whose argument region
+    # lacks the same-identifier pair or carries a non-contract
+    # character (a string literal can smuggle the pair itself), is
+    # off-contract.
+    residuals += whole.flat_map do |form|
+      calls = form.scan(/@process\.spawn\s*\(([^)]*)/).map(&:first)
+      form.gsub(/@process\.spawn\s*\([^)]*/, "").scan(/@process\.spawn/) +
+        calls.reject do |args|
+          args.match?(ADAPTER_SPAWN_PAIR) && args.match?(ADAPTER_SPAWN_ARGS)
+        end
+    end
+    residuals.uniq
   end
 
   def adapter_primitives_in_contract?(text)
@@ -295,6 +326,19 @@ class TestBootstrap < Minitest::Test
       "ENV.key?(name + \"_TOKEN\")",
       "ENV.key?(names[0])",
       "ENV[name] <<= \"injected\"",
+      "@process.spawn(env, \"sh -c ls\")",
+      "@process.spawn(env, prog)",
+      "@process.spawn(env, [prog, other])",
+      "@process.spawn \"ls\"",
+      "@process.spawn(env, \"sh -c ls [x, x]\")",
+      "@process.spawn(env, \"cmd\", [prog, prog])",
+      "@process.spawn(env, %[x, x])",
+      "@process.spawn(env, ?x, [prog, prog])",
+      "@process.spawn(env, <<~ARG, [prog, prog])\nls\nARG",
+      "@process.spawn(env, cmd || [prog, prog])",
+      "ENV[other_name]",
+      "ENV[(other_name)]",
+      "ENV.key?(key)",
       "@process = Process",
       "helper = Kernel",
       "p = ::Process",

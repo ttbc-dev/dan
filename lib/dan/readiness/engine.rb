@@ -411,16 +411,20 @@ module Dan
         end
 
         # Host-supplied external metadata gets the same bound-cost gate
-        # as the response: the byte/depth bound is measured before full
-        # schema validation, so a host cannot force unbounded validation
-        # or copy work on an oversized or over-deep payload. The external
-        # embeds the response for the selection record, so the bound is
-        # the declared limit on top of the already-measured response size
-        # — response bytes are not charged against the limit twice. An
-        # unserializable or over-deep value is malformed metadata; an
-        # over-limit one is too large.
+        # as the response: the byte/depth bound is measured before the
+        # echo comparison and full schema validation, so the echo and
+        # validation only ever run on a bound-checked structure. The
+        # external embeds the response
+        # for the selection record — the same echo contract as
+        # request_id/rule above — so external["response"] must equal the
+        # validated response. That makes the bound exact: the declared
+        # limit on top of the already-measured response size, with
+        # response bytes not charged against the limit twice. A
+        # mismatched, unserializable or over-deep value is malformed
+        # metadata; an over-limit one is too large.
         external = observation.external
         unless external.nil?
+          return unknown_outcome(entry, "malformed_rule_metadata") unless external.is_a?(Hash)
           begin
             external_size = Schema::CanonicalJson.bounded_size(external, limits.max_response_bytes + size, Schema::Validator::MAX_DEPTH)
           rescue Schema::Error
@@ -428,6 +432,7 @@ module Dan
           end
           return unknown_outcome(entry, "malformed_rule_metadata") if external_size == :too_deep
           return unknown_outcome(entry, "metadata_too_large") if external_size > limits.max_response_bytes + size
+          return unknown_outcome(entry, "malformed_rule_metadata") unless external["response"] == response
           return unknown_outcome(entry, "malformed_rule_metadata") unless Schema.check_ref(EXTERNAL_REF, external).empty?
         end
 

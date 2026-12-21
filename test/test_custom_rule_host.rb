@@ -450,6 +450,23 @@ class TestCustomRuleHost < Minitest::Test
     assert_operator process.elapsed, :<=, 0.5
   end
 
+  # A failed exchange runs its bounded TERM→KILL cleanup exactly once:
+  # the ensure's defensive abort fires only on an exceptional exit, so a
+  # normal failure return does not start a second grace sequence (the
+  # exchange would otherwise take ~4 grace periods, not the documented
+  # 2 — counted directly as signals sent to the group).
+  def test_failed_cleanup_does_not_double_abort_grace
+    process = VirtualClockProcess.new
+    reg = registration(script_name: "echo_rule.rb", limit_overrides: { max_wall_ms: 50 })
+    request = build_request(reg, entry)
+
+    result = host([reg], process: process).observe(request)
+
+    assert_nil result.response
+    assert_equal 1, process.signals["TERM"]
+    assert_equal 1, process.signals["KILL"]
+  end
+
   # An unexpected collaborator error on the cleanup path must not skip
   # close_all(ios): fds are released even when the liveness probe itself
   # raises something other than SystemCallError/IOError.
@@ -469,21 +486,31 @@ class TestCustomRuleHost < Minitest::Test
     Dir.children("/dev/fd").size if File.directory?("/dev/fd")
   end
 
-  # A process collaborator with a virtual monotonic clock (+10 ms per
-  # read): the group never dies and the child never reaps, exercising
-  # the abort_group escalation bound without real wall-clock waits.
+  # Process collaborator with a virtual monotonic clock (+10 ms per
+  # read): the spawned "child" is a fake pid that never reaps and the
+  # process group never dies (kill(0) keeps reporting it alive) —
+  # exercising the abort_group escalation bound and the observe cleanup
+  # sequence count without real wall-clock waits. Real signals sent to
+  # the group are counted so tests can assert exactly one TERM→KILL
+  # escalation ran.
   class VirtualClockProcess
-    attr_reader :elapsed
+    attr_reader :elapsed, :signals
 
     def initialize
       @elapsed = 0.0
+      @signals = Hash.new(0)
     end
 
     def clock_gettime(_clock_id)
       @elapsed += 0.01
     end
 
-    def kill(_signal, _target)
+    def spawn(_env, *_args, **_opts)
+      12_345
+    end
+
+    def kill(signal, _target)
+      @signals[signal] += 1 unless signal == 0
       1
     end
 

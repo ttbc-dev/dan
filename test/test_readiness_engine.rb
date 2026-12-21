@@ -544,16 +544,19 @@ class TestReadinessEngine < Minitest::Test
     assert_equal({ "exception" => "RuntimeError" }, raising.rules.first.evidence)
 
     # Valid external metadata is retained and frozen.
-    external = {
-      "executable" => { "id" => "host", "version" => 1 },
-      "argv_digest" => "b" * 64,
-      "input_digest" => "c" * 64,
-      "response" => { "result" => "PASS" },
-      "observation" => { "duration_ms" => 12 }
-    }
-    hosted = evaluate_with.call(StubHost.new { |req| Observation.new(response: response_for(req), external: external) })
+    recorded = nil
+    hosted = evaluate_with.call(StubHost.new do |req|
+      recorded = {
+        "executable" => { "id" => "host", "version" => 1 },
+        "argv_digest" => "b" * 64,
+        "input_digest" => "c" * 64,
+        "response" => response_for(req),
+        "observation" => { "duration_ms" => 12 }
+      }
+      Observation.new(response: response_for(req), external: recorded)
+    end)
     assert_equal :ready, hosted.outcome
-    assert_equal external, hosted.rules.first.external
+    assert_equal recorded, hosted.rules.first.external
     assert_predicate hosted.rules.first.external, :frozen?
     assert_empty Dan::Schema.check_ref("dan.selection-record/v1#/$defs/externalExecution", hosted.rules.first.external)
   end
@@ -624,21 +627,25 @@ class TestReadinessEngine < Minitest::Test
       )
     end
 
-    valid_external = {
-      "executable" => { "id" => "host", "version" => 1 },
-      "argv_digest" => "b" * 64,
-      "input_digest" => "c" * 64,
-      "response" => { "result" => "PASS" },
-      "observation" => { "duration_ms" => 12 }
-    }
+    external_for = lambda do |req|
+      {
+        "executable" => { "id" => "host", "version" => 1 },
+        "argv_digest" => "b" * 64,
+        "input_digest" => "c" * 64,
+        "response" => response_for(req),
+        "observation" => { "duration_ms" => 12 }
+      }
+    end
 
     # An external larger than the declared response bound is rejected at
     # bound cost — the host cannot force full schema validation on an
     # arbitrarily large payload (the same guarantee the response path
     # gets from its upfront bounded_size measurement).
-    oversized = valid_external.merge("observation" => { "blob" => "x" * 70_000 })
     outcome = evaluate_with.call(
-      StubHost.new { |req| Observation.new(response: response_for(req), external: oversized) }
+      StubHost.new do |req|
+        oversized = external_for.call(req).merge("observation" => { "blob" => "x" * 70_000 })
+        Observation.new(response: response_for(req), external: oversized)
+      end
     ).rules.first
     assert_equal :unknown, outcome.result
     assert_equal "metadata_too_large", outcome.reason_code
@@ -646,10 +653,14 @@ class TestReadinessEngine < Minitest::Test
 
     # An over-deep external is malformed metadata, matching the
     # response path's :too_deep handling.
-    deep = valid_external
-    (Dan::Schema::Validator::MAX_DEPTH + 2).times { deep = { "n" => deep } }
     outcome = evaluate_with.call(
-      StubHost.new { |req| Observation.new(response: response_for(req), external: deep) }
+      StubHost.new do |req|
+        deep = external_for.call(req)
+        (Dan::Schema::Validator::MAX_DEPTH + 2).times do
+          deep["observation"] = { "n" => deep["observation"] }
+        end
+        Observation.new(response: response_for(req), external: deep)
+      end
     ).rules.first
     assert_equal :unknown, outcome.result
     assert_equal "malformed_rule_metadata", outcome.reason_code
@@ -661,49 +672,90 @@ class TestReadinessEngine < Minitest::Test
     assert_equal :unknown, outcome.result
     assert_equal "malformed_rule_metadata", outcome.reason_code
 
+    # A "response" member carrying a deeply nested key is rejected at
+    # bound cost as well — the bound is measured before the echo
+    # comparison, so ==/schema work only ever runs on a bound-checked
+    # structure.
+    outcome = evaluate_with.call(
+      StubHost.new do |req|
+        deep_key = "x"
+        50_000.times { deep_key = [deep_key] }
+        forged = {}.compare_by_identity
+        forged[deep_key] = 1
+        response_for(req).keys[1..].each { |key| forged[key] = 1 }
+        forged_external = external_for.call(req).merge("response" => forged)
+        Observation.new(response: response_for(req), external: forged_external)
+      end
+    ).rules.first
+    assert_equal :unknown, outcome.result
+    assert_equal "malformed_rule_metadata", outcome.reason_code
+
     # A conforming external within the bound is still recorded.
+    recorded = nil
     hosted = evaluate_with.call(
-      StubHost.new { |req| Observation.new(response: response_for(req), external: valid_external) }
+      StubHost.new do |req|
+        recorded = external_for.call(req)
+        Observation.new(response: response_for(req), external: recorded)
+      end
     )
     assert_equal :ready, hosted.outcome
-    assert_equal valid_external, hosted.rules.first.external
+    assert_equal recorded, hosted.rules.first.external
   end
 
-  # The external object embeds the response for the selection record;
-  # response bytes are bounded once, so a response that fits the
-  # declared cap is not rejected just because the wrapper carrying it
-  # (plus its metadata) is larger than the cap. Metadata itself is
-  # still bounded by the same limit.
+  # The external object embeds the validated response for the selection
+  # record (the same echo contract as request_id/rule): response bytes
+  # are bounded once, so a response that fits the declared cap is not
+  # rejected just because the wrapper carrying it (plus its metadata)
+  # is larger than the cap. The echo is verified — a response member
+  # that differs from the validated response is malformed metadata —
+  # and the metadata itself is still bounded by the same limit.
   def test_external_response_member_does_not_consume_the_response_cap
     target = issue
     rule = entry(type: "custom/design-approved", version: 1)
     registration = custom_rule(inputs: ["approvals"], max_response_bytes: 600)
     facts = { "approvals" => ["alice"] }
-    evaluate_with = lambda do |external|
-      host = StubHost.new { |req| Observation.new(response: response_for(req), external: external) }
+    external_for = lambda do |req, observation:|
+      {
+        "executable" => { "id" => "host", "version" => 1 },
+        "argv_digest" => "b" * 64,
+        "input_digest" => "c" * 64,
+        "response" => response_for(req),
+        "observation" => observation
+      }
+    end
+    evaluate_with = lambda do |builder|
+      host = StubHost.new do |req|
+        Observation.new(response: response_for(req), external: builder.call(req))
+      end
       Engine.evaluate(
         target, readiness_policy([rule]), custom_rules: [registration],
         facts: facts, rule_host: host
       )
     end
 
-    external = {
-      "executable" => { "id" => "host", "version" => 1 },
-      "argv_digest" => "b" * 64,
-      "input_digest" => "c" * 64,
-      "response" => { "result" => "PASS" },
-      "observation" => { "duration_ms" => 12, "note" => "n" * 400 }
-    }
-
     # external exceeds the 600-byte cap only because it carries the
     # already-bounded response — recorded, not metadata_too_large.
-    assessment = evaluate_with.call(external)
+    recorded = nil
+    assessment = evaluate_with.call(lambda do |req|
+      recorded = external_for.call(req, observation: { "duration_ms" => 12, "note" => "n" * 150 })
+    end)
     assert_equal :ready, assessment.outcome
-    assert_equal external, assessment.rules.first.external
+    assert_equal recorded, assessment.rules.first.external
+
+    # A response member that does not echo the validated response is
+    # malformed metadata — the metadata bound cannot be stretched by a
+    # substituted or oversized embedded response.
+    assessment = evaluate_with.call(lambda do |req|
+      external_for.call(req, observation: { "duration_ms" => 12 })
+        .merge("response" => { "result" => "PASS" })
+    end)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_metadata", assessment.rules.first.reason_code
 
     # Metadata beyond the response cap is still rejected.
-    oversized = external.merge("observation" => { "blob" => "x" * 2000 })
-    assessment = evaluate_with.call(oversized)
+    assessment = evaluate_with.call(lambda do |req|
+      external_for.call(req, observation: { "blob" => "x" * 2000 })
+    end)
     assert_equal :unknown, assessment.outcome
     assert_equal "metadata_too_large", assessment.rules.first.reason_code
   end

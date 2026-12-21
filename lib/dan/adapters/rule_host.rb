@@ -246,10 +246,12 @@ module Dan
           }
           [response, observation]
         ensure
-          # Defense in depth: if an unexpected exception escapes the
-          # exchange after spawn, never leave a live process group behind.
+          # Defense in depth: only when an unexpected exception escapes
+          # the exchange ($! set) — a normal failure return already ran
+          # its single bounded TERM→KILL sequence through abort_and_fail,
+          # and re-running it here would double the documented grace.
           begin
-            abort_group(pid) if !pid.nil? && group_alive?(pid)
+            abort_group(pid) if !pid.nil? && !$!.nil? && group_alive?(pid)
           rescue StandardError
             nil
           end
