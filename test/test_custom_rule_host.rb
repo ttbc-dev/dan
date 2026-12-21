@@ -412,6 +412,107 @@ class TestCustomRuleHost < Minitest::Test
     assert gone, "child survived an exception escaping the exchange"
   end
 
+  # A pipe creation failure partway through the exchange still returns a
+  # fail-closed Observation and leaks no file descriptors: every opened
+  # pipe is tracked and closed by the ensure.
+  def test_pipe_failure_leaks_no_fds
+    reg = registration(script_name: "echo_rule.rb")
+    request = build_request(reg, entry)
+    calls = 0
+    original = IO.method(:pipe)
+    before = open_fd_count
+    result = nil
+    IO.stub(:pipe, ->(*args, **kwargs) {
+      calls += 1
+      raise Errno::EMFILE, "injected pipe failure" if calls > 1
+
+      original.call(*args, **kwargs)
+    }) do
+      result = host([reg]).observe(request)
+    end
+
+    assert_nil result.response
+    assert_equal before, open_fd_count unless before.nil?
+  end
+
+  # The TERM→KILL escalation and the post-KILL verification each share
+  # one bounded KILL_GRACE_MS deadline: a group that ignores TERM and
+  # never reaps takes about two grace periods in virtual time, not four.
+  def test_abort_group_grace_is_bounded_per_phase
+    process = VirtualClockProcess.new
+    host_instance = host([registration(script_name: "echo_rule.rb")], process: process)
+    result = host_instance.send(:abort_group, 12_345)
+
+    assert_equal :unverified, result
+    assert_operator process.elapsed, :<=, 0.5
+  end
+
+  # An unexpected collaborator error on the cleanup path must not skip
+  # close_all(ios): fds are released even when the liveness probe itself
+  # raises something other than SystemCallError/IOError.
+  def test_cleanup_exception_still_closes_fds
+    process = RaisingKillProcess.new
+    reg = registration(script_name: "echo_rule.rb")
+    request = build_request(reg, entry)
+    before = open_fd_count
+    assert_raises(RuntimeError) do
+      host([reg], process: process).observe(request)
+    end
+
+    assert_equal before, open_fd_count unless before.nil?
+  end
+
+  def open_fd_count
+    Dir.children("/dev/fd").size if File.directory?("/dev/fd")
+  end
+
+  # A process collaborator with a virtual monotonic clock (+10 ms per
+  # read): the group never dies and the child never reaps, exercising
+  # the abort_group escalation bound without real wall-clock waits.
+  class VirtualClockProcess
+    attr_reader :elapsed
+
+    def initialize
+      @elapsed = 0.0
+    end
+
+    def clock_gettime(_clock_id)
+      @elapsed += 0.01
+    end
+
+    def kill(_signal, _target)
+      1
+    end
+
+    def waitpid2(_pid, _flags)
+      nil
+    end
+  end
+
+  # Process collaborator that returns a fake pid after closing the
+  # redirected write ends (so stream reads see EOF immediately) and whose
+  # kill raises an unexpected error on the group-alive probe — used to
+  # prove ensure cleanup never leaks fds.
+  class RaisingKillProcess
+    def clock_gettime(clock_id)
+      Process.clock_gettime(clock_id)
+    end
+
+    def spawn(_env, *_args, **opts)
+      opts[:out].close
+      opts[:err].close
+      12_345
+    end
+
+    def kill(_signal, _target)
+      raise "injected collaborator failure"
+    end
+
+    def waitpid2(_pid, _flags)
+      [12_345, nil]
+    end
+  end
+
   # INV-009: one host instance serves repeated observations with no
   # shared mutable state between calls.
   def test_host_instance_state_isolation
@@ -454,6 +555,23 @@ class TestCustomRuleHost < Minitest::Test
       env_allowlist: [], inputs: nil, limits: limits
     )
     assert_raises(ArgumentError) { host([nil_inputs]) }
+    invalid_env_names = [
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["FOO=bar"], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["A\0B"], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: [""], inputs: [], limits: limits
+      )
+    ]
+    invalid_env_names.each do |reg|
+      assert_raises(ArgumentError) { host([reg]) }
+    end
   end
 
   # A process collaborator that raises on the first waitpid2 call (before

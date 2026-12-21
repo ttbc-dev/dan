@@ -99,6 +99,7 @@ module Dan
       # mutated nor frozen.
       def freeze_registration(registration)
         validate_names!(registration.env_allowlist, "env_allowlist")
+        validate_env_names!(registration.env_allowlist)
         validate_names!(registration.inputs, "inputs")
         Policy::CustomRule.new(
           id: frozen_scalar(registration.id),
@@ -127,6 +128,15 @@ module Dan
         return if names.is_a?(Array) && names.all? { |name| name.is_a?(String) }
 
         raise ArgumentError, "registration " + field + " must be an Array of Strings"
+      end
+
+      # env_allowlist entries are environment variable names: non-empty
+      # and free of `=` and NUL bytes. A name that makes ENV.key? raise
+      # must fail at registration, not mid-exchange after pipes open.
+      def validate_env_names!(names)
+        return if names.all? { |name| name.match?(/\A[^=\x00]+\z/) }
+
+        raise ArgumentError, "registration env_allowlist must contain valid environment variable names"
       end
 
       # dup + freeze for scalar members: already-frozen values pass
@@ -178,12 +188,16 @@ module Dan
       # cleaned up and reaped before returning.
       def exchange(registration, payload, limits, budget_ms)
         deadline = monotonic_now + budget_ms / 1000.0
-        stdin_r, stdin_w = IO.pipe
-        stdout_r, stdout_w = IO.pipe
-        stderr_r, stderr_w = IO.pipe
         environment, denied = child_environment(registration.env_allowlist)
+        ios = []
         pid = nil
         begin
+          stdin_r, stdin_w = IO.pipe
+          ios.push(stdin_r, stdin_w)
+          stdout_r, stdout_w = IO.pipe
+          ios.push(stdout_r, stdout_w)
+          stderr_r, stderr_w = IO.pipe
+          ios.push(stderr_r, stderr_w)
           pid = spawn_child(registration.argv, environment, stdin_r, stdout_w, stderr_w)
           return nil if pid.nil?
 
@@ -224,14 +238,12 @@ module Dan
         ensure
           # Defense in depth: if an unexpected exception escapes the
           # exchange after spawn, never leave a live process group behind.
-          if !pid.nil? && group_alive?(pid)
-            begin
-              abort_group(pid)
-            rescue SystemCallError, IOError
-              nil
-            end
+          begin
+            abort_group(pid) if !pid.nil? && group_alive?(pid)
+          rescue StandardError
+            nil
           end
-          close_all([stdin_r, stdin_w, stdout_r, stdout_w, stderr_r, stderr_w])
+          close_all(ios)
         end
       end
 
@@ -354,15 +366,20 @@ module Dan
       end
 
       # TERM then KILL escalation on the process group, child reaping, and
-      # ESRCH cleanup verification.
+      # ESRCH cleanup verification. Each phase shares one bounded
+      # deadline, so the reap and group-gone waits together never exceed
+      # the documented KILL_GRACE_MS grace before escalation — and never
+      # again after it.
       def abort_group(pid)
         signal_group(pid, "TERM")
-        reaped = reap_child(pid, KILL_GRACE_MS)
-        gone = wait_group_gone(pid, KILL_GRACE_MS)
+        deadline = monotonic_now + KILL_GRACE_MS / 1000.0
+        reaped = reap_child(pid, deadline)
+        gone = wait_group_gone(pid, deadline)
         unless reaped && gone
           signal_group(pid, "KILL")
-          reaped = reap_child(pid, KILL_GRACE_MS) unless reaped
-          gone = wait_group_gone(pid, KILL_GRACE_MS) unless gone
+          deadline = monotonic_now + KILL_GRACE_MS / 1000.0
+          reaped = reap_child(pid, deadline) unless reaped
+          gone = wait_group_gone(pid, deadline) unless gone
         end
         reaped && gone ? :verified : :unverified
       end
@@ -374,8 +391,7 @@ module Dan
         nil
       end
 
-      def reap_child(pid, grace_ms)
-        deadline = monotonic_now + grace_ms / 1000.0
+      def reap_child(pid, deadline)
         loop do
           begin
             waited = @process.waitpid2(pid, Process::WNOHANG)
@@ -389,8 +405,7 @@ module Dan
         end
       end
 
-      def wait_group_gone(pid, grace_ms)
-        deadline = monotonic_now + grace_ms / 1000.0
+      def wait_group_gone(pid, deadline)
         loop do
           return true unless group_alive?(pid)
           return false if monotonic_now >= deadline

@@ -411,20 +411,23 @@ module Dan
         end
 
         # Host-supplied external metadata gets the same bound-cost gate
-        # as the response: the byte/depth bound is measured at the
-        # declared response limit before full schema validation, so a
-        # host cannot force unbounded validation or copy work on an
-        # oversized or over-deep payload. An unserializable or over-deep
-        # value is malformed metadata; an over-limit one is too large.
+        # as the response: the byte/depth bound is measured before full
+        # schema validation, so a host cannot force unbounded validation
+        # or copy work on an oversized or over-deep payload. The external
+        # embeds the response for the selection record, so the bound is
+        # the declared limit on top of the already-measured response size
+        # — response bytes are not charged against the limit twice. An
+        # unserializable or over-deep value is malformed metadata; an
+        # over-limit one is too large.
         external = observation.external
         unless external.nil?
           begin
-            external_size = Schema::CanonicalJson.bounded_size(external, limits.max_response_bytes, Schema::Validator::MAX_DEPTH)
+            external_size = Schema::CanonicalJson.bounded_size(external, limits.max_response_bytes + size, Schema::Validator::MAX_DEPTH)
           rescue Schema::Error
             return unknown_outcome(entry, "malformed_rule_metadata")
           end
           return unknown_outcome(entry, "malformed_rule_metadata") if external_size == :too_deep
-          return unknown_outcome(entry, "metadata_too_large") if external_size > limits.max_response_bytes
+          return unknown_outcome(entry, "metadata_too_large") if external_size > limits.max_response_bytes + size
           return unknown_outcome(entry, "malformed_rule_metadata") unless Schema.check_ref(EXTERNAL_REF, external).empty?
         end
 

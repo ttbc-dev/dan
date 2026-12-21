@@ -669,6 +669,45 @@ class TestReadinessEngine < Minitest::Test
     assert_equal valid_external, hosted.rules.first.external
   end
 
+  # The external object embeds the response for the selection record;
+  # response bytes are bounded once, so a response that fits the
+  # declared cap is not rejected just because the wrapper carrying it
+  # (plus its metadata) is larger than the cap. Metadata itself is
+  # still bounded by the same limit.
+  def test_external_response_member_does_not_consume_the_response_cap
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1)
+    registration = custom_rule(inputs: ["approvals"], max_response_bytes: 600)
+    facts = { "approvals" => ["alice"] }
+    evaluate_with = lambda do |external|
+      host = StubHost.new { |req| Observation.new(response: response_for(req), external: external) }
+      Engine.evaluate(
+        target, readiness_policy([rule]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+    end
+
+    external = {
+      "executable" => { "id" => "host", "version" => 1 },
+      "argv_digest" => "b" * 64,
+      "input_digest" => "c" * 64,
+      "response" => { "result" => "PASS" },
+      "observation" => { "duration_ms" => 12, "note" => "n" * 400 }
+    }
+
+    # external exceeds the 600-byte cap only because it carries the
+    # already-bounded response — recorded, not metadata_too_large.
+    assessment = evaluate_with.call(external)
+    assert_equal :ready, assessment.outcome
+    assert_equal external, assessment.rules.first.external
+
+    # Metadata beyond the response cap is still rejected.
+    oversized = external.merge("observation" => { "blob" => "x" * 2000 })
+    assessment = evaluate_with.call(oversized)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "metadata_too_large", assessment.rules.first.reason_code
+  end
+
   def test_outcome_config_is_copied_and_frozen
     target = issue
     params = { "artifact" => "design.md", "window" => { "days" => 7 } }

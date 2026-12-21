@@ -60,7 +60,7 @@ class TestBootstrap < Minitest::Test
   # other access form (`to_h`, `each`, `clone`, `fetch`, …) stay
   # forbidden.
   ADAPTER_ENV_ALLOWED =
-    /ENV(?:\.key\?\(\s*[a-zA-Z_@$]|\[(?=\s*(?:[a-zA-Z_@$][\w@$]*|\(\s*[a-zA-Z_@$][\w@$]*\s*\))\s*\]))/
+    /ENV(?:\.key\?\(\s*[a-zA-Z_@$][\w@$]*\s*\)|\[(?=\s*(?:[a-zA-Z_@$][\w@$]*|\(\s*[a-zA-Z_@$][\w@$]*\s*\))\s*\]))/
 
   # Process and Kernel may never appear as call receivers inside the
   # adapter boundary: constants (`Process::CLOCK_MONOTONIC`) stay
@@ -291,6 +291,9 @@ class TestBootstrap < Minitest::Test
       "ENV[(name + \"lit\")]",
       "ENV[a[0]]",
       "ENV.key?(\"GH_TOKEN\")",
+      "ENV.key?(name.upcase)",
+      "ENV.key?(name + \"_TOKEN\")",
+      "ENV.key?(names[0])",
       "ENV[name] <<= \"injected\"",
       "@process = Process",
       "helper = Kernel",
@@ -320,6 +323,7 @@ class TestBootstrap < Minitest::Test
       "@process.waitpid2(pid, Process::WNOHANG)",
       "ENV[name]",
       "ENV.key?(name)",
+      "ENV.key?( name )",
       "environment[name] = ENV[name]",
       "ENV[(name)]",
       "ENV[ name ]",
