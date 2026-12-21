@@ -184,7 +184,29 @@ module Dan
               )
             end
           end
+          check_recorded_params!(rule, path)
         end
+      end
+
+      # ruleEntry bounds params' size and property count only; the
+      # recorded outcome config must satisfy the tighter boundedJson
+      # contract (bounded scalars and containers). A params value legal
+      # here but illegal there would load and then deterministically
+      # evaluate to UNKNOWN/malformed_rule_config on every issue — an
+      # invalid configuration, so it is rejected like every other
+      # semantic param violation. The engine keeps the same check for
+      # injected policies that never pass through this loader.
+      def check_recorded_params!(rule, path)
+        violations = Schema.check_ref(Dan::Readiness::Engine::OUTCOME_CONFIG_REF, rule.params)
+        return if violations.empty?
+
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: path + ["params"],
+            code: "rule params exceed the recorded config bound",
+            detail: violations.map(&:code)
+          )
+        )
       end
 
       def check_builtin!(rule, path)

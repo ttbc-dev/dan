@@ -134,6 +134,44 @@ class TestPolicyLoader < Minitest::Test
     assert_includes error.violations.map(&:code), "missing required rule param"
   end
 
+  def test_rule_params_must_fit_the_recorded_contract
+    # ruleEntry.params bounds only top-level size/property count; the
+    # recorded outcome config must satisfy the tighter boundedJson
+    # contract (scalar strings <=1024 chars, <=256 array items/object
+    # props). A config violating it loads yet deterministically
+    # evaluates to UNKNOWN/malformed_rule_config — reject at load.
+    data = fixture("valid-minimal.json")
+    data["repository_policy"]["readiness"] = {
+      "rules" => [
+        {
+          "type" => "builtin/required_section",
+          "version" => 1,
+          "params" => { "section" => "x" * 2000 },
+          "when" => nil
+        }
+      ],
+      "allow_empty" => false
+    }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
+    assert_includes error.violations.map(&:code), "rule params exceed the recorded config bound"
+    violation = error.violations.find { |v| v.code == "rule params exceed the recorded config bound" }
+    assert_equal ["repository_policy", "readiness", "rules", 0, "params"], violation.path
+    assert_includes violation.detail, "longer than maximum length"
+
+    # Custom rules have no registry param contract — the recorded bound
+    # is the only param shape check, so it applies there too.
+    data = fixture("valid-full.json")
+    data["repository_policy"]["readiness"]["rules"][3]["params"] = { "blob" => "x" * 2000 }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
+    assert_includes error.violations.map(&:code), "rule params exceed the recorded config bound"
+
+    # An over-bounded container inside params is rejected the same way.
+    data = fixture("valid-full.json")
+    data["repository_policy"]["readiness"]["rules"][3]["params"] = { "items" => Array.new(300, "a") }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
+    assert_includes error.violations.map(&:code), "rule params exceed the recorded config bound"
+  end
+
   def test_rule_with_unknown_param_rejected
     data = fixture("valid-minimal.json")
     data["repository_policy"]["readiness"] = {
