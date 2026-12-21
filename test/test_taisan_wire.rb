@@ -321,6 +321,14 @@ class TestTaisanWire < Minitest::Test
     assert_nil wire.epoch_seconds("2026-12-19T00:00:00+09:00")
     assert_nil wire.epoch_seconds("2026-13-19T00:00:00Z")
     assert_nil wire.epoch_seconds("2026-12-19T25:00:00Z")
+
+    # FIND-001: impossible calendar dates and pre-1970 instants are
+    # unparseable (nil), never a fabricated or schema-invalid epoch.
+    assert_nil wire.epoch_seconds("2026-02-30T00:00:00Z")
+    assert_nil wire.epoch_seconds("2025-02-29T00:00:00Z")
+    assert_nil wire.epoch_seconds("2026-04-31T00:00:00Z")
+    assert_nil wire.epoch_seconds("1969-12-31T23:59:59Z")
+    assert_nil wire.epoch_seconds("0001-01-01T00:00:00Z")
   end
 
   # INV-008: failure response discipline.
@@ -360,7 +368,7 @@ class TestTaisanWire < Minitest::Test
                  JSON.parse(JSON.generate(wire.failure_response(request_id: "req-001", code: "invalid_request")))
   end
 
-  # INV-006: success responses never exceed max_candidates.
+  # INV-005, INV-007: success responses never exceed max_candidates.
   def test_success_response_bounds
     candidate = fixture("success-response.json")["candidates"].first
     request_one = request.merge("max_candidates" => 1)

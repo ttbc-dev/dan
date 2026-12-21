@@ -10,9 +10,11 @@ module Dan
   module Taisan
     # Pure Dan -> Taisan Selector Protocol v1 wire mapping
     # (docs/taisan-wire-mapping-v1.md). No network, process, environment,
-    # clock or filesystem access: request/response framing and stdio
-    # belong to the selector executable (issue #18). Wire shapes follow
-    # the pinned Taisan schema (schemas/taisan.selector-protocol.v1.schema.json).
+    # clock access or direct filesystem I/O: the only file reads are the
+    # frozen schema documents loaded through Dan::Schema and the stdlib
+    # digest lazy require. Request/response framing and stdio belong to
+    # the selector executable (issue #18). Wire shapes follow the pinned
+    # Taisan schema (schemas/taisan.selector-protocol.v1.schema.json).
     module Wire
       PROTOCOL_VERSION = "1"
       CAPABILITIES = ["grouped_sources_v1"].freeze
@@ -388,6 +390,10 @@ module Dan
 
       # Pure civil-date to Unix seconds conversion (Howard Hinnant's
       # days_from_civil); fractional seconds are truncated. No clock read.
+      # Impossible calendar dates (e.g. February 30, non-leap February
+      # 29) and pre-1970 instants (negative seconds, which the pinned
+      # Taisan schema rejects because fetched_unix_seconds has minimum 0)
+      # are unparseable and yield nil, never a fabricated value.
       def epoch_seconds(value)
         return nil unless value.is_a?(String)
 
@@ -401,9 +407,23 @@ module Dan
         minute = matched[5].to_i
         second = matched[6].to_i
         return nil if hour > 23 || minute > 59 || second > 59
-        return nil if month < 1 || month > 12 || day < 1 || day > 31
+        return nil if month < 1 || month > 12
+        return nil if day < 1 || day > days_in_month(year, month)
 
-        days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second
+        seconds = days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second
+        return nil if seconds.negative?
+
+        seconds
+      end
+
+      def days_in_month(year, month)
+        case month
+        when 1, 3, 5, 7, 8, 10, 12 then 31
+        when 4, 6, 9, 11 then 30
+        else
+          leap = (year % 4).zero? && (!(year % 100).zero? || (year % 400).zero?)
+          leap ? 29 : 28
+        end
       end
 
       def days_from_civil(year, month, day)

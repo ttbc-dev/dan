@@ -96,12 +96,25 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 | `task.verification_argv` | exact copy of the request's ordered argv |
 | `required_permissions` | sorted distinct by UTF-8 bytes, equal to the request's permission set (provenance, not a grant) |
 | `provenance.snapshot_cursor` | always `null` (Dan has no source cursor in `dan.snapshot/v1`) |
-| `provenance.fetched_unix_seconds` | epoch seconds of the retained `observed_at` (fraction truncated) computed by pure civil-date arithmetic — no clock read; `null` when absent/unparseable |
+| `provenance.fetched_unix_seconds` | epoch seconds of the retained `observed_at` (fraction truncated) computed by pure civil-date arithmetic — no clock read; `null` when absent, unparseable, an impossible calendar date (e.g. February 30) or pre-1970 (negative seconds, which the pinned schema's `minimum: 0` rejects) |
 
 Candidates keep Dan rank order; the response never exceeds
 `request.max_candidates` (exceeding raises before emission). Combining
 request and default constraints beyond 64 entries — or an intent beyond the
 byte bound — fails with `member_limit` rather than truncating.
+
+## Purity and validation responsibility
+
+`lib/dan/taisan` has no network, process, environment or clock access and no
+direct filesystem I/O. The only file reads are the frozen schema documents
+loaded through `Dan::Schema` (the pinned Taisan schema and
+`dan.selector-policy/v1`) and the stdlib `digest` lazy require.
+
+The wire helpers produce schema-shaped values and validate the request
+against the pinned Taisan schema; validating the complete final response
+against the pinned schema before writing stdout is the executable's
+responsibility (issue #18), and the fixtures here are validated against the
+pinned schema in the test suite.
 
 ## Source binding and digests
 
