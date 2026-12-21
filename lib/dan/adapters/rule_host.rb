@@ -19,6 +19,17 @@ module Dan
       ARGV_DIGEST_PREFIX = "dan.rule-argv/v1:"
       INPUT_DIGEST_PREFIX = "dan.rule-input/v1:"
 
+      # Documented schema ranges for limits members
+      # (docs/custom-rule-host-v1.md): the host rejects a registration
+      # whose limits step outside the contract even when the loader did
+      # not schema-check them.
+      LIMIT_RANGES = {
+        max_request_bytes: 1..16_777_216,
+        max_response_bytes: 1..16_777_216,
+        max_wall_ms: 1..300_000,
+        max_stderr_bytes: 1..1_048_576
+      }.freeze
+
       # Frozen credential denylist: these variables are never forwarded to
       # a child process, even when a registration allowlists them.
       CREDENTIAL_ENV_NAMES = %w[
@@ -34,12 +45,22 @@ module Dan
       def initialize(registrations:, process: Process, deadline_monotonic: nil)
         index = {}
         registrations.each do |registration|
-          unless registration.is_a?(Policy::CustomRule)
+          # instance_of? (not is_a?): a CustomRule subclass could override
+          # member readers and feed different values to validation and to
+          # freeze_registration — a validate→freeze TOCTOU.
+          unless registration.instance_of?(Policy::CustomRule)
             raise ArgumentError, "registrations must be Policy::CustomRule values"
           end
+          validate_identity!(registration)
           validate_argv!(registration.argv)
           frozen = freeze_registration(registration)
-          index[[frozen.id, frozen.version]] = frozen
+          # A repeated (id, version) would silently shadow the earlier
+          # registration in the index; ambiguity fails at construction.
+          key = [frozen.id, frozen.version]
+          if index.key?(key)
+            raise ArgumentError, "duplicate registration id/version"
+          end
+          index[key] = frozen
         end
         @registrations = index.freeze
         @process = process
@@ -111,10 +132,27 @@ module Dan
         ).freeze
       end
 
+      # The registration is indexed by (id, version) — the lookup keys
+      # are wire values (a String rule id, an Integer or String version),
+      # so the stored key members must be exact instances of those
+      # types. A String-subclass id could spoof hash/eql? and shadow or
+      # hijack another registration's index slot.
+      def validate_identity!(registration)
+        id_ok = registration.id.instance_of?(String)
+        version_ok = registration.version.instance_of?(Integer) ||
+                     registration.version.instance_of?(String)
+        return if id_ok && version_ok
+
+        raise ArgumentError, "registration id/version must be plain String/Integer values"
+      end
+
       def validate_argv!(argv)
         # instance_of? (not is_a?): a String subclass could spoof include?
-        # and slip a NUL past validation straight into spawn's ArgumentError.
-        unless argv.is_a?(Array) && !argv.empty? && argv.all? { |part| part.instance_of?(String) }
+        # and slip a NUL past validation straight into spawn's
+        # ArgumentError, and an Array subclass could spoof all?/any?/[]
+        # to pass validation and map to hand freeze_registration a
+        # dishonest copy.
+        unless argv.instance_of?(Array) && !argv.empty? && argv.all? { |part| part.instance_of?(String) }
           raise ArgumentError, "registration argv must be a non-empty Array of Strings"
         end
         # Spawn raises ArgumentError (not SystemCallError) on NUL bytes; a
@@ -133,9 +171,11 @@ module Dan
       # fully owned by the host — nested containers would share leaf
       # objects with the caller.
       def validate_names!(names, field)
-        # Plain Strings only (same instance_of? contract as validate_argv!):
-        # a subclass could spoof match?/include? and bypass validate_env_names!.
-        return if names.is_a?(Array) && names.all? { |name| name.instance_of?(String) }
+        # Plain Array of plain Strings only (same instance_of? contract
+        # as validate_argv!): a subclass could spoof match?/include? to
+        # bypass validate_env_names!, or all?/map to pass a dishonest
+        # snapshot into freeze_registration.
+        return if names.instance_of?(Array) && names.all? { |name| name.instance_of?(String) }
 
         raise ArgumentError, "registration " + field + " must be an Array of Strings"
       end
@@ -164,19 +204,31 @@ module Dan
       end
 
       # The stored limits are a private RuleLimits whose members are
-      # frozen scalars — a non-RuleLimits limits object would flow shared,
-      # mutable members into every observation and is rejected outright.
+      # plain Integers inside the documented schema ranges — a
+      # non-RuleLimits limits object or a spoofed scalar member would
+      # flow shared, mutable or comparison-lying values into every
+      # observation and is rejected outright. instance_of? (not is_a?):
+      # a RuleLimits or Integer subclass could override member readers,
+      # `coerce`, `/`, `<=` or `frozen?` to hand each call a different
+      # value or to disable the bounds the members drive.
       def frozen_limits(limits)
-        unless limits.is_a?(Policy::RuleLimits)
+        unless limits.instance_of?(Policy::RuleLimits)
           raise ArgumentError, "registration limits must be a Policy::RuleLimits"
         end
 
-        Policy::RuleLimits.new(
-          max_request_bytes: frozen_scalar(limits.max_request_bytes),
-          max_response_bytes: frozen_scalar(limits.max_response_bytes),
-          max_wall_ms: frozen_scalar(limits.max_wall_ms),
-          max_stderr_bytes: frozen_scalar(limits.max_stderr_bytes)
-        ).freeze
+        members = {
+          max_request_bytes: limits.max_request_bytes,
+          max_response_bytes: limits.max_response_bytes,
+          max_wall_ms: limits.max_wall_ms,
+          max_stderr_bytes: limits.max_stderr_bytes
+        }
+        members.each do |field, value|
+          unless value.instance_of?(Integer) && LIMIT_RANGES.fetch(field).cover?(value)
+            raise ArgumentError, "registration limits members must be plain Integers within their schema ranges"
+          end
+        end
+
+        Policy::RuleLimits.new(**members).freeze
       end
 
       def monotonic_now

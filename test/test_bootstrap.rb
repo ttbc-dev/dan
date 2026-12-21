@@ -53,30 +53,68 @@ class TestBootstrap < Minitest::Test
 
   # `ENV` may only appear as an allowlisted-name lookup on the
   # allowlist-loop variable `name` itself: `ENV[name]` (optionally
-  # parenthesized) or `ENV.key?(name)`. A literal `name` — not just any
-  # identifier — is required because an arbitrary identifier can hold a
-  # computed or injected key (`secret = "GH_TOKEN"; ENV[secret]`) that
-  # would read a variable outside the allowlist. Every other key form —
-  # literals, composed expressions, other identifiers — and every other
-  # access form (`to_h`, `each`, `clone`, `fetch`, …) stay forbidden.
+  # parenthesized) or `ENV.key?(name)`, and only inside the allowlist
+  # loop `names.each do |name| ... end` (child_environment). A literal
+  # `name` alone does not prove the binding: a reassigned or shadowed
+  # `name` (`name = "GH_TOKEN"; env[name] = ENV[name]`, a def/block
+  # param, a for target, a rescue var or a pattern binding) would read a
+  # variable outside the allowlist. Every other key form — literals,
+  # composed expressions, other identifiers — and every other access form
+  # (`to_h`, `each`, `clone`, `fetch`, …) stay forbidden.
   ADAPTER_ENV_ALLOWED =
     /ENV(?:\.key\?\(\s*name\s*\)|\[(?=\s*(?:name|\(\s*name\s*\))\s*\]))/
 
-  # `@process.spawn` may only appear in the explicit-argv pair form: the
-  # argument region (the text up to the call's own `)`) must carry the
-  # `[x, x]` pair of the same identifier (the `[program, argv0]` pair in
-  # spawn_child) and consist only of contract characters — identifiers,
-  # pair brackets, the splat `*`, `:` symbols and separators. Any other
-  # character is a non-pair form: a quoted/backtick/`%`-literal string
-  # command (`spawn(env, "sh -c …")` PATH-searches or shells out even
-  # when the literal itself embeds `[x, x]`), a heredoc, or a composed
-  # argument (`cmd || [x, x]`). Checked on the joined and normalized
-  # forms (the argument list can span physical lines); `[^)]*` keeps the
-  # match inside the call's own parentheses so a distant `[x, x]`
-  # cannot satisfy it.
-  ADAPTER_SPAWN_PAIR =
-    /\[\s*([a-zA-Z_@$][\w@$]*)\s*,\s*\1\s*\]/
+  # The allowlist loop header is the only legitimate `|name|` binding;
+  # its body ends at the first following `end` at the same indentation
+  # (the repository's uniform two-space style).
+  ADAPTER_ENV_LOOP_HEADER = /\A(\s*)names\.each\s+do\s*\|\s*name\s*\|\s*\z/
+
+  # `name` may never be (re)assigned or rebound inside the allowlist
+  # loop; outside it, a plain assignment to `name` is likewise
+  # off-contract (a `def` parameter in another method is not an
+  # assignment and is allowed).
+  ADAPTER_NAME_ASSIGN = Regexp.union(
+    /\bname\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
+    /\bname\s*,/
+  )
+  ADAPTER_NAME_BINDING = Regexp.union(
+    ADAPTER_NAME_ASSIGN,
+    /\|[^|]*\bname\b[^|]*\|/,
+    /\bfor\s+name\b/,
+    /=>\s*name\b/,
+    /->\s*\(?\s*name\b/,
+    /\bdef\s+\S*\([^)]*\bname\b/,
+    /\bin\s+[\[{][^\]}]*\bname\b/
+  )
+
+  # `@process.spawn` may only appear in the exact contract call: the
+  # positional prefix `environment, [program, program], *arguments,` (the
+  # pair is tied to the `program` local, which must be bound exactly once
+  # to the slash-validated `argv[0]`), followed by exactly the six
+  # keyword arguments — `in: stdin_r`, `out: stdout_w`, `err: stderr_w`,
+  # `pgroup: true`, `unsetenv_others: true`, `close_others: true` (each
+  # key once, no extra positionals or keys, each `true` word-terminated)
+  # — and only contract characters. Any other argument region — a
+  # variable-assigned command pair, omitted or duplicated spawn options,
+  # a string literal command, a heredoc or a composed argument — is
+  # off-contract. Checked on the joined and normalized forms (the
+  # argument list can span physical lines); `[^)]*` keeps the match
+  # inside the call's own parentheses so a distant pair cannot satisfy
+  # it.
+  ADAPTER_SPAWN_PREFIX =
+    /\A\s*environment\s*,\s*\[\s*program\s*,\s*program\s*\]\s*,\s*\*\s*arguments\s*,/
   ADAPTER_SPAWN_ARGS = /\A[\w@$\[\]*:,\s]+\z/
+  ADAPTER_SPAWN_KWARG_KEYS = %w[
+    close_others err in out pgroup unsetenv_others
+  ].freeze
+  ADAPTER_SPAWN_REQUIRED = [
+    /\bin\s*:\s*stdin_r\b/,
+    /\bout\s*:\s*stdout_w\b/,
+    /\berr\s*:\s*stderr_w\b/,
+    /pgroup\s*:\s*true(?!\w)/,
+    /unsetenv_others\s*:\s*true(?!\w)/,
+    /close_others\s*:\s*true(?!\w)/
+  ].freeze
 
   # Process and Kernel may never appear as call receivers inside the
   # adapter boundary: constants (`Process::CLOCK_MONOTONIC`) stay
@@ -101,6 +139,30 @@ class TestBootstrap < Minitest::Test
   ADAPTER_ENV_WRITER =
     /ENV\[[^\n]*?\]\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/
 
+  def adapter_env_loop_ranges(lines)
+    ranges = []
+    lines.each_with_index do |line, idx|
+      matched = ADAPTER_ENV_LOOP_HEADER.match(line)
+      next unless matched
+
+      indent = matched[1].length
+      end_idx = ((idx + 1)...lines.length).find do |j|
+        lines[j].strip == "end" && lines[j][/\A\s*/].length == indent
+      end
+      ranges << (idx..(end_idx || lines.length - 1))
+    end
+    ranges
+  end
+
+  def adapter_spawn_contract?(args)
+    return false unless args.match?(ADAPTER_SPAWN_ARGS) && args.match?(ADAPTER_SPAWN_PREFIX)
+
+    tail = args.sub(ADAPTER_SPAWN_PREFIX, "")
+    ADAPTER_SPAWN_REQUIRED.all? { |req| tail.match?(req) } &&
+      tail.scan(/(\w+)\s*:/).flatten.sort == ADAPTER_SPAWN_KWARG_KEYS &&
+      tail.gsub(/\w+\s*:\s*\w+/, "").gsub(/[\s,]/, "").empty?
+  end
+
   # Forbidden tokens left after the allowed contract forms are stripped.
   # Runs the same scan forms as source_forbidden? — each logical line,
   # the joined text and the normalized source — so a `#` inside a string
@@ -115,18 +177,46 @@ class TestBootstrap < Minitest::Test
         .gsub(ADAPTER_ENV_ALLOWED, "")
       form.scan(ADAPTER_ENV_WRITER) + residual.scan(ADAPTER_PRIMITIVE_PATTERN)
     end
-    # The pair-form argument check needs the whole call, which can span
+    # The spawn argument check needs the whole call, which can span
     # physical lines — applied to the joined and normalized forms. A
-    # `@process.spawn` without parentheses, or whose argument region
-    # lacks the same-identifier pair or carries a non-contract
-    # character (a string literal can smuggle the pair itself), is
-    # off-contract.
+    # `@process.spawn` without parentheses, or whose argument region is
+    # not the exact contract call, is off-contract.
     residuals += whole.flat_map do |form|
       calls = form.scan(/@process\.spawn\s*\(([^)]*)/).map(&:first)
       form.gsub(/@process\.spawn\s*\([^)]*/, "").scan(/@process\.spawn/) +
-        calls.reject do |args|
-          args.match?(ADAPTER_SPAWN_PAIR) && args.match?(ADAPTER_SPAWN_ARGS)
-        end
+        calls.reject { |args| adapter_spawn_contract?(args) }
+    end
+    # The spawn pair is tied to `program`: it must be bound exactly once,
+    # to the slash-validated `argv[0]`, and never rebound.
+    joined = lines.join("\n")
+    if joined.match?(/@process\.spawn/)
+      program_assigns = joined.scan(/\bprogram\s*=(?![=>~])/)
+      unless program_assigns.length == 1 && joined.match?(/^\s*program\s*=\s*argv\[0\]\s*$/)
+        residuals << "program is not bound exactly to argv[0]"
+      end
+    end
+    # ENV lookups are only legitimate inside the allowlist loop, and
+    # inside that loop `name` may take no second binding (assignment,
+    # nested block param, def/lambda param, for target, rescue var or
+    # pattern binding) that would shadow the loop variable.
+    ranges = adapter_env_loop_ranges(lines)
+    lines.each_with_index do |line, idx|
+      next unless line.match?(/\bENV\b/)
+      next if ranges.any? { |range| range.cover?(idx) }
+
+      residuals << line.strip
+    end
+    ranges.each do |range|
+      lines[range].each_with_index do |line, offset|
+        next if offset.zero? # the loop header's own |name| binding
+
+        residuals += line.scan(ADAPTER_NAME_BINDING)
+      end
+    end
+    lines.each_with_index do |line, idx|
+      next if ranges.any? { |range| range.cover?(idx) }
+
+      residuals += line.scan(ADAPTER_NAME_ASSIGN)
     end
     residuals.uniq
   end
@@ -336,6 +426,28 @@ class TestBootstrap < Minitest::Test
       "@process.spawn(env, ?x, [prog, prog])",
       "@process.spawn(env, <<~ARG, [prog, prog])\nls\nARG",
       "@process.spawn(env, cmd || [prog, prog])",
+      "@process.spawn(environment, [cmd, cmd], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = \"sh\"\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true, shell: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, in: other_io, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true_flag, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, @extra, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: r, out: leak_io, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)\nprogram = \"sh\"",
+      "ENV[name]",
+      "ENV.key?(name)",
+      "name = \"GH_TOKEN\"\nenvironment[name] = ENV[name]",
+      "name = \"GH_TOKEN\"\nnames.each do |name|\n  environment[name] = ENV[name]\nend",
+      "names.each do |name|\n  name = \"GH_TOKEN\"\n  ENV[name]\nend",
+      "names.each do |name|\n  name ||= \"GH_TOKEN\"\n  ENV[name]\nend",
+      "names.each do |name|\n  name += \"_TOKEN\"\n  ENV[name]\nend",
+      "def probe(name)\n  ENV[name]\nend",
+      "names.each do |name|\n  ->(name) { ENV[name] }.call(\"GH_TOKEN\")\nend",
+      "names.each do |name|\n  for name in candidates do\n    ENV[name]\n  end\nend",
+      "names.each do |name|\n  candidates.each do |name|\n    ENV[name]\n  end\nend",
+      "names.each do |name|\n  begin\n    ENV[name]\n  rescue => name\n    ENV[name]\n  end\nend",
+      "names.each do |name|\n  case params\n  in {name:}\n    ENV[name]\n  end\nend",
       "ENV[other_name]",
       "ENV[(other_name)]",
       "ENV.key?(key)",
@@ -361,19 +473,15 @@ class TestBootstrap < Minitest::Test
     end
 
     good = [
-      "@process.spawn(env, [prog, prog], *args)",
-      "@process.spawn(\n  env,\n  [prog, prog], *args\n)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process.spawn(\n  environment, [program, program], *arguments,\n  in: stdin_r, out: stdout_w, err: stderr_w,\n  pgroup: true, unsetenv_others: true, close_others: true\n)",
       "@process.clock_gettime(Process::CLOCK_MONOTONIC)",
       "@process.waitpid2(pid, Process::WNOHANG)",
-      "ENV[name]",
-      "ENV.key?(name)",
-      "ENV.key?( name )",
-      "environment[name] = ENV[name]",
-      "ENV[(name)]",
-      "ENV[ name ]",
-      "ENV[name] == \"expected\"",
-      "ENV[name] <= limit",
-      "ENV[name] === pattern",
+      "names.each do |name|\n  environment[name] = ENV[name]\nend",
+      "names.each do |name|\n  if credential_name?(name)\n    denied << name\n  elsif ENV.key?(name)\n    environment[name] = ENV[name]\n  end\nend",
+      "names.each do |name|\n  environment[name] = ENV[(name)]\nend",
+      "names.each do |name|\n  environment[name] = ENV[ name ]\nend",
+      "names.each do |name|\n  environment[name] = ENV[name]\n  ENV[name] == \"expected\"\nend",
       "@process.kill(\"TERM\", -pid)",
       "pid = spawn_child(argv, environment, r, w, e)"
     ]

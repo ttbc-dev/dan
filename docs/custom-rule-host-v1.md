@@ -39,7 +39,17 @@ custom_rules:
 
 `RuleHost.new(registrations:, process: Process, deadline_monotonic: nil)`:
 
-- `registrations` — `Policy::CustomRule` values; indexed by `(id, version)`.
+- `registrations` — `Policy::CustomRule` values; indexed by `(id, version)`
+  (a repeated `(id, version)` pair is rejected at construction).
+  Every registration boundary is an exact-class contract (`instance_of?`,
+  not `is_a?`): the registration is a plain `Policy::CustomRule`, `argv` /
+  `env_allowlist` / `inputs` are plain `Array`s of plain `String`s, `limits`
+  is a plain `Policy::RuleLimits`, `id` is a plain `String` and `version` a
+  plain `Integer` or `String`. The `limits` members are plain `Integer`s
+  inside the schema ranges above. Subclasses are rejected at construction —
+  an overridden member reader or container/scalar method (`all?`/`map`/`[]`/
+  `eql?`/`hash`/`coerce`/`<=`/`frozen?`) could otherwise pass validation
+  while storing or reporting different values.
 - `process` — collaborator exposing `spawn` / `kill` / `waitpid2` /
   `clock_gettime` (default `Process`; injectable for failure-path tests).
 - `deadline_monotonic` — optional absolute `CLOCK_MONOTONIC` deadline in

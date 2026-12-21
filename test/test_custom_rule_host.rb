@@ -635,6 +635,121 @@ class TestCustomRuleHost < Minitest::Test
     spoofed.each do |reg|
       assert_raises(ArgumentError) { host([reg]) }
     end
+
+    # Container/member types are exact-class contracts (same instance_of?
+    # rule as the String leaves): an Array subclass can spoof all?/map to
+    # pass validation while storing a dishonest copy, a CustomRule
+    # subclass can override a member reader to answer validation and
+    # freeze_registration differently, a RuleLimits subclass can do the
+    # same for limits members, and a String-subclass id can spoof
+    # hash/eql? on the registration index key.
+    lying_argv = Class.new(Array) do
+      def all?(*)
+        true
+      end
+    end
+    array_spoofed = [
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: lying_argv.new(["/bin/echo"]),
+        env_allowlist: [], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo"],
+        env_allowlist: lying_argv.new, inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo"],
+        env_allowlist: [], inputs: lying_argv.new, limits: limits
+      )
+    ]
+    array_spoofed.each do |reg|
+      assert_raises(ArgumentError) { host([reg]) }
+    end
+    reader_spoof = Class.new(Dan::Policy::CustomRule) do
+      def argv
+        ["/bin/echo"]
+      end
+    end
+    assert_raises(ArgumentError) do
+      host([reader_spoof.new(
+        id: "custom/echo", version: 1, argv: ["unvalidated\0argv"],
+        env_allowlist: [], inputs: [], limits: limits
+      )])
+    end
+    limits_spoof = Class.new(Dan::Policy::RuleLimits)
+    assert_raises(ArgumentError) do
+      host([Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo"],
+        env_allowlist: [], inputs: [],
+        limits: limits_spoof.new(
+          max_request_bytes: 100, max_response_bytes: 100,
+          max_wall_ms: 100, max_stderr_bytes: 100
+        )
+      )])
+    end
+    # The limits members are exact-class bounded scalars too: a frozen
+    # non-Integer can spoof `coerce`, `/`, `<=` and `frozen?` for the
+    # bound arithmetic (instance_of? stays the contract regardless —
+    # an Integer subclass is not instantiable on CRuby but is not
+    # promised to stay that way), and a value outside the documented
+    # schema range fails the contract even though the loader does not
+    # schema-check the members it built.
+    member_spoof = Class.new do
+      def frozen?
+        true
+      end
+    end
+    member_cases = [
+      { max_request_bytes: "65536" },
+      { max_response_bytes: 65_536.5 },
+      { max_wall_ms: member_spoof.new },
+      { max_request_bytes: 0 },
+      { max_response_bytes: 16_777_217 },
+      { max_wall_ms: 300_001 },
+      { max_stderr_bytes: 1_048_577 },
+      { max_wall_ms: -5 }
+    ]
+    member_cases.each do |override|
+      assert_raises(ArgumentError) do
+        host([Dan::Policy::CustomRule.new(
+          id: "custom/echo", version: 1, argv: ["/bin/echo"],
+          env_allowlist: [], inputs: [],
+          limits: Dan::Policy::RuleLimits.new(
+            max_request_bytes: 100, max_response_bytes: 100,
+            max_wall_ms: 100, max_stderr_bytes: 100, **override
+          )
+        )])
+      end
+    end
+    id_spoof = Class.new(String) do
+      def hash
+        "custom/echo".hash
+      end
+
+      def eql?(_other)
+        true
+      end
+    end
+    assert_raises(ArgumentError) do
+      host([Dan::Policy::CustomRule.new(
+        id: id_spoof.new("custom/other"), version: 1, argv: ["/bin/echo"],
+        env_allowlist: [], inputs: [], limits: limits
+      )])
+    end
+    # A repeated (id, version) would silently shadow the earlier
+    # registration in the index; the ambiguity fails at construction.
+    assert_raises(ArgumentError) do
+      host([
+        Dan::Policy::CustomRule.new(
+          id: "custom/echo", version: 1, argv: ["/bin/echo"],
+          env_allowlist: [], inputs: [], limits: limits
+        ),
+        Dan::Policy::CustomRule.new(
+          id: "custom/echo", version: 1, argv: ["/bin/cat"],
+          env_allowlist: [], inputs: [], limits: limits
+        )
+      ])
+    end
   end
 
   # A process collaborator that raises on the first waitpid2 call (before
