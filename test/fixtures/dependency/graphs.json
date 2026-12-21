@@ -1,0 +1,1954 @@
+{
+  "cases": [
+    {
+      "name": "chain-complete",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "chain-incomplete",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_c",
+            "display_number": 1,
+            "revision": "rev-I_c",
+            "content_digest": "f9648a100dad73ed2782f10dfa855ad6edbb3a4c2a5528a27a87cd81cc1bf30a",
+            "title": "I_c",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite"
+          ],
+          "blockers": [
+            "I_b"
+          ]
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_c": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "diamond-complete",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_c",
+            "display_number": 1,
+            "revision": "rev-I_c",
+            "content_digest": "f9648a100dad73ed2782f10dfa855ad6edbb3a4c2a5528a27a87cd81cc1bf30a",
+            "title": "I_c",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_d",
+            "display_number": 1,
+            "revision": "rev-I_d",
+            "content_digest": "20d6646340ce20f0b441ea7865dcea0093f830584ae97b279abc9369173d17b6",
+            "title": "I_d",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_d"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_d"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_c": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_d": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "diamond-incomplete",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_c",
+            "display_number": 1,
+            "revision": "rev-I_c",
+            "content_digest": "f9648a100dad73ed2782f10dfa855ad6edbb3a4c2a5528a27a87cd81cc1bf30a",
+            "title": "I_c",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_d",
+            "display_number": 1,
+            "revision": "rev-I_d",
+            "content_digest": "20d6646340ce20f0b441ea7865dcea0093f830584ae97b279abc9369173d17b6",
+            "title": "I_d",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_d"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_d"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite"
+          ],
+          "blockers": [
+            "I_b",
+            "I_c"
+          ]
+        },
+        "I_b": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite"
+          ],
+          "blockers": [
+            "I_d"
+          ]
+        },
+        "I_c": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite"
+          ],
+          "blockers": [
+            "I_d"
+          ]
+        },
+        "I_d": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "self-cycle",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "cyclic_prerequisite"
+          ],
+          "blockers": [
+            "I_a"
+          ]
+        }
+      }
+    },
+    {
+      "name": "mixed-cycle",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_c",
+            "display_number": 1,
+            "revision": "rev-I_c",
+            "content_digest": "f9648a100dad73ed2782f10dfa855ad6edbb3a4c2a5528a27a87cd81cc1bf30a",
+            "title": "I_c",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "cyclic_prerequisite"
+          ],
+          "blockers": [
+            "I_b"
+          ]
+        },
+        "I_b": {
+          "result": "blocked",
+          "reasons": [
+            "cyclic_prerequisite"
+          ],
+          "blockers": [
+            "I_a"
+          ]
+        },
+        "I_c": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "all-complete-cycle",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "closed-reasons-mixed",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "not_planned",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_c",
+            "display_number": 1,
+            "revision": "rev-I_c",
+            "content_digest": "f9648a100dad73ed2782f10dfa855ad6edbb3a4c2a5528a27a87cd81cc1bf30a",
+            "title": "I_c",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "duplicate",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_d",
+            "display_number": 1,
+            "revision": "rev-I_d",
+            "content_digest": "20d6646340ce20f0b441ea7865dcea0093f830584ae97b279abc9369173d17b6",
+            "title": "I_d",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "cancelled",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_e",
+            "display_number": 1,
+            "revision": "rev-I_e",
+            "content_digest": "1c1fa6f17c9ee9651ac254dc889b02bee0bf2fa0b5dc989e73d86a066f6e8c4f",
+            "title": "I_e",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": null,
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_f",
+            "display_number": 1,
+            "revision": "rev-I_f",
+            "content_digest": "997181a4d855ed8ff0b086f5138c9ce14dbf34900361f427e6738a54fbb8cb5d",
+            "title": "I_f",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_g",
+            "display_number": 1,
+            "revision": "rev-I_g",
+            "content_digest": "377e27f5ff275598d6d67661b44fc01b9a1f89d2e85570fdb803aaa6c8f2434d",
+            "title": "I_g",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_d"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_e"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": null,
+            "target_ref": "ghost#99",
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_g"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite",
+            "unresolved_target",
+            "missing_target_state",
+            "unknown_closure_reason"
+          ],
+          "blockers": [
+            "I_b",
+            "I_c",
+            "I_g"
+          ]
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_c": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_d": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_e": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_f": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_g": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "missing-target-only",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": null,
+            "target_ref": "ghost#99",
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "unknown",
+          "reasons": [
+            "unresolved_target"
+          ],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "incomplete-coverage-blocked",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": false,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "incomplete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite",
+            "incomplete_dependency_coverage"
+          ],
+          "blockers": [
+            "I_b"
+          ]
+        },
+        "I_b": {
+          "result": "unknown",
+          "reasons": [
+            "incomplete_dependency_coverage"
+          ],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "incomplete-coverage-no-blockers",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": false,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "incomplete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "unknown",
+          "reasons": [
+            "incomplete_dependency_coverage"
+          ],
+          "blockers": []
+        },
+        "I_b": {
+          "result": "unknown",
+          "reasons": [
+            "incomplete_dependency_coverage"
+          ],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "no-dependencies",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "cross-repo-complete",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/parts"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/parts"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    },
+    {
+      "name": "duplicate-edges",
+      "snapshot": {
+        "schema": "dan.snapshot/v1",
+        "observed_at": "2026-12-19T00:00:00Z",
+        "source": {
+          "adapter": "github",
+          "version": "1"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/parts"
+          }
+        ],
+        "complete": true,
+        "issues": [
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_a",
+            "display_number": 1,
+            "revision": "rev-I_a",
+            "content_digest": "eff6aa27c552c5d285bc084c362ac25cc97be2f43450ede297afa07aed8220c4",
+            "title": "I_a",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_b",
+            "display_number": 1,
+            "revision": "rev-I_b",
+            "content_digest": "2344f57325d4c16a3a30b06dc0cfb9197102a7c8b5a0eabc7c6375efc2da34a6",
+            "title": "I_b",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "open",
+            "state_reason": null,
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          },
+          {
+            "repository": {
+              "host": "github.com",
+              "repository": "acme/widgets"
+            },
+            "issue": "I_c",
+            "display_number": 1,
+            "revision": "rev-I_c",
+            "content_digest": "f9648a100dad73ed2782f10dfa855ad6edbb3a4c2a5528a27a87cd81cc1bf30a",
+            "title": "I_c",
+            "body": "b",
+            "labels": [],
+            "milestone": null,
+            "state": "closed",
+            "state_reason": "completed",
+            "created_at": "2026-12-01T00:00:00Z",
+            "updated_at": "2026-12-01T00:00:00Z",
+            "in_flight": []
+          }
+        ],
+        "dependencies": [
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_b"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          },
+          {
+            "source": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_a"
+            },
+            "target": {
+              "repository": {
+                "host": "github.com",
+                "repository": "acme/widgets"
+              },
+              "issue": "I_c"
+            },
+            "target_ref": null,
+            "origin": "github_native"
+          }
+        ],
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        }
+      },
+      "expected": {
+        "I_a": {
+          "result": "blocked",
+          "reasons": [
+            "incomplete_prerequisite"
+          ],
+          "blockers": [
+            "I_b"
+          ]
+        },
+        "I_b": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        },
+        "I_c": {
+          "result": "resolved",
+          "reasons": [],
+          "blockers": []
+        }
+      }
+    }
+  ]
+}
