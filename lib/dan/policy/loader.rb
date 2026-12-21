@@ -233,6 +233,36 @@ module Dan
             )
           end
         end
+        check_param_values!(rule, allowed, path)
+      end
+
+      # Built-in rule string params reuse the shared text grammars: a
+      # section name must be a single control-free line and a label must
+      # match the snapshot label grammar. Fail closed at configuration
+      # load rather than treating a malformed param as a rule UNKNOWN.
+      PARAM_REFS = {
+        "section" => "dan.config/v1#/$defs/sectionName",
+        "label" => "dan.snapshot/v1#/$defs/label"
+      }.freeze
+
+      def check_param_values!(rule, allowed, path)
+        allowed.each do |key, kind|
+          next unless kind == "string" && rule.params.key?(key)
+
+          ref = PARAM_REFS[key]
+          next unless ref
+
+          violations = Schema.check_ref(ref, rule.params[key])
+          next if violations.empty?
+
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: path + ["params", key],
+              code: "rule param violates constraint",
+              detail: [key, violations.first.code]
+            )
+          )
+        end
       end
 
       def param_kind?(value, kind)

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "results"
+
 module Dan
   module Domain
     # An observed linked-PR / in-flight fact. A nil state means the fact
@@ -37,6 +39,33 @@ module Dan
       # snapshot is valid; these entries become UNKNOWN evidence later.
       def missing_facts
         FACT_FIELDS.select { |field| fact_missing?(field) }.freeze
+      end
+
+      # Wire projection in the dan.snapshot/v1 observedIssue shape. Used
+      # by the snapshot digest document and by dan.rule/v1 requests so the
+      # external rule contract receives exactly the normalized projection.
+      def to_h
+        {
+          "repository" => {
+            "host" => identity.repository.host,
+            "repository" => identity.repository.repository
+          },
+          "issue" => identity.issue,
+          "display_number" => display_number,
+          "revision" => revision,
+          "content_digest" => content_digest,
+          "title" => title,
+          "body" => body,
+          "labels" => labels,
+          "milestone" => milestone,
+          "state" => state && Results.lower(state),
+          "state_reason" => state_reason,
+          "created_at" => created_at,
+          "updated_at" => updated_at,
+          "in_flight" => in_flight&.map do |fact|
+            { "kind" => fact.kind, "ref" => fact.ref, "state" => fact.state }
+          end
+        }
       end
 
       private

@@ -1,0 +1,1115 @@
+{
+  "section_cases": [
+    {
+      "name": "present_with_content",
+      "body": "## Acceptance Criteria\n\n- bounded\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "pass",
+        "reason_code": "section_present",
+        "evidence": {
+          "section_count": 1
+        }
+      },
+      "non_empty": {
+        "result": "pass",
+        "reason_code": "section_non_empty",
+        "evidence": {
+          "section_count": 1,
+          "content_lines": 1
+        }
+      }
+    },
+    {
+      "name": "missing_section",
+      "body": "## Objective\n\ntext\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "empty_section_ignores_whitespace_comments_and_subheadings",
+      "body": "## Acceptance Criteria\n\n   \n<!-- hidden -->\n### Subheading\n\n## Next\n\noutside\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "pass",
+        "reason_code": "section_present",
+        "evidence": {
+          "section_count": 1
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_empty",
+        "evidence": {
+          "section_count": 1,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "case_insensitive_closing_hashes",
+      "body": "### acceptance criteria ###\n\ncontent\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "pass",
+        "reason_code": "section_present",
+        "evidence": {
+          "section_count": 1
+        }
+      },
+      "non_empty": {
+        "result": "pass",
+        "reason_code": "section_non_empty",
+        "evidence": {
+          "section_count": 1,
+          "content_lines": 1
+        }
+      }
+    },
+    {
+      "name": "duplicate_sections_are_all_counted",
+      "body": "## Decisions\n\nfirst\n\n## Other\n\nx\n\n## Decisions\n\nsecond\n",
+      "section": "Decisions",
+      "required": {
+        "result": "pass",
+        "reason_code": "section_present",
+        "evidence": {
+          "section_count": 2
+        }
+      },
+      "non_empty": {
+        "result": "pass",
+        "reason_code": "section_non_empty",
+        "evidence": {
+          "section_count": 2,
+          "content_lines": 2
+        }
+      }
+    },
+    {
+      "name": "nested_subheading_belongs_to_section",
+      "body": "## Acceptance Criteria\n\n### Details\n\n- x\n\n## Next\n\noutside\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "pass",
+        "reason_code": "section_present",
+        "evidence": {
+          "section_count": 1
+        }
+      },
+      "non_empty": {
+        "result": "pass",
+        "reason_code": "section_non_empty",
+        "evidence": {
+          "section_count": 1,
+          "content_lines": 1
+        }
+      }
+    },
+    {
+      "name": "heading_inside_fence_is_ignored",
+      "body": "```md\n## Acceptance Criteria\n```\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "heading_inside_tilde_fence_is_ignored",
+      "body": "~~~\n## Acceptance Criteria\n~~~\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "heading_inside_unclosed_fence_is_ignored",
+      "body": "```\n## Acceptance Criteria\n\ncontent\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "heading_inside_html_comment_is_ignored",
+      "body": "<!--\n## Acceptance Criteria\n-->\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "unclosed_comment_hides_rest",
+      "body": "<!--\n## Acceptance Criteria\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "indented_code_heading_is_not_section",
+      "body": "    ## Acceptance Criteria\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "setext_heading_is_outside_bounded_subset",
+      "body": "Acceptance Criteria\n===================\n\ncontent\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    },
+    {
+      "name": "fence_marker_inside_section_counts_as_content",
+      "body": "## Acceptance Criteria\n\n```\ncode\n```\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "pass",
+        "reason_code": "section_present",
+        "evidence": {
+          "section_count": 1
+        }
+      },
+      "non_empty": {
+        "result": "pass",
+        "reason_code": "section_non_empty",
+        "evidence": {
+          "section_count": 1,
+          "content_lines": 3
+        }
+      }
+    },
+    {
+      "name": "internal_whitespace_is_not_normalized",
+      "body": "## Acceptance  Criteria\n\ncontent\n",
+      "section": "Acceptance Criteria",
+      "required": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      },
+      "non_empty": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "content_lines": 0
+        }
+      }
+    }
+  ],
+  "label_cases": [
+    {
+      "name": "exact_present",
+      "labels": [
+        "type:bug",
+        "priority:high"
+      ],
+      "label": "type:bug",
+      "expected": {
+        "result": "pass",
+        "reason_code": "label_present"
+      }
+    },
+    {
+      "name": "missing",
+      "labels": [
+        "type:feature"
+      ],
+      "label": "type:bug",
+      "expected": {
+        "result": "fail",
+        "reason_code": "label_missing"
+      }
+    },
+    {
+      "name": "empty_observed_labels",
+      "labels": [],
+      "label": "type:bug",
+      "expected": {
+        "result": "fail",
+        "reason_code": "label_missing"
+      }
+    },
+    {
+      "name": "case_sensitive",
+      "labels": [
+        "Type:Bug"
+      ],
+      "label": "type:bug",
+      "expected": {
+        "result": "fail",
+        "reason_code": "label_missing"
+      }
+    },
+    {
+      "name": "prefix_not_match",
+      "labels": [
+        "type:bug-extra"
+      ],
+      "label": "type:bug",
+      "expected": {
+        "result": "fail",
+        "reason_code": "label_missing"
+      }
+    },
+    {
+      "name": "unobserved_labels",
+      "labels": null,
+      "label": "type:bug",
+      "expected": {
+        "result": "unknown",
+        "reason_code": "missing_input",
+        "evidence": {
+          "missing_inputs": [
+            "labels"
+          ]
+        }
+      }
+    }
+  ],
+  "checklist_cases": [
+    {
+      "name": "all_checked_in_section",
+      "body": "## Acceptance Criteria\n\n- [x] one\n- [X] two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "checklist_complete",
+        "evidence": {
+          "checked_items": 2,
+          "unchecked_items": 0,
+          "unchecked_lines": []
+        }
+      }
+    },
+    {
+      "name": "unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] one\n- [ ] two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "name": "missing_configured_section",
+      "body": "## Objective\n\n- [x] one\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0
+        }
+      }
+    },
+    {
+      "name": "no_checklist_items",
+      "body": "## Acceptance Criteria\n\nplain text\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_missing",
+        "evidence": {
+          "checked_items": 0,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "malformed_checkbox_is_not_task_item",
+      "body": "## Acceptance Criteria\n\n- [~] weird\n- [x]missing-space\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_missing",
+        "evidence": {
+          "checked_items": 0,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "fenced_unchecked_item_ignored",
+      "body": "## Acceptance Criteria\n\n```md\n- [ ] fake\n```\n\n- [x] real\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "checklist_complete",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "commented_unchecked_item_ignored",
+      "body": "## Acceptance Criteria\n\n<!-- - [ ] hidden -->\n- [x] real\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "checklist_complete",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "ordered_and_star_items_supported",
+      "body": "## Acceptance Criteria\n\n1. [x] one\n* [X] two\n+ [x] three\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "checklist_complete",
+        "evidence": {
+          "checked_items": 3,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "whole_body_scope_all_checked",
+      "body": "## Steps\n\n- [x] one\n- [x] two\n",
+      "params": {},
+      "expected": {
+        "result": "pass",
+        "reason_code": "checklist_complete",
+        "evidence": {
+          "scope": "body",
+          "checked_items": 2,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "whole_body_scope_unchecked",
+      "body": "## Steps\n\n- [ ] one\n",
+      "params": {},
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "scope": "body",
+          "checked_items": 0,
+          "unchecked_items": 1
+        }
+      }
+    },
+    {
+      "name": "indented_code_checkbox_ignored",
+      "body": "## Acceptance Criteria\n\n    - [x] code\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_missing",
+        "evidence": {
+          "checked_items": 0,
+          "unchecked_items": 0
+        }
+      }
+    },
+    {
+      "name": "evidence_lines_are_capped",
+      "body": "## Acceptance Criteria\n\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n- [ ] item\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "unchecked_items": 20,
+          "unchecked_lines": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ]
+        }
+      }
+    },
+    {
+      "name": "inline_unclosed_comment_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\npending <!--\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            5
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_line_with_trailing_unclosed_inline_opener_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\n<!-- note --> <!--\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            5
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_continuation_close_with_trailing_inline_opener_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\n<!-- note\n--> <!--\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            6
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty_html_comment_cannot_hide_unchecked_item",
+      "body": "## Acceptance Criteria\n\n- [x] step one\n<!-->\n- [ ] step two\n",
+      "params": {
+        "section": "Acceptance Criteria"
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "checklist_unresolved",
+        "evidence": {
+          "checked_items": 1,
+          "unchecked_items": 1,
+          "unchecked_lines": [
+            5
+          ]
+        }
+      }
+    }
+  ],
+  "decision_cases": [
+    {
+      "name": "missing_section_allowed",
+      "body": "## Objective\n\ntext\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": true,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "section_missing_allowed",
+        "evidence": {
+          "section_count": 0,
+          "allow_missing": true
+        }
+      }
+    },
+    {
+      "name": "missing_section_not_allowed",
+      "body": "## Objective\n\ntext\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "section_missing",
+        "evidence": {
+          "section_count": 0,
+          "allow_missing": false
+        }
+      }
+    },
+    {
+      "name": "empty_section_has_no_decisions",
+      "body": "## Decisions required\n\n   \n<!-- hidden -->\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "no_decisions_required",
+        "evidence": {
+          "decisions": 0,
+          "resolved": 0,
+          "unresolved": 0
+        }
+      }
+    },
+    {
+      "name": "none_marker",
+      "body": "## Decisions required\n\nNone.\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "no_decisions_required",
+        "evidence": {
+          "decisions": 0,
+          "resolved": 0,
+          "unresolved": 0
+        }
+      }
+    },
+    {
+      "name": "checked_with_option_and_rationale",
+      "body": "## Decisions required\n\n- [x] Choose the reviewer — OpenCode space-bunny. Cheapest.\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "decisions_complete",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 1,
+          "unresolved": 0,
+          "unresolved_kinds": []
+        }
+      }
+    },
+    {
+      "name": "option_with_version_period",
+      "body": "## Decisions required\n\n- [X] Use contract — v0.1. It matches the frozen schema.\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "decisions_complete",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 1,
+          "unresolved": 0
+        }
+      }
+    },
+    {
+      "name": "checked_without_rationale",
+      "body": "## Decisions required\n\n- [x] Choose the reviewer — OpenCode space-bunny.\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 0,
+          "unresolved": 1,
+          "unresolved_kinds": [
+            "missing_rationale"
+          ]
+        }
+      }
+    },
+    {
+      "name": "checked_without_rationale_allowed",
+      "body": "## Decisions required\n\n- [x] Choose the reviewer — OpenCode space-bunny\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": false
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "decisions_complete",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 1,
+          "unresolved": 0
+        }
+      }
+    },
+    {
+      "name": "unchecked_decision",
+      "body": "## Decisions required\n\n- [ ] Choose the reviewer\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "checked_without_annotation",
+      "body": "## Decisions required\n\n- [x] Choose the reviewer\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "unresolved_kinds": [
+            "missing_chosen_option"
+          ]
+        }
+      }
+    },
+    {
+      "name": "checked_with_empty_annotation",
+      "body": "## Decisions required\n\n- [x] pick —\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "unresolved_kinds": [
+            "missing_chosen_option"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plain_prose_fails_closed",
+      "body": "## Decisions required\n\ndecide the reviewer later\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "unresolved_kinds": [
+            "not_checklist_item"
+          ]
+        }
+      }
+    },
+    {
+      "name": "bullet_without_checkbox_fails_closed",
+      "body": "## Decisions required\n\n- Choose the reviewer\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "unresolved_kinds": [
+            "missing_checkbox"
+          ]
+        }
+      }
+    },
+    {
+      "name": "mixed_resolved_and_unresolved",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1,
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "fenced_decision_ignored",
+      "body": "## Decisions required\n\n```md\n- [ ] fake\n```\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "no_decisions_required",
+        "evidence": {
+          "decisions": 0
+        }
+      }
+    },
+    {
+      "name": "later_duplicate_section_is_not_hidden",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n\n## Other\n\nx\n\n## Decisions required\n\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1
+        }
+      }
+    },
+    {
+      "name": "none_marker_does_not_hide_real_decision",
+      "body": "## Decisions required\n\nNone.\n\n- [ ] still pending\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 0,
+          "unresolved": 1
+        }
+      }
+    },
+    {
+      "name": "inline_unclosed_comment_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\npending <!--\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 3,
+          "resolved": 1,
+          "unresolved": 2,
+          "unresolved_lines": [
+            4,
+            5
+          ],
+          "unresolved_kinds": [
+            "not_checklist_item",
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_line_with_trailing_unclosed_inline_opener_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n<!-- note --> <!--\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1,
+          "unresolved_lines": [
+            5
+          ],
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment_continuation_close_with_trailing_inline_opener_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n<!-- note\n--> <!--\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1,
+          "unresolved_lines": [
+            6
+          ],
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "lowercase_none_marker",
+      "body": "## Decisions required\n\nnone\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "pass",
+        "reason_code": "no_decisions_required",
+        "evidence": {
+          "decisions": 0,
+          "resolved": 0,
+          "unresolved": 0
+        }
+      }
+    },
+    {
+      "name": "none_prefixed_prose_fails_closed",
+      "body": "## Decisions required\n\nNone of the options work yet\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 0,
+          "unresolved": 1,
+          "unresolved_kinds": [
+            "not_checklist_item"
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty_option_before_rationale_reports_missing_chosen_option",
+      "body": "## Decisions required\n\n- [x] pick — . Because.\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 1,
+          "resolved": 0,
+          "unresolved": 1,
+          "unresolved_kinds": [
+            "missing_chosen_option"
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty_html_comment_cannot_hide_unchecked_decision",
+      "body": "## Decisions required\n\n- [x] one — Option A. Reason A.\n<!--->\n- [ ] two\n",
+      "params": {
+        "section": "Decisions required",
+        "allow_missing": false,
+        "require_rationale": true
+      },
+      "expected": {
+        "result": "fail",
+        "reason_code": "decisions_unresolved",
+        "evidence": {
+          "decisions": 2,
+          "resolved": 1,
+          "unresolved": 1,
+          "unresolved_lines": [
+            5
+          ],
+          "unresolved_kinds": [
+            "unchecked"
+          ]
+        }
+      }
+    }
+  ]
+}

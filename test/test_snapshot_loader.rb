@@ -192,4 +192,18 @@ class TestSnapshotLoader < Minitest::Test
     assert_equal snap_a.digest, snap_b.digest
     assert_equal 64, snap_a.digest.length
   end
+
+  # Golden digests: the observedIssue wire projection has one source
+  # (Issue#to_h), so these pinned digests guard the semantic snapshot
+  # digest against any projection drift (INV-010).
+  def test_digest_matches_pinned_golden
+    pinned = {
+      "snapshot-complete.json" => "96d068a3d9e7ed8179a658a0742bfee9274eb401191995e56df4e45eac0a7405",
+      "snapshot-minimal.json" => "74f6b91fe95d2ad970bb75585ef33803c35ae2ca52c47b9f8880258aa3b76a01",
+      "snapshot-missing-facts.json" => "5d69b5f2e11ca56d790627cd9d5e60935d36e94fd004ea50e6e2bf26ef9b570a"
+    }
+    pinned.each do |name, digest|
+      assert_equal digest, decode(name).digest, "snapshot digest drifted for #{name}"
+    end
+  end
 end
