@@ -99,6 +99,15 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 | `provenance.snapshot_cursor` | always `null` (Dan has no source cursor in `dan.snapshot/v1`) |
 | `provenance.fetched_unix_seconds` | epoch seconds of the retained `observed_at` (fraction truncated) computed by pure civil-date arithmetic — no clock read; `null` when absent, unparseable, an impossible calendar date (e.g. February 30) or pre-1970 (negative seconds, which the pinned schema's `minimum: 0` rejects) |
 
+Emitted candidates and responses carry **private copies** of every
+request- and domain-supplied string, of the failure `error.code`, and of
+the candidates array, so mutating the inputs after `Wire.propose` /
+`success_response` / `failure_response` cannot change an emitted field or
+leave a computed proposal-v1 key stale. Copied strings are tagged UTF-8
+(the wire encoding), so an input carrying the same bytes under a
+different encoding tag cannot leak a tag that JSON serialization would
+reject.
+
 Candidates keep Dan rank order; the response never exceeds
 `request.max_candidates` (exceeding raises before emission). A missing,
 non-integer or out-of-range `max_candidates` is not a protocol bound, so
@@ -176,7 +185,10 @@ test suite:
 pinned codes. Messages are fixed, bounded (≤ 256 bytes), redacted
 explanations — no secrets, source bodies, environment data or raw child
 errors. A caller-supplied message is used only when it fits the wire bounds;
-otherwise the fixed message for the code is used.
+otherwise the fixed message for the code is used. Bytes are interpreted as
+UTF-8 (the wire encoding): a `request_id` or message that is not valid UTF-8
+is unsafe and echoes `null` / falls back to the fixed message rather than
+raising.
 
 ## Compatibility and mismatch blockers
 

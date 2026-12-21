@@ -128,14 +128,14 @@ module Dan
           {
             "issue" => {
               "repository" => {
-                "host" => repository.host,
-                "repository" => repository.repository
+                "host" => private_copy(repository.host),
+                "repository" => private_copy(repository.repository)
               },
-              "issue" => issue.identity.issue,
+              "issue" => private_copy(issue.identity.issue),
               "display_number" => issue.display_number
             },
-            "revision" => issue.revision,
-            "content_digest" => issue.content_digest
+            "revision" => private_copy(issue.revision),
+            "content_digest" => private_copy(issue.content_digest)
           }.freeze
         ].freeze
       end
@@ -268,7 +268,11 @@ module Dan
         end
 
         defaults = resolution.policy["task_defaults"]["constraints"]
-        constraints = constraints_for(request["task_constraints"], defaults)
+        # Every wire-visible string is a private copy: a caller mutating
+        # the request, the domain facts or the registry-derived defaults
+        # after the call cannot change the candidate or leave the
+        # proposal-v1 key stale.
+        constraints = private_copy(constraints_for(request["task_constraints"], defaults)).freeze
         intent = intent_for(issue)
         if constraints.length > MAX_CONSTRAINTS ||
            constraints.any? { |c| c.bytesize > TASK_STRING_MAX_BYTES } ||
@@ -276,12 +280,12 @@ module Dan
           return CandidateResult.new(candidate: nil, failure_code: "member_limit", detail: "task_bounds")
         end
 
-        permissions = permissions_for(request["required_permissions"])
+        permissions = private_copy(permissions_for(request["required_permissions"])).freeze
         sources = sources_for(issue)
         task = {
           "intent" => intent,
           "constraints" => constraints,
-          "verification_argv" => request["verification_argv"].dup.freeze
+          "verification_argv" => private_copy(request["verification_argv"]).freeze
         }.freeze
         key = proposal_key(
           selector: request["selector"],
@@ -291,7 +295,7 @@ module Dan
         )
         candidate = {
           "key" => key,
-          "selector" => request["selector"],
+          "selector" => private_copy(request["selector"]),
           "selector_version" => request["selector_version"],
           "policy_revision" => request["policy_revision"],
           "sources" => sources,
@@ -322,12 +326,19 @@ module Dan
           raise ArgumentError, "request_id is not a safe bounded wire id"
         end
 
+        response_candidates =
+          begin
+            private_copy(candidates)
+          rescue Schema::Error
+            raise ArgumentError, "candidates must be JSON-shaped wire values"
+          end
+
         {
           "protocol_version" => PROTOCOL_VERSION,
           "capabilities" => CAPABILITIES,
-          "request_id" => request["request_id"],
+          "request_id" => private_copy(request["request_id"]),
           "status" => "ok",
-          "candidates" => candidates
+          "candidates" => response_candidates
         }.freeze
       end
 
@@ -342,11 +353,11 @@ module Dan
 
         {
           "protocol_version" => PROTOCOL_VERSION,
-          "request_id" => safe_request_id(request_id),
+          "request_id" => private_copy(safe_request_id(request_id)),
           "status" => "error",
           "error" => {
-            "code" => code,
-            "message" => safe_message(code, message)
+            "code" => private_copy(code),
+            "message" => private_copy(safe_message(code, message))
           }.freeze
         }.freeze
       end
@@ -394,11 +405,14 @@ module Dan
 
       # Deep copy of a schema-validated JSON subtree — every container and
       # string is a fresh object, so freezing the copy never touches the
-      # caller's data. JSON scalars are already immutable and pass
-      # through. Anything that is not JSON-shaped (a non-string object key,
-      # a symbol, an arbitrary object) raises Schema::Error instead of
-      # passing the caller's object through by identity, so the copy can
-      # never leak a freeze or a mutation back into caller state.
+      # caller's data. String copies are force-encoded UTF-8 (the wire and
+      # JSON encoding): bytes are unchanged but a non-UTF-8 tag cannot
+      # leak onto the wire, where JSON serialization would raise. JSON
+      # scalars are already immutable and pass through. Anything that is
+      # not JSON-shaped (a non-string object key, a symbol, an arbitrary
+      # object) raises Schema::Error instead of passing the caller's
+      # object through by identity, so the copy can never leak a freeze or
+      # a mutation back into caller state.
       def private_copy(node)
         case node
         when Hash
@@ -409,12 +423,12 @@ module Dan
               )
             end
 
-            copy[key.dup] = private_copy(value)
+            copy[key.dup.force_encoding(Encoding::UTF_8)] = private_copy(value)
           end
         when Array
           node.map { |value| private_copy(value) }
         when String
-          node.dup
+          node.dup.force_encoding(Encoding::UTF_8)
         when nil, true, false, Integer, Float
           node
         else
@@ -533,19 +547,30 @@ module Dan
         end
       end
 
+      # A safe bounded wire id: a String whose bytes are valid UTF-8,
+      # 1..512 bytes, with no Unicode control characters. Bytes are
+      # interpreted as UTF-8 (the wire encoding) — a string that is not
+      # valid UTF-8 is never safe, and the encoding check runs before
+      # match? so invalid bytes fail closed instead of raising.
       def safe_request_id(request_id)
         return nil unless request_id.is_a?(String)
-        return nil if request_id.bytesize < 1 || request_id.bytesize > REQUEST_ID_MAX_BYTES
-        return nil if CONTROL_CHARS.match?(request_id)
 
-        request_id
+        utf8 = request_id.dup.force_encoding(Encoding::UTF_8)
+        return nil unless utf8.valid_encoding?
+        return nil if utf8.bytesize < 1 || utf8.bytesize > REQUEST_ID_MAX_BYTES
+        return nil if CONTROL_CHARS.match?(utf8)
+
+        utf8
       end
 
       def safe_message(code, message)
-        if message.is_a?(String) &&
-           message.bytesize >= 1 && message.bytesize <= FAILURE_MESSAGE_MAX_BYTES &&
-           !CONTROL_CHARS.match?(message)
-          return message
+        if message.is_a?(String)
+          utf8 = message.dup.force_encoding(Encoding::UTF_8)
+          if utf8.valid_encoding? &&
+             utf8.bytesize >= 1 && utf8.bytesize <= FAILURE_MESSAGE_MAX_BYTES &&
+             !CONTROL_CHARS.match?(utf8)
+            return utf8
+          end
         end
         FAILURE_MESSAGES.fetch(code)
       end

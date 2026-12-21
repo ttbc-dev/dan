@@ -560,4 +560,103 @@ class TestTaisanWire < Minitest::Test
     assert_raises(Dan::Schema::Error) { wire.private_copy("k" => Object.new) }
     assert_raises(Dan::Schema::Error) { wire.private_copy({ :k => 1 }) }
   end
+
+  # INV-006: the emitted candidate and response share no mutable objects
+  # with caller inputs — mutating request strings, domain strings or the
+  # candidates array after the fact cannot change an emitted field or
+  # leave the proposal-v1 key stale.
+  def test_emitted_wire_values_are_private_copies
+    snap = snapshot
+    req = request
+    issue = wire_issue(revision: +"rev-mutable")
+    result = wire.propose(issue: issue, request: req, registry: registry, snapshot: snap)
+    assert_nil result.failure_code
+    candidate = result.candidate
+    emitted = JSON.parse(JSON.generate(candidate))
+
+    req["task_constraints"][0].replace("MUTATED CONSTRAINT")
+    req["required_permissions"][0].replace("mutated_permission")
+    req["verification_argv"][0].replace("mutated")
+    req["selector"].replace("other-selector")
+    issue.revision.replace("hacked-revision")
+    issue.content_digest.replace("e" * 64)
+
+    assert_equal emitted, JSON.parse(JSON.generate(candidate))
+    assert_equal emitted["key"],
+                 wire.proposal_key(
+                   selector: candidate["selector"],
+                   selector_version: candidate["selector_version"],
+                   policy_revision: candidate["policy_revision"],
+                   sources: candidate["sources"],
+                   task: candidate["task"],
+                   required_permissions: candidate["required_permissions"]
+                 )
+
+    # Responses emit private copies of the echoed id and the candidate
+    # list too — post-emission mutation of the inputs cannot leak in.
+    candidates = [candidate]
+    response = wire.success_response(request: req, candidates: candidates)
+    req["request_id"].replace("mutated-id")
+    candidates << candidate
+    assert_equal "req-001", response["request_id"]
+    assert_equal 1, response["candidates"].length
+  end
+
+  # INV-007: wire-string safety helpers fail closed on invalid UTF-8 —
+  # nil request_id / fixed message instead of an escaping exception.
+  def test_wire_safety_helpers_reject_invalid_utf8
+    bad = "\xff\xfe".dup.force_encoding(Encoding::UTF_8)
+
+    response = wire.failure_response(request_id: bad, code: "invalid_request")
+    assert_nil response["request_id"]
+
+    fallback = wire.failure_response(
+      request_id: "req-001", code: "invalid_request", message: bad
+    )
+    assert_equal wire::FAILURE_MESSAGES["invalid_request"], fallback["error"]["message"]
+
+    ok = +"req-ok"
+    echoed = wire.failure_response(request_id: ok, code: "invalid_request")
+    ok.replace("mutated")
+    assert_equal "req-ok", echoed["request_id"]
+
+    # FIND-002: the emitted code is a private copy too — mutating the
+    # caller's code string after the call cannot corrupt the response.
+    mutable_code = +"invalid_request"
+    coded = wire.failure_response(request_id: "req-001", code: mutable_code)
+    mutable_code.replace("hacked")
+    assert_equal "invalid_request", coded["error"]["code"]
+  end
+
+  # INV-007: emitted wire strings carry the UTF-8 encoding tag — a
+  # caller-supplied string whose bytes are valid UTF-8 but whose tag is
+  # not (e.g. ASCII-8BIT) must not reach the wire tagged, or JSON
+  # serialization would raise at emit time.
+  def test_emitted_wire_strings_carry_utf8_encoding
+    binary_id = "あ".dup.force_encoding(Encoding::ASCII_8BIT)
+    assert_equal Encoding::ASCII_8BIT, binary_id.encoding
+
+    response = wire.failure_response(request_id: binary_id, code: "invalid_request")
+    assert_equal "あ", response["request_id"]
+    assert_equal Encoding::UTF_8, response["request_id"].encoding
+    JSON.generate(response)
+
+    binary_message = "source down".dup.force_encoding(Encoding::ASCII_8BIT)
+    custom = wire.failure_response(
+      request_id: "req-001", code: "source_unavailable", message: binary_message
+    )
+    assert_equal Encoding::UTF_8, custom["error"]["message"].encoding
+    JSON.generate(custom)
+
+    # The same tag normalization applies to request-derived fields in a
+    # proposed candidate (selector passes the schema pattern on bytes).
+    snap = snapshot
+    binary_selector = request.merge("selector" => "dan".dup.force_encoding(Encoding::ASCII_8BIT))
+    result = wire.propose(
+      issue: snap.issues.first, request: binary_selector, registry: registry, snapshot: snap
+    )
+    assert_nil result.failure_code
+    assert_equal Encoding::UTF_8, result.candidate["selector"].encoding
+    JSON.generate(JSON.parse(JSON.generate(result.candidate)))
+  end
 end
