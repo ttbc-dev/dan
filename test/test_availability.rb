@@ -118,6 +118,17 @@ class TestAvailability < Minitest::Test
     assert_equal false, none.by_identity
     assert_equal false, none.by_number
     refute_predicate none, :excluded?
+
+    # The helper also accepts a Domain::IssueRef — the selection-record
+    # verifier matches on retained refs through this same code path.
+    as_ref = Dan::Domain::IssueRef.new(
+      identity: observed.identity, display_number: observed.display_number
+    )
+    ref_match = Dan::Availability.exclusion_match(
+      as_ref, [exclusion(ident: "I_1", number: nil)]
+    )
+    assert_predicate ref_match, :excluded?
+    assert_raises(ArgumentError) { Dan::Availability.exclusion_match("not-an-issue", []) }
   end
 
   # INV-002 (unit): a display number in another repository never collides.
@@ -260,6 +271,17 @@ class TestAvailability < Minitest::Test
     end
     assert_raises(ArgumentError) do
       Dan::Availability.evaluate("not-an-issue", coverage: coverage)
+    end
+
+    # The exclusions container itself is a caller-contract input: a
+    # non-Array value raises ArgumentError, never NoMethodError.
+    [nil, "I_1", 7, { "I_1" => true }].each do |bad|
+      assert_raises(ArgumentError, "exclusions #{bad.inspect}") do
+        Dan::Availability.evaluate(observed, coverage: coverage, exclusions: bad)
+      end
+      assert_raises(ArgumentError, "exclusions #{bad.inspect}") do
+        Dan::Availability.exclusion_match(observed, bad)
+      end
     end
   end
 end

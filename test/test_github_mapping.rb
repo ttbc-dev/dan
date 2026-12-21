@@ -128,6 +128,23 @@ class TestGitHubMapping < Minitest::Test
     other_host = Dan::Domain::RepositoryRef.new(host: "gitlab.example", repository: "R_1").freeze
     assert_equal "repository_outside_scope",
                  Mapping.issue_facts(base, repository: other_host).detail
+
+    # Numbers above the snapshot bound (2^64-1) fail closed like any other
+    # out-of-bounds value.
+    assert_equal "missing_identity",
+                 Mapping.issue_facts(base.merge("number" => 18_446_744_073_709_551_616),
+                                     repository: REPO_DAN).detail
+
+    # Regex-shaped but calendar-invalid timestamps do not map: the schema
+    # validator requires a real normalized-UTC RFC3339 date-time.
+    %w[2026-13-45T99:99:99Z 2023-02-29T00:00:00Z 2026-12-18T24:00:00Z
+       2026-12-18T15:27:60Z].each do |bad|
+      result = Mapping.issue_facts(base.merge("updated_at" => bad), repository: REPO_DAN)
+      assert_equal "malformed_timestamp", result.detail, bad
+    end
+    leap = Mapping.issue_facts(base.merge("updated_at" => "2024-02-29T00:00:00Z"),
+                               repository: REPO_DAN)
+    assert leap.ok?, "2024-02-29 is a real date"
   end
 
   # INV-002: GitHub returns body null for an observed empty body, so null
@@ -217,6 +234,19 @@ class TestGitHubMapping < Minitest::Test
     )
     assert_equal [{ "kind" => "pull_request", "ref" => "PR_x", "state" => nil }], conflict.value
 
+    # A conflict is sticky: once two known states disagree the merged
+    # state stays nil — a later observation cannot erase the conflict and
+    # turn contested work into a known inactive fact.
+    sticky = Mapping.in_flight_facts(
+      closing: [
+        { "id" => "PR_x", "state" => "OPEN", "isDraft" => false, "merged" => false },
+        { "id" => "PR_x", "state" => "CLOSED", "isDraft" => false, "merged" => false }
+      ],
+      cross: [{ "source" => { "__typename" => "PullRequest", "id" => "PR_x",
+                              "state" => "CLOSED", "merged" => false } }]
+    )
+    assert_equal [{ "kind" => "pull_request", "ref" => "PR_x", "state" => nil }], sticky.value
+
     # A known state beats a nil observation of the same PR.
     known_wins = Mapping.in_flight_facts(
       closing: [{ "id" => "PR_y", "state" => "WEIRD", "isDraft" => false, "merged" => false }],
@@ -244,6 +274,19 @@ class TestGitHubMapping < Minitest::Test
     foreign = cross_result.value.find { |fact| fact["ref"] == "PR_kwDOUUYYZs8AAAABYaAOnw" }
     refute_nil foreign
     assert_equal "open", foreign["state"]
+  end
+
+  # INV-003 (bound): more than the snapshot maxItems (32) of distinct PR
+  # associations fails closed instead of emitting a schema-invalid array.
+  def test_in_flight_facts_enforces_snapshot_bound
+    nodes = (1..33).map { |i| { "id" => "PR_#{i}", "state" => "OPEN" } }
+    result = Mapping.in_flight_facts(closing: nodes)
+    refute result.ok?
+    assert_equal "in_flight_above_bound", result.detail
+
+    at_bound = Mapping.in_flight_facts(closing: nodes.first(32))
+    assert at_bound.ok?
+    assert_equal 32, at_bound.value.size
   end
 
   # INV-003 / INV-004: an unread or failed association surface is paired
@@ -436,6 +479,15 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "invalid_request",
                  Mapping.native_refs(blocked_by: [], source: "not-an-identity",
                                      scope_by_full_name: scope_by_full_name).failure_code
+
+    # A dependency number above the snapshot bound fails closed too.
+    over_bound = {
+      "node_id" => "I_1", "number" => 18_446_744_073_709_551_616,
+      "repository_url" => "https://api.github.com/repos/ttbc-dev/dan"
+    }
+    assert_equal "malformed_dependency",
+                 Mapping.native_refs(blocked_by: [over_bound], source: source,
+                                     scope_by_full_name: scope_by_full_name).detail
   end
 
   # INV-007: native and Markdown reconciliation from recorded payloads —
@@ -595,6 +647,20 @@ class TestGitHubMapping < Minitest::Test
     end
   end
 
+  # The verification doc cites these fixtures as live evidence; pin the
+  # recorded claims so a re-capture drift is caught (INV-008).
+  def test_pull_and_etag_fixtures_match_doc_claims
+    pull = fixture("rest-pull-35")
+    assert_equal "open", pull["state"]
+    assert_equal false, pull["draft"]
+    assert_equal false, pull["merged"]
+    assert_nil pull["merged_at"]
+
+    etag = fixture("etag-conditional")
+    assert_equal 304, etag["if_none_match_status"]
+    assert_match(%r{\AW/"}, etag["etag"])
+  end
+
   def collect_owners(node, owners)
     case node
     when Hash
@@ -605,8 +671,12 @@ class TestGitHubMapping < Minitest::Test
     when Array
       node.each { |value| collect_owners(value, owners) }
     when String
-      match = %r{\Ahttps://api\.github\.com/repos/([A-Za-z0-9_.-]+)/}.match(node)
-      owners << match[1] if match
+      node.scan(%r{https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/}i) do |(owner)|
+        owners << owner
+      end
+      node.scan(%r{https://github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+}i) do |(owner)|
+        owners << owner
+      end
     end
   end
 end

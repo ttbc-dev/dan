@@ -46,6 +46,10 @@ get rest_issue_duplicate repos/cli/cli/issues/15399
 get rest_issue_not_planned repos/ttbc-dev/ruby-mcp/issues/15
 get rest_pr_1 repos/ttbc-dev/dan/issues/1
 
+# Pull-request state fields: REST /pulls/{n} carries state, draft, merged
+# and merged_at — fields the /issues payload's pull_request object omits.
+get rest_pulls_35 repos/ttbc-dev/dan/pulls/35
+
 # Native dependency endpoints (empty for every authorized issue: recorded).
 get rest_deps_13_blocked_by repos/ttbc-dev/dan/issues/13/dependencies/blocked_by
 get rest_deps_13_blocking repos/ttbc-dev/dan/issues/13/dependencies/blocking
@@ -58,6 +62,19 @@ curl -s -o "$RAW/rest_error_401.json" -w '%{http_code}' \
   https://api.github.com/repos/ttbc-dev/dan/issues/13 > "$RAW/rest_error_401.status"
 gh api -i repos/ttbc-dev/dan/issues/999999 > "$RAW/rest_error_404.raw" 2> "$RAW/rest_error_404.err" \
   || echo "expected non-zero exit for the 404 probe" >&2
+
+# ETag conditional read: the weak ETag from the first response drives an
+# If-None-Match re-request, which GitHub answers with 304 (headers only).
+gh api -i repos/ttbc-dev/dan/issues/13 2>/dev/null \
+  | grep -iE '^(HTTP/|etag:)' | tr -d '\r' > "$RAW/etag_first_headers.txt"
+ETAG=$(sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p' "$RAW/etag_first_headers.txt" | head -1)
+if [ -n "$ETAG" ]; then
+  gh api -i repos/ttbc-dev/dan/issues/13 -H "If-None-Match: $ETAG" \
+    > "$RAW/rest_etag_304.raw" 2> "$RAW/rest_etag_304.err" \
+    || echo "expected non-zero exit for the 304 probe" >&2
+else
+  echo "no ETag header on the first read" >&2
+fi
 
 # REST timeline cross-referenced events (shape evidence for the REST
 # association surface next to the GraphQL timelineItems capture).

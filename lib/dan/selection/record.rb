@@ -403,13 +403,10 @@ module Dan
         # Taisan excluded_sources always block, regardless of rank —
         # matched by scoped identity or by a non-null display_number in
         # the same repository (spec section 8). An excluded issue can
-        # only be recorded BLOCKED.
-        excluded = exclusions.any? do |exc|
-          exc.identity == ident ||
-            (!exc.display_number.nil? &&
-              exc.identity.repository == ident.repository &&
-              exc.display_number == issue_ref.display_number)
-        end
+        # only be recorded BLOCKED. The match itself is the frozen
+        # Availability.exclusion_match helper so record verification and
+        # availability evaluation cannot diverge (availability-v1).
+        excluded = Availability.exclusion_match(issue_ref, exclusions).excluded?
         if excluded && evaluation.availability.result != :blocked
           raise Schema::Error.new(
             Schema::Violation.new(path: ["evaluations", index, "availability"], code: "caller exclusion not reflected as blocked", detail: ident.issue)

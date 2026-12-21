@@ -141,11 +141,17 @@ module Dan
 
     # Matches caller exclusions against one issue: by equal scoped opaque
     # identity, or by a non-null display number equal to the issue's
-    # display number within the same scoped repository. Pure; inputs are
-    # not mutated or frozen.
+    # display number within the same scoped repository. `issue` is a
+    # Domain::Issue observation or a Domain::IssueRef carrying the same
+    # identity/display_number pair (the selection-record verifier matches
+    # on retained refs through this same helper). Pure; inputs are not
+    # mutated or frozen.
     def exclusion_match(issue, exclusions)
-      unless issue.is_a?(Domain::Issue)
-        raise ArgumentError, "issue must be a Domain::Issue"
+      unless issue.is_a?(Domain::Issue) || issue.is_a?(Domain::IssueRef)
+        raise ArgumentError, "issue must be a Domain::Issue or Domain::IssueRef"
+      end
+      unless exclusions.is_a?(Array)
+        raise ArgumentError, "exclusions must be an Array of IssueRef values"
       end
       exclusions.each do |ref|
         unless ref.is_a?(Domain::IssueRef)

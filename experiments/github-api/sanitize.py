@@ -10,7 +10,12 @@ test/fixtures/github/. Sanitization is a strict projection:
   profiles are dropped;
 - any repository owner outside the project allowlist is replaced by
   "external-owner"; the allowlist is derived here and checked statically
-  by test/test_github_mapping.rb;
+  by test/test_github_mapping.rb. Owners are discovered on every
+  repository locator surface retained in fixtures: `nameWithOwner`
+  fields, `https://api.github.com/repos/<o>/<r>` URLs and
+  `https://github.com/<o>/<r>` HTML URLs (including URLs embedded in
+  title/body text). Bare `owner/repo` prose mentions without a URL are
+  not repository locators and are left as recorded;
 - credentials never appear in any capture (the 401 probe uses an invalid
   non-token string and only the error body is retained).
 
@@ -61,11 +66,20 @@ def external_owners_in(doc):
             for value in node:
                 walk(value)
         elif isinstance(node, str):
-            match = re.match(
-                r"^https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/", node
-            )
-            if match and match.group(1) not in ALLOWED_OWNERS:
-                found.add(match.group(1))
+            # Repository locators anywhere in a string: API repo URLs and
+            # github.com/<owner>/<repo> HTML URLs (html_url fields and
+            # URLs embedded in title/body text). Other hosts such as
+            # docs.github.com are not repository locators.
+            for owner in re.findall(
+                r"https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/", node, re.IGNORECASE
+            ):
+                if owner not in ALLOWED_OWNERS:
+                    found.add(owner)
+            for owner in re.findall(
+                r"https://github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+", node, re.IGNORECASE
+            ):
+                if owner not in ALLOWED_OWNERS:
+                    found.add(owner)
 
     walk(doc)
     return found
@@ -118,7 +132,7 @@ def parse_included(name):
     status_line = head.splitlines()[0]
     match = re.match(r"HTTP/\S+\s+(\d+)", status_line)
     status = int(match.group(1)) if match else 0
-    return status, json.loads(body)
+    return status, json.loads(body) if body else None
 
 
 # --- REST issue payloads ---------------------------------------------------
@@ -136,10 +150,37 @@ REST_ISSUES = {
     "rest_issue_duplicate.json": "rest-issue-duplicate.json",
 }
 
+# Every capture the projections below read must exist: a missing input
+# fails loudly here, before any fixture is written, instead of crashing
+# mid-projection and leaving a partial fixture set behind.
+required_raw = list(REST_ISSUES) + [
+    "rest_pulls_35.json",
+    "etag_first_headers.txt",
+    "rest_etag_304.raw",
+    "rest_deps_13_blocked_by.json",
+    "rest_deps_13_blocking.json",
+    "rest_error_401.status",
+    "rest_error_401.json",
+    "rest_error_404.raw",
+    "pagination_rest_headers.txt",
+    "graphql_issue_13.json",
+    "graphql_issue_10.json",
+    "graphql_issue_8.json",
+    "graphql_closed_reasons.json",
+    "graphql_pr_number_1.json",
+    "graphql_pagination.json",
+    "graphql_cross_repo_745.json",
+    "rest_timeline_10.json",
+]
+missing = [name for name in required_raw if not os.path.exists(os.path.join(RAW, name))]
+if missing:
+    sys.exit(f"missing probe captures: {', '.join(missing)} (re-run probe.sh)")
+
 # Collect external owners across every raw capture first, so all written
 # fixtures use the same placeholder set.
 all_owners = set()
 for raw_name in list(REST_ISSUES) + [
+    "rest_pulls_35.json",
     "graphql_issue_13.json",
     "graphql_issue_10.json",
     "graphql_issue_8.json",
@@ -218,6 +259,39 @@ write(
             "issue"
         ]["timelineItems"]["pageInfo"],
     },
+)
+
+# REST /pulls state fields: the /issues payload's pull_request object does
+# not carry merged/draft, so the dedicated endpoint capture is the shape
+# evidence for the pull-request state mapping.
+pull_35 = load("rest_pulls_35.json")
+write(
+    "rest-pull-35.json",
+    {
+        "node_id": pull_35.get("node_id"),
+        "number": pull_35.get("number"),
+        "state": pull_35.get("state"),
+        "draft": pull_35.get("draft"),
+        "merged": pull_35.get("merged"),
+        "merged_at": pull_35.get("merged_at"),
+    },
+)
+
+# ETag conditional read evidence: the recorded weak ETag and the status
+# the If-None-Match re-request returned. The value is per-representation;
+# the fixture records the shape, not a stable tag.
+etag_value = next(
+    (
+        line.split(":", 1)[1].strip()
+        for line in load_raw("etag_first_headers.txt").splitlines()
+        if line.lower().startswith("etag:")
+    ),
+    None,
+)
+status_304, _ = parse_included("rest_etag_304.raw")
+write(
+    "etag-conditional.json",
+    {"issue": 13, "etag": etag_value, "if_none_match_status": status_304},
 )
 
 for raw_name, out_name in [

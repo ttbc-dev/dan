@@ -42,6 +42,8 @@ module Dan
         LABEL_MAX_CHARS = 256
         LABELS_MAX = 64
         ID_MAX_BYTES = 512
+        NUMBER_MAX = 18_446_744_073_709_551_615
+        IN_FLIGHT_MAX = 32
 
         # Coverage marks (dan.snapshot/v1 coverage enum).
         COVERAGE_COMPLETE = :complete
@@ -57,7 +59,7 @@ module Dan
         # control character.
         TEXT_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.freeze
         ID_CONTROL = /[\u0000-\u001f\u007f-\u009f]/.freeze
-        DATE_TIME = /\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z\z/.freeze
+        DATE_TIME = /\A([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,9})?Z\z/.freeze
         REPOSITORY_URL = %r{\Ahttps://api\.github\.com/repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\z}.freeze
         private_constant :TEXT_CONTROL, :ID_CONTROL, :DATE_TIME, :REPOSITORY_URL
 
@@ -105,7 +107,7 @@ module Dan
 
           node_id = payload["node_id"]
           number = payload["number"]
-          unless valid_id?(node_id) && number.is_a?(Integer) && number >= 1
+          unless valid_id?(node_id) && number.is_a?(Integer) && number >= 1 && number <= NUMBER_MAX
             return failure(FAILURE_SOURCE, "missing_identity")
           end
 
@@ -212,6 +214,7 @@ module Dan
           return success(nil) if closing.nil? && cross.nil?
 
           facts = {}
+          conflicted = {}
           closing = EMPTY_LIST if closing.nil?
           cross = EMPTY_LIST if cross.nil?
           return failure(FAILURE_SOURCE, "malformed_association") unless closing.is_a?(Array) && cross.is_a?(Array)
@@ -222,7 +225,7 @@ module Dan
             mapped = association_entry(node)
             return mapped if mapped.is_a?(Result)
 
-            merge_fact(facts, mapped)
+            merge_fact(facts, conflicted, mapped)
           end
           cross.each do |event|
             return failure(FAILURE_SOURCE, "malformed_association") unless event.is_a?(Hash)
@@ -233,8 +236,10 @@ module Dan
             mapped = association_entry(node)
             return mapped if mapped.is_a?(Result)
 
-            merge_fact(facts, mapped)
+            merge_fact(facts, conflicted, mapped)
           end
+
+          return failure(FAILURE_SOURCE, "in_flight_above_bound") if facts.size > IN_FLIGHT_MAX
 
           success(facts.values.sort_by { |fact| [fact["ref"], fact["state"].nil? ? "" : fact["state"]] })
         end
@@ -279,7 +284,8 @@ module Dan
 
             number = item["number"]
             full_name = repository_full_name(item["repository_url"])
-            unless valid_id?(item["node_id"]) && number.is_a?(Integer) && number >= 1 && full_name
+            unless valid_id?(item["node_id"]) && number.is_a?(Integer) && number >= 1 &&
+                   number <= NUMBER_MAX && full_name
               return failure(FAILURE_SOURCE, "malformed_dependency")
             end
 
@@ -390,9 +396,27 @@ module Dan
 
           value = payload[key]
           return nil if value.nil?
-          return value if value.is_a?(String) && DATE_TIME.match?(value)
+          return value if value.is_a?(String) && valid_date_time?(value)
 
           failure(FAILURE_SOURCE, "malformed_timestamp")
+        end
+
+        # Strict normalized-UTC RFC3339, the same acceptance the snapshot
+        # schema validator applies (Schema::Validator#date_time?): shape
+        # plus real calendar validity. Time.iso8601 rolls invalid dates
+        # over instead of raising, so the calendar fields are verified
+        # explicitly.
+        def valid_date_time?(value)
+          match = DATE_TIME.match(value)
+          return false unless match
+
+          year, month, day, hour, min, sec = match[1, 6].map { |part| part.to_i }
+          return false if hour > 23 || min > 59 || sec > 59
+
+          require "date"
+          # RFC3339 is proleptic Gregorian; Date's default calendar start
+          # would let pre-1582 Julian leap days (e.g. 1500-02-29) pass.
+          Date.valid_date?(year, month, day, Date::GREGORIAN)
         end
 
         # Extracts the pull-request node from a cross-referenced event:
@@ -426,13 +450,19 @@ module Dan
           }
         end
 
-        def merge_fact(facts, fact)
+        # A conflict between two known states records nil and is sticky:
+        # `conflicted` marks refs whose state is nil because observations
+        # disagreed, so a later observation cannot erase the conflict and
+        # turn contested work into a known inactive fact.
+        def merge_fact(facts, conflicted, fact)
           ref = fact["ref"]
           existing = facts[ref]
           if existing.nil?
             facts[ref] = fact
             return
           end
+
+          return if conflicted[ref]
 
           existing_state = existing["state"]
           new_state = fact["state"]
@@ -442,6 +472,7 @@ module Dan
             # keep the known state
           else
             facts[ref] = { "kind" => existing["kind"], "ref" => ref, "state" => nil }
+            conflicted[ref] = true
           end
         end
 
@@ -454,8 +485,9 @@ module Dan
         end
 
         private_class_method :map_body, :map_labels, :map_milestone, :map_state,
-                             :map_state_reason, :map_timestamp, :association_entry,
-                             :cross_referenced_pull_request, :merge_fact, :decimal
+                             :map_state_reason, :map_timestamp, :valid_date_time?,
+                             :association_entry, :cross_referenced_pull_request,
+                             :merge_fact, :decimal
       end
     end
   end

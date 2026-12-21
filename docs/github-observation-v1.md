@@ -257,6 +257,7 @@ out-of-scope repository owner is replaced by `external-owner`):
 | `rest-issue-12/14/15/16/23.json` | REST issue payloads used by the reconciliation fixture |
 | `rest-pr-payload.json` | PR payload returned by REST `/issues/35` (`pull_request` key, `issue_dependencies_summary` absent) |
 | `rest-pr-merged-1.json` | merged PR payload returned by REST `/issues/1` (`pull_request.merged_at` set) |
+| `rest-pull-35.json` | REST `/pulls/35` state fields (`state`, `draft`, `merged`, `merged_at`) |
 | `rest-issue-empty-body.json` | cli/cli#15366: `body: null`, closed/completed |
 | `rest-issue-not-planned.json` | ttbc-dev/ruby-mcp#15: closed/not_planned |
 | `rest-issue-duplicate.json` | cli/cli#15399: closed/duplicate |
@@ -270,6 +271,7 @@ out-of-scope repository owner is replaced by `external-owner`):
 | `graphql-cross-repo-association.json` | taisan#745 cross-repo issue/PR associations |
 | `graphql-pr-number-boundary.json` | GraphQL `NOT_FOUND` for PR number 1 |
 | `pagination.json` | REST `Link rel="next"` cursor header + GraphQL `pageInfo.hasNextPage` |
+| `etag-conditional.json` | weak `ETag` + `If-None-Match` → `304` evidence |
 | `rest-timeline-cross-referenced.json` | REST `/issues/10/timeline` cross-referenced events (issues #12/#13/#23, PRs #33 merged / #35 open / #40 open) |
 
 ## Deliberate limitations (v0.1)
