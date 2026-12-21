@@ -351,12 +351,13 @@ module Dan
         }.freeze
       end
 
-      # Request schema errors against the pinned Taisan selector protocol
-      # schema (root oneOf: request | success | failure).
+      # Request schema errors against the request member of the pinned
+      # Taisan selector protocol schema. The document root is a oneOf of
+      # request | success | failure; validating the request member
+      # specifically keeps a structurally valid success or failure
+      # message from passing as a request.
       def request_errors(request)
-        Schema::Validator.new(
-          Schema.document("taisan.selector-protocol/v1")
-        ).errors_for(request)
+        Schema.check_ref("taisan.selector-protocol/v1#/$defs/request", request)
       end
 
       def request_valid?(request)

@@ -222,6 +222,24 @@ class TestTaisanWire < Minitest::Test
                  wire.resolve_policy(request: request, registry: odd_config).failure_code
   end
 
+  # INV-004: request validation runs against the request member of the
+  # pinned schema — a structurally valid success or failure message is
+  # not a request and fails invalid_request instead of crashing on the
+  # missing request fields.
+  def test_protocol_messages_of_other_kinds_are_not_requests
+    assert wire.request_valid?(request)
+
+    success_doc = fixture("success-response.json")
+    refute wire.request_valid?(success_doc)
+    assert_equal "invalid_request",
+                 wire.resolve_policy(request: success_doc, registry: registry).failure_code
+
+    failure_doc = fixture("failure-response.json")
+    refute wire.request_valid?(failure_doc)
+    result = wire.resolve_policy(request: failure_doc, registry: registry)
+    refute_nil result.failure_code
+  end
+
   # INV-005, INV-003: proposing the fixture issue reproduces the success
   # fixture candidate and response exactly.
   def test_propose_builds_fixture_candidate

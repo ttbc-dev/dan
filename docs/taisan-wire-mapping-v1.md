@@ -50,7 +50,7 @@ Resolution is exact-match and fail-closed (`Wire.resolve_policy`):
 | --- | --- |
 | `protocol_version` != `"1"` | `unsupported_version` |
 | `capabilities` != `["grouped_sources_v1"]` | `unsupported_capability` |
-| request fails the pinned Taisan schema | `invalid_request` |
+| request fails the pinned Taisan schema (the `#/$defs/request` member — a structurally valid success or failure message is not a request) | `invalid_request` |
 | request strings exceed the normative UTF-8 byte bounds (schema `maxLength` counts characters; the receiver must enforce the byte limits) | `input_limit` |
 | registry fails `dan.selector-policy/v1` | `invalid_request` |
 | `selector`, `selector_version` or `policy_revision` differs from the registry | `invalid_request` |
