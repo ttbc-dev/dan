@@ -1,0 +1,44 @@
+{
+ "data": {
+  "repository": {
+   "issue": {
+    "id": "I_kwDOWRKngM8AAAABpqQH2w",
+    "number": 13,
+    "state": "OPEN",
+    "stateReason": null,
+    "updatedAt": "2026-12-18T15:27:17Z",
+    "lastEditedAt": null,
+    "blockedBy": {
+     "totalCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    },
+    "blocking": {
+     "totalCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    },
+    "issueDependenciesSummary": {
+     "blockedBy": 0,
+     "blocking": 0,
+     "totalBlockedBy": 0,
+     "totalBlocking": 0
+    },
+    "closedByPullRequestsReferences": {
+     "totalCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    }
+   }
+  }
+ }
+}

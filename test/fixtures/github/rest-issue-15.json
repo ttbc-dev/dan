@@ -1,0 +1,33 @@
+{
+ "id": 7090735585,
+ "node_id": "I_kwDOWRKngM8AAAABpqQJ4Q",
+ "number": 15,
+ "title": "M2: Implement bounded external custom-rule host adapter",
+ "body": "## Goal\n\nImplement registered explicit executable argv, one bounded UTF-8 dan.rule/v1 request/response, declared issue projection/facts only and cleared environment plus explicit non-credential allowlist. Freeze numeric byte/time/concurrency limits, stderr cap/redaction, process-group cleanup and invocation deadline nesting. Retain executable identity, argv/config/input digests and response for replay. Use probed outer host boundary if needed.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) §7.1; D-03; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #6 — Implement eligibility and mandatory readiness aggregation\n- [ ] #5 — Validate Dan-specific native APIs and choose adapter boundaries\n\n## Acceptance Criteria\n\n- [ ] Working user-defined rule demonstrates common contract. Timeout/crash/nonzero/malformed/output overflow/unverified cleanup yields UNKNOWN; no shell, implicit PATH or fallback. No inherited GitHub tokens/Taisan authority; document ordinary OS permissions.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nAdversarial executables for hanging/forking/oversize/malformed outputs and env visibility; cross-runtime host-protocol checks; native full matrix at release gate.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+ "state": "open",
+ "state_reason": null,
+ "created_at": "2026-12-17T23:42:05Z",
+ "updated_at": "2026-12-21T08:30:34Z",
+ "closed_at": null,
+ "labels": [
+  {
+   "name": "enhancement"
+  },
+  {
+   "name": "priority:P0"
+  },
+  {
+   "name": "ruby"
+  }
+ ],
+ "milestone": {
+  "title": "M2 — Live GitHub and CLI"
+ },
+ "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+ "issue_dependencies_summary": {
+  "blocked_by": 0,
+  "total_blocked_by": 0,
+  "blocking": 0,
+  "total_blocking": 0
+ }
+}

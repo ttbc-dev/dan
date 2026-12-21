@@ -1,0 +1,33 @@
+{
+ "id": 7090735320,
+ "node_id": "I_kwDOWRKngM8AAAABpqQI2A",
+ "number": 14,
+ "title": "M2: Implement read-only GitHub snapshot observation",
+ "body": "## Goal\n\nImplement authorized 1–64 repository observation with explicit auth, pagination, secondary target reads, source revisions and canonical title/body binding. Observe dependencies outside Filter without widening repository authorization. Budget all required reads; handle auth/rate limits/changed or deleted issues. Never inherit tracker text as instructions or emit credentials.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) §4; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #4 — Implement strict configuration, typed predicates and profile resolution\n- [ ] #13 — Verify GitHub dependency and active-work coverage against real APIs\n- [ ] #5 — Validate Dan-specific native APIs and choose adapter boundaries\n\n## Acceptance Criteria\n\n- [ ] Every required read completes with explicit coverage or fails entire live selection as source_unavailable/authentication_failed; no partial successful backlog. Missing proposal revision/digest is recorded UNKNOWN. Adapter emits the shared Snapshot contract.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nRecorded HTTP failure/pagination/partial/secondary-read fixtures and one authenticated read-only live smoke; no write endpoints; secret-redaction checks.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+ "state": "open",
+ "state_reason": null,
+ "created_at": "2026-12-17T23:42:04Z",
+ "updated_at": "2026-12-18T15:27:12Z",
+ "closed_at": null,
+ "labels": [
+  {
+   "name": "enhancement"
+  },
+  {
+   "name": "priority:P0"
+  },
+  {
+   "name": "ruby"
+  }
+ ],
+ "milestone": {
+  "title": "M2 — Live GitHub and CLI"
+ },
+ "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+ "issue_dependencies_summary": {
+  "blocked_by": 0,
+  "total_blocked_by": 0,
+  "blocking": 0,
+  "total_blocking": 0
+ }
+}

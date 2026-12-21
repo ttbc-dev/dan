@@ -1,0 +1,27 @@
+{
+ "data": {
+  "taisan": {
+   "issue": {
+    "number": 713,
+    "state": "CLOSED",
+    "stateReason": "COMPLETED"
+   }
+  },
+  "ruby_mcp": {
+   "issue": {
+    "number": 15,
+    "state": "CLOSED",
+    "stateReason": "NOT_PLANNED",
+    "updatedAt": "2026-12-14T08:34:56Z",
+    "lastEditedAt": "2026-12-14T08:34:55Z"
+   }
+  },
+  "cli": {
+   "issue": {
+    "number": 15399,
+    "state": "CLOSED",
+    "stateReason": "DUPLICATE"
+   }
+  }
+ }
+}
