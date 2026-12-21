@@ -782,4 +782,94 @@ class TestSelectionService < Minitest::Test
     refute filter_override.frozen?
     refute operational["request_ids"].frozen?
   end
+
+  # FIND-001: replay reproduces records produced with a non-nil profile
+  # filter and priority, and with explicit invocation overrides.
+  def test_replay_with_profile_filter_and_priority
+    snapshot = backlog_snapshot
+    config = backlog_config
+
+    profiled = service.run(
+      snapshot: snapshot, config: config, profile: "milestone", max_candidates: 2
+    )
+    assert_nil profiled.failure
+    refute_nil profiled.record.policy.effective["filter"]
+    refute_nil profiled.record.policy.effective["priority"]
+    replayed = service.replay(profiled.record)
+    assert_nil replayed.failure
+    assert_equal profiled.record.digest, replayed.record.digest
+    assert_equal profiled.record.semantic_h, replayed.record.semantic_h
+
+    overridden = service.run(
+      snapshot: snapshot, config: config, profile: "milestone",
+      filter: { "label" => "type:bug" },
+      priority: {
+        "rules" => [{ "when" => { "label" => "severity:critical" }, "mandatory" => true }],
+        "order_by" => { "field" => "created_at", "direction" => "desc" }
+      },
+      max_candidates: 2
+    )
+    assert_nil overridden.failure
+    assert_equal "invocation", overridden.record.policy.effective["origins"]["filter"]
+    assert_equal "invocation", overridden.record.policy.effective["origins"]["priority"]
+    assert_equal true,
+                 overridden.record.policy.effective["priority"]["rules"][0]["mandatory"]
+    replayed_override = service.replay(overridden.record)
+    assert_nil replayed_override.failure
+    assert_equal overridden.record.digest, replayed_override.record.digest
+  end
+
+  # FIND-002: replay applies the same facts-map validation as run, so an
+  # invalid facts map is an input error (ArgumentError), not a drift.
+  def test_replay_rejects_invalid_facts_map
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    assert_raises(ArgumentError) do
+      service.replay(result.record, facts_by_issue: { "I_crit" => { "labels" => [] } })
+    end
+  end
+
+  # A tampered retained effective policy is rejected fail-closed.
+  def test_replay_rejects_malformed_effective_policy
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+
+    no_origins = tampered_record(result.record) { |doc| doc.delete("origins") }
+    assert_raises(Dan::Schema::Error) { service.replay(no_origins) }
+
+    bad_filter = tampered_record(result.record) do |doc|
+      doc["filter"] = { "bad_condition_key" => true }
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(bad_filter) }
+  end
+
+  def tampered_record(record)
+    effective = JSON.parse(JSON.generate(record.policy.effective))
+    yield effective
+    policy = Dan::Selection::PolicyBinding.new(
+      revision: record.policy.revision,
+      profile: record.policy.profile,
+      digest: Dan::Schema::CanonicalJson.digest("dan.effective-policy/v1:", effective),
+      effective: Dan::Domain.deep_freeze(effective),
+      origins: record.policy.origins
+    )
+    base = Dan::Selection::Record.new(
+      selector: record.selector, snapshot: record.snapshot, policy: policy,
+      scope: record.scope, coverage: record.coverage, exclusions: record.exclusions,
+      strategies: record.strategies, evaluations: record.evaluations,
+      candidates: record.candidates, limits: record.limits,
+      digest: nil, operational: record.operational
+    )
+    Dan::Selection::Record.new(
+      selector: base.selector, snapshot: base.snapshot, policy: base.policy,
+      scope: base.scope, coverage: base.coverage, exclusions: base.exclusions,
+      strategies: base.strategies, evaluations: base.evaluations,
+      candidates: base.candidates, limits: base.limits,
+      digest: base.compute_digest, operational: base.operational
+    )
+  end
 end

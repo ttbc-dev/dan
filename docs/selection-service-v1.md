@@ -125,8 +125,13 @@ sets. The snapshot document's own array order is semantic bytes bound by
 
 - requires the retained inline snapshot payload (ref-only records raise
   `ArgumentError`);
-- reconstructs the effective policy from the retained document and the
-  snapshot from the payload;
+- validates and reconstructs the effective policy from the retained document
+  with the same contracts as a live run: the config through `dan.config/v1`,
+  the filter against the condition schema, the priority against the priority
+  schema, and the origins against the frozen origin vocabulary (a malformed
+  retained effective policy raises `Schema::Error`);
+- validates `facts_by_issue` exactly like `run` (IssueIdentity keys and Hash
+  values; an invalid map raises `ArgumentError`, never a silent drift);
 - reuses **retained external-rule results** through an internal replay host
   matched by `request_id` — it never spawns a process; a missing retained
   observation becomes UNKNOWN through the Engine;

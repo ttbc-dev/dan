@@ -93,9 +93,7 @@ module Dan
         unless record.is_a?(Selection::Record)
           raise ArgumentError, "record must be a Selection::Record"
         end
-        unless facts_by_issue.is_a?(Hash)
-          raise ArgumentError, "facts_by_issue must be a Hash"
-        end
+        validate_facts_by_issue!(facts_by_issue)
         snapshot = record.snapshot.payload
         if snapshot.nil?
           raise ArgumentError, "replay requires the retained snapshot payload"
@@ -340,19 +338,41 @@ module Dan
       end
 
       def effective_policy_from_document(document, config)
+        unless document.is_a?(Hash) && document["origins"].is_a?(Hash) &&
+               valid_origin?(document["origins"]["filter"]) &&
+               valid_origin?(document["origins"]["priority"])
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["policy", "effective"],
+              code: "retained effective policy is malformed",
+              detail: nil
+            )
+          )
+        end
         origins = document["origins"]
-        priority = document["priority"] &&
-                   Policy::Loader.decode_priority(copy_data(document["priority"]))
+        filter = document["filter"]
+        unless filter.nil?
+          Schema.assert_ref!("dan.config/v1#/$defs/condition", filter)
+        end
+        priority = nil
+        unless document["priority"].nil?
+          Schema.assert_ref!("dan.config/v1#/$defs/priority", document["priority"])
+          priority = Policy::Loader.decode_priority(copy_data(document["priority"]))
+        end
         Policy::EffectivePolicy.new(
           repository_policy: config.repository_policy,
           profile: document["profile"],
-          filter: document["filter"],
+          filter: filter,
           priority: priority,
           field_origins: config.repository_policy.origins.merge(
             "filter" => origins["filter"].to_sym,
             "priority" => origins["priority"].to_sym
           ).freeze
         )
+      end
+
+      def valid_origin?(value)
+        ["repository_policy", "profile", "invocation", "default"].include?(value)
       end
 
       def priority_to_wire(policy)
@@ -462,6 +482,15 @@ module Dan
         end.freeze
       end
 
+      def validate_facts_by_issue!(facts_by_issue)
+        unless facts_by_issue.is_a?(Hash) &&
+               facts_by_issue.all? do |key, value|
+                 key.is_a?(Domain::IssueIdentity) && value.is_a?(Hash)
+               end
+          raise ArgumentError, "facts_by_issue must map IssueIdentity to Hash values"
+        end
+      end
+
       def validate_inputs!(snapshot, config, exclusions, facts_by_issue, max_candidates,
                            retain_snapshot, snapshot_ref, policy_revision, profile)
         raise ArgumentError, "snapshot must be a Domain::Snapshot" unless snapshot.is_a?(Domain::Snapshot)
@@ -469,12 +498,7 @@ module Dan
         unless exclusions.is_a?(Array) && exclusions.all? { |ref| ref.is_a?(Domain::IssueRef) }
           raise ArgumentError, "exclusions must be an Array of IssueRef values"
         end
-        unless facts_by_issue.is_a?(Hash) &&
-               facts_by_issue.all? do |key, value|
-                 key.is_a?(Domain::IssueIdentity) && value.is_a?(Hash)
-               end
-          raise ArgumentError, "facts_by_issue must map IssueIdentity to Hash values"
-        end
+        validate_facts_by_issue!(facts_by_issue)
         unless max_candidates.is_a?(Integer) &&
                max_candidates >= MAX_CANDIDATES_MIN && max_candidates <= MAX_CANDIDATES_MAX
           raise ArgumentError, "max_candidates must be an Integer in 1..32"
