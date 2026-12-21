@@ -48,6 +48,10 @@ module Dan
 
       MAX_CANDIDATES_MIN = 1
       MAX_CANDIDATES_MAX = 32
+      # Bound on container nodes a single copy_data call expands into:
+      # generous for real configs yet small enough that every traversal
+      # downstream of the copy stays cheap.
+      MAX_COPY_NODES = 1 << 16
 
       module_function
 
@@ -108,6 +112,8 @@ module Dan
                record.evaluations.all? { |entry| replayable_evaluation?(entry) } &&
                record.limits.is_a?(Limits) &&
                record.limits.max_candidates.is_a?(Integer) &&
+               record.limits.max_candidates >= MAX_CANDIDATES_MIN &&
+               record.limits.max_candidates <= MAX_CANDIDATES_MAX &&
                record.operational.is_a?(OperationalEnvelope)
           malformed_record!
         end
@@ -717,12 +723,15 @@ module Dan
       # Bounded deep copy of untrusted data into fresh containers, the
       # same gate the engine applies to injected data
       # (Readiness::Engine.copy_value): nesting past the validator's
-      # data bound or a cyclic reference fails closed with Schema::Error
-      # instead of recursing without limit. A shared acyclic reference
-      # is copied once through the memo — only containers on the current
-      # copy path count as cycles — so a shared-reference DAG cannot
-      # expand the copy past the input size.
-      def copy_data(node, depth = 0, active = {}, copies = {})
+      # data bound, a cyclic reference, or expansion past the node
+      # budget fails closed with Schema::Error instead of recursing
+      # without limit. Shared acyclic structure is expanded per
+      # occurrence rather than preserved: the copy always comes out a
+      # bounded tree, so the traversals downstream of it
+      # (Schema.assert_valid!, Domain.deep_freeze, canonical digests)
+      # can never amplify a small shared-reference DAG into exponential
+      # work.
+      def copy_data(node, depth = 0, active = {}, budget = [MAX_COPY_NODES])
         case node
         when Hash, Array
           if depth > Schema::Validator::MAX_DEPTH
@@ -730,6 +739,14 @@ module Dan
               Schema::Violation.new(
                 path: ["$"], code: "exceeds maximum nesting depth",
                 detail: Schema::Validator::MAX_DEPTH
+              )
+            )
+          end
+          if (budget[0] -= 1) < 0
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["$"], code: "value expands past the copy bound",
+                detail: MAX_COPY_NODES
               )
             )
           end
@@ -741,21 +758,18 @@ module Dan
               )
             )
           end
-          memoized = copies[id]
-          return memoized unless memoized.nil?
 
           copy = node.is_a?(Hash) ? {} : []
-          copies[id] = copy
           active[id] = true
           begin
             if node.is_a?(Hash)
               node.each do |key, value|
-                copy[copy_data(key, depth + 1, active, copies)] =
-                  copy_data(value, depth + 1, active, copies)
+                copy[copy_data(key, depth + 1, active, budget)] =
+                  copy_data(value, depth + 1, active, budget)
               end
             else
               node.each do |value|
-                copy << copy_data(value, depth + 1, active, copies)
+                copy << copy_data(value, depth + 1, active, budget)
               end
             end
           ensure

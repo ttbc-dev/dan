@@ -1205,9 +1205,10 @@ class TestSelectionService < Minitest::Test
     assert_equal "replay_mismatch", replayed.failure.reason_code
   end
 
-  # The service's deep copy of untrusted data is bounded: cyclic or
-  # over-deep structures fail closed with Schema::Error instead of
-  # recursing without limit, and shared acyclic structure is copied once.
+  # The service's deep copy of untrusted data is bounded: cyclic,
+  # over-deep, or budget-exceeding structures fail closed with
+  # Schema::Error, and shared acyclic structure is expanded per
+  # occurrence so the copy always comes out a bounded tree.
   def test_copy_data_bounded_copy
     cyclic = { "a" => 1 }
     cyclic["self"] = cyclic
@@ -1217,13 +1218,24 @@ class TestSelectionService < Minitest::Test
     34.times { deep = { "n" => deep } }
     assert_raises(Dan::Schema::Error) { service.copy_data(deep) }
 
+    # Shared acyclic structure is expanded into a bounded tree, not
+    # preserved: downstream traversals (assert_valid!, deep_freeze,
+    # canonical digests) can never amplify a small DAG exponentially.
     leaf = { "v" => 1 }
     shared = [leaf]
     dag = { "a" => shared, "b" => shared }
     copied = service.copy_data(dag)
-    assert_same copied["a"], copied["b"]
+    refute_same copied["a"], copied["b"]
+    assert_equal copied["a"], copied["b"]
     refute_same copied["a"], shared
     refute_same copied["a"].first, leaf
+
+    # A DAG whose expansion passes the node budget fails closed: a
+    # 20-level binary-sharing structure would otherwise traverse as
+    # 2**20 nodes downstream.
+    dag_deep = {}
+    20.times { dag_deep = { "l" => dag_deep, "r" => dag_deep } }
+    assert_raises(Dan::Schema::Error) { service.copy_data(dag_deep) }
 
     # A cyclic caller input reaches the copy gate before schema
     # validation and fails closed there too.
@@ -1231,6 +1243,23 @@ class TestSelectionService < Minitest::Test
     cyclic_config["loop"] = cyclic_config
     assert_raises(Dan::Schema::Error) do
       service.run(snapshot: backlog_snapshot, config: cyclic_config, max_candidates: 1)
+    end
+  end
+
+  # Retained limits carry the same 1..32 contract run enforces: a
+  # digest-consistent record with an out-of-range max_candidates is
+  # malformed retained data and fails closed with Schema::Error before
+  # reaching Priority.rank, never ArgumentError.
+  def test_replay_rejects_out_of_range_limits
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+
+    [0, 33].each do |bad|
+      crafted = redigest(record.with(limits: record.limits.with(max_candidates: bad)))
+      assert_raises(Dan::Schema::Error) { service.replay(crafted) }
     end
   end
 
