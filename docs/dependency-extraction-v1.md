@@ -46,10 +46,11 @@ body is literal text and is never interpreted:
 | qualified | `owner/repo#N` | the source issue's host, the named repository designator |
 | URL | `https://host/owner/repo/issues/N` | the host and repository designator in the URL |
 
-`N` is a display number of 1–10 digits, at least 1. A digit run that fails the
-bounded grammar (`#0`, an 11+-digit run, a URL with such a number) is a
-**malformed reference attempt**: it is retained as evidence (see retention
-below), never silently dropped and never resolved.
+`N` is a display number of 1–10 digits, at least 1, with no leading zero: a
+leading-zero run (`#007`) is never normalized into a different number. A digit
+run that fails the bounded grammar (`#0`, `#007`, an 11+-digit run, a URL with
+such a number) is a **malformed reference attempt**: it is retained as
+evidence (see retention below), never silently dropped and never resolved.
 
 Token boundaries: a `#` preceded by an identifier character, `.`, `/`, `-` or
 another `#` is not a reference (so `owner/repo#N` is one qualified token, and
@@ -151,6 +152,9 @@ input ordering — therefore yield identical arrays and identical digests.
   `markdown_section:<Section name>` exactly.
 - The adapter passes deep-frozen immutable values; extraction never mutates or
   freezes its inputs.
+- A `NativeRef` whose shape violates the adapter contract (a non-String `raw`)
+  raises `ArgumentError` at the boundary — a programming error, not a data
+  failure. Every data failure in the facts becomes retained evidence.
 
 ## Deliberate limitations (v0.1)
 

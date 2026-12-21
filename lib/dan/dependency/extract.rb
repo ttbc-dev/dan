@@ -10,8 +10,10 @@ module Dan
     # docs/dependency-extraction-v1.md): normalizes GitHub-native
     # dependency records and configured Markdown sections into
     # dan.snapshot/v1 dependency edges. No network, process, environment,
-    # clock or filesystem access; data failures become retained evidence,
-    # never silent drops and never raised errors.
+    # clock or filesystem access. Data failures in the issue facts become
+    # retained evidence, never silent drops; a NativeRef whose shape
+    # violates the adapter contract (non-String raw) raises ArgumentError
+    # at the boundary.
     module Extract
       # Extraction-level evidence that no edge can express: an unobserved
       # body, an absent section under the absent: unknown contract, an

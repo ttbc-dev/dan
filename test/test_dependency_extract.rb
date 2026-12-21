@@ -171,14 +171,52 @@ class TestDependencyExtract < Minitest::Test
   # INV-003: malformed attempts (#0, overlong digit runs) are retained
   # as unresolved edges, never dropped.
   def test_malformed_numbers_are_retained
-    body = "## Dependencies\n\n- #0\n- #99999999999"
+    body = "## Dependencies\n\n- #0\n- #99999999999\n- acme/widgets#0"
+    source = issue(repo: REPO_A, number: 1, body: body, ident: "I_src")
+    result = extract([source], policy([markdown_strategy]))
+
+    assert_equal 3, result.edges.length
+    assert result.edges.all? { |edge| edge.target.nil? }
+    assert_equal ["#0", "#99999999999", "acme/widgets#0"], result.edges.map(&:target_ref)
+    assert_empty result.unresolved
+  end
+
+  # FIND-001: URL-form malformed numbers (zero, overlong) are retained as
+  # unresolved edges with the whole raw URL as target_ref.
+  def test_malformed_url_number_is_retained
+    body = "## Dependencies\n\n- https://github.com/acme/widgets/issues/0\n- https://github.com/acme/widgets/issues/99999999999"
     source = issue(repo: REPO_A, number: 1, body: body, ident: "I_src")
     result = extract([source], policy([markdown_strategy]))
 
     assert_equal 2, result.edges.length
     assert result.edges.all? { |edge| edge.target.nil? }
-    assert_equal ["#0", "#99999999999"], result.edges.map(&:target_ref)
+    assert_equal ["https://github.com/acme/widgets/issues/0",
+                  "https://github.com/acme/widgets/issues/99999999999"],
+                 result.edges.map(&:target_ref)
     assert_empty result.unresolved
+  end
+
+  # Leading-zero digit runs are malformed attempts, never normalized into a
+  # different display number.
+  def test_leading_zero_number_is_retained_as_malformed
+    source = issue(repo: REPO_A, number: 1, body: "## Dependencies\n\n- #007", ident: "I_src")
+    target = issue(repo: REPO_A, number: 7, body: "x", ident: "I_7")
+    result = extract([source, target], policy([markdown_strategy]))
+
+    assert_equal 1, result.edges.length
+    assert_nil result.edges.first.target
+    assert_equal "#007", result.edges.first.target_ref
+  end
+
+  # FIND-002: a NativeRef shape violation is a boundary programming error
+  # (ArgumentError), distinct from data failures that become evidence.
+  def test_native_ref_with_non_string_raw_raises
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    refs = [native_ref(source.identity, "github.com", "acme/widgets", 2, nil)]
+    error = assert_raises(ArgumentError) do
+      extract([source], policy([native_strategy]), refs)
+    end
+    assert_equal "NativeRef#raw must be a String", error.message
   end
 
   # INV-003: a token too large for the dan.snapshot/v1 target_ref bound

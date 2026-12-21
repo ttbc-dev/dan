@@ -73,8 +73,10 @@ module Dan
       end
 
       # A digit run is a reference only when it fits the bounded grammar:
-      # at least 1 and at most 10 digits. Longer runs and zero are
-      # malformed attempts and are retained as evidence instead.
+      # at least 1 and at most 10 digits, with no leading zero (a leading
+      # zero is never normalized into a different number). Longer runs,
+      # zero and leading-zero runs are malformed attempts and are retained
+      # as evidence instead.
       def build(raw, token_host, repository, digits)
         number = bounded_number(digits)
         if number
@@ -86,6 +88,7 @@ module Dan
 
       def bounded_number(digits)
         return nil if digits.length > MAX_NUMBER_DIGITS
+        return nil if digits.length > 1 && digits.start_with?("0")
 
         value = digits.to_i
         return nil unless value >= 1
