@@ -1036,11 +1036,11 @@ class TestSelectionService < Minitest::Test
     assert_raises(Dan::Schema::Error) { service.replay(bad_exec) }
   end
 
-  # A retained rule outcome outside the result vocabulary reaches the
-  # wire conversion in ReplayHost — Domain::Results.wire raises KeyError
-  # on unknown symbols — but the Engine's host boundary rescues
-  # StandardError into a bounded UNKNOWN, so a crafted record still
-  # fails closed with replay_mismatch rather than crashing or verifying.
+  # A retained rule outcome outside the result vocabulary makes the
+  # record uncanonicalizable — Domain::Results.wire raises KeyError on
+  # unknown symbols — so a crafted record fails closed with
+  # Schema::Error during the self-integrity check, before ever reaching
+  # ReplayHost.
   def test_replay_rejects_out_of_vocabulary_result
     data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
     snapshot = Dan::Domain::Loader.snapshot(data)
@@ -1057,8 +1057,7 @@ class TestSelectionService < Minitest::Test
     crafted = live.record.with(
       evaluations: [entry.with(readiness: entry.readiness.with(rules: [bogus]))]
     )
-    replayed = service.replay(crafted)
-    assert_equal "replay_mismatch", replayed.failure.reason_code
+    assert_raises(Dan::Schema::Error) { service.replay(crafted) }
   end
 
   # The record never aliases or freezes caller-owned strings: profile,
@@ -1093,6 +1092,119 @@ class TestSelectionService < Minitest::Test
     assert_equal record.compute_digest, record.digest
   end
 
+  # Exclusion refs land in the record as service-owned frozen copies
+  # too: mutating a caller ref's strings after the run neither changes
+  # recorded content nor invalidates the digest.
+  def test_run_isolates_exclusion_refs
+    host_str = +"github.com"
+    repo_str = +"acme/widgets"
+    issue_str = +"I_x"
+    ref = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(
+        repository: Dan::Domain::RepositoryRef.new(
+          host: host_str, repository: repo_str
+        ),
+        issue: issue_str
+      ),
+      display_number: 5
+    )
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2, exclusions: [ref]
+    )
+    assert_nil result.failure
+    kept = result.record.exclusions.first
+
+    refute host_str.frozen?
+    refute repo_str.frozen?
+    refute issue_str.frozen?
+    assert kept.identity.repository.host.frozen?
+    assert kept.identity.repository.repository.frozen?
+    assert kept.identity.issue.frozen?
+
+    host_str << "-mutated"
+    repo_str << "-mutated"
+    issue_str << "-mutated"
+    assert_equal "github.com", kept.identity.repository.host
+    assert_equal "acme/widgets", kept.identity.repository.repository
+    assert_equal "I_x", kept.identity.issue
+    assert_equal result.record.compute_digest, result.record.digest
+  end
+
+  # run validates the deep shape of every exclusion ref before
+  # canonical_exclusions! dereferences identity.repository: a malformed
+  # ref raises ArgumentError, never NoMethodError.
+  def test_run_rejects_malformed_exclusion_ref
+    bad_identity = Dan::Domain::IssueRef.new(identity: nil, display_number: 1)
+    assert_raises(ArgumentError) do
+      service.run(
+        snapshot: backlog_snapshot, config: backlog_config,
+        max_candidates: 1, exclusions: [bad_identity]
+      )
+    end
+    bad_repo = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(repository: nil, issue: "I_x"),
+      display_number: 1
+    )
+    assert_raises(ArgumentError) do
+      service.run(
+        snapshot: backlog_snapshot, config: backlog_config,
+        max_candidates: 1, exclusions: [bad_repo]
+      )
+    end
+  end
+
+  # Replay applies the same exclusions contract as run: a retained
+  # record carrying an out-of-scope or duplicate scoped exclusion
+  # fails closed even when its digest was recomputed to match.
+  def test_replay_applies_exclusions_contract
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+
+    out_of_scope = Dan::Domain::IssueRef.new(
+      identity: identity(REPO_B, "I_x"), display_number: 1
+    )
+    assert_raises(Dan::Schema::Error) do
+      service.replay(redigest(record.with(exclusions: [out_of_scope])))
+    end
+
+    dup = Dan::Domain::IssueRef.new(identity: identity(REPO_A, "I_x"), display_number: 1)
+    dup2 = Dan::Domain::IssueRef.new(identity: identity(REPO_A, "I_x"), display_number: 2)
+    assert_raises(Dan::Schema::Error) do
+      service.replay(redigest(record.with(exclusions: [dup, dup2])))
+    end
+  end
+
+  # Replay verifies the retained record's own integrity before trusting
+  # its stored digest: derived content tampered under an unchanged
+  # digest fails closed with replay_mismatch instead of passing and
+  # being silently replaced by the recomputed record.
+  def test_replay_rejects_tampered_record_content
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+    assert_nil service.replay(record).failure
+
+    tampered_candidates = record.with(candidates: [])
+    replayed = service.replay(tampered_candidates)
+    assert_equal "replay_mismatch", replayed.failure.reason_code
+    assert_equal record.digest, replayed.failure.detail["expected_digest"]
+    refute_equal record.digest, replayed.failure.detail["actual_digest"]
+
+    tampered_limits = record.with(limits: record.limits.with(max_candidates: 32))
+    replayed = service.replay(tampered_limits)
+    assert_equal "replay_mismatch", replayed.failure.reason_code
+
+    tampered_scope = record.with(scope: [])
+    replayed = service.replay(tampered_scope)
+    assert_equal "replay_mismatch", replayed.failure.reason_code
+  end
+
   # The service's deep copy of untrusted data is bounded: cyclic or
   # over-deep structures fail closed with Schema::Error instead of
   # recursing without limit, and shared acyclic structure is copied once.
@@ -1120,6 +1232,11 @@ class TestSelectionService < Minitest::Test
     assert_raises(Dan::Schema::Error) do
       service.run(snapshot: backlog_snapshot, config: cyclic_config, max_candidates: 1)
     end
+  end
+
+  def redigest(record)
+    base = record.with(digest: nil)
+    base.with(digest: base.compute_digest)
   end
 
   def tampered_record(record)

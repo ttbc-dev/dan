@@ -125,6 +125,19 @@ sets. The snapshot document's own array order is semantic bytes bound by
 
 - requires the retained inline snapshot payload (ref-only records raise
   `ArgumentError`);
+- checks the retained record's component shapes — bindings and the deep
+  fields replay dereferences — before use; malformed retained data
+  raises `Schema::Error`, never `NoMethodError`/`TypeError`;
+- verifies the retained record's own integrity before recomputing: the
+  stored digest must bind the record's semantic content
+  (`record.compute_digest == record.digest`), otherwise
+  `replay_mismatch` (no recomputed record is attached — none was
+  computed); a record that cannot canonicalize is malformed and raises
+  `Schema::Error`;
+- re-applies the live-run exclusions contract to the retained
+  exclusions (scope membership and duplicate scoped identity —
+  violations raise `Schema::Error`) and keeps them as service-owned
+  refs;
 - validates and reconstructs the effective policy from the retained document
   with the same contracts as a live run: the config through `dan.config/v1`,
   the filter against the condition schema, the priority against the priority

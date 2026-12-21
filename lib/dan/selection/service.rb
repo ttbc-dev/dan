@@ -109,11 +109,7 @@ module Dan
                record.limits.is_a?(Limits) &&
                record.limits.max_candidates.is_a?(Integer) &&
                record.operational.is_a?(OperationalEnvelope)
-          raise Schema::Error.new(
-            Schema::Violation.new(
-              path: [], code: "retained record is malformed", detail: nil
-            )
-          )
+          malformed_record!
         end
         validate_facts_by_issue!(facts_by_issue)
         snapshot = record.snapshot.payload
@@ -128,17 +124,46 @@ module Dan
         effective = effective_policy_from_document(effective_doc, config_decoded)
         check_completion_policy!(effective.repository_policy)
 
+        # The stored digest must bind this record's own semantic content
+        # before it can bound the reproduction: a record tampered below
+        # its digest field would otherwise pass on the strength of the
+        # untouched digest and be silently replaced by the recomputed
+        # one. Canonicalizing retained content is itself fail-closed —
+        # a record that cannot serialize its semantic document is
+        # malformed, whatever the underlying type error was.
+        retained_digest =
+          begin
+            record.compute_digest
+          rescue Schema::Error
+            raise
+          rescue StandardError
+            malformed_record!
+          end
+        unless retained_digest == record.digest
+          return Result.new(
+            record: nil,
+            failure: replay_mismatch(record, retained_digest)
+          )
+        end
+
+        # Retained exclusions are untrusted input: they pass the same
+        # scope and duplicate-identity gate run() applies, and come out
+        # as service-owned refs.
+        exclusions_sorted = canonical_exclusions!(record.exclusions, snapshot)
+
         result = execute(
           snapshot: snapshot, effective: effective, config_doc: config_copy,
-          exclusions: record.exclusions, max_candidates: record.limits.max_candidates,
+          exclusions: exclusions_sorted, max_candidates: record.limits.max_candidates,
           rule_host: ReplayHost.new(record), facts_by_issue: facts_by_issue,
           operational: record.operational,
           policy_revision: record.policy.revision,
           snapshot_ref: record.snapshot.ref, retain_snapshot: true
         )
-        return Result.new(record: result.record, failure: replay_mismatch(record, result.record)) if result.failure
+        if result.failure
+          return Result.new(record: result.record, failure: replay_mismatch(record, result.record&.digest))
+        end
         if result.record.digest != record.digest
-          return Result.new(record: result.record, failure: replay_mismatch(record, result.record))
+          return Result.new(record: result.record, failure: replay_mismatch(record, result.record.digest))
         end
 
         result
@@ -502,7 +527,7 @@ module Dan
       def canonical_exclusions!(exclusions, snapshot)
         scope_keys = snapshot.scope.map { |repo| [repo.host, repo.repository] }
         seen = {}
-        exclusions.each do |ref|
+        owned = exclusions.map do |ref|
           repo = ref.identity.repository
           unless scope_keys.include?([repo.host, repo.repository])
             raise Schema::Error.new(
@@ -521,8 +546,21 @@ module Dan
             )
           end
           seen[ref.identity] = true
+          # Retained exclusion refs are service-owned frozen copies: a
+          # caller mutating its ref's strings after the run can neither
+          # change recorded content nor invalidate the digest.
+          Domain::IssueRef.new(
+            identity: Domain::IssueIdentity.new(
+              repository: Domain::RepositoryRef.new(
+                host: frozen_string(repo.host),
+                repository: frozen_string(repo.repository)
+              ),
+              issue: frozen_string(ref.identity.issue)
+            ),
+            display_number: ref.display_number
+          )
         end
-        exclusions.sort_by do |ref|
+        owned.sort_by do |ref|
           [
             ref.identity.repository.host, ref.identity.repository.repository,
             ref.identity.issue,
@@ -544,7 +582,7 @@ module Dan
                            retain_snapshot, snapshot_ref, policy_revision, profile)
         raise ArgumentError, "snapshot must be a Domain::Snapshot" unless snapshot.is_a?(Domain::Snapshot)
         raise ArgumentError, "config must be a Hash" unless config.is_a?(Hash)
-        unless exclusions.is_a?(Array) && exclusions.all? { |ref| ref.is_a?(Domain::IssueRef) }
+        unless exclusions.is_a?(Array) && exclusions.all? { |ref| issue_ref?(ref) }
           raise ArgumentError, "exclusions must be an Array of IssueRef values"
         end
         validate_facts_by_issue!(facts_by_issue)
@@ -614,14 +652,28 @@ module Dan
         Domain.deep_freeze(detail)
       end
 
-      def replay_mismatch(record, recomputed)
+      # expected_digest is the retained record's stored digest;
+      # actual_digest is the digest derived from the evidence at hand —
+      # the recomputed record's digest, or the retained record's own
+      # content digest when the stored digest failed self-integrity.
+      def replay_mismatch(record, actual_digest)
         Failure.new(
           reason_code: "replay_mismatch",
           detail: Domain.deep_freeze(
             {
               "expected_digest" => record.digest,
-              "actual_digest" => recomputed && recomputed.digest
+              "actual_digest" => actual_digest
             }
+          )
+        )
+      end
+
+      # Fail-closed rejection of a retained record whose components do
+      # not carry the decoded shapes replay dereferences.
+      def malformed_record!
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: [], code: "retained record is malformed", detail: nil
           )
         )
       end
