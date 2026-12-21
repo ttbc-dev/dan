@@ -436,7 +436,16 @@ module Dan
         def cross_referenced_pull_request(event)
           source = event["source"]
           return failure(FAILURE_SOURCE, "malformed_association") unless source.is_a?(Hash)
-          return source if source["__typename"] == "PullRequest"
+
+          # A source carrying __typename is the GraphQL ReferencedSubject
+          # shape: PullRequest and Issue are the only union members.
+          typename = source["__typename"]
+          if typename
+            return source if typename == "PullRequest"
+            return nil if typename == "Issue"
+
+            return failure(FAILURE_SOURCE, "malformed_association")
+          end
 
           if source.key?("issue")
             issue = source["issue"]
@@ -446,7 +455,6 @@ module Dan
 
             return pull ? issue : nil
           end
-          return nil if source["__typename"].is_a?(String)
 
           failure(FAILURE_SOURCE, "malformed_association")
         end

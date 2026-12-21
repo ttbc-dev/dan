@@ -92,15 +92,18 @@ fact is emitted.
   revision value GitHub exposes.
 - `node_id` is identity, not a revision. `lastEditedAt` (GraphQL) only
   changes on title/body edits (verified: ruby-mcp#15 has `lastEditedAt`
-  one second before `closedAt`; dan#8 has `lastEditedAt: null` even though
-  `updatedAt` moved when its PR merged), so it is not a source revision.
+  equal to `closed_at` and one second before `updatedAt`; dan#8 has
+  `lastEditedAt: null` even though `updatedAt` moved when its PR merged),
+  so it is not a source revision.
 - Resolution limit: `updated_at` has one-second resolution; two mutations
   within the same second share a revision. The REST response also carries a
   weak `ETag` (`W/"…"`); a conditional `If-None-Match` request returned
   `304` (verified). The ETag is a representation validator, not stored in
   the snapshot.
-- A missing or invalid `updated_at` leaves `revision` `null`: the issue is
-  unbound and can never be proposed (recorded UNKNOWN).
+- An absent or `null` `updated_at` leaves `revision` `null`: the issue is
+  unbound and can never be proposed (recorded UNKNOWN). A present but
+  invalid value fails the mapping (`malformed_timestamp`) rather than
+  degrading to `null`, matching the field table above.
 
 ### Completion reasons
 

@@ -403,6 +403,15 @@ class TestGitHubMapping < Minitest::Test
       { "source" => { "issue" => { "pull_request" => "not-an-object" } } },
       { "source" => { "__typename" => nil } },
       { "source" => { "__typename" => 123 } },
+      { "source" => { "__typename" => "FutureType", "id" => "X_1" } },
+      # A hybrid shape: an off-contract __typename must not reach the REST
+      # issue branch as a valid PR fact.
+      {
+        "source" => {
+          "__typename" => "FutureType",
+          "issue" => { "node_id" => "PR_x", "pull_request" => { "merged_at" => nil } }
+        }
+      },
     ]
     malformed.each do |event|
       result = Mapping.in_flight_facts(cross: [event])
@@ -717,6 +726,18 @@ class TestGitHubMapping < Minitest::Test
     etag = fixture("etag-conditional")
     assert_equal 304, etag["if_none_match_status"]
     assert_match(%r{\AW/"}, etag["etag"])
+
+    issue8 = fixture("graphql-issue-8")["data"]["repository"]["issue"]
+    assert issue8.key?("lastEditedAt"), "dan#8 capture must request lastEditedAt (verification doc cites it)"
+    assert_nil issue8["lastEditedAt"]
+
+    # Doc claim: on ruby-mcp#15 lastEditedAt equals closed_at and is one
+    # second before updatedAt.
+    not_planned = fixture("rest-issue-not-planned")
+    ruby15 = fixture("graphql-closed-reasons")["data"]["ruby_mcp"]["issue"]
+    assert_equal not_planned["closed_at"], ruby15["lastEditedAt"]
+    assert_equal "2026-12-14T08:34:55Z", ruby15["lastEditedAt"]
+    assert_equal "2026-12-14T08:34:56Z", ruby15["updatedAt"]
   end
 
   # INV-009: sanitization replaces only the owner segment of repository

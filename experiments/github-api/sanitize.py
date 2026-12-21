@@ -193,23 +193,15 @@ missing = [name for name in required_raw if not os.path.exists(os.path.join(RAW,
 if missing:
     sys.exit(f"missing probe captures: {', '.join(missing)} (re-run probe.sh)")
 
-# Collect external owners across every raw capture first, so all written
-# fixtures use the same placeholder set.
+# Collect external owners across every captured input the projections
+# consume — the same required_raw set existence-checked above — so all
+# written fixtures use the same placeholder set and no projected surface
+# can carry an unredacted owner. JSON captures are walked as documents;
+# text captures (headers, raw bodies, statuses) are scanned as strings.
 all_owners = set()
-for raw_name in list(REST_ISSUES) + [
-    "rest_pulls_35.json",
-    "graphql_issue_13.json",
-    "graphql_issue_10.json",
-    "graphql_issue_8.json",
-    "graphql_closed_reasons.json",
-    "graphql_cross_repo_745.json",
-    "graphql_pagination.json",
-    "rest_timeline_10.json",
-]:
-    try:
-        all_owners |= external_owners_in(load(raw_name))
-    except FileNotFoundError:
-        pass
+for raw_name in required_raw:
+    doc = load(raw_name) if raw_name.endswith(".json") else load_raw(raw_name)
+    all_owners |= external_owners_in(doc)
 
 written = []
 

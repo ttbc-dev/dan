@@ -119,7 +119,7 @@ graphql graphql_issue_10 '{
 graphql graphql_issue_8 '{
   repository(owner:"ttbc-dev", name:"dan") {
     issue(number:8) {
-      id number state stateReason updatedAt
+      id number state stateReason updatedAt lastEditedAt
       closedByPullRequestsReferences(first:10) { totalCount pageInfo { hasNextPage endCursor } nodes { id number state isDraft merged title repository { id nameWithOwner } } }
     }
   }
