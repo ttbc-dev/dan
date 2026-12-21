@@ -25,6 +25,9 @@ module Dan
       MAX_CONSTRAINTS = 64
       FAILURE_MESSAGE_MAX_BYTES = 256
       REQUEST_ID_MAX_BYTES = 512
+      TASK_STRING_MAX_BYTES = 4_096
+      ARGV_TOTAL_MAX_BYTES = 16_384
+      PERMISSION_MAX_BYTES = 128
 
       FAILURE_CODES = %w[
         invalid_request unsupported_version unsupported_capability
@@ -48,7 +51,12 @@ module Dan
 
       CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/.freeze
       TIMESTAMP = /\A([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,9})?Z\z/.freeze
-      private_constant :CONTROL_CHARS, :TIMESTAMP
+      # Unicode White_Space edges: String#strip is ASCII-only and the
+      # purity gate forbids \p{Space}, so the White_Space code points are
+      # listed explicitly.
+      LEADING_WHITESPACE = /\A[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/.freeze
+      TRAILING_WHITESPACE = /[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+\z/.freeze
+      private_constant :CONTROL_CHARS, :TIMESTAMP, :LEADING_WHITESPACE, :TRAILING_WHITESPACE
 
       # Resolved policy revision: the validated effective selection policy
       # plus task defaults, or the failure code that rejects the request.
@@ -83,8 +91,11 @@ module Dan
         raise ArgumentError, "issue must be a Domain::Issue" unless issue.is_a?(Domain::Issue)
 
         if issue.title.is_a?(String)
-          folded = fold_control_characters(issue.title).strip
-          return folded unless folded.empty?
+          folded = fold_control_characters(issue.title)
+          # String#strip is ASCII-only; the intent contract requires a
+          # non-whitespace character, so trim Unicode White_Space too.
+          trimmed = folded.sub(LEADING_WHITESPACE, "").sub(TRAILING_WHITESPACE, "")
+          return trimmed unless trimmed.empty?
         end
         fallback_intent(issue)
       end
@@ -191,7 +202,10 @@ module Dan
           return Resolution.new(policy: nil, failure_code: "unsupported_capability")
         end
 
-        return invalid_resolution if !request_valid?(request)
+        return invalid_resolution unless request_valid?(request)
+        unless request_within_byte_bounds?(request)
+          return Resolution.new(policy: nil, failure_code: "input_limit")
+        end
 
         errors = Schema.check("dan.selector-policy/v1", registry)
         return invalid_resolution unless errors.empty?
@@ -202,9 +216,17 @@ module Dan
           return invalid_resolution
         end
 
-        config =
+        config, task_defaults =
           begin
-            Policy::Loader.config(registry["config"])
+            # Decode private deep copies: Policy::Loader.config deep-freezes
+            # its input in place and the caller's registry must stay
+            # untouched. Schema-validate first; a non-JSON value in the
+            # copy raises Schema::Error and fails closed here.
+            Schema.assert_valid!("dan.config/v1", registry["config"])
+            [
+              Policy::Loader.config(private_copy(registry["config"])),
+              private_copy(registry["task_defaults"])
+            ]
           rescue Schema::Error
             return invalid_resolution
           end
@@ -217,8 +239,8 @@ module Dan
         Resolution.new(
           policy: {
             "config" => config,
-            "profile" => profile,
-            "task_defaults" => registry["task_defaults"]
+            "profile" => private_copy(profile),
+            "task_defaults" => task_defaults
           }.freeze,
           failure_code: nil
         )
@@ -247,7 +269,9 @@ module Dan
         defaults = resolution.policy["task_defaults"]["constraints"]
         constraints = constraints_for(request["task_constraints"], defaults)
         intent = intent_for(issue)
-        if constraints.length > MAX_CONSTRAINTS || intent.bytesize > INTENT_MAX_BYTES
+        if constraints.length > MAX_CONSTRAINTS ||
+           constraints.any? { |c| c.bytesize > TASK_STRING_MAX_BYTES } ||
+           intent.bytesize > INTENT_MAX_BYTES
           return CandidateResult.new(candidate: nil, failure_code: "member_limit", detail: "task_bounds")
         end
 
@@ -286,6 +310,9 @@ module Dan
         limit = request["max_candidates"]
         if limit.is_a?(Integer) && candidates.length > limit
           raise ArgumentError, "candidates exceed max_candidates"
+        end
+        unless safe_request_id(request["request_id"])
+          raise ArgumentError, "request_id is not a safe bounded wire id"
         end
 
         {
@@ -329,8 +356,64 @@ module Dan
         request_errors(request).empty?
       end
 
+      # Normative UTF-8 byte bounds (Taisan docs/selector-protocol.md):
+      # the schema's maxLength constrains characters and the receiver must
+      # additionally enforce the byte limits. Runs only after schema
+      # validation, so every field is already the declared type.
+      def request_within_byte_bounds?(request)
+        raise ArgumentError, "request must be a Hash" unless request.is_a?(Hash)
+
+        return false if safe_request_id(request["request_id"]).nil?
+
+        ids =
+          request["repositories"].flat_map { |repo| [repo["host"], repo["repository"]] } +
+          request["excluded_sources"].flat_map do |excluded|
+            [excluded["repository"]["host"], excluded["repository"]["repository"], excluded["issue"]]
+          end
+        return false unless ids.all? { |id| id.bytesize <= REQUEST_ID_MAX_BYTES }
+
+        return false unless request["task_constraints"].all? { |c| c.bytesize <= TASK_STRING_MAX_BYTES }
+        argv = request["verification_argv"]
+        return false unless argv.all? { |arg| arg.bytesize <= TASK_STRING_MAX_BYTES }
+        return false if argv.sum(&:bytesize) > ARGV_TOTAL_MAX_BYTES
+
+        request["required_permissions"].all? { |perm| perm.bytesize <= PERMISSION_MAX_BYTES }
+      end
+
       def invalid_resolution
         Resolution.new(policy: nil, failure_code: "invalid_request")
+      end
+
+      # Deep copy of a schema-validated JSON subtree — every container and
+      # string is a fresh object, so freezing the copy never touches the
+      # caller's data. JSON scalars are already immutable and pass
+      # through. Anything that is not JSON-shaped (a non-string object key,
+      # a symbol, an arbitrary object) raises Schema::Error instead of
+      # passing the caller's object through by identity, so the copy can
+      # never leak a freeze or a mutation back into caller state.
+      def private_copy(node)
+        case node
+        when Hash
+          node.each_with_object({}) do |(key, value), copy|
+            unless key.is_a?(String)
+              raise Schema::Error.new(
+                Schema::Violation.new(path: ["$"], code: "object key is not a string", detail: nil)
+              )
+            end
+
+            copy[key.dup] = private_copy(value)
+          end
+        when Array
+          node.map { |value| private_copy(value) }
+        when String
+          node.dup
+        when nil, true, false, Integer, Float
+          node
+        else
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["$"], code: "value is not JSON-shaped", detail: nil)
+          )
+        end
       end
 
       def semantic_source(source)

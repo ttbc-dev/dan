@@ -211,6 +211,15 @@ class TestTaisanWire < Minitest::Test
     schema_invalid_registry.delete("task_defaults")
     assert_equal "invalid_request",
                  wire.resolve_policy(request: request, registry: schema_invalid_registry).failure_code
+
+    # FIND-001: a config carrying non-JSON-shaped values fails closed —
+    # invalid_request, never an escaping exception from the copy path.
+    odd_config = JSON.parse(JSON.generate(registry))
+    odd_config["config"]["repository_policy"]["readiness"]["rules"] = [
+      { "type" => :not_a_string, "version" => 1 }
+    ]
+    assert_equal "invalid_request",
+                 wire.resolve_policy(request: request, registry: odd_config).failure_code
   end
 
   # INV-005, INV-003: proposing the fixture issue reproduces the success
@@ -249,6 +258,15 @@ class TestTaisanWire < Minitest::Test
     result = wire.propose(
       issue: wire_issue, request: overflow_request, registry: overflow_registry, snapshot: snap
     )
+    assert_equal "member_limit", result.failure_code
+    assert_equal "task_bounds", result.detail
+
+    # INV-005: a registry default constraint that fits the schema's
+    # character bound (maxLength 4096) but exceeds the normative
+    # 4,096-byte wire bound fails member_limit, never truncates.
+    over_bytes = JSON.parse(JSON.generate(registry))
+    over_bytes["task_defaults"]["constraints"] = ["あ" * 1_500]
+    result = wire.propose(issue: wire_issue, request: request, registry: over_bytes, snapshot: snap)
     assert_equal "member_limit", result.failure_code
     assert_equal "task_bounds", result.detail
   end
@@ -293,6 +311,15 @@ class TestTaisanWire < Minitest::Test
 
     whitespace_only = wire_issue(title: " \t\n ", number: 11)
     assert_equal "Address issue #11", wire.intent_for(whitespace_only)
+
+    # INV-001: Unicode White_Space is not ASCII whitespace — String#strip
+    # keeps U+00A0/U+3000, so a title made solely of them must still fall
+    # back instead of emitting a whitespace-only intent.
+    unicode_whitespace_only = wire_issue(title: "\u{00A0}\u{1680}\u{2000}\u{3000}", number: 13)
+    assert_equal "Address issue #13", wire.intent_for(unicode_whitespace_only)
+
+    unicode_padded = wire_issue(title: "\u{3000}Add rate limiting\u{00A0}")
+    assert_equal "Add rate limiting", wire.intent_for(unicode_padded)
 
     missing_title_with_number = wire_issue(title: nil, number: 12)
     assert_equal "Address issue #12", wire.intent_for(missing_title_with_number)
@@ -379,6 +406,70 @@ class TestTaisanWire < Minitest::Test
 
     empty = wire.success_response(request: request_one, candidates: [])
     assert_equal fixture("empty-response.json"), JSON.parse(JSON.generate(empty))
+
+    # INV-004: an unsafe request_id cannot be echoed exactly, so no valid
+    # success response exists — fail closed instead of emitting one.
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("request_id" => "あ" * 200), candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("request_id" => "bad\nid"), candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("request_id" => nil), candidates: [])
+    end
+  end
+
+  # INV-003: the normative byte bounds are receiver-enforced on top of
+  # the schema's character maxLength — schema-valid requests whose wire
+  # strings exceed them resolve to input_limit, never invalid_request.
+  def test_request_byte_bounds_fail_input_limit
+    snap = snapshot
+
+    # 200 chars x 3 bytes = 600 bytes > 512, still under maxLength 512.
+    multibyte_id = "あ" * 200
+    over_id = request.merge("request_id" => multibyte_id)
+    assert_equal "input_limit", wire.resolve_policy(request: over_id, registry: registry).failure_code
+
+    over_repo = request.merge(
+      "repositories" => [{ "host" => "github.com", "repository" => multibyte_id }]
+    )
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_repo, registry: registry).failure_code
+
+    over_excluded = request.merge(
+      "excluded_sources" => [request["excluded_sources"].first.merge("issue" => multibyte_id)]
+    )
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_excluded, registry: registry).failure_code
+
+    over_constraint = request.merge("task_constraints" => ["あ" * 1_500])
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_constraint, registry: registry).failure_code
+
+    over_argv_member = request.merge("verification_argv" => ["あ" * 1_500])
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_argv_member, registry: registry).failure_code
+
+    # Each member is within 4,096 bytes but the 32-member total exceeds
+    # the normative 16,384-byte verification_argv bound.
+    argv_total = request.merge("verification_argv" => Array.new(32) { "x" * 1_024 })
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: argv_total, registry: registry).failure_code
+
+    over_permission = request.merge("required_permissions" => ["あ" * 50])
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_permission, registry: registry).failure_code
+
+    # FIND-004: the byte-bound gate fails fast on a non-Hash argument.
+    assert_raises(ArgumentError) { wire.request_within_byte_bounds?(nil) }
+
+    # propose propagates the same failure code and emits no candidate.
+    result = wire.propose(
+      issue: snap.issues.first, request: over_constraint, registry: registry, snapshot: snap
+    )
+    assert_equal "input_limit", result.failure_code
+    assert_nil result.candidate
   end
 
   # INV-007: propose does not mutate or freeze caller inputs.
@@ -393,5 +484,38 @@ class TestTaisanWire < Minitest::Test
     assert_equal original, JSON.generate([req, reg])
     refute req.frozen?
     refute reg.frozen?
+
+    # INV-002: the embedded config is decoded on a private copy — no
+    # object reachable from the caller's registry may be frozen.
+    refute reg["config"].frozen?
+    refute reg["config"]["repository_policy"].frozen?
+    refute reg["config"]["selection_profiles"].frozen?
+    refute reg["task_defaults"].frozen?
+    refute reg["task_defaults"]["constraints"].frozen?
+
+    # FIND-002: the returned Resolution shares no caller objects — a
+    # post-resolution mutation cannot leak into the resolved policy.
+    resolved = wire.resolve_policy(request: req, registry: reg)
+    reg["task_defaults"]["constraints"] << "mutated after resolution"
+    refute_includes resolved.policy["task_defaults"]["constraints"], "mutated after resolution"
+
+    # FIND-005: the resolved profile is a private copy too — mutating
+    # the registry's profile string cannot leak into the Resolution.
+    profiled = JSON.parse(JSON.generate(reg))
+    profiled["config"]["selection_profiles"] = {
+      "default" => { "filter" => nil, "priority" => nil }
+    }
+    profiled["profile"] = +"default"
+    with_profile = wire.resolve_policy(request: req, registry: profiled)
+    assert_nil with_profile.failure_code
+    assert_equal "default", with_profile.policy["profile"]
+    profiled["profile"].replace("other")
+    assert_equal "default", with_profile.policy["profile"]
+
+    # FIND-006: the copy fails closed on non-JSON-shaped data — a
+    # non-string key or a non-scalar object raises Schema::Error instead
+    # of passing the caller's object through by identity.
+    assert_raises(Dan::Schema::Error) { wire.private_copy("k" => Object.new) }
+    assert_raises(Dan::Schema::Error) { wire.private_copy({ :k => 1 }) }
   end
 end

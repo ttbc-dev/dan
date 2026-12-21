@@ -51,6 +51,7 @@ Resolution is exact-match and fail-closed (`Wire.resolve_policy`):
 | `protocol_version` != `"1"` | `unsupported_version` |
 | `capabilities` != `["grouped_sources_v1"]` | `unsupported_capability` |
 | request fails the pinned Taisan schema | `invalid_request` |
+| request strings exceed the normative UTF-8 byte bounds (schema `maxLength` counts characters; the receiver must enforce the byte limits) | `input_limit` |
 | registry fails `dan.selector-policy/v1` | `invalid_request` |
 | `selector`, `selector_version` or `policy_revision` differs from the registry | `invalid_request` |
 | embedded `config` fails `dan.config/v1` validation | `invalid_request` |
@@ -74,7 +75,7 @@ and `task.intent` is derived deterministically from candidate facts (below).
 1. Take the issue's observed `title`. Fold every run of Unicode control
    characters (U+0000–U+001F, U+007F–U+009F — note that `dan.snapshot`
    `boundedText` permits tab/newline, while Taisan wire strings do not) into
-   one space, then trim.
+   one space, then trim leading and trailing Unicode whitespace.
 2. If the result is empty (missing or whitespace-only title), use the
    deterministic fallback: `"Address issue #" + display_number` when the
    display number is non-null, otherwise
@@ -88,7 +89,7 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 
 | Wire field | Provenance |
 | --- | --- |
-| `request_id` | echoed exactly in success and failure responses; `null` in a failure only when the value is not a safe bounded wire id |
+| `request_id` | echoed exactly in success and failure responses; `null` in a failure only when the value is not a safe bounded wire id; `Wire.success_response` raises rather than emit an unsafe id (the adapter need not echo an unparseable or overlong request ID) |
 | `selector`, `selector_version`, `policy_revision` | echoed exactly on every candidate (already agreed with the registry) |
 | `sources` | adapter-observed facts: singleton `issue` with scoped identity and **required nullable `display_number`**, exact `revision`, and the retained `s1-issue-v1` `content_digest` |
 | `task.intent` | deterministic derivation above |
@@ -100,8 +101,9 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 
 Candidates keep Dan rank order; the response never exceeds
 `request.max_candidates` (exceeding raises before emission). Combining
-request and default constraints beyond 64 entries — or an intent beyond the
-byte bound — fails with `member_limit` rather than truncating.
+request and default constraints beyond 64 entries, any single constraint
+beyond the 4,096-byte bound, or an intent beyond the byte bound fails with
+`member_limit` rather than truncating.
 
 ## Purity and validation responsibility
 
