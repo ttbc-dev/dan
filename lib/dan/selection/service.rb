@@ -359,9 +359,23 @@ module Dan
           Schema.assert_ref!("dan.config/v1#/$defs/priority", document["priority"])
           priority = Policy::Loader.decode_priority(copy_data(document["priority"]))
         end
+        # Same contract as a live run: a non-null retained profile must
+        # name a profile that exists in the retained config — a tampered
+        # record naming an unknown profile fails closed, never verifies.
+        profile = document["profile"]
+        unless profile.nil? ||
+               (profile.is_a?(String) && config.selection_profiles.key?(profile))
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["policy", "effective", "profile"],
+              code: "unknown selection profile",
+              detail: profile.is_a?(String) ? profile : nil
+            )
+          )
+        end
         Policy::EffectivePolicy.new(
           repository_policy: config.repository_policy,
-          profile: document["profile"],
+          profile: profile,
           filter: filter,
           priority: priority,
           field_origins: config.repository_policy.origins.merge(
@@ -375,17 +389,22 @@ module Dan
         ["repository_policy", "profile", "invocation", "default"].include?(value)
       end
 
+      # The retained priority document must itself satisfy
+      # dan.config/v1#/$defs/priority: an absent order_by stays absent —
+      # a serialized null fails the schema and made the record
+      # un-replayable.
       def priority_to_wire(policy)
-        order = policy.order_by
-        {
+        wire = {
           "rules" => policy.rules.map do |rule|
             { "when" => rule.when, "mandatory" => rule.mandatory == true }
-          end,
-          "order_by" => order && {
-            "field" => order_field_wire(order.field),
-            "direction" => order_direction_wire(order.direction)
-          }
+          end
         }
+        order = policy.order_by
+        wire["order_by"] = {
+          "field" => order_field_wire(order.field),
+          "direction" => order_direction_wire(order.direction)
+        } unless order.nil?
+        wire
       end
 
       def order_field_wire(field)
@@ -535,12 +554,16 @@ module Dan
             raise ArgumentError, "unknown operational key"
           end
         end
+        # The record is immutable end to end: the copies are deep-frozen
+        # like every other retained field (the caller's own objects stay
+        # unfrozen). operational is excluded from the digest, so a mutable
+        # envelope would let callers mutate recorded metadata unchecked.
         OperationalEnvelope.new(
-          started_at: copy_data(operational["started_at"]),
-          finished_at: copy_data(operational["finished_at"]),
-          duration_ms: copy_data(operational["duration_ms"]),
-          request_ids: copy_data(operational["request_ids"] || EMPTY_LIST),
-          environment: copy_data(operational["environment"])
+          started_at: Domain.deep_freeze(copy_data(operational["started_at"])),
+          finished_at: Domain.deep_freeze(copy_data(operational["finished_at"])),
+          duration_ms: Domain.deep_freeze(copy_data(operational["duration_ms"])),
+          request_ids: Domain.deep_freeze(copy_data(operational["request_ids"] || EMPTY_LIST)),
+          environment: Domain.deep_freeze(copy_data(operational["environment"]))
         )
       end
 
@@ -593,15 +616,28 @@ module Dan
       end
 
       # Replay host: returns retained external-rule observations matched
-      # by request_id and never spawns a process. A missing retained
+      # by request_id and never spawns a process. A host response recorded
+      # without optional external metadata retains no wire response, so it
+      # is re-served as a response synthesized from the retained rule
+      # evaluation instead — matched by the issue, rule identity and rule
+      # config the request names. A missing or ambiguous retained
       # observation yields a nil response, so the Engine records UNKNOWN.
       class ReplayHost
         def initialize(record)
           observations = {}
+          retained = {}
           record.evaluations.each do |evaluation|
+            issue_key = Service.identity_key(evaluation.issue.identity)
             evaluation.readiness.rules.each do |rule|
               external = rule.external
-              next if external.nil?
+              if external.nil?
+                # Requests are only ever built for applicable rules.
+                next unless rule.applicability == :applicable
+
+                key = [issue_key, rule.rule_id, rule.rule_version, rule.config]
+                (retained[key] ||= {})[[rule.result, rule.reason_code, rule.evidence]] = true
+                next
+              end
 
               response = external.response
               next unless response.is_a?(Hash)
@@ -625,14 +661,59 @@ module Dan
             end
           end
           @observations = observations.freeze
+          @retained = retained.freeze
         end
 
         def observe(request)
           if request.is_a?(Hash)
             retained = @observations[request["request_id"]]
             return retained unless retained.nil?
+
+            response = retained_response(request)
+            return Readiness::Observation.new(response: response, external: nil) unless response.nil?
           end
           Readiness::Observation.new(response: nil, external: nil)
+        end
+
+        private
+
+        # Rebuilds the wire response for a rule observed without external
+        # metadata: the record retains the outcome the Engine derived from
+        # it, so echoing the request's identity fields plus the retained
+        # result, reason code and evidence reproduces that outcome. The
+        # tuple is served only when it is the single distinct outcome
+        # retained for the (issue, rule, config) the request names — an
+        # ambiguous answer is never guessed.
+        def retained_response(request)
+          issue = request["issue"]
+          return nil unless issue.is_a?(Hash)
+
+          repository = issue["repository"]
+          return nil unless repository.is_a?(Hash)
+
+          rule = request["rule"]
+          return nil unless rule.is_a?(Hash)
+
+          key = [
+            [repository["host"], repository["repository"], issue["issue"]],
+            rule["id"], rule["version"], request["config"]
+          ]
+          outcomes = @retained[key]
+          return nil unless outcomes && outcomes.length == 1
+
+          result, reason_code, evidence = outcomes.keys.first
+          Domain.deep_freeze(
+            {
+              "schema" => "dan.rule/v1",
+              "message" => "response",
+              "request_id" => request["request_id"],
+              "rule" => rule,
+              "result" => Domain::Results.wire(result),
+              "reason_code" => reason_code,
+              "reason" => nil,
+              "evidence" => evidence
+            }
+          )
         end
       end
     end

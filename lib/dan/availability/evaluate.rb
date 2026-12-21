@@ -161,10 +161,8 @@ module Dan
       unless exclusions.is_a?(Array)
         raise ArgumentError, "exclusions must be an Array of IssueRef values"
       end
-      exclusions.each do |ref|
-        unless ref.is_a?(Domain::IssueRef)
-          raise ArgumentError, "exclusions must be IssueRef values"
-        end
+      unless exclusions.is_a?(Array) && exclusions.all? { |ref| ref.is_a?(Domain::IssueRef) }
+        raise ArgumentError, "exclusions must be an Array of IssueRef values"
       end
 
       ident = issue.identity

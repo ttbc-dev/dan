@@ -304,4 +304,18 @@ class TestAvailability < Minitest::Test
       end
     end
   end
+
+  # A non-Array exclusions container is the same contract violation —
+  # ArgumentError, never a NoMethodError from .each.
+  def test_non_array_exclusions_raise
+    observed = issue(ident: "I_1")
+    [nil, "I_1", 7, { "I_1" => true }].each do |bad|
+      assert_raises(ArgumentError) do
+        Dan::Availability.evaluate(observed, coverage: coverage, exclusions: bad)
+      end
+      assert_raises(ArgumentError) do
+        Dan::Availability.exclusion_match(observed, bad)
+      end
+    end
+  end
 end

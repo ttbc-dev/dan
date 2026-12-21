@@ -105,9 +105,10 @@ class TestSelectionService < Minitest::Test
   class StubHost
     attr_reader :calls
 
-    def initialize(result: "PASS", missing: false)
+    def initialize(result: "PASS", missing: false, external: true)
       @result = result
       @missing = missing
+      @external = external
       @calls = []
     end
 
@@ -121,6 +122,8 @@ class TestSelectionService < Minitest::Test
         "result" => @result, "reason_code" => "stub_ok", "reason" => nil,
         "evidence" => { "rule" => request["rule"]["id"], "issue" => request["issue"]["issue"] }
       }
+      return Dan::Readiness::Observation.new(response: response, external: nil) unless @external
+
       external = {
         "executable" => {
           "id" => request["rule"]["id"], "version" => request["rule"]["version"]
@@ -740,6 +743,16 @@ class TestSelectionService < Minitest::Test
     assert_equal ["req-1"], record.operational.request_ids
     decode_roundtrip(record)
 
+    # The returned record is immutable end to end, operational envelope
+    # included: its contents are deep-frozen copies while the caller's
+    # objects stay untouched (INV-008's immutability test covers the
+    # caller side).
+    assert record.operational.request_ids.frozen?
+    assert record.operational.request_ids.first.frozen?
+    assert record.operational.started_at.frozen?
+    assert record.operational.environment.frozen?
+    assert_raises(FrozenError) { record.operational.request_ids << "req-x" }
+
     ref_only = service.run(
       snapshot: snapshot, config: backlog_config, profile: "milestone", max_candidates: 2,
       retain_snapshot: false, snapshot_ref: "snap-1"
@@ -845,6 +858,73 @@ class TestSelectionService < Minitest::Test
       doc["filter"] = { "bad_condition_key" => true }
     end
     assert_raises(Dan::Schema::Error) { service.replay(bad_filter) }
+  end
+
+  # A retained non-null profile must name a profile the retained config
+  # actually defines — the same contract a live run applies through
+  # Policy::Resolver. A tampered record fails closed.
+  def test_replay_rejects_unknown_retained_profile
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+
+    ghost = tampered_record(result.record) { |doc| doc["profile"] = "ghost" }
+    error = assert_raises(Dan::Schema::Error) { service.replay(ghost) }
+    assert_includes error.violations.map(&:code), "unknown selection profile"
+
+    non_string = tampered_record(result.record) { |doc| doc["profile"] = 7 }
+    assert_raises(Dan::Schema::Error) { service.replay(non_string) }
+  end
+
+  # A valid priority without order_by is retained without the key (null
+  # violates dan.config/v1#/$defs/priority) and replays cleanly.
+  def test_replay_priority_without_order_by
+    config = simple_config(
+      profiles: {
+        "p" => {
+          "priority" => {
+            "rules" => [{ "when" => { "label" => "type:bug" } }]
+          }
+        }
+      }
+    )
+    result = service.run(
+      snapshot: backlog_snapshot, config: config, profile: "p", max_candidates: 2
+    )
+    assert_nil result.failure
+    refute result.record.policy.effective["priority"].key?("order_by")
+
+    replayed = service.replay(result.record)
+    assert_nil replayed.failure
+    assert_equal result.record.digest, replayed.record.digest
+    assert_equal result.record.semantic_h, replayed.record.semantic_h
+  end
+
+  # A host response without optional external metadata retains only the
+  # rule evaluation; the replay host re-serves the retained outcome so a
+  # live-produced record still replays to the same digest.
+  def test_replay_response_without_external_metadata
+    data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+    facts = { identity(REPO_A, "I_a") => { "labels" => ["type:feature"] } }
+
+    host = StubHost.new(result: "PASS", external: false)
+    live = service.run(
+      snapshot: snapshot, config: custom_config, max_candidates: 1,
+      rule_host: host, facts_by_issue: facts
+    )
+    assert_nil live.failure
+    rule = evaluation(live.record, "I_a").readiness.rules.first
+    assert_equal :pass, rule.result
+    assert_nil rule.external
+    decode_roundtrip(live.record)
+
+    replayed = service.replay(live.record, facts_by_issue: facts)
+    assert_nil replayed.failure
+    assert_equal live.record.digest, replayed.record.digest
+    assert_equal live.record.semantic_h, replayed.record.semantic_h
+    assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
   def tampered_record(record)

@@ -439,6 +439,39 @@ class TestDependencyExtract < Minitest::Test
     assert_equal "", result.unresolved.first.reference
   end
 
+  # Every emitted edge must satisfy dan.snapshot/v1 — a section
+  # name that pushes "markdown_section:<name>" past the $defs/id bound
+  # (512 chars / 512 bytes, no control characters) is an invalid
+  # configuration rejected fail-closed, never an unvalidatable edge.
+  def test_markdown_section_over_origin_bound_rejected
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    bound_section = "S" * 495 # "markdown_section:" (17) + 495 = 512
+    ok = extract([source], policy([markdown_strategy(section: bound_section)]))
+    assert_empty ok.edges
+
+    error = assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: "S" * 496)]))
+    end
+    assert_includes error.violations.map(&:code),
+                    "markdown_section origin violates the dan.snapshot/v1 id bound"
+
+    # The byte bound binds independently of the character bound.
+    multibyte = "あ" * 200 # 200 chars but 600 bytes once prefixed
+    assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: multibyte)]))
+    end
+
+    # An injected policy with a control character or a non-String section
+    # is rejected the same way — the loader's sectionName grammar never
+    # saw it.
+    assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: "Dep\nDependencies")]))
+    end
+    assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: nil)]))
+    end
+  end
+
   # No strategies configured: no extraction, no evidence.
   def test_empty_strategy_list_extracts_nothing
     source = issue(repo: REPO_A, number: 1, body: "## Dependencies\n\n- #2", ident: "I_src")

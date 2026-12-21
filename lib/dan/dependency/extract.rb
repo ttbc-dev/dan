@@ -2,6 +2,7 @@
 
 require_relative "../domain/dependency_edge"
 require_relative "../readiness"
+require_relative "../schema"
 require_relative "reference"
 
 module Dan
@@ -33,6 +34,13 @@ module Dan
       NativeRef = Data.define(:source, :host, :repository, :number, :raw)
 
       ORIGIN_NATIVE = "github_native"
+      ORIGIN_PREFIX = "markdown_section:"
+      private_constant :ORIGIN_PREFIX
+
+      # Edge origins are dan.snapshot/v1 ids: a markdown_section strategy
+      # whose configured section cannot form a schema-valid origin is an
+      # invalid configuration, never an edge that cannot validate.
+      ID_REF = "dan.snapshot/v1#/$defs/id"
 
       # dan.snapshot/v1 bounds target_ref at 512 bytes; a longer token
       # cannot be carried as evidence on an edge.
@@ -72,6 +80,7 @@ module Dan
 
         use_native = policy.strategies.any? { |strategy| strategy.type == :github_native }
         markdown_strategies = policy.strategies.select { |strategy| strategy.type == :markdown_section }
+        check_markdown_origins!(policy.strategies)
 
         native_by_source = {}
         if use_native
@@ -106,6 +115,29 @@ module Dan
         end
 
         Extraction.new(edges: canonical_edges(edges), unresolved: canonical_unresolved(unresolved))
+      end
+
+      # Every emitted edge must satisfy dan.snapshot/v1, so a markdown
+      # strategy whose section cannot form a schema-valid origin
+      # (the $defs/id bound) is an invalid configuration — rejected
+      # fail-closed like every other semantic policy violation, for
+      # injected policies that never pass through the config loader.
+      def check_markdown_origins!(strategies)
+        strategies.each_with_index do |strategy, index|
+          next unless strategy.type == :markdown_section
+
+          section = strategy.section
+          next if section.is_a?(String) &&
+                  Schema.check_ref(ID_REF, ORIGIN_PREFIX + section).empty?
+
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["repository_policy", "dependencies", "strategies", index],
+              code: "markdown_section origin violates the dan.snapshot/v1 id bound",
+              detail: nil
+            )
+          )
+        end
       end
 
       def extract_issue(issue, edges, unresolved, native_refs_for:, markdown_strategies:, index:, scope_keys:)
@@ -146,7 +178,7 @@ module Dan
           return
         end
 
-        origin = "markdown_section:" + strategy.section
+        origin = ORIGIN_PREFIX + strategy.section
         Readiness::Markdown.structural_lines(section.lines).each do |line|
           Reference.scan(line.text, issue.identity.repository.host).each do |token|
             append_token(edges, unresolved, issue, token, origin, index, scope_keys)
