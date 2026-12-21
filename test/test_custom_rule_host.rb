@@ -1,0 +1,364 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "json"
+require "digest"
+require "rbconfig"
+require "tmpdir"
+
+class TestCustomRuleHost < Minitest::Test
+  SCRIPTS = File.expand_path("fixtures/custom_rules", __dir__)
+  REPO_A = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets").freeze
+
+  def script(name)
+    File.join(SCRIPTS, name)
+  end
+
+  def ruby
+    RbConfig.ruby
+  end
+
+  def issue
+    Dan::Domain::Issue.new(
+      ref: Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: "I_rule"),
+        display_number: 11
+      ),
+      revision: "rev-1", content_digest: "a" * 64, title: "t", body: "b",
+      labels: ["type:feature"], milestone: nil, state: :open, state_reason: nil,
+      created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+      in_flight: []
+    )
+  end
+
+  def limits(max_request_bytes: 65_536, max_response_bytes: 65_536,
+             max_wall_ms: 5000, max_stderr_bytes: 8192)
+    Dan::Policy::RuleLimits.new(
+      max_request_bytes: max_request_bytes, max_response_bytes: max_response_bytes,
+      max_wall_ms: max_wall_ms, max_stderr_bytes: max_stderr_bytes
+    )
+  end
+
+  def registration(script_name:, id: "custom/echo", version: 1, args: [],
+                   env_allowlist: [], inputs: [], limit_overrides: {})
+    Dan::Policy::CustomRule.new(
+      id: id, version: version,
+      argv: [ruby, script(script_name)] + args,
+      env_allowlist: env_allowlist, inputs: inputs,
+      limits: limits(**limit_overrides)
+    )
+  end
+
+  def entry(id: "custom/echo", version: 1, config: {}, inputs: [])
+    Dan::Policy::RuleEntry.new(type: id, version: version, params: config, when: nil)
+  end
+
+  def build_request(reg, rule_entry, facts: {})
+    Dan::Readiness::Engine.build_request(issue, rule_entry, reg, facts)
+  end
+
+  def host(registrations, deadline_monotonic: nil, process: Process)
+    Dan::Adapters::RuleHost.new(
+      registrations: registrations, process: process, deadline_monotonic: deadline_monotonic
+    )
+  end
+
+  def evaluate_with_engine(reg, rule_entry, facts: {}, deadline_monotonic: nil)
+    readiness = Dan::Policy::ReadinessPolicy.new(rules: [rule_entry], allow_empty: false)
+    Dan::Readiness::Engine.evaluate(
+      issue, readiness, custom_rules: [reg], facts: facts,
+      rule_host: host([reg], deadline_monotonic: deadline_monotonic)
+    )
+  end
+
+  # Working user-defined rule through the common Rule Contract: PASS,
+  # FAIL and UNKNOWN responses from a real registered executable.
+  def test_working_user_defined_rule_through_engine
+    reg = registration(script_name: "echo_rule.rb", inputs: ["labels"])
+    passed = evaluate_with_engine(reg, entry(config: { "result" => "PASS" }), facts: { "labels" => ["x"] })
+
+    assert_equal :ready, passed.outcome
+    rule = passed.rules.first
+    assert_equal :applicable, rule.applicability
+    assert_equal :pass, rule.result
+    assert_equal "custom_echo_ok", rule.reason_code
+    assert_equal "I_rule", rule.evidence["issue"]
+    assert_equal ["labels"], rule.evidence["facts"]
+    refute_nil rule.external
+    assert_equal "custom/echo", rule.external["executable"]["id"]
+    assert_equal 1, rule.external["executable"]["version"]
+
+    failed = evaluate_with_engine(reg, entry(config: { "result" => "FAIL" }), facts: { "labels" => ["x"] })
+    assert_equal :not_ready, failed.outcome
+    assert_equal :fail, failed.rules.first.result
+
+    unknown = evaluate_with_engine(reg, entry(config: { "result" => "UNKNOWN" }), facts: { "labels" => ["x"] })
+    assert_equal :unknown, unknown.outcome
+    assert_equal :unknown, unknown.rules.first.result
+  end
+
+  # INV-002: no shell (literal argv), cleared environment plus allowlist,
+  # and credential names never forwarded even when allowlisted.
+  def test_no_shell_and_environment_allowlist
+    marker = File.join(Dir.tmpdir, "dan-shell-marker-" + Process.pid.to_s)
+    File.delete(marker) if File.exist?(marker)
+    saved = {}
+    %w[DAN_SECRET_MARKER GITHUB_TOKEN TAISAN_AUTHORITY RULES_HOME].each { |k| saved[k] = ENV[k] }
+    ENV["DAN_SECRET_MARKER"] = "s3cret"
+    ENV["GITHUB_TOKEN"] = "ghp_test_token"
+    ENV["TAISAN_AUTHORITY"] = "authority"
+    ENV["RULES_HOME"] = "allowed-value"
+
+    begin
+      reg = registration(
+        script_name: "env_probe_rule.rb",
+        env_allowlist: ["RULES_HOME", "GITHUB_TOKEN", "TAISAN_AUTHORITY", "DAN_SECRET_MARKER"]
+      )
+      result = evaluate_with_engine(reg, entry)
+      assert_equal :ready, result.outcome
+      evidence = result.rules.first.evidence
+
+      assert_equal true, evidence["allowlisted_visible"]
+      assert_equal "allowed-value", evidence["allowlisted_value"]
+      assert_equal false, evidence["secret_visible"]
+      assert_equal false, evidence["github_token_visible"]
+      assert_equal false, evidence["taisan_visible"]
+      assert_equal ["DAN_SECRET_MARKER", "GITHUB_TOKEN", "TAISAN_AUTHORITY"],
+                   result.rules.first.external["observation"]["env_denied"]
+
+      shell_arg = "; touch " + marker + " $(id)"
+      echo_reg = registration(script_name: "echo_rule.rb", args: [shell_arg])
+      echo_result = evaluate_with_engine(echo_reg, entry)
+      assert_equal [shell_arg], echo_result.rules.first.evidence["argv"]
+      refute File.exist?(marker)
+    ensure
+      saved.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+      File.delete(marker) if File.exist?(marker)
+    end
+  end
+
+  # INV-003: request/response/stderr bounds are hard limits and yield
+  # UNKNOWN; small stderr is counted but never retained.
+  def test_numeric_bounds_fail_closed
+    oversize_request = registration(
+      script_name: "echo_rule.rb", limit_overrides: { max_request_bytes: 10 }
+    )
+    request = build_request(oversize_request, entry)
+    assert_nil host([oversize_request]).observe(request).response
+
+    oversize_response = registration(
+      script_name: "echo_rule.rb", limit_overrides: { max_response_bytes: 64 }
+    )
+    result = evaluate_with_engine(oversize_response, entry)
+    assert_equal :unknown, result.outcome
+    assert_equal "rule_observation_missing", result.rules.first.reason_code
+
+    flood = registration(
+      script_name: "stderr_flood_rule.rb", limit_overrides: { max_stderr_bytes: 128 }
+    )
+    flood_result = evaluate_with_engine(flood, entry)
+    assert_equal :unknown, flood_result.outcome
+    assert_equal "rule_observation_missing", flood_result.rules.first.reason_code
+
+    small = registration(
+      script_name: "stderr_small_rule.rb", limit_overrides: { max_stderr_bytes: 128 }
+    )
+    small_result = evaluate_with_engine(small, entry)
+    assert_equal :ready, small_result.outcome
+    assert_equal 5, small_result.rules.first.external["observation"]["stderr_bytes"]
+    refute small_result.rules.first.external["observation"].key?("stderr")
+  end
+
+  # INV-004: deadline nesting, hanging child timeout, TERM-ignoring child
+  # escalation, and expired outer deadlines failing before spawn.
+  def test_deadline_nesting_and_timeout
+    hang = registration(script_name: "hang_rule.rb", limit_overrides: { max_wall_ms: 150 })
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    result = evaluate_with_engine(hang, entry)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+    assert_equal :unknown, result.outcome
+    assert_operator elapsed, :<, 3.0
+
+    stubborn = registration(script_name: "stubborn_rule.rb", limit_overrides: { max_wall_ms: 100 })
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    stubborn_result = evaluate_with_engine(stubborn, entry)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    assert_equal :unknown, stubborn_result.outcome
+    assert_operator elapsed, :<, 3.0
+
+    # Already-expired outer deadline fails without spawning.
+    echo = registration(script_name: "echo_rule.rb")
+    request = build_request(echo, entry)
+    expired = host(
+      [echo], deadline_monotonic: Process.clock_gettime(Process::CLOCK_MONOTONIC) - 1.0
+    )
+    assert_nil expired.observe(request).response
+
+    # Outer deadline shorter than max_wall_ms bounds the run.
+    slow_hang = registration(script_name: "hang_rule.rb", limit_overrides: { max_wall_ms: 5000 })
+    request2 = build_request(slow_hang, entry)
+    short_host = host(
+      [slow_hang], deadline_monotonic: Process.clock_gettime(Process::CLOCK_MONOTONIC) + 0.2
+    )
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_nil short_host.observe(request2).response
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2.0
+  end
+
+  # INV-005: forking rules leaving live group members are killed and
+  # never trusted; unverified cleanup also fails closed.
+  def test_process_group_cleanup
+    Dir.mktmpdir do |dir|
+      pid_file = File.join(dir, "child.pid")
+      forking = registration(
+        script_name: "forking_rule.rb", args: [pid_file],
+        limit_overrides: { max_wall_ms: 2000 }
+      )
+      result = evaluate_with_engine(forking, entry)
+      assert_equal :unknown, result.outcome
+      assert_equal "rule_observation_missing", result.rules.first.reason_code
+
+      pid = Integer(File.read(pid_file).strip)
+      gone = false
+      50.times do
+        begin
+          Process.kill(0, pid)
+          sleep 0.02
+        rescue Errno::ESRCH
+          gone = true
+          break
+        end
+      end
+      assert gone, "forking rule grandchild survived cleanup"
+    end
+
+    echo = registration(script_name: "echo_rule.rb")
+    request = build_request(echo, entry)
+    fake = NeverGoneProcess.new
+    unverified = host([echo], process: fake)
+    assert_nil unverified.observe(request).response
+  end
+
+  # INV-006: crash, malformed/array output, wrong response identity and a
+  # missing executable all fail closed to UNKNOWN.
+  def test_malformed_and_failing_executables_yield_unknown
+    crash = registration(script_name: "crash_rule.rb")
+    assert_equal :unknown, evaluate_with_engine(crash, entry).outcome
+
+    malformed = registration(script_name: "malformed_rule.rb")
+    assert_equal :unknown, evaluate_with_engine(malformed, entry).outcome
+
+    array_output = registration(script_name: "array_rule.rb")
+    assert_equal :unknown, evaluate_with_engine(array_output, entry).outcome
+
+    wrong_identity = registration(script_name: "bad_identity_rule.rb")
+    mismatch = evaluate_with_engine(wrong_identity, entry)
+    assert_equal :unknown, mismatch.outcome
+    assert_equal "rule_identity_mismatch", mismatch.rules.first.reason_code
+
+    missing = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1,
+      argv: ["/nonexistent/dan-rule-executable-xyz", "--flag"],
+      env_allowlist: [], inputs: [], limits: limits
+    )
+    assert_equal :unknown, evaluate_with_engine(missing, entry).outcome
+  end
+
+  # INV-007: external execution metadata is deterministic, validated and
+  # carries no timing fields.
+  def test_external_execution_metadata
+    reg = registration(script_name: "echo_rule.rb")
+    rule_entry = entry
+    request = build_request(reg, rule_entry)
+    host_instance = host([reg])
+
+    first = host_instance.observe(request)
+    second = host_instance.observe(request)
+
+    assert_equal first.external, second.external
+    external = first.external
+    assert_empty Dan::Schema.check_ref("dan.selection-record/v1#/$defs/externalExecution", external)
+
+    expected_argv_digest = Dan::Schema::CanonicalJson.digest("dan.rule-argv/v1:", reg.argv)
+    expected_input_digest = Digest::SHA256.hexdigest(
+      "dan.rule-input/v1:" + JSON.generate(request)
+    )
+    assert_equal expected_argv_digest, external["argv_digest"]
+    assert_equal expected_input_digest, external["input_digest"]
+    assert_equal first.response, external["response"]
+    assert_equal %w[cleanup_verified env_denied exit_status stderr_bytes stdout_bytes],
+                 external["observation"].keys.sort
+    assert_equal 0, external["observation"]["exit_status"]
+    assert_equal true, external["observation"]["cleanup_verified"]
+    assert_empty external["observation"]["env_denied"]
+  end
+
+  # INV-008: caller inputs are never mutated or frozen.
+  def test_input_immutability
+    reg = registration(script_name: "echo_rule.rb")
+    registrations = [reg]
+    request = build_request(reg, entry)
+    before = JSON.generate(request)
+
+    host_instance = host(registrations)
+    result = host_instance.observe(request)
+
+    refute_nil result.response
+    assert_equal before, JSON.generate(request)
+    refute registrations.frozen?
+    refute reg.argv.frozen? == nil
+    assert_equal [ruby, script("echo_rule.rb")], reg.argv
+  end
+
+  # INV-009: one host instance serves repeated observations with no
+  # shared mutable state between calls.
+  def test_host_instance_state_isolation
+    reg = registration(script_name: "echo_rule.rb")
+    registrations = [reg]
+    host_instance = host(registrations)
+    request = build_request(reg, entry)
+
+    results = 3.times.map { host_instance.observe(request) }
+    assert results.all? { |r| r.response.is_a?(Hash) }
+    assert_equal 1, results.map { |r| r.external }.uniq.length
+    refute registrations.frozen?
+  end
+
+  # Caller contract violations raise at construction.
+  def test_registration_contract_violations
+    assert_raises(ArgumentError) { host(["not-a-registration"]) }
+    no_path = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: ["echo", "hi"],
+      env_allowlist: [], inputs: [], limits: limits
+    )
+    assert_raises(ArgumentError) { host([no_path]) }
+    empty = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: [],
+      env_allowlist: [], inputs: [], limits: limits
+    )
+    assert_raises(ArgumentError) { host([empty]) }
+  end
+
+  # A process collaborator that never reports the group as gone exercises
+  # the unverified-cleanup failure path without a real unkillable process.
+  class NeverGoneProcess
+    def spawn(*args, **kwargs)
+      Process.spawn(*args, **kwargs)
+    end
+
+    def kill(signal, target)
+      return 1 if signal == 0
+
+      Process.kill(signal, target)
+    end
+
+    def waitpid2(pid, flags)
+      Process.waitpid2(pid, flags)
+    end
+
+    def clock_gettime(clock_id)
+      Process.clock_gettime(clock_id)
+    end
+  end
+end

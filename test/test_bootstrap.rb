@@ -5,15 +5,23 @@ require "open3"
 require "rbconfig"
 
 class TestBootstrap < Minitest::Test
-  FORBIDDEN_PATTERNS = [
+  # Process and environment primitives allowed ONLY inside the adapter
+  # boundary (lib/dan/adapters/**): explicit-argv Process.spawn and the
+  # allowlisted ENV read. Shell invocation (system/exec/backtick/IO.popen/
+  # Open3) stays banned in every lib file.
+  PROCESS_ENV_PATTERNS = [
+    /\bENV\b|\benv\b/,
+    /\bspawn\b/
+  ].freeze
+
+  FORBIDDEN_PATTERNS = ([
     /\beval\b/,
     /\bmodule_eval\b|\bclass_eval\b|\binstance_eval\b/,
     /\bmodule_exec\b|\bclass_exec\b|\binstance_exec\b/,
     /\bbinding\b/,
     /\b__send__\b|\bpublic_send\b|\bsend\b/,
-    /\bENV\b|\benv\b/,
     /\bopen\s*\(?\s*['"]\|/,
-    /\bsystem\b|\bspawn\b|\bfork\b|\bexec\b|\bload\b|IO\.popen|\bOpen3\b|`|%x\W/,
+    /\bsystem\b|\bfork\b|\bexec\b|\bload\b|IO\.popen|\bOpen3\b|`|%x\W/,
     /\bmethod_missing\b|\brespond_to_missing\?\b/,
     /\bdefine_method\b/,
     /\bconst_missing\b/,
@@ -22,7 +30,13 @@ class TestBootstrap < Minitest::Test
     /\bRUBY_ENGINE\b/,
     /\bRUBY_VERSION\b/,
     /\.inspect\b|\bp\b|\bpp\b/
-  ].freeze
+  ] + PROCESS_ENV_PATTERNS).freeze
+
+  # Patterns that remain forbidden inside adapter files: everything
+  # except the explicit-argv spawn and allowlisted ENV read.
+  ADAPTER_FORBIDDEN_PATTERNS = FORBIDDEN_PATTERNS.reject do |pattern|
+    PROCESS_ENV_PATTERNS.include?(pattern)
+  end.freeze
 
   # Constructs banned outside the CLI boundary (lib/dan/cli.rb): Core performs
   # no output and builds no display strings, so every implicit/explicit
@@ -37,6 +51,14 @@ class TestBootstrap < Minitest::Test
 
   def lib_files
     Dir[File.expand_path("../lib/**/*.rb", __dir__)]
+  end
+
+  def adapter_files
+    Dir[File.expand_path("../lib/dan/adapters/**/*.rb", __dir__)]
+  end
+
+  def core_files
+    lib_files - adapter_files
   end
 
   # Collapse Ruby line-continuation points so a call split across physical
@@ -115,19 +137,38 @@ class TestBootstrap < Minitest::Test
   def test_core_has_no_runtime_branches_or_metaprogramming
     offenses = []
     lib_files.each do |file|
+      patterns = adapter_files.include?(file) ? ADAPTER_FORBIDDEN_PATTERNS : FORBIDDEN_PATTERNS
       scanned_lines(File.read(file)).each.with_index(1) do |line, lineno|
-        FORBIDDEN_PATTERNS.each do |pattern|
+        patterns.each do |pattern|
           offenses << "#{file}:#{lineno}: #{line.strip}" if line.match?(pattern)
         end
       end
       joined = scanned_lines(File.read(file)).join("\n")
       compact = normalized_source(File.read(file))
-      FORBIDDEN_PATTERNS.each do |pattern|
+      patterns.each do |pattern|
         offenses << "#{file}: multi-line split matches #{pattern.inspect}" if joined.match?(pattern)
         offenses << "#{file}: normalized form matches #{pattern.inspect}" if compact.match?(pattern)
       end
     end
     assert_empty offenses, offenses.join("\n")
+  end
+
+  # The process/ENV carve-out is limited to the adapter boundary and is
+  # actually exercised there; Core files never use those primitives.
+  def test_adapter_boundary_carve_out
+    refute_empty adapter_files
+    adapter_files.each do |file|
+      text = File.read(file)
+      assert source_forbidden?(text, ADAPTER_FORBIDDEN_PATTERNS) == false,
+             "adapter file uses a forbidden construct: #{file}"
+    end
+    assert adapter_files.any? { |file| PROCESS_ENV_PATTERNS.any? { |p| File.read(file).match?(p) } },
+           "no adapter file exercises the process/ENV carve-out"
+    core_files.each do |file|
+      text = File.read(file)
+      refute PROCESS_ENV_PATTERNS.any? { |p| scanned_lines(text).any? { |l| l.match?(p) } },
+             "core file uses process/ENV primitives: #{file}"
+    end
   end
 
   def test_console_io_and_serialization_are_confined_to_the_cli_file

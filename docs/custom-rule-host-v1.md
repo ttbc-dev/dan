@@ -1,0 +1,155 @@
+# Custom Rule Host Contract v1
+
+Status: **Frozen for v0.1 by the issue #15 PR** (technical-spec section 7.1,
+D-03). This document fixes the bounded external custom-rule host adapter that
+executes registered `dan.rule/v1` rule processes. The adapter is the explicit
+IO boundary (`Dan::Adapters::RuleHost`); `Dan::Readiness::Engine` stays pure
+and calls `rule_host.observe(request)`. The host is **not a security
+sandbox**: a local user-authored executable still inherits ordinary OS
+permissions.
+
+## Registration
+
+A custom rule is registered in `dan.config/v1` `repository_policy.custom_rules`:
+
+```yaml
+custom_rules:
+  - id: custom/design-approved
+    version: 1
+    argv: ["/opt/rules/design-check", "--strict"]
+    env_allowlist: ["RULES_HOME"]
+    inputs: ["labels"]
+    limits:
+      max_request_bytes: 65536
+      max_response_bytes: 65536
+      max_wall_ms: 30000
+      max_stderr_bytes: 8192
+```
+
+- `argv` is the exact argv vector; `argv[0]` must contain `/` (an explicit
+  executable path — no implicit `PATH` search). The host rejects a
+  registration whose argv is empty, non-string, or lacks `/`.
+- `env_allowlist` lists variable **names** (never values).
+- `inputs` declares the auxiliary fact names the rule may receive; the Engine
+  already sends only declared inputs.
+- `limits` are the hard numeric bounds (schema: request/response 1–16,777,216
+  bytes, wall 1–300,000 ms, stderr 1–1,048,576 bytes).
+
+`RuleHost.new(registrations:, process: Process, deadline_monotonic: nil)`:
+
+- `registrations` — `Policy::CustomRule` values; indexed by `(id, version)`.
+- `process` — collaborator exposing `spawn` / `kill` / `waitpid2` /
+  `clock_gettime` (default `Process`; injectable for failure-path tests).
+- `deadline_monotonic` — optional absolute `CLOCK_MONOTONIC` deadline in
+  seconds that nests the per-rule `max_wall_ms` inside an outer invocation
+  budget (e.g. the Taisan `deadline_unix_ms` converted by the selector
+  executable).
+
+A host instance holds only immutable registration data; each `observe` call
+owns its pipes, child process group and buffers. v0.1 evaluates rules
+sequentially (no fan-out).
+
+## Exchange (frozen)
+
+`observe(request)` performs one bounded exchange:
+
+1. **Lookup**: the registration is found by `request["rule"]` id/version. An
+   unknown request shape or unregistered rule returns `Observation(response:
+   nil, external: nil)` → the Engine records UNKNOWN.
+2. **Request bound**: the request is serialized as UTF-8 JSON; bytes over
+   `limits.max_request_bytes` fail without spawning.
+3. **Budget**: effective wall budget = `min(limits.max_wall_ms, remaining
+   outer deadline)`. A budget ≤ 0 fails without spawning.
+4. **Spawn**: `Process.spawn(env, [argv[0], argv[0]], *argv[1..], in:,
+   out:, err:, pgroup: true, unsetenv_others: true, close_others: true)` —
+   the `[program, argv0]` pair form guarantees direct `exec` without a shell
+   even for a single-element argv. No shell, no `PATH` search, no fallback.
+5. **Environment**: the child environment is cleared (`unsetenv_others`)
+   plus the allowlisted names that exist in the parent environment. Frozen
+   credential names (`GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`,
+   `GITLAB_TOKEN`, `CI_JOB_TOKEN`) and prefixes (`TAISAN_`, `DAN_SECRET`)
+   are **never** forwarded even when allowlisted; they are recorded in
+   `observation.env_denied`. The OS may still inject platform variables
+   (e.g. `__CF_USER_TEXT_ENCODING` on macOS); Dan asserts the absence of
+   its secrets and the presence of allowlisted variables, not exact
+   environment equality.
+6. **Request write**: the request is written to stdin through EOF with
+   nonblocking writes bounded by the deadline; a child that closes stdin
+   early does not hang the host.
+7. **Bounded read**: stdout and stderr are read with `readpartial` +
+   `IO.select` through EOF. stdout over `limits.max_response_bytes` or
+   stderr over `limits.max_stderr_bytes` aborts the exchange. Raw stderr is
+   counted and discarded — never retained, forwarded or recorded (redaction
+   by non-retention).
+8. **Exit**: the child must exit normally with status 0 before the deadline.
+   Nonzero exit, signal death, timeout or spawn error fails.
+9. **Group cleanup**: the child runs in its own process group. On
+   timeout/abort/oversize the group is killed with `TERM`, then `KILL` after
+   the bounded grace (200 ms), and the child is reaped. Cleanup is verified
+   by `kill(0, -pgid)` raising `ESRCH`. A clean exit with live process-group
+   members (a forking rule) is never trusted: the remaining group is killed
+   and the exchange fails. **Unverified cleanup** (group or child still
+   present after `KILL` within the grace) fails the exchange.
+10. **Response**: stdout must be exactly one UTF-8 JSON object; trailing
+    data, BOM, non-JSON or non-object output fails. Schema and identity
+    validation of the response stays in the Engine (`dan.rule/v1` response
+    contract: `request_id`/`rule` echo, result algebra, bounded evidence);
+    a mismatch yields UNKNOWN.
+
+Every failure yields `Observation(response: nil, external: nil)`, so the
+Engine records the rule UNKNOWN — never PASS, never SKIP, never a fallback.
+A failure never marks an issue ineligible.
+
+## External execution metadata (retained for replay)
+
+On success the host returns the parsed response plus the
+`dan.selection-record/v1` `externalExecution` metadata:
+
+| Field | Value |
+| --- | --- |
+| `executable` | `{ "id": <registration id>, "version": <registration version> }` |
+| `argv_digest` | SHA-256 canonical JSON digest of the registration argv with tag `dan.rule-argv/v1:` |
+| `input_digest` | SHA-256 over `dan.rule-input/v1:` plus the exact UTF-8 request bytes sent |
+| `response` | the parsed `dan.rule/v1` response object |
+| `observation` | deterministic metadata: `exit_status`, `stdout_bytes`, `stderr_bytes`, `env_denied` (sorted), `cleanup_verified` |
+
+Observation metadata carries **no timing or volatile fields**, so replay and
+the selection-record semantic digest stay stable for identical behavior.
+Re-running external code is explicitly a new evaluation, not guaranteed
+deterministic replay (spec section 7.1).
+
+## Limits summary (v0.1)
+
+| Limit | Source | Exceeded behavior |
+| --- | --- | --- |
+| request bytes | `limits.max_request_bytes` | fail before spawn |
+| response bytes | `limits.max_response_bytes` | abort group, UNKNOWN |
+| stderr bytes | `limits.max_stderr_bytes` | abort group, UNKNOWN |
+| wall time | `min(limits.max_wall_ms, outer deadline remaining)` | abort group (TERM→KILL), UNKNOWN |
+| kill grace | 200 ms constant | unverified cleanup → UNKNOWN |
+| concurrency | one exchange per `observe` call; rules evaluated sequentially | n/a |
+
+## Boundary guard
+
+`test/test_bootstrap.rb` keeps process/ENV primitives confined to
+`lib/dan/adapters/**`: `Process.spawn` and `ENV` are banned in Core files,
+and shell invocation (`system`/`exec`/backticks/`IO.popen`/`Open3`/`fork`)
+stays banned in every lib file. The `require "dan"` load pulls in no external
+features (JSON/digest are lazy requires inside the adapter).
+
+## Native status
+
+The probed primitives (`Process.spawn` + `unsetenv_others`, bounded pipes,
+`CLOCK_MONOTONIC` deadline, `pgroup` TERM→KILL cleanup, ESRCH verification)
+are verified on CRuby 3.4.13 / 4.0.10 (including the frozen-string oracle)
+by this PR. Spinel native full-matrix verification is **NOT RUN** here and is
+owned by the release gate (issue #20); the probe evidence in
+`docs/results/2026-12-19-native-api-probe.md` covers the underlying
+primitives.
+
+## Fixtures
+
+`test/fixtures/custom_rules/` — adversarial executables: working echo rule,
+environment probe, hanging rule, TERM-ignoring rule, crash, malformed and
+non-object output, wrong response identity, oversize stdout, stderr flood,
+small stderr, and a forking rule leaving a sleeping grandchild.
