@@ -786,6 +786,73 @@ class TestReadinessEngine < Minitest::Test
     assert_equal :unknown, assessment.outcome
     assert_equal "malformed_rule_request", assessment.rules.first.reason_code
     refute called
+
+    # A shared-reference DAG of facts expands under canonical
+    # measurement, so the boundedJson gate rejects it before the copy
+    # can amplify it — for both builtin and custom paths.
+    dag = "x"
+    24.times { dag = [dag, dag] }
+    called = false
+    assessment = Engine.evaluate(
+      target, readiness_policy([entry(type: "builtin/required_section")]),
+      facts: { "a" => dag }, builtin_evaluators: { "builtin/required_section" => evaluator }
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+    refute called
+
+    dag_rule = entry(type: "custom/design-approved", version: 1, params: { "a" => 1 })
+    assessment = evaluate.call(facts: { "approvals" => dag }, rule_entry: dag_rule)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+
+    # A shared-reference `when` DAG is bounded by canonical size before
+    # schema validation or the copy can expand it.
+    dag_when = { "label" => "type:bug" }
+    20.times { dag_when = { "all" => [dag_when, dag_when] } }
+    bad = entry(type: "custom/design-approved", version: 1, params: { "a" => 1 }, when_condition: dag_when)
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # The `when` bound is exact: canonical size at CONDITION_MAX_BYTES
+    # is accepted, past it is malformed_rule_config. (Leaves share one
+    # object — shared references are legal; only the canonical size is
+    # bounded.)
+    leaf = { "label" => "x" * 100 }
+    inner = { "all" => [leaf] * 32 }
+    under = { "all" => [inner] * 4 }
+    under_size = Dan::Schema::CanonicalJson.bounded_size(under, 1 << 20, Dan::Schema::Validator::MAX_DEPTH)
+    assert_operator under_size, :<=, Dan::Readiness::Engine::CONDITION_MAX_BYTES
+    bad = entry(type: "custom/design-approved", version: 1, params: { "a" => 1 }, when_condition: under)
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    refute_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    over = { "all" => [inner] * 5 }
+    over_size = Dan::Schema::CanonicalJson.bounded_size(over, 1 << 20, Dan::Schema::Validator::MAX_DEPTH)
+    assert_operator over_size, :>, Dan::Readiness::Engine::CONDITION_MAX_BYTES
+    bad = entry(type: "custom/design-approved", version: 1, params: { "a" => 1 }, when_condition: over)
+    assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # A non-Hash facts argument cannot even be keyed: it is malformed
+    # input for every rule path, not a crash.
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: "not a hash", rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+
+    called = false
+    assessment = Engine.evaluate(
+      target, readiness_policy([entry(type: "builtin/required_section")]),
+      facts: "not a hash", builtin_evaluators: { "builtin/required_section" => evaluator }
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+    refute called
   end
 
   def test_evaluation_does_not_freeze_caller_entry
@@ -856,12 +923,14 @@ class TestReadinessEngine < Minitest::Test
 
     # A shallow but oversized injected fact is also rejected at bound
     # cost: the limit is measured before the digest/freeze/validate work
-    # and the host is never called.
+    # and the host is never called. (Individual fact values must satisfy
+    # boundedJson — strings capped at 1024 chars — so the oversized
+    # value is an array of contract-legal strings.)
     host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
     assessment = Engine.evaluate(
       target, readiness_policy([rule]),
       custom_rules: [registration.call(request_bytes: 4096, response_bytes: 65_536)],
-      facts: { "approvals" => ["a" * 10_000] }, rule_host: host
+      facts: { "approvals" => ["a" * 1000] * 6 }, rule_host: host
     )
     assert_equal :unknown, assessment.outcome
     assert_equal "request_too_large", assessment.rules.first.reason_code
@@ -902,6 +971,54 @@ class TestReadinessEngine < Minitest::Test
     assert_equal :unknown, assessment.outcome
     assert_equal "request_too_large", assessment.rules.first.reason_code
     assert_empty host.requests
+
+    # Two inputs each under the limit but over it in aggregate are
+    # rejected before the host is called. The cumulative budget also
+    # caps per-input traversal at the remaining bytes, so the total
+    # measurement/copy cost stays within the declared bound; the
+    # observable rejection here flows through the assembled-request
+    # check as well (the sums exceed the limit either way).
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [Dan::Policy::CustomRule.new(
+        id: "custom/design-approved", version: 1,
+        argv: ["/opt/rules/design-check"], env_allowlist: [],
+        inputs: ["a", "b"],
+        limits: Dan::Policy::RuleLimits.new(
+          max_request_bytes: 2048, max_response_bytes: 65_536,
+          max_wall_ms: 30_000, max_stderr_bytes: 8192
+        )
+      )],
+      facts: { "a" => "x" * 1000, "b" => "y" * 1000 }, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "request_too_large", assessment.rules.first.reason_code
+    assert_empty host.requests
+  end
+
+  def test_missing_input_evidence_fits_the_evidence_bound
+    target = issue
+    long_names = Array.new(10) { |i| "n#{i}-" + "x" * 500 }
+    rule = entry(type: "custom/design-approved", version: 1, params: {})
+    registration = Dan::Policy::CustomRule.new(
+      id: "custom/design-approved", version: 1,
+      argv: ["/opt/rules/design-check"], env_allowlist: [],
+      inputs: long_names,
+      limits: Dan::Policy::RuleLimits.new(
+        max_request_bytes: 65_536, max_response_bytes: 65_536,
+        max_wall_ms: 30_000, max_stderr_bytes: 8192
+      )
+    )
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration], facts: {}
+    )
+    outcome = assessment.rules.first
+    assert_equal "missing_input", outcome.reason_code
+    assert_equal 10, outcome.evidence["missing_input_total"]
+    refute_nil outcome.evidence
+    assert_empty Dan::Schema.check_ref("dan.rule/v1#/$defs/evidence", outcome.evidence)
+    assert_operator outcome.evidence["missing_inputs"].length, :<, 10
   end
 
   def test_issue_projection_validates_as_observed_issue

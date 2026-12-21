@@ -45,6 +45,13 @@ module Dan
       EVIDENCE_REF = "dan.rule/v1#/$defs/evidence"
       EXTERNAL_REF = "dan.selection-record/v1#/$defs/externalExecution"
       RULE_ENTRY_REF = "dan.config/v1#/$defs/ruleEntry"
+      FACTS_REF = "dan.rule/v1#/$defs/boundedJson"
+
+      # The condition AST has no byte bound of its own in the schema;
+      # bound its canonical size to the system's JSON data bound
+      # (boundedJson) so a shared-reference DAG cannot expand schema
+      # validation, condition evaluation or the copy without limit.
+      CONDITION_MAX_BYTES = 16_384
 
       REQUEST_DIGEST_PREFIX = "dan.rule-request/v1:"
 
@@ -154,6 +161,10 @@ module Dan
       # caller-owned structure. A conforming entry also guarantees the
       # recorded outcome's rule id/version/config fit ruleEvaluation.
       def safe_entry(entry)
+        unless entry.when.nil?
+          size = Schema::CanonicalJson.bounded_size(entry.when, CONDITION_MAX_BYTES, Schema::Validator::MAX_DEPTH)
+          return nil if size == :too_deep || size > CONDITION_MAX_BYTES
+        end
         return nil unless Schema.check_ref(
           RULE_ENTRY_REF,
           {
@@ -194,17 +205,20 @@ module Dan
       # dan.rule/v1 request.
       def build_request(issue, entry, registration, facts)
         limit = registration.limits.max_request_bytes
+        budget = limit
         payload_facts = {}
         registration.inputs.each do |name|
           # Each declared input is measured on the raw value before it
-          # is copied: the declared bound limits the traversal cost,
-          # not just the assembled request. An over-limit measure
+          # is copied, against the *remaining* byte budget: the declared
+          # bound limits the total traversal and copy cost across all
+          # inputs, not each input in isolation. An over-limit measure
           # rejects as request_too_large; an unbounded or unserializable
           # value is a malformed request, matching the copy path.
-          size = Schema::CanonicalJson.bounded_size(facts[name], limit, Schema::Validator::MAX_DEPTH)
+          size = Schema::CanonicalJson.bounded_size(facts[name], budget, Schema::Validator::MAX_DEPTH)
           return nil if size == :too_deep
-          return :too_large if size > limit
+          return :too_large if size > budget
 
+          budget -= size
           payload_facts[name] = copy_value(facts[name])
         end
         config = copy_value(entry.params)
@@ -263,8 +277,13 @@ module Dan
         end
 
         # The evaluator receives the same bounded copy guarantee as the
-        # request path: injected facts are copied into bounded containers
-        # before any evaluator-side traversal can run.
+        # request path: injected facts must satisfy the wire facts
+        # contract (boundedJson — bounded canonical size, bounded
+        # structure) before a copy runs, so a shared-reference DAG
+        # cannot expand past it and a non-Hash facts argument is
+        # malformed input rather than a crash.
+        return unknown_outcome(entry, "malformed_rule_request") unless Schema.check_ref(FACTS_REF, facts).empty?
+
         begin
           bound_facts = copy_value(facts)
         rescue Schema::Error
@@ -306,6 +325,8 @@ module Dan
         unless registration
           return unknown_outcome(entry, "unregistered_rule")
         end
+
+        return unknown_outcome(entry, "malformed_rule_request") unless Schema.check_ref(FACTS_REF, facts).empty?
 
         missing = registration.inputs.reject do |name|
           facts.key?(name) && !facts[name].nil?
@@ -393,11 +414,19 @@ module Dan
         build_outcome(entry, :applicable, :unknown, reason_code, evidence, nil)
       end
 
-      # Missing declared inputs as bounded evidence: the evidence array
-      # bound (16) is smaller than the registration input bound (32), so
-      # the listed names are capped and the total is recorded separately.
+      # Missing declared inputs as bounded evidence: the listed names
+      # are capped at 16 AND the evidence hash itself must fit the
+      # schema's 4096-byte bound — names may each approach the 512-byte
+      # id bound, so names are dropped until it validates rather than
+      # losing the diagnostic wholesale to valid_evidence?.
       def missing_input_evidence(missing)
-        { "missing_inputs" => missing.first(16), "missing_input_total" => missing.length }
+        listed = missing.first(16)
+        loop do
+          evidence = { "missing_inputs" => listed, "missing_input_total" => missing.length }
+          return evidence if listed.empty? || valid_evidence?(evidence)
+
+          listed = listed[0...-1]
+        end
       end
 
       def valid_id?(value)
