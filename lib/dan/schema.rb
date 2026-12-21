@@ -14,7 +14,9 @@ module Dan
       "dan.snapshot/v1" => "dan.snapshot.v1.schema.json",
       "dan.rule/v1" => "dan.rule.v1.schema.json",
       "dan.selection-record/v1" => "dan.selection-record.v1.schema.json",
-      "dan.config/v1" => "dan.config.v1.schema.json"
+      "dan.config/v1" => "dan.config.v1.schema.json",
+      "dan.selector-policy/v1" => "dan.selector-policy.v1.schema.json",
+      "taisan.selector-protocol/v1" => "taisan.selector-protocol.v1.schema.json"
     }.freeze
 
     # Reads and parses a frozen schema document. Raises Schema::Error when

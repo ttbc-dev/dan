@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dan.selector-policy/v1",
+  "title": "dan.selector-policy/v1",
+  "description": "One Taisan selector policy revision binding (technical-spec section 10, issue #17). A document binds the integer policy_revision carried in a Taisan request to exactly one Dan selection policy (dan.config/v1 plus an optional named profile) and the task defaults applied to every emitted proposal. Any semantic change to the embedded config, profile or task defaults requires a new policy_revision and a new document; resolution is exact-match only and an unresolvable revision is an invalid_request failure. Selector identity and selector_version are bound here and must equal the request's values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "selector",
+    "selector_version",
+    "policy_revision",
+    "config",
+    "profile",
+    "task_defaults"
+  ],
+  "properties": {
+    "schema": { "const": "dan.selector-policy/v1" },
+    "selector": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "Adapter id bound by the launcher configuration; every candidate echoes it and the request must match it."
+    },
+    "selector_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "Selection-semantics version; incremented when selection semantics change, independent of the wire protocol version."
+    },
+    "policy_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "description": "Exact integer revision this document resolves; any semantic policy change increments it."
+    },
+    "config": { "$ref": "dan.config/v1" },
+    "profile": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }
+      ],
+      "description": "Named dan.config/v1 selection profile used for every request under this revision, or null for no profile."
+    },
+    "task_defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["constraints"],
+      "description": "Task defaults applied to every emitted proposal. verification_argv and required_permissions always come from the request; intent is derived deterministically from candidate facts (docs/taisan-wire-mapping-v1.md).",
+      "properties": {
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+          },
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "Constraints added to every proposal task; the request's task_constraints are always included as well."
+        }
+      }
+    }
+  }
+}
