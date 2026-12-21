@@ -105,10 +105,11 @@ class TestSelectionService < Minitest::Test
   class StubHost
     attr_reader :calls
 
-    def initialize(result: "PASS", missing: false, external: true)
+    def initialize(result: "PASS", missing: false, external: true, external_response: nil)
       @result = result
       @missing = missing
       @external = external
+      @external_response = external_response
       @calls = []
     end
 
@@ -130,7 +131,7 @@ class TestSelectionService < Minitest::Test
         },
         "argv_digest" => "a" * 64,
         "input_digest" => "b" * 64,
-        "response" => response,
+        "response" => @external_response || response,
         "observation" => { "exit_status" => 0 }
       }
       Dan::Readiness::Observation.new(response: response, external: external)
@@ -1261,6 +1262,68 @@ class TestSelectionService < Minitest::Test
       crafted = redigest(record.with(limits: record.limits.with(max_candidates: bad)))
       assert_raises(Dan::Schema::Error) { service.replay(crafted) }
     end
+  end
+
+  # Dependency resolution runs once per execution over one shared
+  # context (resolve_all), never once per observed issue — per-issue
+  # context rebuilds would turn a maximum snapshot's cycle membership
+  # graph traversal quadratic-to-cubic.
+  def test_dependency_resolution_uses_single_context
+    data = snapshot_data(
+      issues: [
+        issue_data("I_a", num: 1),
+        issue_data("I_b", num: 2),
+        issue_data("I_c", num: 3, state: "closed", state_reason: "completed")
+      ],
+      edges: [edge_data("I_a", "I_c"), edge_data("I_b", "I_a")]
+    )
+    snapshot = Dan::Domain::Loader.snapshot(data)
+
+    result = nil
+    per_issue = ->(*_args) { raise "per-issue Resolver.resolve called" }
+    build_context = Dan::Dependency::Resolver.method(:build_context)
+    context_builds = 0
+    counting = ->(*args) { context_builds += 1; build_context.call(*args) }
+    Dan::Dependency::Resolver.stub(:resolve, per_issue) do
+      Dan::Dependency::Resolver.stub(:build_context, counting) do
+        result = service.run(snapshot: snapshot, config: simple_config, max_candidates: 2)
+      end
+    end
+
+    assert_nil result.failure
+    assert_equal 1, context_builds
+    # I_b chains onto open I_a so it stays blocked; I_a and the closed
+    # I_c resolve — the outcomes the shared context produced are still
+    # the per-issue results the record expects.
+    assert_equal :resolved, evaluation(result.record, "I_a").dependency.result
+    assert_equal :blocked, evaluation(result.record, "I_b").dependency.result
+    assert_equal :resolved, evaluation(result.record, "I_c").dependency.result
+  end
+
+  # The record contract treats external.response as opaque boundedJson:
+  # a retained observation whose external metadata does not echo the
+  # request id cannot be matched by id, so replay serves the retained
+  # outcome through the same fail-closed path as metadata-free rules —
+  # echoing retained external metadata so the recomputed record is
+  # identical. Without the fallback the record fails replay with a
+  # spurious replay_mismatch.
+  def test_replay_external_response_without_request_id
+    data = snapshot_data(issues: [issue_data("I_a")])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+    host = StubHost.new(result: "PASS", external_response: { "result" => "PASS" })
+    live = service.run(
+      snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
+      rule_host: host
+    )
+    assert_nil live.failure
+    rule = live.record.evaluations.first.readiness.rules.first
+    refute_nil rule.external
+    assert_equal({ "result" => "PASS" }, rule.external.response)
+
+    replayed = service.replay(live.record)
+    assert_nil replayed.failure
+    assert_equal live.record.digest, replayed.record.digest
+    assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
   def redigest(record)

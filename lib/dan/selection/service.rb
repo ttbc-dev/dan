@@ -197,6 +197,7 @@ module Dan
 
         repo_policy = effective.repository_policy
         observed = snapshot.issues.sort_by { |issue| identity_key(issue.identity) }
+        dependency_outcomes = Dependency::Resolver.resolve_all(snapshot, repo_policy.dependencies)
 
         stage_data = {}
         observed.each do |issue|
@@ -210,7 +211,7 @@ module Dan
               facts: facts_for(identity, facts_by_issue),
               rule_host: rule_host
             ),
-            dependency: Dependency::Resolver.resolve(identity, snapshot, repo_policy.dependencies),
+            dependency: dependency_outcomes[identity],
             availability: Availability.evaluate(
               issue, coverage: snapshot.coverage, exclusions: exclusions,
               policy: repo_policy.availability
@@ -811,28 +812,39 @@ module Dan
                 next unless rule.applicability == :applicable
 
                 key = [issue_key, rule.rule_id, rule.rule_version, rule.config]
-                (retained[key] ||= {})[[rule.result, rule.reason_code, rule.evidence]] = true
+                (retained[key] ||= {})[[rule.result, rule.reason_code, rule.evidence]] = nil
                 next
               end
 
+              external_wire = {
+                "executable" => {
+                  "id" => external.executable.id,
+                  "version" => external.executable.version
+                },
+                "argv_digest" => external.argv_digest,
+                "input_digest" => external.input_digest,
+                "response" => external.response,
+                "observation" => external.observation
+              }
               response = external.response
-              next unless response.is_a?(Hash)
+              request_id = response.is_a?(Hash) ? response["request_id"] : nil
+              if request_id.nil?
+                # The record contract treats external.response as opaque
+                # boundedJson; metadata that does not echo the request id
+                # cannot be matched by id, so the rule falls back to the
+                # retained-outcome path — served with its retained
+                # external metadata so the recomputed record matches.
+                next unless rule.applicability == :applicable
 
-              request_id = response["request_id"]
-              next if request_id.nil? || observations.key?(request_id)
+                key = [issue_key, rule.rule_id, rule.rule_version, rule.config]
+                (retained[key] ||= {})[[rule.result, rule.reason_code, rule.evidence]] = external_wire
+                next
+              end
+              next if observations.key?(request_id)
 
               observations[request_id] = Readiness::Observation.new(
                 response: response,
-                external: {
-                  "executable" => {
-                    "id" => external.executable.id,
-                    "version" => external.executable.version
-                  },
-                  "argv_digest" => external.argv_digest,
-                  "input_digest" => external.input_digest,
-                  "response" => external.response,
-                  "observation" => external.observation
-                }
+                external: external_wire
               )
             end
           end
@@ -845,8 +857,8 @@ module Dan
             retained = @observations[request["request_id"]]
             return retained unless retained.nil?
 
-            response = retained_response(request)
-            return Readiness::Observation.new(response: response, external: nil) unless response.nil?
+            pair = retained_response(request)
+            return Readiness::Observation.new(response: pair[0], external: pair[1]) unless pair.nil?
           end
           Readiness::Observation.new(response: nil, external: nil)
         end
@@ -885,18 +897,21 @@ module Dan
           return nil unless outcomes && outcomes.length == 1
 
           result, reason_code, evidence = outcomes.keys.first
-          Domain.deep_freeze(
-            {
-              "schema" => "dan.rule/v1",
-              "message" => "response",
-              "request_id" => request["request_id"],
-              "rule" => rule,
-              "result" => Domain::Results.wire(result),
-              "reason_code" => reason_code,
-              "reason" => nil,
-              "evidence" => evidence
-            }
-          )
+          [
+            Domain.deep_freeze(
+              {
+                "schema" => "dan.rule/v1",
+                "message" => "response",
+                "request_id" => request["request_id"],
+                "rule" => rule,
+                "result" => Domain::Results.wire(result),
+                "reason_code" => reason_code,
+                "reason" => nil,
+                "evidence" => evidence
+              }
+            ),
+            outcomes.values.first
+          ]
         end
       end
     end

@@ -148,11 +148,15 @@ sets. The snapshot document's own array order is semantic bytes bound by
 - reuses **retained external-rule results** through an internal replay host
   matched by `request_id` — it never spawns a process; a missing retained
   observation becomes UNKNOWN through the Engine;
-- re-serves a rule observed **without external metadata** its retained
-  outcome, but only when the request carries no declared-input facts:
+- re-serves a rule observed **without external metadata** — or whose
+  retained `external.response` is opaque metadata that carries no
+  request-bound `request_id` — its retained outcome, but only when the
+  request carries no declared-input facts:
   the request id binds facts the record does not retain, so a fact-bound
   request can never be shown to equal the original invocation and gets a
-  nil response (UNKNOWN), surfacing as `replay_mismatch`;
+  nil response (UNKNOWN), surfacing as `replay_mismatch`; retained
+  external metadata is echoed with the synthesized response so the
+  recomputed record is identical;
 - recomputes the record and requires the semantic digest to equal the
   retained digest; otherwise returns
   `Failure(reason_code: "replay_mismatch", detail: {expected_digest,
