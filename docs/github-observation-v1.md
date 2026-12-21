@@ -252,9 +252,23 @@ uses the real payloads of dan#16 (body declares #12, #14, #15 under
 ## Fixtures
 
 All fixtures are sanitized recordings under `test/fixtures/github/`
-(projection rules in `experiments/github-api/sanitize.py`; user,
-assignee and creator identities and avatar URLs are dropped; the
-out-of-scope repository owner is replaced by `external-owner`):
+(projection rules in `experiments/github-api/sanitize.py`):
+
+- identity-bearing keys (user/assignee/author/creator/editor/mergedBy/
+  avatar/login/…) are dropped recursively from every written document;
+- repository owners outside the allowlist (`ttbc-dev`, `cli`) are replaced
+  by `external-owner` on every locator surface: `nameWithOwner` fields,
+  `https?://api.github.com/repos/<owner>/<repo>` URLs and
+  `https?://(www.)?github.com/<owner>/<repo>` URLs (including URLs embedded
+  in title/body text); bare `owner/repo` prose without a URL stays as
+  recorded;
+- credential-shaped URL query parameters retained inside captured text
+  (`signature`, `sig`, `sign`, `hmac`, `token`, `api_key`, `key`, `secret`,
+  `password`, `credentials`, `X-Amz-Credential`, …) keep only the parameter
+  name with a `redacted` value; real GitHub credentials are banned outright
+  by `test_fixtures_are_sanitized`;
+- the 401 probe uses an invalid non-token string and only the error body is
+  retained.
 
 | Fixture | Content |
 | --- | --- |

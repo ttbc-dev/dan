@@ -73,12 +73,14 @@ def external_owners_in(doc):
             # URLs embedded in title/body text). Other hosts such as
             # docs.github.com are not repository locators.
             for owner in re.findall(
-                r"https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/", node, re.IGNORECASE
+                r"https?://api\.github\.com/repos/([A-Za-z0-9_.-]+)/", node, re.IGNORECASE
             ):
                 if owner not in ALLOWED_OWNERS:
                     found.add(owner)
             for owner in re.findall(
-                r"https://github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+", node, re.IGNORECASE
+                r"https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+",
+                node,
+                re.IGNORECASE,
             ):
                 if owner not in ALLOWED_OWNERS:
                     found.add(owner)
@@ -90,12 +92,14 @@ def external_owners_in(doc):
 # Credential-shaped URL query parameters retained inside captured text
 # (e.g. third-party signed tracking links in issue/PR bodies) keep only
 # the parameter name. The optional dashed prefix covers names like
-# x-amz-signature. Real GitHub credentials are banned outright by
-# test_fixtures_are_sanitized rather than redacted.
+# x-amz-signature or x-amz-credential. Real GitHub credentials are banned
+# outright by test_fixtures_are_sanitized rather than redacted.
 # The value class also stops at prose/markdown delimiters so a signed URL
 # inside text does not swallow a trailing `)`, `]`, `>`, etc.
 CREDENTIAL_PARAM = re.compile(
-    r"([?&](?:[A-Za-z0-9_-]+[-_])?(?:signature|sig|sign|hmac)=)[^&\"'\\\s(){}\[\]<>,;|`]+",
+    r"([?&](?:[A-Za-z0-9_-]+[-_])?"
+    r"(?:signature|sig|sign|hmac|token|api_?key|key|secret|passwd|password|credentials?|awsaccesskeyid)=)"
+    r"[^&\"'\\\s(){}\[\]<>,;|`]+",
     flags=re.IGNORECASE,
 )
 
@@ -153,13 +157,13 @@ def sanitize_owners(doc, owners):
     for owner in sorted(owners):
         escaped = re.escape(owner)
         text = re.sub(
-            r"https://api\.github\.com/repos/" + escaped + "/",
+            r"https?://api\.github\.com/repos/" + escaped + "/",
             "https://api.github.com/repos/" + EXTERNAL_OWNER + "/",
             text,
             flags=re.IGNORECASE,
         )
         text = re.sub(
-            r"(https://github\.com/)" + escaped + r"(/[A-Za-z0-9_.-]+)",
+            r"(https?://(?:www\.)?github\.com/)" + escaped + r"(/[A-Za-z0-9_.-]+)",
             r"\1" + EXTERNAL_OWNER + r"\2",
             text,
             flags=re.IGNORECASE,

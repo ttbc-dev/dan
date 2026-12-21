@@ -35,7 +35,10 @@ silent successes.
 
 Input types (frozen): `issue.state` is a Symbol (`:open`, `:closed`); an
 expected string state such as `"open"` does not match `selectable_states`
-and fails closed to BLOCKED, never AVAILABLE. `InFlightFact.state` is the
+and fails closed to BLOCKED, never AVAILABLE. `issue.in_flight` is `nil` or
+an Array of `InFlightFact` values, and `policy.selectable_states` is an
+Array of Symbols; any other shape is a caller-contract `ArgumentError`,
+never a `NoMethodError` or a silent success. `InFlightFact.state` is the
 raw observed String (`"open"`, `"draft"`, `"closed"`, `"merged"`, or
 `nil`).
 

@@ -769,7 +769,9 @@ class TestGitHubMapping < Minitest::Test
                  # Keep this key set in sync with IDENTITY_KEYS in
                  # experiments/github-api/sanitize.py.
                  /"(actor|actors|assignee|assignees|author|avatarUrl|avatar_url|creator|createdBy|editor|email|lastEditedBy|login|mergedBy|merged_by|owner|participants|requestedReviewer|requested_reviewer|requested_reviewers|requested_team|requested_teams|user|users|viewer)":/,
-                 %r{[?&](?:[a-z0-9_-]+[-_])?(signature|sig|sign|hmac)=(?!redacted\b)[^&\s"'\\()\{\}\[\]<>,;|`]+}i]
+                 # Keep this name set in sync with CREDENTIAL_PARAM in
+                 # experiments/github-api/sanitize.py.
+                 %r{[?&](?:[a-z0-9_-]+[-_])?(signature|sig|sign|hmac|token|api_?key|key|secret|passwd|password|credentials?|awsaccesskeyid)=(?!redacted\b)[^&\s"'\\()\{\}\[\]<>,;|`]+}i]
     allowed_owners = %w[ttbc-dev cli external-owner]
     owners = []
     Dir[File.join(FIXTURES, "*.json")].each do |path|
@@ -783,6 +785,23 @@ class TestGitHubMapping < Minitest::Test
     owners.uniq.each do |owner|
       assert_includes allowed_owners, owner, "fixture leaks non-allowlisted repository owner #{owner.inspect}"
     end
+  end
+
+  # INV-035: the static owner backstop scans every locator shape the
+  # sanitizer recognizes — http(s) and www-prefixed github.com/<o>/<r>
+  # and api.github.com/repos/<o>/<r> — so a transport-spelled foreign
+  # owner cannot slip past the allowlist check.
+  def test_collect_owners_scans_all_locator_shapes
+    doc = {
+      "nameWithOwner" => "other-owner/repo",
+      "a" => "see http://github.com/http-owner/repo/issues/1",
+      "b" => "see http://www.github.com/www-owner/repo",
+      "c" => "HTTP://API.GITHUB.COM/REPOS/api-owner/repo".downcase,
+      "d" => ["nested https://github.com/nested-owner/repo x"]
+    }
+    owners = []
+    collect_owners(doc, owners)
+    assert_equal %w[other-owner http-owner www-owner api-owner nested-owner].sort, owners.uniq.sort
   end
 
   # INV-032: the credential-param redaction boundary is pinned against the
@@ -800,6 +819,10 @@ class TestGitHubMapping < Minitest::Test
       assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?sig=abc)y") == "x?sig=redacted)y"
       assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?sig=abc&y=1") == "x?sig=redacted&y=1"
       assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?sig=abc<end") == "x?sig=redacted<end"
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?access_token=tok&y=1") == "x?access_token=redacted&y=1"
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?key=k)") == "x?key=redacted)"
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?X-Amz-Credential=AKIA/2026&y=1") == "x?X-Amz-Credential=redacted&y=1"
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?AWSAccessKeyId=AKIAIOSFODNN7EXAMPLE") == "x?AWSAccessKeyId=redacted"
     PY
     system("python3", "-c", script, chdir: File.expand_path("..", __dir__)) ||
       flunk("sanitize.py CREDENTIAL_PARAM delimiter check failed")
@@ -860,10 +883,12 @@ class TestGitHubMapping < Minitest::Test
     when Array
       node.each { |value| collect_owners(value, owners) }
     when String
-      node.scan(%r{https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/}i) do |(owner)|
+      # Keep these locator shapes in sync with external_owners_in /
+      # sanitize_owners in experiments/github-api/sanitize.py.
+      node.scan(%r{https?://api\.github\.com/repos/([A-Za-z0-9_.-]+)/}i) do |(owner)|
         owners << owner
       end
-      node.scan(%r{https://github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+}i) do |(owner)|
+      node.scan(%r{https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+}i) do |(owner)|
         owners << owner
       end
     end

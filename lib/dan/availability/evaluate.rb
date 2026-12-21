@@ -76,6 +76,11 @@ module Dan
       unless policy.nil? || policy.is_a?(Policy::AvailabilityPolicy)
         raise ArgumentError, "policy must be an AvailabilityPolicy or nil"
       end
+      unless policy.nil? ||
+             (policy.selectable_states.is_a?(Array) &&
+              policy.selectable_states.all? { |state| state.is_a?(Symbol) })
+        raise ArgumentError, "policy.selectable_states must be an Array of Symbol states"
+      end
       facts = issue.in_flight
       unless facts.nil? || (facts.is_a?(Array) && facts.all? { |fact| fact.is_a?(Domain::InFlightFact) })
         raise ArgumentError, "issue.in_flight must be nil or an Array of InFlightFact values"

@@ -293,5 +293,15 @@ class TestAvailability < Minitest::Test
         Dan::Availability.evaluate(bad_issue, coverage: coverage)
       end
     end
+
+    # policy.selectable_states is the same class of caller-contract
+    # input: a non-Array value or a non-Symbol member raises
+    # ArgumentError, never NoMethodError at selectable.include?.
+    [nil, "open", { open: true }, [:open, "closed"], [Object.new.freeze]].each do |bad|
+      bad_policy = Dan::Policy::AvailabilityPolicy.new(selectable_states: bad)
+      assert_raises(ArgumentError, "selectable_states #{bad.inspect[0, 40]}") do
+        Dan::Availability.evaluate(observed, coverage: coverage, policy: bad_policy)
+      end
+    end
   end
 end
