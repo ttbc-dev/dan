@@ -611,6 +611,63 @@ class TestReadinessEngine < Minitest::Test
     end
   end
 
+  def test_external_metadata_is_bounded_before_validation
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1, params: { "artifact" => "design.md" })
+    registration = custom_rule(inputs: ["approvals"])
+    facts = { "approvals" => ["alice"] }
+    evaluate_with = lambda do |host|
+      Engine.evaluate(
+        target, readiness_policy([rule]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+    end
+
+    valid_external = {
+      "executable" => { "id" => "host", "version" => 1 },
+      "argv_digest" => "b" * 64,
+      "input_digest" => "c" * 64,
+      "response" => { "result" => "PASS" },
+      "observation" => { "duration_ms" => 12 }
+    }
+
+    # An external larger than the declared response bound is rejected at
+    # bound cost — the host cannot force full schema validation on an
+    # arbitrarily large payload (the same guarantee the response path
+    # gets from its upfront bounded_size measurement).
+    oversized = valid_external.merge("observation" => { "blob" => "x" * 70_000 })
+    outcome = evaluate_with.call(
+      StubHost.new { |req| Observation.new(response: response_for(req), external: oversized) }
+    ).rules.first
+    assert_equal :unknown, outcome.result
+    assert_equal "metadata_too_large", outcome.reason_code
+    assert_nil outcome.external
+
+    # An over-deep external is malformed metadata, matching the
+    # response path's :too_deep handling.
+    deep = valid_external
+    (Dan::Schema::Validator::MAX_DEPTH + 2).times { deep = { "n" => deep } }
+    outcome = evaluate_with.call(
+      StubHost.new { |req| Observation.new(response: response_for(req), external: deep) }
+    ).rules.first
+    assert_equal :unknown, outcome.result
+    assert_equal "malformed_rule_metadata", outcome.reason_code
+
+    # An unserializable (non-JSON) external is malformed metadata too.
+    outcome = evaluate_with.call(
+      StubHost.new { |req| Observation.new(response: response_for(req), external: { :sym => 1 }) }
+    ).rules.first
+    assert_equal :unknown, outcome.result
+    assert_equal "malformed_rule_metadata", outcome.reason_code
+
+    # A conforming external within the bound is still recorded.
+    hosted = evaluate_with.call(
+      StubHost.new { |req| Observation.new(response: response_for(req), external: valid_external) }
+    )
+    assert_equal :ready, hosted.outcome
+    assert_equal valid_external, hosted.rules.first.external
+  end
+
   def test_outcome_config_is_copied_and_frozen
     target = issue
     params = { "artifact" => "design.md", "window" => { "days" => 7 } }
