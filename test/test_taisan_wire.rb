@@ -418,6 +418,30 @@ class TestTaisanWire < Minitest::Test
     assert_raises(ArgumentError) do
       wire.success_response(request: request.merge("request_id" => nil), candidates: [])
     end
+
+    # INV-001: a missing, non-integer or out-of-range max_candidates is not
+    # a protocol bound, so no bounded success response exists — fail
+    # closed rather than emit an unbounded candidate list.
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("max_candidates" => nil), candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      no_limit = request.dup
+      no_limit.delete("max_candidates")
+      wire.success_response(request: no_limit, candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("max_candidates" => "2"), candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("max_candidates" => 2.0), candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("max_candidates" => 0), candidates: [])
+    end
+    assert_raises(ArgumentError) do
+      wire.success_response(request: request.merge("max_candidates" => 33), candidates: [])
+    end
   end
 
   # INV-003: the normative byte bounds are receiver-enforced on top of

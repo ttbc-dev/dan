@@ -23,6 +23,7 @@ module Dan
 
       INTENT_MAX_BYTES = 16_384
       MAX_CONSTRAINTS = 64
+      MAX_CANDIDATES = 32
       FAILURE_MESSAGE_MAX_BYTES = 256
       REQUEST_ID_MAX_BYTES = 512
       TASK_STRING_MAX_BYTES = 4_096
@@ -307,8 +308,14 @@ module Dan
         unless request.is_a?(Hash) && candidates.is_a?(Array)
           raise ArgumentError, "request must be a Hash and candidates an Array"
         end
+        # Fail closed like request_id: a missing, non-integer or
+        # out-of-range max_candidates is not a protocol bound, so no
+        # bounded success response exists for such a request.
         limit = request["max_candidates"]
-        if limit.is_a?(Integer) && candidates.length > limit
+        unless limit.is_a?(Integer) && limit >= 1 && limit <= MAX_CANDIDATES
+          raise ArgumentError, "max_candidates is not a protocol bound"
+        end
+        if candidates.length > limit
           raise ArgumentError, "candidates exceed max_candidates"
         end
         unless safe_request_id(request["request_id"])

@@ -100,7 +100,10 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 | `provenance.fetched_unix_seconds` | epoch seconds of the retained `observed_at` (fraction truncated) computed by pure civil-date arithmetic — no clock read; `null` when absent, unparseable, an impossible calendar date (e.g. February 30) or pre-1970 (negative seconds, which the pinned schema's `minimum: 0` rejects) |
 
 Candidates keep Dan rank order; the response never exceeds
-`request.max_candidates` (exceeding raises before emission). Combining
+`request.max_candidates` (exceeding raises before emission). A missing,
+non-integer or out-of-range `max_candidates` is not a protocol bound, so
+`Wire.success_response` raises rather than emit an unbounded response —
+the same fail-closed rule as `request_id`. Combining
 request and default constraints beyond 64 entries, any single constraint
 beyond the 4,096-byte bound, or an intent beyond the byte bound fails with
 `member_limit` rather than truncating.
