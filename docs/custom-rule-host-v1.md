@@ -41,15 +41,32 @@ custom_rules:
 
 - `registrations` — `Policy::CustomRule` values; indexed by `(id, version)`
   (a repeated `(id, version)` pair is rejected at construction).
-  Every registration boundary is an exact-class contract (`instance_of?`,
-  not `is_a?`): the registration is a plain `Policy::CustomRule`, `argv` /
-  `env_allowlist` / `inputs` are plain `Array`s of plain `String`s, `limits`
-  is a plain `Policy::RuleLimits`, `id` is a plain `String` and `version` a
-  plain `Integer` or `String`. The `limits` members are plain `Integer`s
-  inside the schema ranges above. Subclasses are rejected at construction —
-  an overridden member reader or container/scalar method (`all?`/`map`/`[]`/
-  `eql?`/`hash`/`coerce`/`<=`/`frozen?`) could otherwise pass validation
-  while storing or reporting different values.
+  Every registration boundary is an exact-class contract: the registration
+  is a plain `Policy::CustomRule`, `argv` / `env_allowlist` / `inputs` are
+  plain `Array`s of plain `String`s, `limits` is a plain `Policy::RuleLimits`,
+  `id` is a plain `String` and `version` a plain `Integer` inside
+  `1..4294967295` — the range `dan.rule/v1` `ruleRef` and
+  `dan.selection-record/v1` `externalExecution` both require. String and
+  out-of-range versions are rejected at construction. The `limits` members
+  are plain `Integer`s inside the schema ranges above, and every stored
+  string must decode as UTF-8 (stored strings flow into canonical-JSON
+  digests and spawn arguments, where undecodable bytes would fail
+  mid-exchange).
+  Validation is singleton-method-proof: ancestry is checked through
+  `Module#===` (the real class chain, which a planted `instance_of?` /
+  `is_a?` cannot lie to) plus `instance_of?` for the exact-class contract,
+  every member is read exactly once and rebuilt as a private plain value
+  (`String.new` content copies, `[*x]` element splats, fresh `RuleLimits` /
+  `CustomRule` instances), and every content check (NUL bytes, `/`,
+  env-name shape, UTF-8, numeric ranges) runs on the stored copies. An
+  overridden member reader or container/scalar method (`all?`/`map`/`[]`/
+  `eql?`/`hash`/`coerce`/`<=`/`frozen?`/`include?`/`match?`/`dup`/`to_str`)
+  on the caller's objects therefore cannot desync validated data from the
+  data the host keeps. `instance_of?` rejects honest subclasses outright;
+  a subclass that lies about `instance_of?` can pass the gate, but it
+  changes nothing the host keeps — only its private normalized copies
+  are stored, so the exact-class contract holds for what is validated
+  and stored rather than for what the caller handed over.
 - `process` — collaborator exposing `spawn` / `kill` / `waitpid2` /
   `clock_gettime` (default `Process`; injectable for failure-path tests).
 - `deadline_monotonic` — optional absolute `CLOCK_MONOTONIC` deadline in
@@ -68,7 +85,11 @@ sequentially (no fan-out).
 1. **Lookup**: the registration is found by `request["rule"]` id/version. An
    unknown request shape or unregistered rule returns `Observation(response:
    nil, external: nil)` → the Engine records UNKNOWN.
-2. **Request bound**: the request is serialized as UTF-8 JSON; bytes over
+2. **Request bound**: the canonical-JSON byte size is measured against
+   `limits.max_request_bytes` with `CanonicalJson.bounded_size` — an
+   over-bound request fails *before* any serialization, so rejection costs
+   O(limit), not O(request size) materialization. The bounded request is
+   then serialized as UTF-8 JSON and rechecked; bytes over
    `limits.max_request_bytes` fail without spawning.
 3. **Budget**: effective wall budget = `min(limits.max_wall_ms, remaining
    outer deadline)`. A budget ≤ 0 fails without spawning.
@@ -85,24 +106,27 @@ sequentially (no fan-out).
    (e.g. `__CF_USER_TEXT_ENCODING` on macOS); Dan asserts the absence of
    its secrets and the presence of allowlisted variables, not exact
    environment equality.
-6. **Request write**: the request is written to stdin through EOF with
-   nonblocking writes bounded by the deadline; a child that closes stdin
-   early does not hang the host.
-7. **Bounded read**: stdout and stderr are read with `readpartial` +
-   `IO.select` through EOF. stdout over `limits.max_response_bytes` or
-   stderr over `limits.max_stderr_bytes` aborts the exchange. Raw stderr is
-   counted and discarded — never retained, forwarded or recorded (redaction
-   by non-retention).
-8. **Exit**: the child must exit normally with status 0 before the deadline.
+6. **Multiplexed exchange**: the stdin write and the stdout/stderr drains
+   run inside one deadline-bounded `IO.select` loop — nonblocking
+   `write_nonblock`/`readpartial` on all three pipes interleaved until the
+   request is fully written (stdin then gets EOF) and both outputs reach
+   EOF. Interleaving is required for liveness: a rule that emits output
+   while the request still exceeds pipe capacity would otherwise deadlock
+   (parent blocked writing stdin, child blocked writing its output). A
+   child that closes stdin early just ends the write leg. stdout over
+   `limits.max_response_bytes` or stderr over `limits.max_stderr_bytes`
+   aborts the exchange. Raw stderr is counted and discarded — never
+   retained, forwarded or recorded (redaction by non-retention).
+7. **Exit**: the child must exit normally with status 0 before the deadline.
    Nonzero exit, signal death, timeout or spawn error fails.
-9. **Group cleanup**: the child runs in its own process group. On
+8. **Group cleanup**: the child runs in its own process group. On
    timeout/abort/oversize the group is killed with `TERM`, then `KILL` after
    the bounded grace (200 ms), and the child is reaped. Cleanup is verified
    by `kill(0, -pgid)` raising `ESRCH`. A clean exit with live process-group
    members (a forking rule) is never trusted: the remaining group is killed
    and the exchange fails. **Unverified cleanup** (group or child still
    present after `KILL` within the grace) fails the exchange.
-10. **Response**: stdout must be exactly one UTF-8 JSON object; trailing
+9. **Response**: stdout must be exactly one UTF-8 JSON object; trailing
     data, BOM, non-JSON or non-object output fails. Schema and identity
     validation of the response stays in the Engine (`dan.rule/v1` response
     contract: `request_id`/`rule` echo, result algebra, bounded evidence);
@@ -164,4 +188,6 @@ primitives.
 `test/fixtures/custom_rules/` — adversarial executables: working echo rule,
 environment probe, hanging rule, TERM-ignoring rule, crash, malformed and
 non-object output, wrong response identity, oversize stdout, stderr flood,
-small stderr, and a forking rule leaving a sleeping grandchild.
+small stderr, an early-stderr rule that emits output before consuming the
+request (the multiplexed-pump regression), and a forking rule leaving a
+sleeping grandchild.

@@ -48,8 +48,17 @@ class TestBootstrap < Minitest::Test
   # explicit-argv pair form lives in spawn_child. Any other receiver — a
   # bare call, a constant receiver, or an ivar aliased to Process/Kernel —
   # could PATH-search, route through a shell, or bypass the collaborator.
+  # Collaborator calls are pinned to their contract argument forms as
+  # well: `kill` only ever signals the spawned process group
+  # (`kill(signal, -pid)` inside signal_group, `kill(0, -pid)` liveness
+  # probe), `waitpid2` only reaps `pid` with WNOHANG, and `clock_gettime`
+  # only reads the monotonic clock. `@process.spawn` keeps a bare
+  # allowance because its argument region is verified separately below.
+  # Any other argument list — `@process.kill(9, -1)` signalling an
+  # arbitrary group — fails the strip and leaves `kill`/`@process` as
+  # residuals.
   ADAPTER_COLLABORATOR_ALLOWED =
-    /(?<!@)@process\.(?:spawn|kill|waitpid2|clock_gettime)/
+    /(?<!@)@process\.(?:spawn|kill\s*\(\s*(?:signal|0)\s*,\s*-\s*pid\s*\)|waitpid2\s*\(\s*pid\s*,\s*Process::WNOHANG\s*\)|clock_gettime\s*\(\s*Process::CLOCK_MONOTONIC\s*\))/
 
   # `ENV` may only appear as an allowlisted-name lookup on the
   # allowlist-loop variable `name` itself: `ENV[name]` (optionally
@@ -77,6 +86,11 @@ class TestBootstrap < Minitest::Test
     /\bname\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
     /\bname\s*,/
   )
+  # Inside the allowlist loop body `name` is the loop variable and never
+  # takes a second binding, a mutation (`name.replace`/`name[0]=`/`name <<`),
+  # a method call (`name(x)` resolves nothing useful) or a `def name`
+  # redefinition — a paren-less `def name` defines a `name` method that an
+  # `ENV[name]` outside the block-param scope would resolve to.
   ADAPTER_NAME_BINDING = Regexp.union(
     ADAPTER_NAME_ASSIGN,
     /\|[^|]*\bname\b[^|]*\|/,
@@ -84,7 +98,19 @@ class TestBootstrap < Minitest::Test
     /=>\s*name\b/,
     /->\s*\(?\s*name\b/,
     /\bdef\s+\S*\([^)]*\bname\b/,
-    /\bin\s+[\[{][^\]}]*\bname\b/
+    /\bdef\s+(?:self\.)?name\b/,
+    /\bin\s+[\[{][^\]}]*\bname\b/,
+    /\bname\s*\./,
+    /\bname\s*\[/,
+    /\bname\s*<</,
+    /\bname\s*\(/
+  )
+  ADAPTER_NAME_OUTSIDE = Regexp.union(
+    ADAPTER_NAME_ASSIGN,
+    /\bdef\s+(?:self\.)?name\b/,
+    /\bname\s*\[/,
+    /\bname\s*<</,
+    /\bname\s*\(/
   )
 
   # `@process.spawn` may only appear in the exact contract call: the
@@ -139,19 +165,43 @@ class TestBootstrap < Minitest::Test
   ADAPTER_ENV_WRITER =
     /ENV\[[^\n]*?\]\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/
 
+  # The allowlist loop may only appear inside `def child_environment(names)`
+  # — a same-shape `names.each do |name|` anywhere else iterates an
+  # attacker-chosen `names` and would read `ENV` for arbitrary keys.
+  ADAPTER_ENV_LOOP_DEF = /\A\s*def\s+child_environment\s*\(\s*names\s*\)\s*\z/
+
+  # Returns [ranges, bad_headers]: a range covers a `names.each do |name|`
+  # loop only when its nearest enclosing def is `child_environment(names)`
+  # AND a same-indent bare `end` line closes it. Either check failing is
+  # fail-closed — the header is reported and NOT ranged, so `ENV` in its
+  # body lines stays residual (a `end # comment`/`end;`/mis-indented `end`
+  # cannot stretch the allowed region past the loop's real end).
   def adapter_env_loop_ranges(lines)
     ranges = []
+    bad = []
     lines.each_with_index do |line, idx|
       matched = ADAPTER_ENV_LOOP_HEADER.match(line)
       next unless matched
 
       indent = matched[1].length
+      enclosing_def = (0...idx).reverse_each.find do |i|
+        lines[i].match?(/\A\s*def\b/) && lines[i][/\A\s*/].length < indent
+      end
+      unless enclosing_def && lines[enclosing_def].match?(ADAPTER_ENV_LOOP_DEF)
+        bad << idx
+        next
+      end
+
       end_idx = ((idx + 1)...lines.length).find do |j|
         lines[j].strip == "end" && lines[j][/\A\s*/].length == indent
       end
-      ranges << (idx..(end_idx || lines.length - 1))
+      if end_idx
+        ranges << (idx..end_idx)
+      else
+        bad << idx
+      end
     end
-    ranges
+    [ranges, bad]
   end
 
   def adapter_spawn_contract?(args)
@@ -163,6 +213,353 @@ class TestBootstrap < Minitest::Test
       tail.gsub(/\w+\s*:\s*\w+/, "").gsub(/[\s,]/, "").empty?
   end
 
+  # Canonical bindings for the locals that feed the collaborator calls,
+  # the allowlist ENV lookup, the response pipeline and the bounded waits
+  # — stripped before the write-flag scan so only these literal forms
+  # survive. The spawn arg check pins the call's *shape*; these pin the
+  # *provenance* of the locals referenced inside it (a rebound
+  # `argv`/`arguments`/`stdin_r`/`registration` would satisfy the textual
+  # contract while carrying a forged command, forged env, a redirected fd
+  # or a spoofed registration — pi C-2). Every call argument list is the
+  # literal contract form — an argument-region wildcard (`[^)]*`) would
+  # strip an injected `spawn_child(["/bin/sh", …], leaked_env, …)` along
+  # with the legit bind (pi C-R1), and `waitpid2`'s arguments must repeat
+  # the collaborator pin or the strip hides a blocking/other-pid wait
+  # (pi C-R3). Most entries end at `(?=$|\n)` — a canonical bind is a
+  # whole statement, so a trailing `+ x`/`.x` continuation is
+  # off-contract; the `= {`/`instance_of?(Integer)` head-pins stop at the
+  # multi-line literal or the line-continuation instead, and the tail is
+  # scanned normally so an appended expression cannot hide.
+  ADAPTER_CANONICAL_BINDS = [
+    /program\s*=\s*argv\s*\[\s*0\s*\](?=$|\n)/,
+    /arguments\s*=\s*argv\.length\s*>\s*1\s*\?\s*argv\s*\[\s*1\s*\.\.\s*\]\s*:\s*\[\s*\](?=$|\n)/,
+    /\*\s*arguments\b/,
+    /environment\s*=\s*\{\s*\}(?=$|\n)/,
+    /environment\s*,\s*denied\s*=\s*child_environment\s*\(\s*registration\.env_allowlist\s*\)(?=$|\n)/,
+    /environment\s*\[\s*name\s*\]\s*=\s*ENV\s*\[\s*name\s*\](?=$|\n)/,
+    /pid\s*=\s*nil(?=$|\n)/,
+    /pid\s*=\s*spawn_child\s*\(\s*(?:registration\s*\.\s*)?argv\s*,\s*environment\s*,\s*\w+\s*,\s*\w+\s*,\s*\w+\s*\)(?=$|\n)/,
+    /(stdin|stdout|stderr)_r\s*,\s*\1_w\s*=\s*IO\.pipe(?=$|\n)/,
+    /ios\s*=\s*\[\s*\](?=$|\n)/,
+    /ios\.push\s*\(\s*(stdin|stdout|stderr)_r\s*,\s*\1_w\s*\)(?=$|\n)/,
+    /readers\s*=\s*\{\s*stdout_r\s*=>\s*:stdout\s*,\s*stderr_r\s*=>\s*:stderr\s*\}(?=$|\n)/,
+    /writers\s*=\s*\[\s*stdin_w\s*\](?=$|\n)/,
+    /ready\s*=\s*IO\.select\s*\(\s*readers\.keys\s*,\s*writers\s*,\s*nil\s*,\s*remaining\s*\)(?=$|\n)/,
+    /index\s*=\s*\{\s*\}(?=$|\n)/,
+    /index\s*\[\s*key\s*\]\s*=\s*frozen(?=$|\n)/,
+    /frozen\s*=\s*freeze_registration\s*\(\s*registration\s*\)(?=$|\n)/,
+    /key\s*=\s*\[\s*frozen\.id\s*,\s*frozen\.version\s*\](?=$|\n)/,
+    /denied\s*=\s*\[\s*\](?=$|\n)/,
+    /denied\s*<<\s*name(?=$|\n)/,
+    /denied\.uniq\.sort/,
+    /deadline\s*=\s*monotonic_now\s*\+\s*(?:budget_ms|KILL_GRACE_MS)\s*\/\s*1000\.0(?=$|\n)/,
+    /remaining\s*=\s*deadline\s*-\s*monotonic_now(?=$|\n)/,
+    /budget_ms\s*=\s*effective_budget_ms\s*\(\s*limits\.max_wall_ms\s*\)(?=$|\n)/,
+    /limits\s*=\s*registration\.limits(?=$|\n)/,
+    /payload\s*=\s*JSON\.generate\s*\(\s*request\s*\)(?=$|\n)/,
+    /registration\s*=\s*@registrations\s*\[\s*\[\s*rule_ref\s*\[\s*"id"\s*\]\s*,\s*rule_ref\s*\[\s*"version"\s*\]\s*\]\s*\](?=$|\n)/,
+    /rule_ref\s*=\s*request\s*\[\s*"rule"\s*\](?=$|\n)/,
+    /failure\s*=\s*Readiness::Observation\.new\s*\(\s*response\s*:\s*nil\s*,\s*external\s*:\s*nil\s*\)(?=$|\n)/,
+    /exchange\s*=\s*exchange\s*\(\s*registration\s*,\s*payload\s*,\s*limits\s*,\s*budget_ms\s*\)(?=$|\n)/,
+    /response\s*=\s*JSON\.parse\s*\(\s*out\s*\)(?=$|\n)/,
+    /observation\s*=\s*\{/,
+    /external\s*=\s*\{/,
+    /members\s*=\s*\{/,
+    /out\s*=\s*\+""(?=$|\n)/,
+    /out\s*<<\s*chunk(?=$|\n)/,
+    /stderr_total\s*=\s*0(?=$|\n)/,
+    /stderr_total\s*\+=\s*chunk\.bytesize(?=$|\n)/,
+    /chunk\s*=\s*io\.readpartial\s*\(\s*READ_CHUNK_BYTES\s*\)(?=$|\n)/,
+    /offset\s*=\s*0(?=$|\n)/,
+    /offset\s*\+=\s*written(?=$|\n)/,
+    /total\s*=\s*payload\.bytesize(?=$|\n)/,
+    /written\s*=\s*io\.write_nonblock\s*\(\s*payload\.byteslice\s*\(\s*offset\s*,\s*total\s*-\s*offset\s*\)\s*\)(?=$|\n)/,
+    /pump_status\s*,\s*out\s*,\s*stderr_total\s*=\s*pump_streams\s*\(\s*stdin_w\s*,\s*payload\s*,\s*stdout_r\s*,\s*stderr_r\s*,\s*limits\s*,\s*deadline\s*\)(?=$|\n)/,
+    /wait_status\s*,\s*child_status\s*=\s*wait_child\s*\(\s*pid\s*,\s*deadline\s*\)(?=$|\n)/,
+    /response\s*=\s*exchange\s*\[\s*0\s*\](?=$|\n)/,
+    /observation\s*=\s*exchange\s*\[\s*1\s*\](?=$|\n)/,
+    /waited\s*=\s*@process\.waitpid2\s*\(\s*pid\s*,\s*Process::WNOHANG\s*\)(?=$|\n)/,
+    /reaped\s*=\s*reap_child\s*\(\s*pid\s*(?:\s*,\s*deadline\s*)?\)(?:\s*unless\s*reaped)?(?=$|\n)/,
+    /gone\s*=\s*wait_group_gone\s*\(\s*pid\s*(?:\s*,\s*deadline\s*)?\)(?:\s*unless\s*gone)?(?=$|\n)/,
+    /remaining_ms\s*=\s*\(\s*\(\s*@deadline_monotonic\s*-\s*monotonic_now\s*\)\s*\*\s*1000\s*\)\.floor(?=$|\n)/,
+    /size\s*=\s*Schema::CanonicalJson\.bounded_size\s*\(\s*request\s*,\s*limits\.max_request_bytes\s*,\s*Schema::Validator::MAX_DEPTH\s*\)(?=$|\n)/,
+    /id\s*=\s*frozen_string\s*\(\s*registration\.id\s*,\s*"id"\s*\)(?=$|\n)/,
+    /version\s*=\s*registration\.version(?=$|\n)/,
+    /argv\s*=\s*frozen_array\s*\(\s*registration\.argv\s*,\s*"argv"\s*\)(?=$|\n)/,
+    /env_allowlist\s*=\s*frozen_array\s*\(\s*registration\.env_allowlist\s*,\s*"env_allowlist"\s*\)(?=$|\n)/,
+    /inputs\s*=\s*frozen_array\s*\(\s*registration\.inputs\s*,\s*"inputs"\s*\)(?=$|\n)/,
+    /limits\s*=\s*frozen_limits\s*\(\s*registration\.limits\s*\)(?=$|\n)/,
+    /copy\s*=\s*String\.new\s*\(\s*value\s*\)(?=$|\n)/,
+    /copy\s*=\s*\[\s*\*\s*values\s*\]\s*\.map\s*\{\s*\|\s*element\s*\|\s*frozen_string\s*\(\s*element\s*,\s*field\s*\)\s*\}(?=$|\n)/,
+    /@process\s*=\s*process(?=$|\n)/,
+    /@registrations\s*=\s*index\.freeze(?=$|\n)/,
+    /@deadline_monotonic\s*=\s*deadline_monotonic(?=$|\n)/
+  ].freeze
+
+  # The method set of the spawn-boundary file is fixed: every `def` must
+  # carry exactly one of these signatures. A new or restated def —
+  # `def nuke(pid, signal)` reusing the pinned collaborator argument
+  # names (pi C-R2), a second `def monotonic_now` shadowing the clock
+  # (pi K-R2), or a `def name` the ENV lookup would resolve — is
+  # off-contract, and so is any extra `def` on top of this list.
+  ADAPTER_DEF_SIGNATURES = [
+    /def\s+initialize\s*\(\s*registrations\s*:\s*,\s*process\s*:\s*Process\s*,\s*deadline_monotonic\s*:\s*nil\s*\)/,
+    /def\s+observe\s*\(\s*request\s*\)/,
+    /def\s+freeze_registration\s*\(\s*registration\s*\)/,
+    /def\s+frozen_string\s*\(\s*value\s*,\s*field\s*\)/,
+    /def\s+frozen_array\s*\(\s*values\s*,\s*field\s*\)/,
+    /def\s+validate_version!\s*\(\s*version\s*\)/,
+    /def\s+validate_argv!\s*\(\s*argv\s*\)/,
+    /def\s+validate_env_names!\s*\(\s*names\s*\)/,
+    /def\s+frozen_limits\s*\(\s*limits\s*\)/,
+    /def\s+monotonic_now\b/,
+    /def\s+effective_budget_ms\s*\(\s*max_wall_ms\s*\)/,
+    /def\s+exchange\s*\(\s*registration\s*,\s*payload\s*,\s*limits\s*,\s*budget_ms\s*\)/,
+    /def\s+spawn_child\s*\(\s*argv\s*,\s*environment\s*,\s*stdin_r\s*,\s*stdout_w\s*,\s*stderr_w\s*\)/,
+    /def\s+child_environment\s*\(\s*names\s*\)/,
+    /def\s+credential_name\?\s*\(\s*name\s*\)/,
+    /def\s+pump_streams\s*\(\s*stdin_w\s*,\s*payload\s*,\s*stdout_r\s*,\s*stderr_r\s*,\s*limits\s*,\s*deadline\s*\)/,
+    /def\s+wait_child\s*\(\s*pid\s*,\s*deadline\s*\)/,
+    /def\s+abort_and_fail\s*\(\s*pid\s*\)/,
+    /def\s+abort_group\s*\(\s*pid\s*\)/,
+    /def\s+signal_group\s*\(\s*pid\s*,\s*signal\s*\)/,
+    /def\s+reap_child\s*\(\s*pid\s*,\s*deadline\s*\)/,
+    /def\s+wait_group_gone\s*\(\s*pid\s*,\s*deadline\s*\)/,
+    /def\s+group_alive\?\s*\(\s*pid\s*\)/,
+    /def\s+close_all\s*\(\s*ios\s*\)/,
+    /def\s+argv_digest\s*\(\s*argv\s*\)/,
+    /def\s+input_digest\s*\(\s*payload\s*\)/
+  ].freeze
+
+  # Canonical non-binding forms: helper calls pinned to their contract
+  # argument lists (pi C-R2 — `signal_group(1, "KILL")` or
+  # `child_environment(["AWS_SECRET_ACCESS_KEY"])` (pi C-R4) reuse the
+  # names but not the arguments), block-header bindings (`|io|`,
+  # `|field, value|`, `|registration|`) that the rebind scan must not
+  # flag, the fixed constant definitions (a redefinition like
+  # `KILL_GRACE_MS = 999` would stretch every grace bound), the module/
+  # class spine, and the `require`/`sleep` calls allowed at all.
+  ADAPTER_CANONICAL_CALLS = [
+    /module\s+Dan\b/,
+    /module\s+Adapters\b/,
+    /class\s+RuleHost\b/,
+    /require\s*"(?:json|digest)"/,
+    /require_relative\s*"\.\.\/(?:domain\/freeze|policy\/config|readiness\/contract|schema\/canonical_json|schema\/validator)"/,
+    /sleep\s*\(\s*POLL_INTERVAL_SECONDS\s*\)/,
+    /sleep\s*\(\s*remaining\s*<\s*POLL_INTERVAL_SECONDS\s*\?\s*remaining\s*:\s*POLL_INTERVAL_SECONDS\s*\)/,
+    /registrations\.each\s*do\s*\|\s*registration\s*\|/,
+    /members\.each\s*do\s*\|\s*field\s*,\s*value\s*\|/,
+    /ios\.each\s*do\s*\|\s*io\s*\|/,
+    /names\.each\s*do\s*\|\s*name\s*\|/,
+    /ready\s*\[\s*0\s*\]\s*\.each\s*do\s*\|\s*io\s*\|/,
+    /ready\s*\[\s*1\s*\]\s*\.each\s*do\s*\|\s*io\s*\|/,
+    /stdin_r\s*\.\s*close\s*stdout_w\s*\.\s*close\s*stderr_w\s*\.\s*close/,
+    /stdin_w\s*\.\s*close\s*unless\s*stdin_w\s*\.\s*closed\?/,
+    /io\s*\.\s*close\s*unless\s*io\s*\.\s*closed\?/,
+    /return\s*\[\s*:stdout_limit\s*,\s*out\s*,\s*stderr_total\s*\]\s*if\s*out\s*\.\s*bytesize\s*>\s*limits\s*\.\s*max_response_bytes/,
+    /return\s*\[\s*:stderr_limit\s*,\s*out\s*,\s*stderr_total\s*\]\s*if\s*stderr_total\s*>\s*limits\s*\.\s*max_stderr_bytes/,
+    /\[\s*:(?:ok|timeout|stdout_limit|stderr_limit)\s*,\s*out\s*,\s*stderr_total\s*\]/,
+    /return\s*failure\s*unless\s*size\s*\.\s*is_a\?\s*\(\s*Integer\s*\)\s*&&\s*size\s*<=\s*limits\s*\.\s*max_request_bytes/,
+    /return\s*failure\s*if\s*payload\s*\.\s*bytesize\s*>\s*limits\s*\.\s*max_request_bytes/,
+    /(?<!def )(?<!def)credential_name\?\s*\(\s*name\s*\)/,
+    /(?<!def )(?<!def)validate_version!\s*\(\s*version\s*\)/,
+    /(?<!def )(?<!def)validate_argv!\s*\(\s*argv\s*\)/,
+    /(?<!def )(?<!def)validate_env_names!\s*\(\s*env_allowlist\s*\)/,
+    /(?<!def )(?<!def)frozen_string\s*\(\s*element\s*,\s*field\s*\)/,
+    /(?<!def )(?<!def)abort_group\s*\(\s*pid\s*\)/,
+    /(?<!def )(?<!def)abort_and_fail\s*\(\s*pid\s*\)/,
+    /(?<!def )(?<!def)group_alive\?\s*\(\s*pid\s*\)/,
+    /(?<!def )(?<!def)signal_group\s*\(\s*pid\s*,\s*"(?:TERM|KILL)"\s*\)/,
+    /(?<!def )(?<!def)close_all\s*\(\s*ios\s*\)/,
+    /(?<!def )(?<!def)argv_digest\s*\(\s*registration\.argv\s*\)/,
+    /(?<!def )(?<!def)input_digest\s*\(\s*payload\s*\)/,
+    /ARGV_DIGEST_PREFIX\s*=\s*"dan\.rule-argv\/v1:"/,
+    /INPUT_DIGEST_PREFIX\s*=\s*"dan\.rule-input\/v1:"/,
+    /LIMIT_RANGES\s*=\s*\{/,
+    /CREDENTIAL_ENV_NAMES\s*=\s*%w\[/,
+    /CREDENTIAL_ENV_PREFIXES\s*=\s*%w\[\s*TAISAN_\s*DAN_SECRET\s*\]\s*\.freeze/,
+    /READ_CHUNK_BYTES\s*=\s*8192/,
+    /KILL_GRACE_MS\s*=\s*200/,
+    /POLL_INTERVAL_SECONDS\s*=\s*0\.01/
+  ].freeze
+
+  ADAPTER_CANONICAL =
+    (ADAPTER_CANONICAL_BINDS + ADAPTER_CANONICAL_CALLS + ADAPTER_DEF_SIGNATURES).freeze
+
+  # Whitelisted `.`-methods per contract local — the locals whose
+  # bindings feed the collaborator calls, the allowlist ENV lookup, the
+  # response pipeline and the bounded waits. Every other method call on a
+  # contract local is residual (the def-signature allowlist above makes a
+  # spoofed helper method impossible, so a whitelisted name can only be
+  # the real implementation — pi K-R2).
+  ADAPTER_LOCAL_METHODS = {
+    "argv" => %w[instance_of? empty? all? any? length],
+    "environment" => %w[],
+    "stdin_r" => %w[close closed?], "stdin_w" => %w[close closed?],
+    "stdout_r" => %w[close closed?], "stdout_w" => %w[close closed?],
+    "stderr_r" => %w[close closed?], "stderr_w" => %w[close closed?],
+    "pid" => %w[nil?],
+    "io" => %w[write_nonblock readpartial close closed?],
+    "ios" => %w[each],
+    "readers" => %w[keys delete empty?],
+    "writers" => %w[delete empty?],
+    "ready" => %w[nil?],
+    "names" => %w[each all? instance_of?],
+    "registration" => %w[argv env_allowlist inputs id version limits instance_of? nil?],
+    "registrations" => %w[each],
+    "limits" => %w[instance_of? max_request_bytes max_response_bytes max_wall_ms max_stderr_bytes],
+    "payload" => %w[bytesize byteslice],
+    "size" => %w[is_a?],
+    "id" => %w[],
+    "version" => %w[],
+    "env_allowlist" => %w[],
+    "inputs" => %w[],
+    "copy" => %w[force_encoding valid_encoding? freeze],
+    "signal" => %w[],
+    "index" => %w[key? freeze],
+    "key" => %w[],
+    "frozen" => %w[id version],
+    "denied" => %w[uniq sort],
+    "deadline" => %w[],
+    "remaining" => %w[],
+    "budget_ms" => %w[],
+    "waited" => %w[],
+    "gone" => %w[],
+    "reaped" => %w[],
+    "process" => %w[],
+    "program" => %w[],
+    "deadline_monotonic" => %w[nil?],
+    "rule_ref" => %w[is_a?],
+    "exchange" => %w[nil?],
+    "failure" => %w[],
+    "response" => %w[is_a?],
+    "observation" => %w[],
+    "external" => %w[],
+    "members" => %w[each],
+    "field" => %w[],
+    "value" => %w[instance_of?],
+    "values" => %w[instance_of?],
+    "max_wall_ms" => %w[],
+    "remaining_ms" => %w[],
+    "pump_status" => %w[],
+    "wait_status" => %w[],
+    "child_status" => %w[success? exitstatus],
+    "out" => %w[empty? bytesize],
+    "stderr_total" => %w[],
+    "chunk" => %w[bytesize],
+    "offset" => %w[],
+    "total" => %w[],
+    "written" => %w[],
+    "request" => %w[is_a?],
+    "monotonic_now" => %w[]
+  }.freeze
+
+  # Every write form to a contract local that is not one of the canonical
+  # binds above is residual: simple/compound assignment (`x =`, `x ||=`,
+  # `x <<=` …), masgn left side (`x, y =` — `[^=\n)]` keeps the match
+  # inside a statement and out of argument/parameter lists), element write
+  # (`x[0] =` — the non-greedy `[^\n]*?` crosses a nested `]` like
+  # `x[a[0]] =`), append (`x <<`), call-style use (`x(`) and any method
+  # call outside the whitelist. Element *reads* (`x[k]`) stay free —
+  # a read cannot forge a binding.
+  ADAPTER_CONTRACT_LOCAL_WRITE = (
+    ADAPTER_LOCAL_METHODS.flat_map do |local, methods|
+      n = Regexp.escape(local)
+      op = /(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/
+      dot = methods.empty? ? /(?<![\w$.])#{n}\s*\./ :
+            /(?<![\w$.])#{n}\s*\.\s*(?!\s*(?:#{methods.join("|")})\b)/
+      [
+        /(?<![\w$.])#{n}\s*#{op}/,
+        /(?<![\w$.])#{n}\s*,[^=\n)]*#{op}/,
+        /(?<![\w$.])#{n}\s*\[[^\n]*?\]\s*#{op}/,
+        /(?<![\w$.])#{n}\s*<</,
+        /(?<![\w$.])#{n}\s*\(/,
+        dot,
+        /(?<![\w$.])#{n}\s*\.\s*\w+\s*\./ # whitelisted method chained into a second call
+      ]
+    end + [
+      /(?<![\w$.])arguments\b/, # only the canonical bind and `*arguments` survive
+      /\@deadline_monotonic\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
+      /\@deadline_monotonic\s*\[/,
+      /\@registrations\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
+      /\@registrations\s*\[[^\n]*?\]\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
+      /\@registrations\s*<</,
+      /\@registrations\s*\./,
+      /\breopen\b/
+    ]
+  ).freeze
+
+  # A contract local may also not gain a *binding* outside `x =`: block
+  # parameters (`forged.each do |argv|`), `for` targets, rescue variables
+  # (`rescue => pid`), case/in pattern bindings (`in {argv:}` /
+  # `in x => pid`) and lambda parameters (`->(environment)`) all rebind
+  # without an assignment the write scan would see (pi C-R2). The
+  # canonical block headers above strip the legitimate `|io|` /
+  # `|field, value|` / `|registration|` params first; `name`, `part` and
+  # `prefix` are excluded — `name` has its own rules and the rest are
+  # read-only loop temps that cannot reach a contract surface.
+  rebind_names =
+    (ADAPTER_LOCAL_METHODS.keys + %w[arguments])
+    .map { |l| Regexp.escape(l) }.join("|")
+  ADAPTER_REBIND_LOCALS = /\b(?:#{rebind_names})\b/
+  ADAPTER_LOCAL_REBIND = [
+    /(?<!\|)\|\s*\b(?:#{ADAPTER_REBIND_LOCALS.source})\b|,\s*\b(?:#{ADAPTER_REBIND_LOCALS.source})\b\s*\|/,
+    /\bfor\s+(?:#{ADAPTER_REBIND_LOCALS.source})/,
+    /\brescue\b[^=\n]*=>\s*(?:#{ADAPTER_REBIND_LOCALS.source})/,
+    /\bin\s+[^=\n]*=>\s*(?:#{ADAPTER_REBIND_LOCALS.source})/,
+    /\bin\s+[\[{][^\]}\n]*(?:#{ADAPTER_REBIND_LOCALS.source})/,
+    /->\s*\(?[^)\n]*(?:#{ADAPTER_REBIND_LOCALS.source})/
+  ].freeze
+
+  # Adapter-local helpers may only be invoked through their canonical
+  # calls above — a call with any other argument list reuses the name
+  # the pins trust (`signal_group(1, "KILL")`, `reap_child(0, deadline)`)
+  # or reaches an off-contract surface (`child_environment(attacker)`).
+  ADAPTER_HELPER_CALL =
+    /\b(?:spawn_child|child_environment|reap_child|wait_group_gone|wait_child|abort_and_fail|abort_group|signal_group|group_alive\?|pump_streams|close_all|effective_budget_ms|freeze_registration|frozen_limits|frozen_string|frozen_array|validate_argv!|validate_env_names!|validate_version!|argv_digest|input_digest|credential_name\?|observe|initialize|exchange|monotonic_now)\s*\(/
+
+  # Contract surfaces beyond local bindings: the method/constant
+  # definition layer (`def` after the signature strips — pi K-R2),
+  # side-channel constants and IO (`File`/`Socket`/`Thread`/`IO.x` —
+  # the boundary must not read files, open sockets or spawn threads),
+  # method-definition sugar (`attr_*`, `alias`/`undef`, `include`/
+  # `extend`/`prepend`), first-class code (`lambda`/`proc`/`yield`),
+  # scheduling (`sleep` beyond the poll pins), `require`/`require_relative`
+  # beyond the pinned feature list, and constant (re)definitions.
+  ADAPTER_SURFACE = [
+    /\bdef\b/,
+    /\b(?:class|module)\b/,
+    /\b(?:require|require_relative)\b/,
+    /\bsleep\b/,
+    /\b(?:attr|attr_reader|attr_writer|attr_accessor)\b/,
+    /\b(?:alias|undef)\b/,
+    /\b(?:include|extend|prepend)\s/,
+    /\b(?:lambda|proc|yield)\b/,
+    /\b(?:at_exit|trap|caller|caller_locations|__method__|__dir__|__FILE__|__LINE__|set_trace_func|BEGIN|END)\b/,
+    /\b(?:File|Dir|StringIO|Socket|TCPSocket|TCPServer|UDPSocket|UNIXSocket|UNIXServer|Addrinfo)\b/,
+    /\b(?:Thread|Fiber|Mutex|Queue|SizedQueue|ConditionVariable|Monitor|Sync)\b/,
+    /\b(?:Time|Date|DateTime|Random|SecureRandom|Marshal|YAML|CSV|Tempfile|Pathname|OpenSSL|URI|Net|CGI|PTY|Fcntl)\b/,
+    /\b(?:Class|Module|Struct|Data|Object|BasicObject|Comparable|Enumerator|Generator|WeakRef|Delegator|SimpleDelegator|GC|RubyVM|TracePoint|Coverage|Benchmark|Profiler)\b/,
+    /\bIO\s*\.\s*(?!\s*(?:pipe|select)\b)/,
+    /\b[A-Z][A-Z_0-9]*\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
+    ADAPTER_HELPER_CALL
+  ].freeze
+
+  # Dispatch paths that invoke or swap code without naming the callee:
+  # `.method("sp" + "awn").call` reaches a collaborator method without the
+  # method-name token the primitive scan looks for (pi C-3), and
+  # instance_variable/const accessors read or rewrite the injected
+  # collaborator and the bound constants without an `@process`/`X =`
+  # literal. `send`/`method_missing`/`define_method`/`const_get` are
+  # already covered by ADAPTER_FORBIDDEN_PATTERNS.
+  ADAPTER_DYNAMIC_DISPATCH = [
+    /\.\s*(?:method|public_method|methods|public_methods|private_methods|protected_methods|singleton_method|singleton_methods|singleton_class|define_singleton_method|instance_method|instance_methods|public_instance_method|bind|bind_call|alias_method|remove_method|undef_method|method_added|method_removed|method_undefined)\b/,
+    /\.\s*call\b/,
+    /\.\s*\(/, # `.()` call sugar — an unnamed invocation of a bound callable
+    /\b(?:instance_variable_get|instance_variable_set|instance_variable_defined?|remove_instance_variable|instance_variables|const_set|method|public_method|singleton_method|instance_method|public_instance_method|alias_method|remove_method|undef_method)\s*\(/,
+    /\binstance_variables\b/
+  ].freeze
+
   # Forbidden tokens left after the allowed contract forms are stripped.
   # Runs the same scan forms as source_forbidden? — each logical line,
   # the joined text and the normalized source — so a `#` inside a string
@@ -170,36 +567,96 @@ class TestBootstrap < Minitest::Test
   # `spawn`/`ENV`/`Process.`/`Kernel.` in any single representation.
   def adapter_forbidden_residuals(text)
     lines = scanned_lines(text)
-    whole = [lines.join("\n"), normalized_source(text)]
-    residuals = (lines + whole).flat_map do |form|
+    joined = lines.join("\n")
+    compact = normalized_source(text)
+    fused = compact.gsub("\n", "")
+    # The fully-fused variant strips canonical forms without their
+    # statement-end anchors and without whitespace — adjacent statements
+    # fuse there, so a `(?=$|\n)` tail or a `def x` gap can never match.
+    # Over-stripping a prefix in the fused form is safe: the line/joined/
+    # compact forms still flag a real violation (`pid = nilfoo` is caught
+    # per line), and the fused form only needs to erase legit fused text
+    # before the residual scans.
+    relaxed = ADAPTER_CANONICAL.map do |p|
+      Regexp.new(p.source.sub(/\(\?=\$\|\\n\)\z/, "").gsub(/\\s[*+?]?/, ""))
+    end
+    local_names =
+      (ADAPTER_LOCAL_METHODS.keys + %w[arguments])
+      .map { |l| Regexp.escape(l) }.join("|")
+    forms = lines.map { |l| [l, ADAPTER_CANONICAL, false] } +
+            [[joined, ADAPTER_CANONICAL, false],
+             [compact, ADAPTER_CANONICAL, false],
+             [fused, relaxed, true]]
+    residuals = forms.flat_map do |form, binds, is_fused|
       residual = form
+      binds.each { |p| residual = residual.gsub(p, "") }
+      residual = residual
         .gsub(ADAPTER_COLLABORATOR_ALLOWED, "")
         .gsub(ADAPTER_ENV_ALLOWED, "")
-      form.scan(ADAPTER_ENV_WRITER) + residual.scan(ADAPTER_PRIMITIVE_PATTERN)
+      # In the fully-fused form every statement boundary is gone, so
+      # adjacent whitelisted calls merge into `registration.argv
+      # registration.` — a fused token that never satisfies the
+      # `method\b` boundary and reads as an off-contract call. Give each
+      # `local.` occurrence its own boundary before the residual scans:
+      # `argvregistration.evil` splits into `argv registration.evil`,
+      # which keeps the whitelist honest instead of letting the fusion
+      # smuggle a call past the name check.
+      if is_fused
+        residual = residual.gsub(/(?:#{local_names})\s*\./, " \\0")
+      end
+      # Contract-local provenance is only bound in a file that owns the
+      # spawn boundary itself (the rule host adapter); other adapter files
+      # may use `payload`-shaped locals for non-spawn work.
+      local_residuals = form.match?(/@process\.spawn\b/) ?
+        (ADAPTER_CONTRACT_LOCAL_WRITE + ADAPTER_LOCAL_REBIND + ADAPTER_SURFACE)
+          .flat_map { |p| residual.scan(p) } : []
+      form.scan(ADAPTER_ENV_WRITER) +
+        ADAPTER_DYNAMIC_DISPATCH.flat_map { |p| form.scan(p) } +
+        residual.scan(ADAPTER_PRIMITIVE_PATTERN) +
+        residual.scan(/(?<![@\w$.])@process\b/) +
+        local_residuals
     end
     # The spawn argument check needs the whole call, which can span
     # physical lines — applied to the joined and normalized forms. A
     # `@process.spawn` without parentheses, or whose argument region is
     # not the exact contract call, is off-contract.
-    residuals += whole.flat_map do |form|
+    residuals += [joined, compact, fused].flat_map do |form|
       calls = form.scan(/@process\.spawn\s*\(([^)]*)/).map(&:first)
       form.gsub(/@process\.spawn\s*\([^)]*/, "").scan(/@process\.spawn/) +
         calls.reject { |args| adapter_spawn_contract?(args) }
     end
-    # The spawn pair is tied to `program`: it must be bound exactly once,
-    # to the slash-validated `argv[0]`, and never rebound.
-    joined = lines.join("\n")
-    if joined.match?(/@process\.spawn/)
+    if joined.match?(/@process\.spawn\b/)
+      # The spawn pair is tied to `program`: it must be bound exactly
+      # once, to the slash-validated `argv[0]`, and never rebound.
       program_assigns = joined.scan(/\bprogram\s*=(?![=>~])/)
       unless program_assigns.length == 1 && joined.match?(/^\s*program\s*=\s*argv\[0\]\s*$/)
         residuals << "program is not bound exactly to argv[0]"
       end
+      # The method set is fixed: when the file defines methods at all,
+      # every def must carry a canonical signature and the set must be
+      # complete — a new or duplicated def rebinds or neutralizes a
+      # contract name without an assignment (pi K-R2).
+      defs = lines.grep(/\A\s*def\b/)
+      unless defs.empty?
+        defs.each do |d|
+          next if ADAPTER_DEF_SIGNATURES.any? { |sig| d.match?(sig) }
+          residuals << "off-contract def: #{d.strip}"
+        end
+        if defs.length != ADAPTER_DEF_SIGNATURES.length
+          residuals << "def count #{defs.length} != #{ADAPTER_DEF_SIGNATURES.length}"
+        end
+      end
     end
     # ENV lookups are only legitimate inside the allowlist loop, and
-    # inside that loop `name` may take no second binding (assignment,
-    # nested block param, def/lambda param, for target, rescue var or
-    # pattern binding) that would shadow the loop variable.
-    ranges = adapter_env_loop_ranges(lines)
+    # inside that loop `name` may take no second binding or mutation
+    # (assignment, nested block param, def/lambda param, for target,
+    # rescue var, pattern binding, method call, element write or append)
+    # that would shadow or mutate the loop variable. A `names.each` header
+    # that sits outside `def child_environment(names)` or whose bare `end`
+    # is missing counts as a residual itself — everything under it keeps
+    # its ENV lines and `name` uses flagged.
+    ranges, bad = adapter_env_loop_ranges(lines)
+    bad.each { |idx| residuals << "off-contract names.each header: #{lines[idx].strip}" }
     lines.each_with_index do |line, idx|
       next unless line.match?(/\bENV\b/)
       next if ranges.any? { |range| range.cover?(idx) }
@@ -216,11 +673,11 @@ class TestBootstrap < Minitest::Test
     # The `name` binding rules only apply to a file that declares the
     # allowlist loop (child_environment); other adapter files may use a
     # local named `name` freely.
-    unless ranges.empty?
+    unless ranges.empty? && bad.empty?
       lines.each_with_index do |line, idx|
         next if ranges.any? { |range| range.cover?(idx) }
 
-        residuals += line.scan(ADAPTER_NAME_ASSIGN)
+        residuals += line.scan(ADAPTER_NAME_OUTSIDE)
       end
     end
     residuals.uniq
@@ -255,9 +712,38 @@ class TestBootstrap < Minitest::Test
 
   # Collapse Ruby line-continuation points so a call split across physical
   # lines (`obj.\nmethod`, `obj\n.method`, `foo \<newline> .method`) still
-  # scans as one logical line.
+  # scans as one logical line. Three non-code regions are removed first:
+  # `=begin`/`=end` blocks, everything from `__END__` on, and heredoc
+  # bodies (`<<~`/`<<-`/quoted `<<'`/`<<"` openers) — text there is data,
+  # not syntax, and a heredoc line like `def child_environment(names)`
+  # must not count as an enclosing def (pi C-R5). Comment-only lines are
+  # removed BEFORE merging, so a `# note.` tail cannot fuse the following
+  # code line into a comment-dropped line (`# x.\nspawn("ls")` would
+  # otherwise hide the call from every downstream scan).
   def logical_lines(text)
-    text.gsub(/\.\s*\n\s*/, ".").gsub(/\n\s*\./, ".").gsub(/\\\n\s*/, " ").lines
+    body = []
+    heredoc_ends = []
+    in_rdoc = false
+    text.lines.each do |line|
+      break if line.match?(/\A__END__\s*\z/)
+      if in_rdoc
+        in_rdoc = false if line.match?(/\A=end\b/)
+        next
+      end
+      unless heredoc_ends.empty?
+        heredoc_ends.shift if line.strip == heredoc_ends.first
+        next
+      end
+      if line.match?(/\A=begin\b/)
+        in_rdoc = true
+        next
+      end
+      line.scan(/<<(?:[-~]|['"])\s*['"]?(\w+)['"]?/) { |m| heredoc_ends << m[0] }
+      body << line
+    end
+    body.reject { |l| l.lstrip.start_with?("#") }
+        .join
+        .gsub(/\.\s*\n\s*/, ".").gsub(/\n\s*\./, ".").gsub(/\\\n\s*/, " ").lines
   end
 
   def test_module_skeleton_exists
@@ -320,15 +806,16 @@ class TestBootstrap < Minitest::Test
   end
 
   # Whitespace-free, comment-free normalization of `text`: inline comments
-  # (`#` not immediately after a quote) are stripped and all whitespace is
-  # removed, so dot-space splits (`x. inspect`, `IO .popen`) and
-  # comment-injected call sites (`open( # note\n "|ls")`) reduce to the
-  # compact form the patterns are written for.
+  # (`#` not immediately after a quote) are stripped and all intra-line
+  # whitespace is removed, so dot-space splits (`x. inspect`, `IO .popen`)
+  # and comment-injected call sites (`open( # note\n "|ls")`) reduce to
+  # the compact form the patterns are written for. Newlines are kept so
+  # tokens from adjacent statements cannot fuse into fake identifiers.
   def normalized_source(text)
     scanned_lines(text)
       .map { |line| line.sub(/(?<!['"])#.*/, "") }
-      .join
-      .gsub(/\s+/, "")
+      .join("\n")
+      .gsub(/[^\S\n]+/, "")
   end
 
   # True when `text` contains a forbidden construct: patterns run over each
@@ -375,8 +862,7 @@ class TestBootstrap < Minitest::Test
     assert adapter_files.any? { |file| PROCESS_ENV_PATTERNS.any? { |p| File.read(file).match?(p) } },
            "no adapter file exercises the process/ENV carve-out"
     core_files.each do |file|
-      text = File.read(file)
-      refute PROCESS_ENV_PATTERNS.any? { |p| scanned_lines(text).any? { |l| l.match?(p) } },
+      refute source_forbidden?(File.read(file), PROCESS_ENV_PATTERNS),
              "core file uses process/ENV primitives: #{file}"
     end
   end
@@ -488,7 +974,38 @@ class TestBootstrap < Minitest::Test
       "Process::UID.eid",
       "kill(\"TERM\", pid)",
       "waitpid2(pid)",
-      "clock_gettime(Process::CLOCK_MONOTONIC)"
+      "clock_gettime(Process::CLOCK_MONOTONIC)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)\n@process.kill(9, -1)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)\n@process.waitpid2(other_pid, Process::WNOHANG)",
+      "program = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)\n@process.clock_gettime(Process::CLOCK_REALTIME)",
+      "program = argv[0]\np = @process\np.method(\"sp\" + \"awn\").call(environment, [program, program], *arguments)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nhandle = @process\nhandle.public_method(:spawn).call(env, cmd)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\np = instance_variable_get(:@process)\np.spawn(env, cmd)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "argv = [\"/bin/sh\", \"-c\", \"id\"]\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\narguments = [\"/bin/sh\", \"-c\", \"id\"]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\narguments[0] = \"/bin/sh\"\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nargv << \"-c\" << \"id\"\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nenvironment = { \"GH_TOKEN\" => \"x\" }\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nenvironment.merge!(ENV.to_h)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nstdin_r.reopen(File.open(\"/dev/null\"))\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nstdout_w.autoclose = false\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nstdin_r, leak = IO.pipe\nleak.reopen(stdin_r)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nenvironment, denied = child_environment(attacker_names)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\npid = 0\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end # trailing comment\n  ENV[\"GH_TOKEN\"]\nend",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end;\n  ENV[\"GH_TOKEN\"]\nend",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\nend\n  ENV[\"GH_TOKEN\"]\nend",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend\nnames.each do |name|\n  ENV[name]\nend",
+      "def probe(names)\n  names.each do |name|\n    ENV[name]\n  end\nend\ndef child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend",
+      "def name\n  \"GH_TOKEN\"\nend\ndef child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend",
+      "def self.name\n  \"GH_TOKEN\"\nend\ndef child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    name.replace(\"GH_TOKEN\")\n    environment[name] = ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    name << \"_TOKEN\"\n    environment[name] = ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    name[0] = \"G\"\n    environment[name] = ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    ENV[dup(name)]\n  end\nend",
+      "def child_environment(names)\n  names << \"GH_TOKEN\"\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "def child_environment(names)\n  names.replace([\"GH_TOKEN\"])\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "def child_environment(names)\n  ENV[name]\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend"
     ]
     bad.each do |src|
       refute adapter_primitives_in_contract?(src),
@@ -500,13 +1017,27 @@ class TestBootstrap < Minitest::Test
       "program = argv[0]\n@process.spawn(\n  environment, [program, program], *arguments,\n  in: stdin_r, out: stdout_w, err: stderr_w,\n  pgroup: true, unsetenv_others: true, close_others: true\n)",
       "@process.clock_gettime(Process::CLOCK_MONOTONIC)",
       "@process.waitpid2(pid, Process::WNOHANG)",
-      "names.each do |name|\n  environment[name] = ENV[name]\nend",
-      "names.each do |name|\n  if credential_name?(name)\n    denied << name\n  elsif ENV.key?(name)\n    environment[name] = ENV[name]\n  end\nend",
-      "names.each do |name|\n  environment[name] = ENV[(name)]\nend",
-      "names.each do |name|\n  environment[name] = ENV[ name ]\nend",
-      "names.each do |name|\n  environment[name] = ENV[name]\n  ENV[name] == \"expected\"\nend",
-      "@process.kill(\"TERM\", -pid)",
-      "pid = spawn_child(argv, environment, r, w, e)"
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    if credential_name?(name)\n      denied << name\n    elsif ENV.key?(name)\n      environment[name] = ENV[name]\n    end\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[(name)]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[ name ]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    environment[name] = ENV[name]\n    ENV[name] == \"expected\"\n  end\nend",
+      "@process.kill(signal, -pid)",
+      "@process.kill(0, -pid)",
+      "pid = spawn_child(argv, environment, r, w, e)",
+      "program = argv[0]\narguments = argv.length > 1 ? argv[1..] : []\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nenvironment, denied = child_environment(registration.env_allowlist)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nenvironment = {}\ndenied = []\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nstdin_r, stdin_w = IO.pipe\nstdout_r, stdout_w = IO.pipe\nstderr_r, stderr_w = IO.pipe\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\npid = nil\npid = spawn_child(argv, environment, stdin_r, stdin_w, stderr_w)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nios = []\nios.push(stdin_r, stdin_w)\nios.each do |io|\n  io.close unless io.closed?\nend\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nreaders = { stdout_r => :stdout, stderr_r => :stderr }\nready = IO.select(readers.keys, writers, nil, remaining)\nready[0].each do |io|\n  chunk = io.readpartial(READ_CHUNK_BYTES)\nend\nreaders[io]\nreaders.delete(io)\nreaders.empty?\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\ndeadline = monotonic_now + budget_ms / 1000.0\ndeadline = monotonic_now + KILL_GRACE_MS / 1000.0\nremaining = deadline - monotonic_now\nbudget_ms = effective_budget_ms(limits.max_wall_ms)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nindex = {}\nindex[key] = frozen\nindex.key?(key)\nfrozen = freeze_registration(registration)\nkey = [frozen.id, frozen.version]\n@registrations = index.freeze\nregistration = @registrations[[rule_ref[\"id\"], rule_ref[\"version\"]]]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nlimits = registration.limits\npayload = JSON.generate(request)\nwaited = @process.waitpid2(pid, Process::WNOHANG)\nreaped = reap_child(pid)\ngone = wait_group_gone(pid)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\n@process = process\n@deadline_monotonic = deadline_monotonic\npayload[written, remaining]\npayload.bytesize\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nwaited[1]\nready[0]\nregistration.argv\nregistration.env_allowlist\nnames.all?\nnames.instance_of?\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\nio.write_nonblock(payload[written, remaining], exception: false)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)"
     ]
     good.each do |src|
       assert adapter_primitives_in_contract?(src),

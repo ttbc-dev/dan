@@ -7,6 +7,30 @@ require "rbconfig"
 require "tmpdir"
 
 class TestCustomRuleHost < Minitest::Test
+  # A Process collaborator that records whether spawn was attempted —
+  # proves a rejection happened before the child process existed
+  # without stubbing adapter internals.
+  class SpawnGuardProcess
+    attr_reader :spawned
+
+    def initialize
+      @spawned = false
+    end
+
+    def spawn(*args)
+      @spawned = true
+      Process.spawn(*args)
+    end
+
+    def method_missing(name, *args, &block)
+      Process.public_send(name, *args, &block)
+    end
+
+    def respond_to_missing?(name, include_private = false)
+      Process.respond_to?(name, include_private) || super
+    end
+  end
+
   SCRIPTS = File.expand_path("fixtures/custom_rules", __dir__)
   REPO_A = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets").freeze
 
@@ -140,11 +164,29 @@ class TestCustomRuleHost < Minitest::Test
   # INV-003: request/response/stderr bounds are hard limits and yield
   # UNKNOWN; small stderr is counted but never retained.
   def test_numeric_bounds_fail_closed
+    # Engine level: an over-limit request is rejected as request_too_large
+    # before reaching the host.
     oversize_request = registration(
       script_name: "echo_rule.rb", limit_overrides: { max_request_bytes: 10 }
     )
-    request = build_request(oversize_request, entry)
-    assert_nil host([oversize_request]).observe(request).response
+    engine_result = evaluate_with_engine(oversize_request, entry)
+    assert_equal :unknown, engine_result.outcome
+    assert_equal "request_too_large", engine_result.rules.first.reason_code
+
+    # Host level: a valid request (built under a generous limit) observed
+    # against a registration whose max_request_bytes is smaller reaches
+    # the host's own pre-spawn byte gate — and the guard collaborator
+    # proves spawn was never reached.
+    request = build_request(registration(script_name: "echo_rule.rb"), entry)
+    small = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1,
+      argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: [], inputs: [],
+      limits: limits(max_request_bytes: 10)
+    )
+    spy = SpawnGuardProcess.new
+    assert_nil host([small], process: spy).observe(request).response
+    refute spy.spawned
 
     oversize_response = registration(
       script_name: "oversize_rule.rb", limit_overrides: { max_response_bytes: 1024 }
@@ -347,28 +389,145 @@ class TestCustomRuleHost < Minitest::Test
     refute id.frozen?
   end
 
-  # A mutable version member is snapshotted too: mutating the caller's
-  # string cannot corrupt the lookup key or the reported version.
-  def test_registration_version_is_snapshotted
-    version = +"7"
+  # The registration version is the integer wire key and the recorded
+  # externalExecution version (dan.rule/v1 ruleRef +
+  # dan.selection-record/v1 require an integer in 1..4294967295):
+  # String versions and out-of-range integers are rejected at
+  # construction.
+  def test_registration_version_must_be_plain_integer
     reg = Dan::Policy::CustomRule.new(
-      id: "custom/echo", version: version,
+      id: "custom/echo", version: 7,
       argv: [ruby, script("echo_rule.rb")],
       env_allowlist: [], inputs: [], limits: limits
     )
     host_instance = host([reg])
     request = {
       "schema" => "dan.rule/v1", "message" => "request", "request_id" => "x",
-      "rule" => { "id" => "custom/echo", "version" => "7" },
+      "rule" => { "id" => "custom/echo", "version" => 7 },
       "issue" => {}, "facts" => {}, "config" => {}
     }
 
-    version.replace("9")
-
     result = host_instance.observe(request)
     refute_nil result.response
-    assert_equal "7", result.external["executable"]["version"]
-    refute version.frozen?
+    assert_equal 7, result.external["executable"]["version"]
+
+    ["7", 0, -1, 4_294_967_296, 1.5].each do |version|
+      assert_raises(ArgumentError) do
+        host([Dan::Policy::CustomRule.new(
+          id: "custom/echo", version: version,
+          argv: ["/bin/echo"], env_allowlist: [], inputs: [], limits: limits
+        )])
+      end
+    end
+  end
+
+  # Registration validation cannot be spoofed by singleton methods on
+  # the caller's objects: ancestry is checked through Module#=== (the
+  # real class chain, which a planted instance_of?/is_a? cannot lie
+  # to), every member is read once and rebuilt as a plain
+  # String/Array value, and every content check runs on the stored
+  # copies — a caller-side all?/any?/include?/match?/map/dup/to_str
+  # never sees the data the host keeps.
+  def test_singleton_methods_cannot_bypass_registration_validation
+    # A NUL byte hidden behind a lying include? still reaches
+    # validate_argv! on the real element bytes.
+    lying_argv = ["/bin/echo", "arg\0with-nul"]
+    def lying_argv.instance_of?(*) = true
+    def lying_argv.all?(*) = true
+    def lying_argv.any?(*) = false
+    def lying_argv.map(*) = self
+    assert_raises(ArgumentError) do
+      host([Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: lying_argv,
+        env_allowlist: [], inputs: [], limits: limits
+      )])
+    end
+
+    # An env name containing '=' hidden behind a lying match? still
+    # reaches validate_env_names! on the stored plain copy.
+    lying_name = "BAD=NAME".dup
+    def lying_name.instance_of?(*) = true
+    def lying_name.match?(*) = true
+    assert_raises(ArgumentError) do
+      host([Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo"],
+        env_allowlist: [lying_name], inputs: [], limits: limits
+      )])
+    end
+
+    # A String subclass cannot slip past the exact-class gate.
+    subclassed = Class.new(String).new("custom/echo")
+    assert_raises(ArgumentError) do
+      host([Dan::Policy::CustomRule.new(
+        id: subclassed, version: 1, argv: ["/bin/echo"],
+        env_allowlist: [], inputs: [], limits: limits
+      )])
+    end
+
+    # A subclass that lies about instance_of? does pass the gate — but
+    # nothing it hands the host survives: the stored value is a private
+    # plain copy rebuilt from its contents, never the caller's object.
+    lying_sub_argv = Class.new(Array).new(["/bin/echo", "ok"])
+    def lying_sub_argv.instance_of?(*) = true
+    host_instance = host([Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: lying_sub_argv,
+      env_allowlist: [], inputs: [], limits: limits
+    )])
+    stored_argv = host_instance.instance_variable_get(:@registrations).values.first.argv
+    assert_instance_of Array, stored_argv
+    assert_instance_of String, stored_argv.first
+    refute_same lying_sub_argv, stored_argv
+
+    # Bytes that do not decode as UTF-8 are rejected at registration —
+    # they would otherwise surface as Schema::Error inside argv_digest
+    # mid-observe.
+    binary_id = "\xFF\xFE".dup.force_encoding(Encoding::BINARY)
+    def binary_id.instance_of?(*) = true
+    assert_raises(ArgumentError) do
+      host([Dan::Policy::CustomRule.new(
+        id: binary_id, version: 1, argv: ["/bin/echo"],
+        env_allowlist: [], inputs: [], limits: limits
+      )])
+    end
+  end
+
+  # observe fails closed — never raises — when wire data cannot be
+  # digested: non-UTF-8 bytes surface as Schema::Error inside
+  # argv_digest/input_digest/JSON.generate during observe.
+  def test_observe_fail_closes_on_invalid_input
+    reg = registration(script_name: "echo_rule.rb")
+    request = build_request(reg, entry).dup
+    request["request_id"] = "bad-\xFF".dup.force_encoding(Encoding::BINARY)
+
+    assert_nil host([reg]).observe(request).response
+  end
+
+  # A request larger than a single pipe buffer must still complete while
+  # the child emits more than a pipe buffer of stderr before reading
+  # stdin: the host multiplexes the stdin write with the stdout/stderr
+  # drains, so both sides making progress does not deadlock the exchange
+  # into a wall-clock timeout. The request is hand-built (not through
+  # Engine.build_request, whose config is boundedJson-capped below pipe
+  # capacity) and passed to observe directly.
+  def test_interleaved_write_drain_prevents_pipe_deadlock
+    # A ~200KB request and 100KB of early stderr each exceed the pipe
+    # buffer but stay within this registration's bounds, so the exchange
+    # — not the bounds — is what is being exercised.
+    reg = registration(
+      script_name: "early_stderr_rule.rb",
+      limit_overrides: { max_request_bytes: 1_048_576, max_stderr_bytes: 200_000 }
+    )
+    request = {
+      "schema" => "dan.rule/v1", "message" => "request", "request_id" => "big-1",
+      "rule" => { "id" => "custom/echo", "version" => 1 },
+      "issue" => { "issue" => "I_rule" }, "facts" => {},
+      "config" => { "pad" => "x" * 200_000 }
+    }
+
+    result = host([reg]).observe(request)
+
+    refute_nil result.response
+    assert_equal "PASS", result.response["result"]
   end
 
   # The stored limits are a private frozen copy too: the host never

@@ -4,6 +4,7 @@ require_relative "../domain/freeze"
 require_relative "../policy/config"
 require_relative "../readiness/contract"
 require_relative "../schema/canonical_json"
+require_relative "../schema/validator"
 
 module Dan
   module Adapters
@@ -45,14 +46,18 @@ module Dan
       def initialize(registrations:, process: Process, deadline_monotonic: nil)
         index = {}
         registrations.each do |registration|
-          # instance_of? (not is_a?): a CustomRule subclass could override
-          # member readers and feed different values to validation and to
-          # freeze_registration — a validate→freeze TOCTOU.
-          unless registration.instance_of?(Policy::CustomRule)
+          # `===` is the unspoofable ancestry check — Module#=== consults
+          # the real class chain, so an impostor whose singleton
+          # `instance_of?` lies still fails — while `instance_of?` keeps
+          # the exact-class contract for honest objects (a CustomRule
+          # subclass could override member readers). freeze_registration
+          # then normalizes every member into a private plain copy
+          # before validating it, so a lying method on a member object
+          # can never desync validated data from stored data.
+          unless Policy::CustomRule === registration &&
+                 registration.instance_of?(Policy::CustomRule)
             raise ArgumentError, "registrations must be Policy::CustomRule values"
           end
-          validate_identity!(registration)
-          validate_argv!(registration.argv)
           frozen = freeze_registration(registration)
           # A repeated (id, version) would silently shadow the earlier
           # registration in the index; ambiguity fails at construction.
@@ -82,8 +87,16 @@ module Dan
         registration = @registrations[[rule_ref["id"], rule_ref["version"]]]
         return failure if registration.nil?
 
-        payload = JSON.generate(request)
         limits = registration.limits
+        # The request bound is a resource bound measured at bound cost:
+        # bounded_size aborts past the declared limit (and at the
+        # contract depth bound) without materializing the document, so
+        # an oversized request is rejected before O(size) serialization
+        # and allocation work — never after it.
+        size = Schema::CanonicalJson.bounded_size(request, limits.max_request_bytes, Schema::Validator::MAX_DEPTH)
+        return failure unless size.is_a?(Integer) && size <= limits.max_request_bytes
+
+        payload = JSON.generate(request)
         return failure if payload.bytesize > limits.max_request_bytes
 
         budget_ms = effective_budget_ms(limits.max_wall_ms)
@@ -105,79 +118,103 @@ module Dan
           response: Domain.deep_freeze(response),
           external: Domain.deep_freeze(external)
         )
-      rescue SystemCallError, IOError, JSON::ParserError, JSON::GeneratorError, EncodingError
+      rescue SystemCallError, IOError, JSON::ParserError, JSON::GeneratorError, EncodingError, Schema::Error
         failure
       end
 
       private
 
-      # The host holds only immutable registration data: the stored
-      # registration is a private frozen copy of every member the host
-      # reads, so mutating the caller's argv, env_allowlist, inputs, id,
-      # version or limits objects after construction can never change the
-      # spawned executable, the forwarded environment, the applied limits
-      # or the recorded digests. The caller's own objects are neither
+      # The host holds only immutable registration data. Every member is
+      # read exactly once into a local — a member read twice could answer
+      # validation and storage differently — then rebuilt as a private
+      # plain value whose content checks all run on the stored copy, so
+      # no overridden method on a caller object can desync validated
+      # data from stored data. The caller's own objects are neither
       # mutated nor frozen.
       def freeze_registration(registration)
-        validate_names!(registration.env_allowlist, "env_allowlist")
-        validate_env_names!(registration.env_allowlist)
-        validate_names!(registration.inputs, "inputs")
+        id = frozen_string(registration.id, "id")
+        version = registration.version
+        argv = frozen_array(registration.argv, "argv")
+        env_allowlist = frozen_array(registration.env_allowlist, "env_allowlist")
+        inputs = frozen_array(registration.inputs, "inputs")
+        limits = frozen_limits(registration.limits)
+        validate_version!(version)
+        validate_argv!(argv)
+        validate_env_names!(env_allowlist)
         Policy::CustomRule.new(
-          id: frozen_scalar(registration.id),
-          version: frozen_scalar(registration.version),
-          argv: frozen_array(registration.argv),
-          env_allowlist: frozen_array(registration.env_allowlist),
-          inputs: frozen_array(registration.inputs),
-          limits: frozen_limits(registration.limits)
+          id: id, version: version, argv: argv,
+          env_allowlist: env_allowlist, inputs: inputs, limits: limits
         ).freeze
       end
 
-      # The registration is indexed by (id, version) — the lookup keys
-      # are wire values (a String rule id, an Integer or String version),
-      # so the stored key members must be exact instances of those
-      # types. A String-subclass id could spoof hash/eql? and shadow or
-      # hijack another registration's index slot.
-      def validate_identity!(registration)
-        id_ok = registration.id.instance_of?(String)
-        version_ok = registration.version.instance_of?(Integer) ||
-                     registration.version.instance_of?(String)
-        return if id_ok && version_ok
+      # Private frozen plain-String copy of one member. `===` is the
+      # unspoofable ancestry check — Module#=== consults the real class
+      # chain, so a singleton `instance_of?`/`is_a?` planted on the
+      # object cannot lie to it — and `instance_of?` keeps the
+      # exact-class contract for honest objects (subclass instances are
+      # rejected). `String.new` copies the content of a real String
+      # without dispatching to `to_str`, `dup` or any other overridable
+      # method, leaving the caller's singleton methods behind. The copy
+      # is retagged UTF-8 and must decode: stored strings flow into
+      # canonical-JSON digests (argv_digest) and spawn arguments, where
+      # undecodable bytes would raise Schema::Error mid-observe instead
+      # of failing at registration.
+      def frozen_string(value, field)
+        unless String === value && value.instance_of?(String)
+          raise ArgumentError, "registration " + field + " must be a plain String"
+        end
+        copy = String.new(value)
+        copy.force_encoding(Encoding::UTF_8)
+        unless copy.valid_encoding?
+          raise ArgumentError, "registration " + field + " must be valid UTF-8"
+        end
+        copy.freeze()
+      end
 
-        raise ArgumentError, "registration id/version must be plain String/Integer values"
+      # Private deep-frozen plain-Array copy of a flat String member
+      # (variable and fact names, argv parts — never values). `[*values]`
+      # splats the real elements of a real Array without consulting
+      # `to_ary`/`to_a`/`each`, and every element is rebuilt through
+      # frozen_string — the stored array contains only plain validated
+      # Strings however the caller's array lies about itself.
+      def frozen_array(values, field)
+        unless Array === values && values.instance_of?(Array)
+          raise ArgumentError, "registration " + field + " must be an Array of Strings"
+        end
+        copy = [*values].map { |element| frozen_string(element, field) }
+        Domain.deep_freeze(copy)
+      end
+
+      # The registration version is the lookup key and the recorded
+      # externalExecution.executable.version: dan.rule/v1 ruleRef and
+      # dan.selection-record/v1 both require an integer in
+      # 1..4294967295, so a String or out-of-range version can never
+      # match a schema-valid request or produce valid metadata — it
+      # fails at registration. `Integer ===` is unspoofable (Integer is
+      # not subclassable) and an Integer carries no singleton methods,
+      # so the range comparison itself is honest.
+      def validate_version!(version)
+        return if Integer === version && version >= 1 && version <= 4_294_967_295
+
+        raise ArgumentError, "registration version must be a plain Integer within 1..4294967295"
       end
 
       def validate_argv!(argv)
-        # instance_of? (not is_a?): a String subclass could spoof include?
-        # and slip a NUL past validation straight into spawn's
-        # ArgumentError, and an Array subclass could spoof all?/any?/[]
-        # to pass validation and map to hand freeze_registration a
-        # dishonest copy.
-        unless argv.instance_of?(Array) && !argv.empty? && argv.all? { |part| part.instance_of?(String) }
+        # argv is already a private plain-String array (frozen_array):
+        # these checks run on the stored copy. Spawn raises
+        # ArgumentError (not SystemCallError) on NUL bytes and
+        # PATH-searches a name without `/`; both must fail at
+        # registration, never mid-exchange — the same fail-early
+        # contract as validate_env_names!.
+        if argv.empty?
           raise ArgumentError, "registration argv must be a non-empty Array of Strings"
         end
-        # Spawn raises ArgumentError (not SystemCallError) on NUL bytes; a
-        # string spawn cannot exec must fail at registration, never
-        # mid-exchange — the same fail-early contract as validate_env_names!.
         if argv.any? { |part| part.include?("\0") }
           raise ArgumentError, "registration argv elements must not contain NUL bytes"
         end
         return if argv[0].include?("/")
 
         raise ArgumentError, "registration argv[0] must be an explicit executable path"
-      end
-
-      # env_allowlist and inputs must be flat String arrays (variable and
-      # fact names, never values); flat members keep the private copies
-      # fully owned by the host — nested containers would share leaf
-      # objects with the caller.
-      def validate_names!(names, field)
-        # Plain Array of plain Strings only (same instance_of? contract
-        # as validate_argv!): a subclass could spoof match?/include? to
-        # bypass validate_env_names!, or all?/map to pass a dishonest
-        # snapshot into freeze_registration.
-        return if names.instance_of?(Array) && names.all? { |name| name.instance_of?(String) }
-
-        raise ArgumentError, "registration " + field + " must be an Array of Strings"
       end
 
       # env_allowlist entries are environment variable names: non-empty
@@ -189,30 +226,19 @@ module Dan
         raise ArgumentError, "registration env_allowlist must contain valid environment variable names"
       end
 
-      # dup + freeze for scalar members: already-frozen values pass
-      # through; otherwise a private frozen copy is stored so the caller
-      # cannot mutate what the host read at construction.
-      def frozen_scalar(value)
-        return value if value.frozen?
-
-        value.dup.freeze
-      end
-
-      # Private deep-frozen copy of a flat String array member.
-      def frozen_array(values)
-        Domain.deep_freeze(values.map(&:dup))
-      end
-
       # The stored limits are a private RuleLimits whose members are
       # plain Integers inside the documented schema ranges — a
       # non-RuleLimits limits object or a spoofed scalar member would
       # flow shared, mutable or comparison-lying values into every
-      # observation and is rejected outright. instance_of? (not is_a?):
-      # a RuleLimits or Integer subclass could override member readers,
-      # `coerce`, `/`, `<=` or `frozen?` to hand each call a different
-      # value or to disable the bounds the members drive.
+      # observation and is rejected outright. `===` is the unspoofable
+      # ancestry check, `instance_of?` keeps the exact-class contract
+      # for honest objects, and each member is read once into the fresh
+      # RuleLimits so a lying reader cannot desync check and storage.
+      # `Integer ===` is unspoofable and an Integer cannot carry
+      # singleton methods, so the range checks are honest too.
       def frozen_limits(limits)
-        unless limits.instance_of?(Policy::RuleLimits)
+        unless Policy::RuleLimits === limits &&
+               limits.instance_of?(Policy::RuleLimits)
           raise ArgumentError, "registration limits must be a Policy::RuleLimits"
         end
 
@@ -223,7 +249,7 @@ module Dan
           max_stderr_bytes: limits.max_stderr_bytes
         }
         members.each do |field, value|
-          unless value.instance_of?(Integer) && LIMIT_RANGES.fetch(field).cover?(value)
+          unless Integer === value && LIMIT_RANGES.fetch(field).cover?(value)
             raise ArgumentError, "registration limits members must be plain Integers within their schema ranges"
           end
         end
@@ -267,12 +293,9 @@ module Dan
           stdout_w.close
           stderr_w.close
 
-          write_status = write_request(stdin_w, payload, deadline)
+          pump_status, out, stderr_total = pump_streams(stdin_w, payload, stdout_r, stderr_r, limits, deadline)
           stdin_w.close unless stdin_w.closed?
-          return abort_and_fail(pid) unless write_status == :ok
-
-          read_status, out, stderr_total = read_streams(stdout_r, stderr_r, limits, deadline)
-          return abort_and_fail(pid) unless read_status == :ok
+          return abort_and_fail(pid) unless pump_status == :ok
 
           wait_status, child_status = wait_child(pid, deadline)
           return abort_and_fail(pid) unless wait_status == :exited
@@ -350,52 +373,57 @@ module Dan
         CREDENTIAL_ENV_PREFIXES.any? { |prefix| name.start_with?(prefix) }
       end
 
-      # Writes the bounded request through stdin without blocking past the
-      # deadline (nonblocking writes + IO.select).
-      def write_request(io, payload, deadline)
-        offset = 0
-        total = payload.bytesize
-        while offset < total
-          begin
-            written = io.write_nonblock(payload.byteslice(offset, total - offset))
-            offset += written
-          rescue IO::WaitWritable
-            remaining = deadline - monotonic_now
-            return :timeout if remaining <= 0
-
-            ready = IO.select(nil, [io], nil, remaining)
-            return :timeout if ready.nil?
-          rescue Errno::EPIPE, IOError
-            # The child closed stdin early; its exit status and output
-            # decide the outcome.
-            return :ok
-          end
-        end
-        :ok
-      end
-
-      # Reads stdout and stderr through EOF with hard byte caps. Returns
-      # [status, stdout_bytes, stderr_total]; raw stderr is counted and
-      # discarded (never retained or forwarded).
-      def read_streams(stdout_r, stderr_r, limits, deadline)
+      # Pumps one bounded exchange: writes the request through stdin
+      # while draining stdout and stderr, all inside a single
+      # deadline-bounded select loop. The write and the reads must
+      # interleave — a rule that emits early output while the request
+      # still exceeds pipe capacity would otherwise deadlock (parent
+      # blocked writing stdin, child blocked writing its output) and a
+      # valid exchange would fail as a timeout. stdin gets EOF as soon
+      # as the request is fully written; a child that closes stdin
+      # early just stops the write leg, and its exit status and output
+      # decide the outcome. stdout over limits.max_response_bytes or
+      # stderr over limits.max_stderr_bytes aborts the exchange; raw
+      # stderr is counted and discarded (never retained or forwarded).
+      # Returns [status, stdout_bytes, stderr_total].
+      def pump_streams(stdin_w, payload, stdout_r, stderr_r, limits, deadline)
         out = +""
         stderr_total = 0
-        open = { stdout_r => :stdout, stderr_r => :stderr }
-        until open.empty?
+        offset = 0
+        total = payload.bytesize
+        readers = { stdout_r => :stdout, stderr_r => :stderr }
+        writers = [stdin_w]
+        until readers.empty? && writers.empty?
           remaining = deadline - monotonic_now
           return [:timeout, out, stderr_total] if remaining <= 0
 
-          ready = IO.select(open.keys, nil, nil, remaining)
+          ready = IO.select(readers.keys, writers, nil, remaining)
           return [:timeout, out, stderr_total] if ready.nil?
 
+          ready[1].each do |io|
+            begin
+              written = io.write_nonblock(payload.byteslice(offset, total - offset))
+              offset += written
+            rescue IO::WaitWritable
+              next
+            rescue Errno::EPIPE, IOError
+              writers.delete(io)
+              io.close unless io.closed?
+              next
+            end
+            if offset >= total
+              writers.delete(io)
+              io.close unless io.closed?
+            end
+          end
           ready[0].each do |io|
             begin
               chunk = io.readpartial(READ_CHUNK_BYTES)
             rescue EOFError, IOError
-              open.delete(io)
+              readers.delete(io)
               next
             end
-            if open[io] == :stdout
+            if readers[io] == :stdout
               out << chunk
               return [:stdout_limit, out, stderr_total] if out.bytesize > limits.max_response_bytes
             else
