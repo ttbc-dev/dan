@@ -169,6 +169,23 @@ class TestPriority < Minitest::Test
     assert_equal 2, result.evaluations.length
   end
 
+  # FIND-001: rule failures (mandatory unknown predicate) take precedence
+  # over sort-fact failures and the reported failure is deterministic.
+  def test_mandatory_failure_takes_precedence_over_missing_sort_fact
+    pol = policy([rule({ "label" => "severity:critical" }, mandatory: true)])
+    mandatory_unknown = issue(ident: "I_1", labels: nil, created_at: "2026-12-01T00:00:00Z")
+    missing_created = issue(ident: "I_2", labels: ["type:feature"], created_at: nil)
+
+    result = rank([missing_created, mandatory_unknown], pol)
+
+    refute_nil result.failure
+    assert_equal "mandatory_predicate_unknown", result.failure.reason_code
+    assert_equal 0, result.failure.rule_index
+    assert_equal "I_1", result.failure.identity.issue
+    assert_empty result.ordered
+    assert_empty result.selected
+  end
+
   # INV-004: a malformed created_at is a missing sort fact, never parsed
   # loosely or replaced by identity order.
   def test_malformed_created_at_fails_invocation
@@ -199,7 +216,7 @@ class TestPriority < Minitest::Test
     assert_equal %w[I_1], result.selected.map { |entry| entry.identity.issue }
   end
 
-  # INV-005: fractional seconds compare chronologically, not
+  # INV-004, INV-005: fractional seconds compare chronologically, not
   # lexicographically across a missing fraction.
   def test_created_at_fractional_seconds_compare_chronologically
     whole = issue(ident: "I_1", created_at: "2026-12-01T00:00:00Z")

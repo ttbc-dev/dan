@@ -25,7 +25,9 @@ limit); any other value is a caller contract violation (`ArgumentError`).
 ## Ordered rules — first definite match wins
 
 `priority.rules` are evaluated in declared order against the structural
-predicate AST (`Policy::Condition`, Kleene three-valued):
+predicate AST (`Policy::Condition`, closed over the three Kleene outcomes
+`:match`, `:no_match` and `:unknown`; any other outcome is a contract
+violation and raises `ArgumentError`, never a silent no-match):
 
 | Evaluation | Effect |
 | --- | --- |
@@ -71,9 +73,12 @@ Within a tier, the configured `order_by` applies:
 - `created_at` compares chronologically: the UTC `Z` timestamp's
   seconds-precision prefix, then the optional fraction padded to 9 digits —
   never a raw lexicographic compare across a missing fraction
-  (`...00Z` precedes `...00.5Z`). Only the `dan.snapshot/v1` dateTime
-  grammar (UTC `Z`, 1–9 fraction digits) is accepted; offsets and other
-  forms are malformed.
+  (`...00Z` precedes `...00.5Z`). The accepted form is the
+  `dan.snapshot/v1` dateTime pattern (shape check: `YYYY-MM-DDTHH:MM:SS`,
+  optional 1–9 digit fraction, `Z`); offsets and other forms are malformed.
+  Calendar range validity (month 01–12, and so on) is the observation
+  adapter's responsibility under the same snapshot schema, not re-validated
+  here.
 - **Missing sort fact**: when the sort field is `created_at`, every ranked
   candidate must have a present, well-formed `created_at`. A missing or
   malformed value fails the invocation top-level

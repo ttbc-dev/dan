@@ -148,6 +148,12 @@ module Dan
             ]
           end
           unknown_before = true
+        when :no_match
+          nil
+        else
+          # Policy::Condition is closed over :match/:no_match/:unknown;
+          # any other outcome is a contract violation, never a no-match.
+          raise ArgumentError, "unexpected condition outcome"
         end
       end
       [
