@@ -316,7 +316,17 @@ module Dan
         # foreign repository is never fetched or resolved.
         def native_refs(blocked_by:, source:, scope_by_full_name:)
           return failure(FAILURE_SOURCE, "payload_not_array") unless blocked_by.is_a?(Array)
-          return failure(FAILURE_INVALID, "malformed_source") unless source.is_a?(Domain::IssueIdentity)
+          # The source must be a well-formed GitHub issue identity — the
+          # same fail-closed boundary issue_facts applies to its
+          # repository argument — so a foreign-host or malformed source is
+          # never silently emitted as a GitHub-native dependency edge.
+          unless source.is_a?(Domain::IssueIdentity) &&
+                 source.repository.is_a?(Domain::RepositoryRef) &&
+                 source.repository.host == HOST &&
+                 valid_id?(source.repository.repository) &&
+                 valid_id?(source.issue)
+            return failure(FAILURE_INVALID, "malformed_source")
+          end
           return failure(FAILURE_INVALID, "malformed_scope") unless scope_by_full_name.is_a?(Hash)
 
           refs = blocked_by.map do |item|

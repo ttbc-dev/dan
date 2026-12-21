@@ -260,7 +260,7 @@ out-of-scope repository owner is replaced by `external-owner`):
 | --- | --- |
 | `rest-issue.json` | REST issue payload (ttbc-dev/dan#13) |
 | `rest-issue-12/14/15/16/23.json` | REST issue payloads used by the reconciliation fixture |
-| `rest-pr-payload.json` | PR payload returned by REST `/issues/35` (`pull_request` key, `issue_dependencies_summary` absent) |
+| `rest-pr-payload.json` | PR payload returned by REST `/issues/35` (`pull_request` key; `issue_dependencies_summary` projected as `null` — absent on the wire) |
 | `rest-pr-merged-1.json` | merged PR payload returned by REST `/issues/1` (`pull_request.merged_at` set) |
 | `rest-pull-35.json` | REST `/pulls/35` state fields (`state`, `draft`, `merged`, `merged_at`) |
 | `rest-issue-empty-body.json` | cli/cli#15366: `body: null`, closed/completed |

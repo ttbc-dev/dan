@@ -92,8 +92,10 @@ def external_owners_in(doc):
 # the parameter name. The optional dashed prefix covers names like
 # x-amz-signature. Real GitHub credentials are banned outright by
 # test_fixtures_are_sanitized rather than redacted.
+# The value class also stops at prose/markdown delimiters so a signed URL
+# inside text does not swallow a trailing `)`, `]`, `>`, etc.
 CREDENTIAL_PARAM = re.compile(
-    r"([?&](?:[A-Za-z0-9_-]+[-_])?(?:signature|sig|sign|hmac)=)[^&\"'\\\s]+",
+    r"([?&](?:[A-Za-z0-9_-]+[-_])?(?:signature|sig|sign|hmac)=)[^&\"'\\\s(){}\[\]<>,;|`]+",
     flags=re.IGNORECASE,
 )
 
@@ -119,8 +121,9 @@ def scrub_credential_params(node):
 # keep it in sync with the forbidden-key pattern in
 # test/test_github_mapping.rb (test_fixtures_are_sanitized).
 IDENTITY_KEYS = {
-    "actor", "actors", "assignee", "assignees", "author", "creator",
-    "createdBy", "editor", "lastEditedBy", "mergedBy", "merged_by",
+    "actor", "actors", "assignee", "assignees", "author", "avatarUrl",
+    "avatar_url", "creator", "createdBy", "editor", "email",
+    "lastEditedBy", "login", "mergedBy", "merged_by", "owner",
     "participants", "requestedReviewer", "requested_reviewer",
     "requested_reviewers", "requested_team", "requested_teams",
     "user", "users", "viewer",

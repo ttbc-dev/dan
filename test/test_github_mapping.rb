@@ -594,6 +594,25 @@ class TestGitHubMapping < Minitest::Test
                  Mapping.native_refs(blocked_by: [], source: "not-an-identity",
                                      scope_by_full_name: scope_by_full_name).failure_code
 
+    # INV-034: a non-GitHub source identity fails closed too — the source
+    # is never silently remapped onto the GitHub-native host.
+    foreign_source = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(host: "taisan.internal", repository: "t/t"), issue: "I_1"
+    )
+    foreign = Mapping.native_refs(blocked_by: [], source: foreign_source, scope_by_full_name: scope_by_full_name)
+    refute foreign.ok?
+    assert_equal "invalid_request", foreign.failure_code
+    assert_equal "malformed_source", foreign.detail
+
+    # Host alone is not enough — the identity fields must be well-formed
+    # too (same guard issue_facts applies to its repository argument).
+    thin_source = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(host: Mapping::HOST, repository: ""), issue: "I_1"
+    )
+    thin = Mapping.native_refs(blocked_by: [], source: thin_source, scope_by_full_name: scope_by_full_name)
+    refute thin.ok?
+    assert_equal "malformed_source", thin.detail
+
     # A dependency number above the snapshot bound fails closed too.
     over_bound = {
       "node_id" => "I_1", "number" => 18_446_744_073_709_551_616,
@@ -749,8 +768,8 @@ class TestGitHubMapping < Minitest::Test
                  /avatar_url/, /@users\.noreply/,
                  # Keep this key set in sync with IDENTITY_KEYS in
                  # experiments/github-api/sanitize.py.
-                 /"(actor|actors|assignee|assignees|author|creator|createdBy|editor|lastEditedBy|mergedBy|merged_by|participants|requestedReviewer|requested_reviewer|requested_reviewers|requested_team|requested_teams|user|users|viewer)":/,
-                 %r{[?&](?:[a-z0-9_-]+[-_])?(signature|sig|sign|hmac)=(?!redacted\b)[^&\s"'\\]+}i]
+                 /"(actor|actors|assignee|assignees|author|avatarUrl|avatar_url|creator|createdBy|editor|email|lastEditedBy|login|mergedBy|merged_by|owner|participants|requestedReviewer|requested_reviewer|requested_reviewers|requested_team|requested_teams|user|users|viewer)":/,
+                 %r{[?&](?:[a-z0-9_-]+[-_])?(signature|sig|sign|hmac)=(?!redacted\b)[^&\s"'\\()\{\}\[\]<>,;|`]+}i]
     allowed_owners = %w[ttbc-dev cli external-owner]
     owners = []
     Dir[File.join(FIXTURES, "*.json")].each do |path|
@@ -764,6 +783,26 @@ class TestGitHubMapping < Minitest::Test
     owners.uniq.each do |owner|
       assert_includes allowed_owners, owner, "fixture leaks non-allowlisted repository owner #{owner.inspect}"
     end
+  end
+
+  # INV-032: the credential-param redaction boundary is pinned against the
+  # actual CREDENTIAL_PARAM in sanitize.py (exec'd from source, not
+  # duplicated): a signed-URL value inside prose stops at the delimiter
+  # instead of swallowing it. The committed fixture records the redacted
+  # placeholder from the real capture.
+  def test_credential_param_redaction_stops_at_prose_delimiters
+    assert_match(/signature=redacted/, fixture("rest-pr-payload")["body"])
+
+    script = <<~'PY'
+      import re
+      src = open("experiments/github-api/sanitize.py").read()
+      exec(src[src.index("CREDENTIAL_PARAM = ") : src.index("def scrub_credential_params")])
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?sig=abc)y") == "x?sig=redacted)y"
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?sig=abc&y=1") == "x?sig=redacted&y=1"
+      assert CREDENTIAL_PARAM.sub(r"\1redacted", "x?sig=abc<end") == "x?sig=redacted<end"
+    PY
+    system("python3", "-c", script, chdir: File.expand_path("..", __dir__)) ||
+      flunk("sanitize.py CREDENTIAL_PARAM delimiter check failed")
   end
 
   # The verification doc cites these fixtures as live evidence; pin the
