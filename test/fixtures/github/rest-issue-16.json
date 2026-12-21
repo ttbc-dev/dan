@@ -1,0 +1,33 @@
+{
+ "id": 7090735845,
+ "node_id": "I_kwDOWRKngM8AAAABpqQK5Q",
+ "number": 16,
+ "title": "M2: Implement CLI selection, explanation, replay and validation",
+ "body": "## Goal\n\nFreeze command grammar/exit codes for select, explain, replay and validate-config. Support profile and whole-field overrides, repeated repositories within 1–64 scope, strict JSON stdout/stderr diagnostics, evidence retention and optional sidecar. Resolve OWNER/NAME#N through authorized source identities; retained snapshot explanation uses captured identity/number.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) §§9–10; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #12 — Compose pure selection pipeline, SelectionRecord and replay\n- [ ] #14 — Implement read-only GitHub snapshot observation\n- [ ] #15 — Implement bounded external custom-rule host adapter\n\n## Acceptance Criteria\n\n- [ ] All commands use same Core. Valid-empty success differs from invalid config/source failure/rule Unknown/protocol errors under documented taxonomy; Unknown cannot authorize candidates. Replay performs no refresh or external-rule rerun. Sidecar write failures have explicit behavior.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nSubprocess CLI golden tests for stdout/exit codes, scope bounds/ambiguous issue addressing, profiles producing distinct order and offline replay.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+ "state": "open",
+ "state_reason": null,
+ "created_at": "2026-12-17T23:42:06Z",
+ "updated_at": "2026-12-18T15:27:09Z",
+ "closed_at": null,
+ "labels": [
+  {
+   "name": "enhancement"
+  },
+  {
+   "name": "ruby"
+  },
+  {
+   "name": "priority:P1"
+  }
+ ],
+ "milestone": {
+  "title": "M2 — Live GitHub and CLI"
+ },
+ "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+ "issue_dependencies_summary": {
+  "blocked_by": 0,
+  "total_blocked_by": 0,
+  "blocking": 0,
+  "total_blocking": 0
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "id": 7042425855,
+ "node_id": "I_kwDODKw3uc8AAAABo8Lj_w",
+ "number": 15366,
+ "title": "__probe__",
+ "body": null,
+ "state": "closed",
+ "state_reason": "completed",
+ "created_at": "2026-12-16T02:49:13Z",
+ "updated_at": "2026-12-16T02:54:46Z",
+ "closed_at": "2026-12-16T02:50:13Z",
+ "labels": [
+  {
+   "name": "suspected-spam"
+  }
+ ],
+ "milestone": null,
+ "repository_url": "https://api.github.com/repos/cli/cli",
+ "issue_dependencies_summary": {
+  "blocked_by": 0,
+  "total_blocked_by": 0,
+  "blocking": 0,
+  "total_blocking": 0
+ }
+}

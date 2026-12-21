@@ -1,0 +1,515 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "json"
+require "digest"
+
+class TestGitHubMapping < Minitest::Test
+  FIXTURES = File.expand_path("fixtures/github", __dir__)
+
+  REPO_DAN = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "R_kgDOWRKngA").freeze
+  REPO_DAN_FULL_NAME = "ttbc-dev/dan"
+
+  Mapping = Dan::Adapters::GitHub::Mapping
+
+  def fixture(name)
+    JSON.parse(File.read(File.join(FIXTURES, "#{name}.json")))
+  end
+
+  def graphql_issue(name, key = :issue)
+    fixture(name)["data"]["repository"][key.to_s]
+  end
+
+  def snapshot_for(issues, coverage: nil, scope: [REPO_DAN])
+    coverage ||= { "issues" => "complete", "dependencies" => "complete", "in_flight" => "complete" }
+    complete = coverage.values.all? { |mark| mark == "complete" }
+    {
+      "schema" => "dan.snapshot/v1",
+      "observed_at" => "2026-12-21T12:00:00Z",
+      "source" => { "adapter" => "github", "version" => "1" },
+      "scope" => scope.map { |repo| { "host" => repo.host, "repository" => repo.repository } },
+      "complete" => complete,
+      "issues" => issues,
+      "dependencies" => [],
+      "coverage" => coverage
+    }
+  end
+
+  def mapped_issue(name, in_flight: nil)
+    result = Mapping.issue_facts(fixture(name), repository: REPO_DAN, in_flight: in_flight)
+    assert result.ok?, "#{name} did not map: #{result.failure_code} #{result.detail}"
+    result.value
+  end
+
+  def decoded_snapshot(issues, coverage: nil)
+    doc = snapshot_for(issues, coverage: coverage)
+    assert_empty Dan::Schema.check_ref("dan.snapshot/v1", doc)
+    Dan::Domain::Loader.snapshot(doc)
+  end
+
+  # INV-001 / INV-002 / INV-008: a recorded REST issue payload maps to
+  # observedIssue facts that validate against the frozen snapshot schema
+  # and decode into a bound Domain::Issue.
+  def test_issue_payload_maps_to_schema_valid_snapshot_facts
+    payload = fixture("rest-issue")
+    result = Mapping.issue_facts(payload, repository: REPO_DAN)
+    assert result.ok?
+    facts = result.value
+
+    assert_equal "I_kwDOWRKngM8AAAABpqQH2w", facts["issue"]
+    assert_equal 13, facts["display_number"]
+    assert_equal "2026-12-18T15:27:17Z", facts["revision"]
+    assert_equal payload["title"], facts["title"]
+    assert_equal payload["body"], facts["body"]
+    assert_equal %w[enhancement priority:P1], facts["labels"]
+    assert_equal "M2 — Live GitHub and CLI", facts["milestone"]
+    assert_equal "open", facts["state"]
+    assert_nil facts["state_reason"]
+    assert_equal payload["created_at"], facts["created_at"]
+    assert_equal payload["updated_at"], facts["updated_at"]
+    assert_nil facts["in_flight"]
+
+    snapshot = decoded_snapshot([facts])
+    issue = snapshot.issues.first
+    assert_equal "I_kwDOWRKngM8AAAABpqQH2w", issue.identity.issue
+    assert_equal REPO_DAN, issue.identity.repository
+    assert_predicate issue, :proposal_bound?
+    assert_equal [:in_flight], issue.missing_facts
+  end
+
+  # INV-006: PR payloads share the issue number namespace and are rejected
+  # as not-an-issue; the recorded GraphQL boundary response is NOT_FOUND.
+  def test_pull_request_payload_is_rejected_as_not_an_issue
+    [fixture("rest-pr-payload"), fixture("rest-pr-merged-1")].each do |payload|
+      assert payload.key?("pull_request")
+      result = Mapping.issue_facts(payload, repository: REPO_DAN)
+      refute result.ok?
+      assert_equal "invalid_request", result.failure_code
+      assert_equal "not_an_issue", result.detail
+      assert_nil result.value
+    end
+
+    boundary = fixture("graphql-pr-number-boundary")
+    assert_includes boundary["errors"].map { |error| error["type"] }, "NOT_FOUND"
+    assert_equal Mapping::FAILURE_SOURCE, Mapping.read_failure(404)
+  end
+
+  # INV-001: out-of-bounds, wrong-typed and malformed payloads fail closed;
+  # no partial fabricated facts are returned.
+  def test_out_of_bounds_and_malformed_payloads_fail_closed
+    base = fixture("rest-issue")
+    cases = {
+      "title_unrepresentable" => base.merge("title" => "t" * 1025),
+      "body_unrepresentable" => base.merge("body" => "b" * 262_145),
+      "labels_unrepresentable" => base.merge("labels" => Array.new(65) { |i| { "name" => "l#{i}" } }),
+      "milestone_unrepresentable" => base.merge("milestone" => { "title" => "m" * 513 }),
+      "unknown_state" => base.merge("state" => "merged"),
+      "malformed_timestamp" => base.merge("updated_at" => "2026-12-18 15:27:17"),
+      "missing_identity" => base.reject { |key, _| key == "node_id" }
+    }
+    cases.each do |detail, payload|
+      result = Mapping.issue_facts(payload, repository: REPO_DAN)
+      refute result.ok?, "#{detail} should fail"
+      assert_equal "source_unavailable", result.failure_code, detail
+      assert_equal detail, result.detail, detail
+      assert_nil result.value, detail
+    end
+
+    # A control character forbidden by boundedText and an oversized label.
+    control = Mapping.issue_facts(base.merge("title" => "bad\u0001title"), repository: REPO_DAN)
+    assert_equal "title_unrepresentable", control.detail
+    label = Mapping.issue_facts(
+      base.merge("labels" => [{ "name" => "x" * 257 }]), repository: REPO_DAN
+    )
+    assert_equal "labels_unrepresentable", label.detail
+
+    # A non-Hash payload and a repository outside github.com fail closed.
+    assert_equal "payload_not_object", Mapping.issue_facts(nil, repository: REPO_DAN).detail
+    other_host = Dan::Domain::RepositoryRef.new(host: "gitlab.example", repository: "R_1").freeze
+    assert_equal "repository_outside_scope",
+                 Mapping.issue_facts(base, repository: other_host).detail
+  end
+
+  # INV-002: GitHub returns body null for an observed empty body, so null
+  # maps to "" (digest over title + LF), while absent fields stay nil
+  # (unobserved) and are never coerced to false or [].
+  def test_null_body_is_observed_empty_while_missing_facts_stay_nil
+    empty_body = Mapping.issue_facts(fixture("rest-issue-empty-body"), repository: REPO_DAN)
+    assert empty_body.ok?
+    facts = empty_body.value
+    assert_equal "", facts["body"]
+    assert_equal "closed", facts["state"]
+    assert_equal "completed", facts["state_reason"]
+    assert_equal Digest::SHA256.hexdigest("s1-issue-v1:" + facts["title"] + "\n"), facts["content_digest"]
+
+    stripped = Mapping.issue_facts(
+      { "node_id" => "I_kwDOWRKngM8AAAABpqQH2w", "number" => 13 }, repository: REPO_DAN
+    )
+    assert stripped.ok?
+    value = stripped.value
+    %w[title body labels milestone state state_reason created_at updated_at revision content_digest in_flight].each do |key|
+      assert_nil value[key], "#{key} must stay nil (unobserved)"
+    end
+    refute_equal false, value["labels"]
+    refute_equal [], value["labels"]
+
+    snapshot = decoded_snapshot([value])
+    issue = snapshot.issues.first
+    refute_predicate issue, :proposal_bound?
+    %i[revision content_digest title body labels state created_at updated_at in_flight].each do |fact|
+      assert_includes issue.missing_facts, fact
+    end
+  end
+
+  # INV-003: closing-linked and cross-referenced PRs map to deduplicated,
+  # sorted InFlightFact values; issue sources are not work associations.
+  def test_pull_request_associations_map_to_in_flight_facts
+    issue = graphql_issue("graphql-associations")
+    closing = issue["closedByPullRequestsReferences"]["nodes"]
+    cross = issue["timelineItems"]["nodes"]
+
+    result = Mapping.in_flight_facts(closing: closing, cross: cross)
+    assert result.ok?
+    facts = result.value
+
+    assert_equal 3, facts.length
+    assert_equal facts.sort_by { |fact| [fact["ref"], fact["state"].to_s] }, facts
+    assert(facts.all? { |fact| fact["kind"] == "pull_request" })
+
+    by_ref = facts.to_h { |fact| [fact["ref"], fact["state"]] }
+    # PR #35 (open) appears in both surfaces and collapses to one fact.
+    assert_equal "open", by_ref["PR_kwDOWRKngM8AAAABYn35SA"]
+    # PR #33 merged, PR #40 open; cross-referenced issues #12/#13/#23 are ignored.
+    assert_equal "merged", by_ref["PR_kwDOWRKngM8AAAABYnaCkA"]
+    assert_equal "open", by_ref["PR_kwDOWRKngM8AAAABYpI_yg"]
+    assert_equal 3, by_ref.length
+
+    # The mapped facts drive the frozen availability fold: an open PR
+    # blocks, a merged-only set does not.
+    blocked = decoded_snapshot([mapped_issue("rest-issue", in_flight: facts)])
+    assessment = Dan::Availability.evaluate(blocked.issues.first, coverage: blocked.coverage)
+    assert_equal :blocked, assessment.result
+    assert_includes assessment.reasons, "active_in_flight"
+
+    merged_only = facts.select { |fact| fact["state"] == "merged" }
+    quiet = decoded_snapshot([mapped_issue("rest-issue", in_flight: merged_only)])
+    quiet_assessment = Dan::Availability.evaluate(quiet.issues.first, coverage: quiet.coverage)
+    assert_equal :available, quiet_assessment.result
+  end
+
+  # INV-003: draft and unknown/conflicting states fail closed; cross-repo
+  # associations keep their inline state without fetching the foreign repo.
+  def test_association_states_and_conflicts_fail_closed
+    draft = Mapping.in_flight_facts(
+      closing: [{ "id" => "PR_draft", "state" => "OPEN", "isDraft" => true, "merged" => false }]
+    )
+    assert_equal "draft", draft.value.first["state"]
+
+    closed = Mapping.in_flight_facts(
+      closing: [{ "id" => "PR_closed", "state" => "CLOSED", "isDraft" => false, "merged" => false }]
+    )
+    assert_equal "closed", closed.value.first["state"]
+
+    # Two surfaces disagreeing on a known state become nil (UNKNOWN).
+    conflict = Mapping.in_flight_facts(
+      closing: [{ "id" => "PR_x", "state" => "OPEN", "isDraft" => false, "merged" => false }],
+      cross: [{ "source" => { "__typename" => "PullRequest", "id" => "PR_x", "state" => "MERGED", "merged" => true } }]
+    )
+    assert_equal [{ "kind" => "pull_request", "ref" => "PR_x", "state" => nil }], conflict.value
+
+    # A known state beats a nil observation of the same PR.
+    known_wins = Mapping.in_flight_facts(
+      closing: [{ "id" => "PR_y", "state" => "WEIRD", "isDraft" => false, "merged" => false }],
+      cross: [{ "source" => { "__typename" => "PullRequest", "id" => "PR_y", "state" => "OPEN", "isDraft" => false } }]
+    )
+    assert_equal "open", known_wins.value.first["state"]
+
+    unknown = Mapping.in_flight_facts(
+      closing: [{ "id" => "PR_z", "state" => "UNKNOWN_STATE", "isDraft" => false, "merged" => false }]
+    )
+    assert_nil unknown.value.first["state"]
+    assert_nil Mapping.pull_request_state("SOMETHING_ELSE")
+
+    # Unobserved surfaces stay unobserved (nil), never an empty list.
+    assert_nil Mapping.in_flight_facts.value
+    assert_equal "source_unavailable", Mapping.in_flight_facts(closing: "bogus").failure_code
+    assert_equal "source_unavailable",
+                 Mapping.in_flight_facts(closing: [{ "state" => "OPEN" }]).failure_code
+
+    # Cross-repository association: inline state is mapped; the foreign
+    # repository is never fetched (fixture keeps only the sanitized owner).
+    cross_repo = graphql_issue("graphql-cross-repo-association", :issue)
+    cross_result = Mapping.in_flight_facts(cross: cross_repo["timelineItems"]["nodes"])
+    assert cross_result.ok?
+    foreign = cross_result.value.find { |fact| fact["ref"] == "PR_kwDOUUYYZs8AAAABYaAOnw" }
+    refute_nil foreign
+    assert_equal "open", foreign["state"]
+  end
+
+  # INV-004: coverage is complete only when every page succeeded and the
+  # last page reported no next page.
+  def test_coverage_is_complete_only_when_all_pages_succeeded
+    assert_equal :complete, Mapping.read_coverage(fetched: true, complete: true, failed: false)
+    assert_equal :incomplete, Mapping.read_coverage(fetched: true, complete: false, failed: false)
+    assert_equal :incomplete, Mapping.read_coverage(fetched: true, complete: true, failed: true)
+    assert_equal :unknown, Mapping.read_coverage(fetched: false, complete: false, failed: false)
+
+    assert_equal :complete, Mapping.association_coverage(closing: :complete, timeline: :complete)
+    assert_equal :incomplete, Mapping.association_coverage(closing: :complete, timeline: :incomplete)
+    assert_equal :incomplete, Mapping.association_coverage(closing: :incomplete, timeline: :complete)
+    assert_equal :unknown, Mapping.association_coverage(closing: :complete, timeline: :unknown)
+    assert_equal :unknown, Mapping.association_coverage(closing: :unknown, timeline: :unknown)
+
+    # Recorded pagination evidence: REST Link rel="next" carries a cursor
+    # and GraphQL pageInfo reports hasNextPage with an endCursor.
+    pagination = fixture("pagination")
+    link = pagination["rest_headers"].find { |line| line.start_with?("Link:") }
+    assert_includes link, 'rel="next"'
+    assert_includes link, "after="
+    assert_equal true, pagination["graphql_page_info"]["hasNextPage"]
+    refute_nil pagination["graphql_page_info"]["endCursor"]
+
+    # A failed association read never yields an empty facts array: the
+    # coverage mark is not complete, so availability stays UNKNOWN.
+    issue = mapped_issue("rest-issue", in_flight: [])
+    snapshot = decoded_snapshot(
+      [issue],
+      coverage: { "issues" => "complete", "dependencies" => "complete", "in_flight" => "incomplete" }
+    )
+    assessment = Dan::Availability.evaluate(snapshot.issues.first, coverage: snapshot.coverage)
+    assert_equal :unknown, assessment.result
+    assert_includes assessment.reasons, "in_flight_coverage_incomplete"
+  end
+
+  # INV-005: read failures classify into the frozen failure vocabulary and
+  # never look like an empty observation.
+  def test_read_failures_classify_into_failure_vocabulary
+    assert_equal "authentication_failed", Mapping.read_failure(401)
+    assert_equal "invalid_request", Mapping.read_failure(422)
+    [403, 429, 404, 410, 301, 500, 503, :network, :timeout].each do |status|
+      assert_equal "source_unavailable", Mapping.read_failure(status), status.to_s
+    end
+
+    errors = fixture("rest-errors")
+    assert_equal 401, errors["401"]["status"]
+    assert_equal "Bad credentials", errors["401"]["body"]["message"]
+    assert_equal 404, errors["404"]["status"]
+    assert_equal "Not Found", errors["404"]["body"]["message"]
+    assert_equal "authentication_failed", Mapping.read_failure(errors["401"]["status"])
+    assert_equal "source_unavailable", Mapping.read_failure(errors["404"]["status"])
+
+    # The live dependency endpoints returned an observed empty array, which
+    # is distinct from a failed read.
+    deps = fixture("rest-dependencies")
+    assert_equal [], deps["blocked_by"]
+    assert_equal [], deps["blocking"]
+    failed = Mapping.native_refs(blocked_by: nil, source: nil, scope_by_full_name: {})
+    refute failed.ok?
+    assert_equal "source_unavailable", failed.failure_code
+  end
+
+  # INV-006: cross-repository targets resolve only through the authorized
+  # scope; out-of-scope targets keep the full name and become unresolved
+  # edges without widening scope.
+  def test_repository_boundary_rejects_pr_numbers_and_unscoped_targets
+    source_issue = mapped_issue("rest-issue-16")
+    source = Dan::Domain::IssueIdentity.new(
+      repository: REPO_DAN, issue: source_issue["issue"]
+    )
+    blocked_by = fixture("native-dependencies")["blocked_by"]
+    scope_by_full_name = { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+
+    result = Mapping.native_refs(blocked_by: blocked_by, source: source, scope_by_full_name: scope_by_full_name)
+    assert result.ok?
+    refs = result.value
+    assert_equal 3, refs.length
+
+    in_scope = refs.first
+    assert_equal "I_kwDOWRKngM8AAAABpqQG2g", blocked_by.first["node_id"]
+    assert_equal "github.com", in_scope.host
+    assert_equal REPO_DAN.repository, in_scope.repository
+    assert_equal 12, in_scope.number
+    assert_equal "ttbc-dev/dan#12", in_scope.raw
+    assert_equal source, in_scope.source
+
+    foreign = refs.last
+    assert_equal "cli/cli", foreign.repository
+    assert_equal 15366, foreign.number
+    assert_equal "cli/cli#15366", foreign.raw
+    refute_equal REPO_DAN.repository, foreign.repository
+
+    # Extraction over the mapped facts: the foreign target stays an
+    # unresolved edge with the raw token; the scope is not widened.
+    issues = %w[rest-issue-16 rest-issue-12 rest-issue-23 rest-issue-14 rest-issue-15].map { |name| mapped_issue(name) }
+    snapshot = decoded_snapshot(issues)
+    policy = Dan::Policy::DependencyPolicy.new(
+      strategies: [Dan::Policy::DependencyStrategy.new(type: :github_native, section: nil, absent: nil)],
+      completed_state_reasons: ["completed"]
+    )
+    extraction = Dan::Dependency::Extract.run(
+      issues: snapshot.issues, scope: [REPO_DAN], policy: policy, native_refs: refs
+    )
+    foreign_edge = extraction.edges.find { |edge| edge.target_ref == "cli/cli#15366" }
+    refute_nil foreign_edge
+    assert_nil foreign_edge.target
+    assert_equal "github_native", foreign_edge.origin
+    assert_equal 2, extraction.edges.count { |edge| edge.target_ref.nil? }
+
+    # Malformed dependency items fail closed.
+    assert_equal "source_unavailable",
+                 Mapping.native_refs(blocked_by: [{ "node_id" => "I_1", "number" => 2 }], source: source,
+                                     scope_by_full_name: scope_by_full_name).failure_code
+    assert_equal "invalid_request",
+                 Mapping.native_refs(blocked_by: [], source: "not-an-identity",
+                                     scope_by_full_name: scope_by_full_name).failure_code
+  end
+
+  # INV-007: native and Markdown reconciliation from recorded payloads —
+  # the same prerequisite yields two edges with distinct origins and the
+  # same target identity.
+  def test_native_and_markdown_reconciliation_fixture
+    issues = %w[rest-issue-16 rest-issue-12 rest-issue-14 rest-issue-15 rest-issue-23].map { |name| mapped_issue(name) }
+    snapshot = decoded_snapshot(issues)
+    source_issue = snapshot.issues.find { |issue| issue.identity.issue == mapped_issue("rest-issue-16")["issue"] }
+
+    scope_by_full_name = { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    refs = Mapping.native_refs(
+      blocked_by: fixture("native-dependencies")["blocked_by"],
+      source: source_issue.identity,
+      scope_by_full_name: scope_by_full_name
+    ).value
+
+    policy = Dan::Policy::DependencyPolicy.new(
+      strategies: [
+        Dan::Policy::DependencyStrategy.new(type: :github_native, section: nil, absent: nil),
+        Dan::Policy::DependencyStrategy.new(type: :markdown_section, section: "Dependencies", absent: :unknown)
+      ],
+      completed_state_reasons: ["completed"]
+    )
+    extraction = Dan::Dependency::Extract.run(
+      issues: snapshot.issues, scope: [REPO_DAN], policy: policy, native_refs: refs
+    )
+
+    # #16's recorded body declares #12, #14 and #15 under ## Dependencies;
+    # the native read additionally names #12 and #23.
+    source_edges = extraction.edges.select { |edge| edge.source == source_issue.identity }
+    by_origin = source_edges.group_by(&:origin)
+    assert_equal 3, by_origin["github_native"].length
+    assert_equal 2, by_origin["github_native"].count { |edge| edge.target_ref.nil? }
+    assert_equal 3, by_origin["markdown_section:Dependencies"].length
+
+    # #12 is the same prerequisite through both strategies: two edges with
+    # distinct origins and the same resolved target identity.
+    twelve = snapshot.issues.find { |issue| issue.identity.issue == mapped_issue("rest-issue-12")["issue"] }
+    twelve_edges = source_edges.select { |edge| edge.target == twelve.identity }
+    assert_equal %w[github_native markdown_section:Dependencies], twelve_edges.map(&:origin).sort
+
+    # absent: unknown keeps evidence for issues without the section; the
+    # source #16 has none.
+    assert_empty extraction.unresolved.select { |entry| entry.source == source_issue.identity }
+    assert(extraction.unresolved.all? { |entry| entry.reason_code == "section_absent" })
+  end
+
+  # INV-008: revision is the validated updated_at and content_digest is the
+  # deterministic s1-issue-v1 digest over title, LF and body.
+  def test_revision_and_content_digest_mapping
+    payload = fixture("rest-issue")
+    facts = Mapping.issue_facts(payload, repository: REPO_DAN).value
+    assert_equal payload["updated_at"], facts["revision"]
+    expected = Digest::SHA256.hexdigest("s1-issue-v1:" + payload["title"] + "\n" + payload["body"])
+    assert_equal expected, facts["content_digest"]
+    assert_match(/\A[0-9a-f]{64}\z/, facts["content_digest"])
+    assert_equal facts, Mapping.issue_facts(payload, repository: REPO_DAN).value
+
+    nil_revision = Mapping.issue_facts(payload.merge("updated_at" => nil), repository: REPO_DAN)
+    assert nil_revision.ok?
+    assert_nil nil_revision.value["revision"]
+    refute_nil nil_revision.value["content_digest"]
+
+    invalid = Mapping.issue_facts(payload.merge("updated_at" => "yesterday"), repository: REPO_DAN)
+    refute invalid.ok?
+    assert_equal "malformed_timestamp", invalid.detail
+
+    no_body = Mapping.issue_facts(payload.reject { |key, _| key == "body" }, repository: REPO_DAN)
+    assert no_body.ok?
+    assert_nil no_body.value["content_digest"]
+    assert_nil no_body.value["body"]
+  end
+
+  # INV-009: completion reasons are retained verbatim and feed the frozen
+  # resolver without reinterpretation.
+  def test_completion_reasons_are_retained_verbatim
+    completed = mapped_issue("rest-issue-empty-body")
+    not_planned = mapped_issue("rest-issue-not-planned")
+    duplicate = mapped_issue("rest-issue-duplicate")
+    assert_equal "completed", completed["state_reason"]
+    assert_equal "not_planned", not_planned["state_reason"]
+    assert_equal "duplicate", duplicate["state_reason"]
+
+    # GraphQL enum values mirror the REST strings (recorded evidence).
+    graphql = fixture("graphql-closed-reasons")["data"]
+    assert_equal "COMPLETED", graphql["taisan"]["issue"]["stateReason"]
+    assert_equal "NOT_PLANNED", graphql["ruby_mcp"]["issue"]["stateReason"]
+    assert_equal "DUPLICATE", graphql["cli"]["issue"]["stateReason"]
+    assert_equal %w[completed reopened not_planned duplicate], Mapping::STATE_REASONS
+
+    # Downstream resolution: completed resolves, not_planned/duplicate
+    # block, an unknown closure reason stays UNKNOWN.
+    source = mapped_issue("rest-issue")
+    source["state"] = "open"
+    source["state_reason"] = nil
+    targets = [completed, not_planned, duplicate]
+    snapshot = decoded_snapshot([source] + targets)
+    policy = Dan::Policy::DependencyPolicy.new(
+      strategies: [Dan::Policy::DependencyStrategy.new(type: :markdown_section, section: "Dependencies", absent: :empty)],
+      completed_state_reasons: ["completed"]
+    )
+    doc = snapshot.to_h
+    doc["dependencies"] = targets.map do |target|
+      {
+        "source" => { "repository" => doc["scope"].first, "issue" => source["issue"] },
+        "target" => { "repository" => doc["scope"].first, "issue" => target["issue"] },
+        "target_ref" => nil,
+        "origin" => "github_native"
+      }
+    end
+    resolved_snapshot = Dan::Domain::Loader.snapshot(doc)
+    outcome = Dan::Dependency::Resolver.resolve(
+      Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: source["issue"]),
+      resolved_snapshot, policy
+    )
+    assert_equal :blocked, outcome.result
+
+    # Unknown closure reason (reopened is not a completion reason): UNKNOWN.
+    reopened = completed.merge("state_reason" => "reopened")
+    doc = snapshot.to_h
+    doc["dependencies"] = [{
+      "source" => { "repository" => doc["scope"].first, "issue" => source["issue"] },
+      "target" => { "repository" => doc["scope"].first, "issue" => reopened["issue"] },
+      "target_ref" => nil,
+      "origin" => "github_native"
+    }]
+    doc["issues"] = doc["issues"].map do |issue|
+      issue["issue"] == reopened["issue"] ? issue.merge("state_reason" => "reopened") : issue
+    end
+    reopened_snapshot = Dan::Domain::Loader.snapshot(doc)
+    reopened_outcome = Dan::Dependency::Resolver.resolve(
+      Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: source["issue"]),
+      reopened_snapshot, policy
+    )
+    assert_equal :unknown, reopened_outcome.result
+    assert_includes reopened_outcome.reasons, "unknown_closure_reason"
+  end
+
+  # INV-010: fixtures are sanitized — no credentials, tokens, auth headers
+  # or personal identifiers.
+  def test_fixtures_are_sanitized
+    forbidden = [/ghp_/, /github_pat_/, /gho_/, /Authorization:/i, /Bearer\s/i, /token=/i, /shimpeiws/, /avatar_url/, /@users\.noreply/]
+    Dir[File.join(FIXTURES, "*.json")].each do |path|
+      text = File.read(path)
+      forbidden.each do |pattern|
+        refute_match pattern, text, "#{File.basename(path)} contains forbidden pattern #{pattern.inspect}"
+      end
+    end
+  end
+end

@@ -1,0 +1,42 @@
+{
+  "schema": "dan.github-api-verification/v1",
+  "recorded_at": "2026-12-21",
+  "issue": 13,
+  "note": "Environment and reference pins for the read-only GitHub API verification recorded in docs/results/2026-12-21-github-api-verification.md. The contract frozen by the run lives in docs/github-observation-v1.md.",
+  "api": {
+    "base_url": "https://api.github.com",
+    "selected_api_version": "2022-11-28",
+    "openapi_reference": {
+      "repository": "github/rest-api-description",
+      "commit": "d839062202969f0d38fbf465c8bf96ce4dfb4ae7",
+      "path": "descriptions/api.github.com/api.github.com.json",
+      "fetched_at": "2026-12-21"
+    }
+  },
+  "auth": {
+    "method": "ambient gh token",
+    "scopes_header": "gist, read:org, repo",
+    "probe_methods": ["GET"],
+    "tracker_mutation": false
+  },
+  "toolchain": {
+    "gh": "gh version 2.96.0 (2026-07-02)",
+    "ruby": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]",
+    "python": "Python 3.14.7",
+    "host": "Darwin 25.6.0 arm64 (macOS), 8 GB RAM"
+  },
+  "probes": {
+    "script": "experiments/github-api/probe.sh",
+    "sanitizer": "experiments/github-api/sanitize.py",
+    "fixture_dir": "test/fixtures/github",
+    "reproduce": [
+      "experiments/github-api/probe.sh --outdir /tmp/github-probe",
+      "python3 experiments/github-api/sanitize.py /tmp/github-probe/raw test/fixtures/github"
+    ]
+  },
+  "not_run": [
+    "Non-empty native issue dependency list (no authorized repository uses native dependencies; item shape pinned from OpenAPI).",
+    "410 Gone, 301 renamed-repository redirect, 403 secondary rate limit and 5xx responses (not triggered read-only).",
+    "reopened state_reason on a live issue (present in REST/GraphQL enums, not observed live)."
+  ]
+}

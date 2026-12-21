@@ -1,0 +1,22 @@
+{
+ "id": 7062751447,
+ "node_id": "PR_kwDOWRKngM8AAAABXh3bhA",
+ "number": 1,
+ "title": "docs: draft Dan v0.1 technical specification (Spinel + ruby-mcp)",
+ "body": "## Summary\n\nDraft Dan v0.1 Technical Specification, based on the existing Product Spec and the accepted ruby-mcp M0 **CONDITIONAL GO**.\n\n- Ruby + pinned Spinel architecture; keep Core independent of GitHub, CLI, Taisan protocol, and optional ruby-mcp\n- Typed snapshot and explicit completeness / UNKNOWN handling\n- Strict Repository Policy, Profiles, Filter and first-match Ordered Priority Rules\n- Built-in readiness and bounded external-process Custom Rule execution\n- Dependency graph, availability, deterministic ranking and reproducible Selection Records\n- Exact Taisan Selector Protocol v1 singleton-proposal mapping\n- Optional ruby-mcp interface after M1/M2, with CRuby/native consumer verification\n- Concrete compatibility, regression, distribution and real-launcher test gates\n\n## Evidence and scope caveats\n\n- [ruby-mcp M0-G verdict](https://github.com/ttbc-dev/ruby-mcp/issues/8#issuecomment-7785174045) authorizes Dan development in parallel; it does *not* establish production-ready MCP APIs, native GitHub/network/process support, or full Dan behavior.\n- This is a **design-review PR**, not implementation or a compatibility certification.\n- Implementation contracts marked proposed must be reconciled with Product Spec and actual Taisan wire schema before freezing.\n\n## Review focus\n\n1. Custom Rule process boundary and fallback when Spinel process APIs are insufficient\n2. GitHub completeness and dependency/active-PR extraction\n3. Missing-fact/UNKNOWN and priority fail-safe choices\n4. Exact Taisan proposal digest/identity and evidence sidecar integration\n5. Whether MCP stays optional in v0.1, while still planning the native consumer smoke\n\n## Next step\n\nAfter review, turn the decision register/gates into small, executable implementation Issues with explicit acceptance tests.\n\nNo production code modified.\n\n<!-- codesmith:footer -->\n---\n<sup><a href=\"https://app.blacksmith.sh/ttbc-dev/codesmith/dan/pr/1?autoLogin=true&ref=codesmith_pr_footer\">Open in [code]smith</a> · Need help on this PR? Tag <code>@codesmith</code> with what you need.</sup>\n\n<!-- codesmith:autofix:disabled -->\n<!-- /codesmith:footer -->",
+ "state": "closed",
+ "state_reason": null,
+ "created_at": "2026-12-16T20:52:54Z",
+ "updated_at": "2026-12-17T02:44:38Z",
+ "closed_at": "2026-12-17T02:44:35Z",
+ "labels": [],
+ "milestone": null,
+ "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+ "issue_dependencies_summary": null,
+ "pull_request": {
+  "url": "https://api.github.com/repos/ttbc-dev/dan/pulls/1",
+  "html_url": "https://github.com/ttbc-dev/dan/pull/1",
+  "merged_at": "2026-12-17T02:44:35Z"
+ },
+ "draft": false
+}

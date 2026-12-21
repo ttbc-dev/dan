@@ -1,0 +1,25 @@
+{
+ "id": 7145240143,
+ "node_id": "I_kwDODKw3uc8AAAABqeO2Tw",
+ "number": 15399,
+ "title": "Revoke the previous OAuth token on `gh auth refresh`",
+ "body": "### Describe the feature or problem you’d like to solve\n\n`gh auth refresh` replaces the stored OAuth token without revoking the previous one.\nAs a result, even after `gh auth logout`, previously issued tokens remain valid.\n\n### Proposed solution\n\nRevoke the previous GitHub CLI OAuth token after `gh auth refresh` successfully stores a new one.\nThis would prevent unused tokens from accumulating and make token revocation consistent with `gh auth logout`.\n\n### Additional context\n\n#15100 introduced OAuth token revocation on `gh auth logout`.\nA similar `--no-revoke` flag could also be supported by `gh auth refresh`.",
+ "state": "closed",
+ "state_reason": "duplicate",
+ "created_at": "2026-12-21T00:35:12Z",
+ "updated_at": "2026-12-21T00:45:04Z",
+ "closed_at": "2026-12-21T00:44:53Z",
+ "labels": [
+  {
+   "name": "duplicate"
+  }
+ ],
+ "milestone": null,
+ "repository_url": "https://api.github.com/repos/cli/cli",
+ "issue_dependencies_summary": {
+  "blocked_by": 0,
+  "total_blocked_by": 0,
+  "blocking": 0,
+  "total_blocking": 0
+ }
+}

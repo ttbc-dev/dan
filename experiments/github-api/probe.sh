@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# experiments/github-api/probe.sh — read-only GitHub API verification for
+# issue #13 (docs/github-observation-v1.md).
+#
+# Runs only GET requests against api.github.com through the ambient `gh`
+# credential (no tracker mutation). Raw captures are written under
+# <outdir>/raw/ and then projected into sanitized fixtures by sanitize.py.
+#
+#   probe.sh --outdir DIR
+#
+# Exit codes: 0 = capture complete, 64 = usage error, 69 = gh unavailable
+# or unauthenticated. A failed probe is recorded as a non-2xx capture, never
+# skipped silently.
+
+set -u
+
+OUTDIR=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --outdir) OUTDIR="$2"; shift 2 ;;
+    *) echo "unknown arg: $1" >&2; exit 64 ;;
+  esac
+done
+[ -n "$OUTDIR" ] || { echo "usage: probe.sh --outdir DIR" >&2; exit 64; }
+
+command -v gh >/dev/null 2>&1 || { echo "gh is not installed" >&2; exit 69; }
+gh auth status >/dev/null 2>&1 || { echo "gh is not authenticated" >&2; exit 69; }
+
+RAW="$OUTDIR/raw"
+mkdir -p "$RAW"
+
+get() { # get <name> <path>
+  gh api "$2" > "$RAW/$1.json" 2> "$RAW/$1.err" || echo "FAIL $1" >&2
+}
+
+# REST issue payloads (issue #13 verification set; public project metadata).
+get rest_issue_13 repos/ttbc-dev/dan/issues/13
+get rest_issue_16 repos/ttbc-dev/dan/issues/16
+get rest_issue_23 repos/ttbc-dev/dan/issues/23
+get rest_issue_12 repos/ttbc-dev/dan/issues/12
+get rest_issue_14 repos/ttbc-dev/dan/issues/14
+get rest_issue_15 repos/ttbc-dev/dan/issues/15
+get rest_pr_35 repos/ttbc-dev/dan/issues/35
+get rest_issue_empty_body repos/cli/cli/issues/15366
+get rest_issue_duplicate repos/cli/cli/issues/15399
+get rest_issue_not_planned repos/ttbc-dev/ruby-mcp/issues/15
+get rest_pr_1 repos/ttbc-dev/dan/issues/1
+
+# Native dependency endpoints (empty for every authorized issue: recorded).
+get rest_deps_13_blocked_by repos/ttbc-dev/dan/issues/13/dependencies/blocked_by
+get rest_deps_13_blocking repos/ttbc-dev/dan/issues/13/dependencies/blocking
+
+# Read-only error bodies: 401 (invalid token, no real credential) and 404.
+curl -s -o "$RAW/rest_error_401.json" -w '%{http_code}' \
+  -H "Authorization: token ghp_invalid_token_probe" \
+  https://api.github.com/repos/ttbc-dev/dan/issues/13 > "$RAW/rest_error_401.status"
+curl -s -o "$RAW/rest_error_404.json" -w '%{http_code}' \
+  -H "Authorization: token $(gh auth token)" \
+  https://api.github.com/repos/ttbc-dev/dan/issues/999999 > "$RAW/rest_error_404.status"
+
+# Pagination headers: Link rel=next carries a cursor `after=` parameter.
+gh api "repos/ttbc-dev/dan/issues?state=all&per_page=1&page=1" -i 2>/dev/null \
+  | grep -iE '^(HTTP/|link:|x-ratelimit-)' | tr -d '\r' > "$RAW/pagination_rest_headers.txt"
+
+# GraphQL: issue fields, dependencies, closing-linked PRs and timeline
+# cross-references (issue #10 has open PR #35 plus merged PR #33 and
+# cross-referenced issues; issue #8 has merged PR #33; #13 has none).
+graphql() { # graphql <name> <query>
+  gh api graphql -f query="$2" > "$RAW/$1.json" 2> "$RAW/$1.err" || echo "FAIL $1" >&2
+}
+
+graphql graphql_issue_13 '{
+  repository(owner:"ttbc-dev", name:"dan") {
+    issue(number:13) {
+      id number state stateReason updatedAt lastEditedAt
+      blockedBy(first:10) { totalCount pageInfo { hasNextPage endCursor } nodes { id number state stateReason repository { id nameWithOwner } } }
+      blocking(first:10) { totalCount pageInfo { hasNextPage endCursor } nodes { id number state stateReason repository { id nameWithOwner } } }
+      issueDependenciesSummary { blockedBy blocking totalBlockedBy totalBlocking }
+      closedByPullRequestsReferences(first:10) { totalCount pageInfo { hasNextPage endCursor } nodes { id number state isDraft merged title repository { id nameWithOwner } } }
+    }
+  }
+}'
+
+graphql graphql_issue_10 '{
+  repository(owner:"ttbc-dev", name:"dan") {
+    issue(number:10) {
+      id number state stateReason updatedAt
+      closedByPullRequestsReferences(first:10) { totalCount pageInfo { hasNextPage endCursor } nodes { id number state isDraft merged title repository { id nameWithOwner } } }
+      timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], first: 20) {
+        totalCount pageInfo { hasNextPage endCursor }
+        nodes { ... on CrossReferencedEvent { createdAt isCrossRepository source { __typename ... on PullRequest { id number state isDraft merged title repository { id nameWithOwner } } ... on Issue { id number state title repository { id nameWithOwner } } } } }
+      }
+    }
+  }
+}'
+
+graphql graphql_issue_8 '{
+  repository(owner:"ttbc-dev", name:"dan") {
+    issue(number:8) {
+      id number state stateReason updatedAt
+      closedByPullRequestsReferences(first:10) { totalCount pageInfo { hasNextPage endCursor } nodes { id number state isDraft merged title repository { id nameWithOwner } } }
+    }
+  }
+}'
+
+graphql graphql_closed_reasons '{
+  taisan: repository(owner:"ttbc-dev", name:"taisan") { issue(number:713) { number state stateReason } }
+  ruby_mcp: repository(owner:"ttbc-dev", name:"ruby-mcp") { issue(number:15) { number state stateReason updatedAt lastEditedAt } }
+  cli: repository(owner:"cli", name:"cli") { issue(number:15399) { number state stateReason } }
+}'
+
+# Cross-repository association: taisan#745 is cross-referenced by issues and
+# a PR in an out-of-scope repository (inline state in the timeline payload).
+graphql graphql_cross_repo_745 '{
+  repository(owner:"ttbc-dev", name:"taisan") {
+    issue(number:745) {
+      id number state stateReason updatedAt
+      timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], first: 20) {
+        totalCount pageInfo { hasNextPage endCursor }
+        nodes { ... on CrossReferencedEvent { createdAt isCrossRepository source { __typename ... on PullRequest { id number state isDraft merged title repository { id nameWithOwner } } ... on Issue { id number state title repository { id nameWithOwner } } } } }
+      }
+    }
+  }
+}'
+
+# Number-namespace boundary: dan#1 is a pull request, so GraphQL
+# repository.issue(number:1) resolves to NOT_FOUND (error capture) while
+# REST /issues/1 returns the PR payload above.
+graphql graphql_pr_number_1 '{
+  repository(owner:"ttbc-dev", name:"dan") { issue(number:1) { number state } }
+}'
+
+# GraphQL pagination: a connection with more pages reports hasNextPage and
+# an endCursor (read-only, one item).
+graphql graphql_pagination '{
+  repository(owner:"cli", name:"cli") {
+    issue(number:15401) { number timelineItems(first:1) { totalCount pageInfo { hasNextPage endCursor } } }
+  }
+}'
+
+echo "captured raw responses into $RAW"
