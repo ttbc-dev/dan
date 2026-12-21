@@ -106,7 +106,10 @@ class TestDependencyResolver < Minitest::Test
       issue: "I_a"
     )
 
-    # duplicate is configured as complete → both prerequisites complete.
+    # "duplicate" configured as complete: I_dup completes. The custom
+    # list replaces the default, so I_done's "completed" reason is
+    # neither configured complete nor the frozen non-completion
+    # vocabulary → unknown_closure_reason.
     custom = resolver.resolve(a, snapshot, policy(["duplicate"]))
     assert_equal :unknown, custom.result
     assert_equal ["unknown_closure_reason"], custom.reasons
