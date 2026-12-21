@@ -855,6 +855,133 @@ class TestReadinessEngine < Minitest::Test
     refute called
   end
 
+  def test_params_must_fit_the_recorded_config_contract
+    target = issue
+    registration = custom_rule(inputs: ["approvals"])
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+
+    # ruleEntry bounds params' size and property count but not their
+    # shape; ruleEvaluation.config requires boundedJson — bounded
+    # scalars and containers. Params legal under ruleEntry but illegal
+    # under boundedJson are malformed config, never recorded evidence.
+    {
+      "oversize scalar string" => { "section" => "x" * 8000 },
+      "over-wide array" => { "a" => [1] * 257 },
+      "over-wide nested object" => { "a" => (1..300).to_h { |i| ["k#{i}", i] } },
+      "non-JSON value" => { "a" => Object.new },
+      "control-char string" => { "a" => "bad\u0007string" }
+    }.each do |label, params|
+      [
+        entry(type: "builtin/required_section", version: 1, params: params),
+        entry(type: "custom/design-approved", version: 1, params: params)
+      ].each do |bad|
+        assessment = Engine.evaluate(
+          target, readiness_policy([bad]), custom_rules: [registration],
+          facts: { "approvals" => ["a"] }, rule_host: host
+        )
+        outcome = assessment.rules.first
+        assert_equal :unknown, assessment.outcome, "#{label} #{bad.type}"
+        assert_equal "malformed_rule_config", outcome.reason_code, "#{label} #{bad.type}"
+        assert_empty Dan::Schema.check_ref(
+          "dan.selection-record/v1#/$defs/ruleEvaluation", record_wire(outcome)
+        ), "#{label} #{bad.type}"
+      end
+    end
+    assert_empty host.requests
+
+    # Params at the boundedJson scalar/array bounds are still legal
+    # config: a builtin entry reaches the (absent) evaluator and a
+    # custom entry reaches the host.
+    builtin = entry(type: "builtin/required_section", version: 1, params: { "section" => "x" * 1024 })
+    assessment = Engine.evaluate(target, readiness_policy([builtin]))
+    assert_equal "rule_unavailable", assessment.rules.first.reason_code
+
+    custom = entry(
+      type: "custom/design-approved", version: 1,
+      params: { "artifact" => "x" * 1024, "list" => [1] * 256 }
+    )
+    assessment = Engine.evaluate(
+      target, readiness_policy([custom]), custom_rules: [registration],
+      facts: { "approvals" => ["a"] }, rule_host: host
+    )
+    assert_equal :ready, assessment.outcome
+    assert_equal 1, host.requests.length
+  end
+
+  def test_builtin_params_contract_is_enforced
+    target = issue
+    called = []
+    evaluator = ->(_i, params, _f) { called << params; RuleResult.new(result: :pass, reason_code: "ok", evidence: nil) }
+    evaluators = {
+      "builtin/required_section" => evaluator,
+      "builtin/decisions_resolved" => evaluator,
+      "builtin/checklist_resolved" => evaluator
+    }
+    evaluate = lambda do |rule_entry, table: evaluators, labels: ["type:bug"]|
+      Engine.evaluate(
+        issue(labels: labels), readiness_policy([rule_entry]),
+        builtin_evaluators: table
+      )
+    end
+
+    # The registry's required/optional/kind contract holds on the
+    # injected path exactly as on the loader path: the evaluator only
+    # ever sees contract-conforming params.
+    {
+      "missing required" => entry(type: "builtin/required_section", params: {}),
+      "wrong-typed required" => entry(type: "builtin/required_section", params: { "section" => 5 }),
+      "unknown param" => entry(type: "builtin/required_section", params: { "section" => "S", "bogus" => 1 }),
+      "missing one of several required" => entry(
+        type: "builtin/decisions_resolved",
+        params: { "section" => "D", "allow_missing" => true }
+      ),
+      "wrong-typed boolean" => entry(
+        type: "builtin/decisions_resolved",
+        params: { "section" => "D", "allow_missing" => 1, "require_rationale" => true }
+      ),
+      "wrong-typed optional" => entry(type: "builtin/checklist_resolved", params: { "section" => 3 })
+    }.each do |label, bad|
+      outcome = evaluate.call(bad).rules.first
+      assert_equal :unknown, outcome.result, label
+      assert_equal "malformed_rule_config", outcome.reason_code, label
+      assert_empty Dan::Schema.check_ref(
+        "dan.selection-record/v1#/$defs/ruleEvaluation", record_wire(outcome)
+      ), label
+    end
+    assert_empty called
+
+    # Contract violations outrank evaluator availability.
+    outcome = evaluate.call(
+      entry(type: "builtin/required_section", params: {}), table: {}
+    ).rules.first
+    assert_equal "malformed_rule_config", outcome.reason_code
+
+    # Registration outranks the param contract: an unregistered id is
+    # unregistered_rule even with arbitrary params.
+    outcome = evaluate.call(
+      entry(type: "builtin/not_a_rule", params: { "anything" => 1 })
+    ).rules.first
+    assert_equal "unregistered_rule", outcome.reason_code
+
+    # Applicability is still decided before the rule contract: a
+    # non-applicable entry with bad params records SKIP, matching the
+    # unregistered-rule ordering.
+    outcome = evaluate.call(
+      entry(type: "builtin/required_section", params: {}, when_condition: { "label" => "type:bug" }),
+      labels: ["type:feature"]
+    ).rules.first
+    assert_equal :not_applicable, outcome.applicability
+    assert_equal :skip, outcome.result
+
+    # Contract-conforming params — required only, and required plus a
+    # kind-correct optional — still reach the evaluator.
+    ready = evaluate.call(entry(type: "builtin/required_section"))
+    assert_equal :ready, ready.outcome
+    ready = evaluate.call(entry(type: "builtin/checklist_resolved", params: { "section" => "S" }))
+    assert_equal :ready, ready.outcome
+    assert_equal 2, called.length
+  end
+
   def test_evaluation_does_not_freeze_caller_entry
     target = issue
     type = +"custom/design-approved"

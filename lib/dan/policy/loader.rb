@@ -205,43 +205,16 @@ module Dan
         check_params!(rule, spec, path)
       end
 
+      # The contract itself lives beside the registry so the engine
+      # enforces the same rule on injected policies; this adapter only
+      # turns the first violation into a Schema::Error.
       def check_params!(rule, spec, path)
-        allowed = spec["required"].merge(spec["optional"])
-        spec["required"].each do |key, kind|
-          unless rule.params.key?(key)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "missing required rule param", detail: key)
-            )
-          end
-          unless param_kind?(rule.params[key], kind)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "rule param has wrong type", detail: [key, kind])
-            )
-          end
-        end
-        rule.params.each_key do |key|
-          unless allowed.key?(key)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "unknown rule param", detail: key)
-            )
-          end
-        end
-        spec["optional"].each do |key, kind|
-          if rule.params.key?(key) && !param_kind?(rule.params[key], kind)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: path, code: "rule param has wrong type", detail: [key, kind])
-            )
-          end
-        end
-      end
+        violation = Dan::Readiness.builtin_param_violation(spec, rule.params)
+        return unless violation
 
-      def param_kind?(value, kind)
-        case kind
-        when "string" then value.is_a?(String)
-        when "boolean" then value == true || value == false
-        when "integer" then value.is_a?(Integer)
-        else false
-        end
+        raise Schema::Error.new(
+          Schema::Violation.new(path: path, code: violation[0], detail: violation[1])
+        )
       end
     end
   end

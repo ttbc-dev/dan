@@ -46,6 +46,7 @@ module Dan
       EXTERNAL_REF = "dan.selection-record/v1#/$defs/externalExecution"
       RULE_ENTRY_REF = "dan.config/v1#/$defs/ruleEntry"
       FACTS_REF = "dan.rule/v1#/$defs/boundedJson"
+      OUTCOME_CONFIG_REF = "dan.selection-record/v1#/$defs/boundedJson"
 
       # The condition AST has no byte bound of its own in the schema;
       # bound its canonical size to the system's JSON data bound
@@ -172,6 +173,13 @@ module Dan
             "params" => entry.params, "when" => entry.when
           }
         ).empty?
+        # ruleEntry bounds params' size and property count but leaves
+        # values unconstrained; the recorded outcome config must satisfy
+        # the tighter boundedJson contract (bounded scalars and
+        # containers). Params outside it are malformed config here, for
+        # every rule type, instead of producing an outcome whose
+        # recorded config cannot validate as ruleEvaluation.
+        return nil unless Schema.check_ref(OUTCOME_CONFIG_REF, entry.params).empty?
 
         entry.with(
           type: copy_value(entry.type),
@@ -270,6 +278,12 @@ module Dan
         spec = Dan::Readiness::BUILTIN_RULES[entry.type]
         unless spec && spec["version"] == entry.version
           return unknown_outcome(entry, "unregistered_rule")
+        end
+        # The registry's param contract is enforced on injected policies
+        # exactly as the loader enforces it on configured ones — an
+        # evaluator only ever sees contract-conforming params.
+        if Dan::Readiness.builtin_param_violation(spec, entry.params)
+          return unknown_outcome(entry, "malformed_rule_config")
         end
         evaluator = builtin_evaluators[entry.type]
         unless evaluator
