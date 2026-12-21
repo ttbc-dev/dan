@@ -147,7 +147,7 @@ class TestCustomRuleHost < Minitest::Test
     assert_nil host([oversize_request]).observe(request).response
 
     oversize_response = registration(
-      script_name: "echo_rule.rb", limit_overrides: { max_response_bytes: 64 }
+      script_name: "oversize_rule.rb", limit_overrides: { max_response_bytes: 1024 }
     )
     result = evaluate_with_engine(oversize_response, entry)
     assert_equal :unknown, result.outcome
@@ -307,8 +307,31 @@ class TestCustomRuleHost < Minitest::Test
     refute_nil result.response
     assert_equal before, JSON.generate(request)
     refute registrations.frozen?
-    refute reg.argv.frozen? == nil
+    refute reg.argv.frozen?
     assert_equal [ruby, script("echo_rule.rb")], reg.argv
+  end
+
+  # FIND-003: an unexpected exception escaping the exchange still kills
+  # and reaps the child process group (defense in depth).
+  def test_unexpected_exception_still_cleans_up_child
+    hang = registration(script_name: "hang_rule.rb", limit_overrides: { max_wall_ms: 5000 })
+    request = build_request(hang, entry)
+    flaky = RaiseOnceWaitProcess.new
+    flaky_host = host([hang], process: flaky)
+
+    assert_raises(RuntimeError) { flaky_host.observe(request) }
+    refute_nil flaky.spawned_pid
+    gone = false
+    100.times do
+      begin
+        Process.kill(0, flaky.spawned_pid)
+        sleep 0.01
+      rescue Errno::ESRCH
+        gone = true
+        break
+      end
+    end
+    assert gone, "child survived an exception escaping the exchange"
   end
 
   # INV-009: one host instance serves repeated observations with no
@@ -338,6 +361,32 @@ class TestCustomRuleHost < Minitest::Test
       env_allowlist: [], inputs: [], limits: limits
     )
     assert_raises(ArgumentError) { host([empty]) }
+  end
+
+  # A process collaborator that raises on the first waitpid2 call (before
+  # delegating) simulates an unexpected exception escaping the exchange.
+  class RaiseOnceWaitProcess
+    attr_reader :spawned_pid
+
+    def spawn(*args, **kwargs)
+      @spawned_pid = Process.spawn(*args, **kwargs)
+    end
+
+    def kill(signal, target)
+      Process.kill(signal, target)
+    end
+
+    def waitpid2(pid, flags)
+      unless @raised
+        @raised = true
+        raise "unexpected boundary failure"
+      end
+      Process.waitpid2(pid, flags)
+    end
+
+    def clock_gettime(clock_id)
+      Process.clock_gettime(clock_id)
+    end
   end
 
   # A process collaborator that never reports the group as gone exercises

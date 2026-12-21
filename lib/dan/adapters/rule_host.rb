@@ -161,6 +161,15 @@ module Dan
           }
           [response, observation]
         ensure
+          # Defense in depth: if an unexpected exception escapes the
+          # exchange after spawn, never leave a live process group behind.
+          if !pid.nil? && group_alive?(pid)
+            begin
+              abort_group(pid)
+            rescue SystemCallError, IOError
+              nil
+            end
+          end
           close_all([stdin_r, stdin_w, stdout_r, stdout_w, stderr_r, stderr_w])
         end
       end
