@@ -50,8 +50,9 @@ never drops later evidence:
    custom-rule registrations, per-issue facts and the injected rule host;
    every rule's applicability, result, reason code, evidence, config and
    external execution metadata is retained.
-3. **dependency** — `Dependency::Resolver.resolve` (completion reasons,
-   cycles, blockers, unknown evidence).
+3. **dependency** — `Dependency::Resolver.resolve_all` over a single
+   shared context (completion reasons, cycles, blockers, unknown
+   evidence).
 4. **availability** — `Availability.evaluate` (caller exclusions,
    in-flight facts, issue state).
 5. **selection gates** — an issue is *selectable* only when scope is

@@ -122,6 +122,19 @@ module Dan
         if snapshot.nil?
           raise ArgumentError, "replay requires the retained snapshot payload"
         end
+        # The retained payload is caller-controlled like every other
+        # retained field: re-validate its wire form before any stage
+        # dereferences it, so a hand-built Snapshot whose fields do not
+        # satisfy dan.snapshot/v1 fails closed instead of crashing inside
+        # an evaluator or sort key.
+        snapshot_doc =
+          begin
+            snapshot.to_h
+          rescue StandardError
+            malformed_record!
+          end
+        malformed_record! unless
+          Schema.check_ref("dan.snapshot/v1", snapshot_doc).empty?
 
         effective_doc = record.policy.effective
         malformed_effective_policy! unless effective_doc.is_a?(Hash)
@@ -687,11 +700,21 @@ module Dan
 
       # Deep shapes replay dereferences inside a retained issue
       # reference: ReplayHost and availability both follow
-      # identity.repository to name the issue.
+      # identity.repository to name the issue, and canonical_exclusions!
+      # sorts the identity fields — every field a comparison or
+      # dereference reaches must carry its wire type (dan.snapshot/v1
+      # $defs/issueRef), not just the right class.
       def issue_ref?(ref)
         ref.is_a?(Domain::IssueRef) &&
           ref.identity.is_a?(Domain::IssueIdentity) &&
-          ref.identity.repository.is_a?(Domain::RepositoryRef)
+          ref.identity.repository.is_a?(Domain::RepositoryRef) &&
+          ref.identity.repository.host.is_a?(String) &&
+          ref.identity.repository.repository.is_a?(String) &&
+          ref.identity.issue.is_a?(String) &&
+          (ref.display_number.nil? ||
+           (ref.display_number.is_a?(Integer) &&
+            ref.display_number >= 1 &&
+            ref.display_number <= (2**64 - 1)))
       end
 
       # Deep shapes replay dereferences inside a retained issue

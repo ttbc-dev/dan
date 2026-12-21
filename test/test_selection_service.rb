@@ -1326,6 +1326,94 @@ class TestSelectionService < Minitest::Test
     assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
+  # The retained-record shape check must validate the wire types of
+  # every field canonical_exclusions! dereferences or sorts on: an
+  # in-scope ref whose identity fields are non-String (or whose
+  # display_number is off-contract) would otherwise reach the sort's
+  # Array comparison and raise ArgumentError instead of the documented
+  # Schema::Error for malformed retained data.
+  def test_replay_rejects_malformed_exclusion_ref_fields
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2,
+      exclusions: [Dan::Domain::IssueRef.new(identity: identity(REPO_A, "I_x"), display_number: 5)]
+    )
+    record = result.record
+    good = record.exclusions.first
+
+    malformed = [
+      Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: nil),
+        display_number: nil
+      ),
+      Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: "I_y"),
+        display_number: "three"
+      ),
+      Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(
+          repository: Dan::Domain::RepositoryRef.new(host: REPO_A.host, repository: nil),
+          issue: "I_z"
+        ),
+        display_number: 1
+      )
+    ]
+    malformed.each do |bad|
+      # A digest-consistent record now fails closed at the shape guard.
+      # Before this fix the failure position was indefinite — the nil
+      # issue crashed the canonical_exclusions! identity sort while the
+      # others were caught later by record validation or the scope gate.
+      crafted = redigest(record.with(exclusions: [good, bad]))
+      assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+    end
+  end
+
+  # The retained snapshot payload is caller-controlled: a hand-built
+  # Snapshot whose fields do not satisfy dan.snapshot/v1 is re-validated
+  # against the wire contract before any stage dereferences it. Before
+  # this fix, a canonicalizable-but-off-contract identity field (an
+  # Integer host) reached the observed-issue identity sort and crashed
+  # it (ArgumentError: comparison of Integer with String failed).
+  def test_replay_rejects_malformed_snapshot_payload
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+    binding = record.snapshot
+
+    issue = backlog_snapshot.issues.first
+    bad_identity = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(host: 42, repository: "widgets"),
+      issue: "I_x"
+    )
+    bad_ref = issue.ref.with(identity: bad_identity)
+    bad_fields = backlog_snapshot.with(
+      issues: [issue.with(ref: bad_ref)] + backlog_snapshot.issues[1..]
+    )
+    crafted = redigest(record.with(snapshot: binding.with(payload: bad_fields)))
+    assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+
+    # A payload that cannot even serialize its wire form fails closed at
+    # the same guard (it cannot carry a consistent digest either —
+    # compute_digest embeds payload.to_h).
+    unserializable =
+      record.with(snapshot: binding.with(payload: backlog_snapshot.with(scope: "not-a-list")))
+    assert_raises(Dan::Schema::Error) { service.replay(unserializable) }
+
+    # Cyclic field content survives to_h as a reference and reaches the
+    # wire re-validation's bounded traversal: it fails closed instead of
+    # recursing without limit inside check_ref.
+    cyclic_labels = []
+    cyclic_labels << cyclic_labels
+    cyclic_issue = issue.with(labels: cyclic_labels)
+    cyclic_payload = backlog_snapshot.with(
+      issues: [cyclic_issue] + backlog_snapshot.issues[1..]
+    )
+    cyclic_record = record.with(snapshot: binding.with(payload: cyclic_payload))
+    assert_raises(Dan::Schema::Error) { service.replay(cyclic_record) }
+  end
+
   # Retained content that cannot be canonicalized is malformed data: a
   # cyclic or over-deep semantic document reaches the digest emit's
   # bounded traversal and fails closed with Schema::Error instead of
