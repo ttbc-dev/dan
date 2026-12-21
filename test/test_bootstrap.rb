@@ -213,10 +213,15 @@ class TestBootstrap < Minitest::Test
         residuals += line.scan(ADAPTER_NAME_BINDING)
       end
     end
-    lines.each_with_index do |line, idx|
-      next if ranges.any? { |range| range.cover?(idx) }
+    # The `name` binding rules only apply to a file that declares the
+    # allowlist loop (child_environment); other adapter files may use a
+    # local named `name` freely.
+    unless ranges.empty?
+      lines.each_with_index do |line, idx|
+        next if ranges.any? { |range| range.cover?(idx) }
 
-      residuals += line.scan(ADAPTER_NAME_ASSIGN)
+        residuals += line.scan(ADAPTER_NAME_ASSIGN)
+      end
     end
     residuals.uniq
   end
