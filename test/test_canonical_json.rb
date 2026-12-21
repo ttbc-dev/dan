@@ -132,4 +132,25 @@ end
       Dan::Schema::CanonicalJson.bounded_size({ "k" => bad }, 1024, 32)
     end
   end
+
+  # emit is a bounded traversal like bounded_size: a cyclic or
+  # over-deep document fails with Error at the depth bound instead of
+  # overflowing the stack, and a shared-reference DAG expands per
+  # occurrence until the node budget rejects it.
+  def test_emit_bounds_depth_cycles_and_expansion
+    cyclic = {}
+    cyclic["self"] = cyclic
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(cyclic) }
+
+    deep = "leaf"
+    40.times { deep = { "a" => deep } }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(deep) }
+
+    shared = { "v" => 1 }
+    dag = { "a" => shared, "b" => shared }
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(dag, 0, [2])
+    end
+    assert_equal '{"a":{"v":1},"b":{"v":1}}', Dan::Schema::CanonicalJson.emit(dag)
+  end
 end

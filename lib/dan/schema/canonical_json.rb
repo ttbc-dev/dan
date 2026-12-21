@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "validator"
+
 module Dan
   module Schema
     # Canonical JSON for semantic digests (technical-spec section 9, Taisan
@@ -23,21 +25,47 @@ module Dan
 
       HEX = "0123456789abcdef"
 
+      # Bound on container nodes a single emit/digest walk expands into:
+      # a shared-reference DAG would otherwise amplify a small input into
+      # exponential traversal. Sized from the schema item bounds — a
+      # maximum record (4096 evaluations x 64 rule outcomes plus the
+      # retained snapshot) stays well under this, while pathological DAG
+      # expansion is rejected early. Leaf bytes are bounded_size's
+      # declared-limit business, not this bound's.
+      MAX_EMIT_NODES = 1 << 24
+
       module_function
 
-      def emit(node)
+      # Bounded traversal: nesting past the validator's data bound
+      # rejects both over-deep and cyclic documents (a cycle always
+      # descends), and the node budget rejects a shared-reference DAG
+      # whose expansion exceeds it — all as Error, never a stack
+      # overflow.
+      def emit(node, depth = 0, budget = [MAX_EMIT_NODES])
         case node
         when Hash
+          if depth > Validator::MAX_DEPTH
+            raise Error, "exceeds maximum nesting depth"
+          end
+          if (budget[0] -= 1) < 0
+            raise Error, "document expands past the emit bound"
+          end
           pairs = node.map do |k, v|
             unless k.is_a?(String)
               raise Error, "object key is not a string and cannot be serialized"
             end
 
-            [k, emit_string(k) + ":" + emit(v)]
+            [k, emit_string(k) + ":" + emit(v, depth + 1, budget)]
           end
           "{" + pairs.sort_by { |k, _v| k }.map { |_k, entry| entry }.join(",") + "}"
         when Array
-          "[" + node.map { |v| emit(v) }.join(",") + "]"
+          if depth > Validator::MAX_DEPTH
+            raise Error, "exceeds maximum nesting depth"
+          end
+          if (budget[0] -= 1) < 0
+            raise Error, "document expands past the emit bound"
+          end
+          "[" + node.map { |v| emit(v, depth + 1, budget) }.join(",") + "]"
         when String
           emit_string(node)
         when Integer

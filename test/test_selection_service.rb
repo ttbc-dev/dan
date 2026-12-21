@@ -1326,6 +1326,30 @@ class TestSelectionService < Minitest::Test
     assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
+  # Retained content that cannot be canonicalized is malformed data: a
+  # cyclic or over-deep semantic document reaches the digest emit's
+  # bounded traversal and fails closed with Schema::Error instead of
+  # overflowing the stack.
+  def test_replay_rejects_non_canonicalizable_retained_content
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+
+    cyclic_doc = JSON.parse(JSON.generate(record.policy.effective))
+    cyclic_doc["loop"] = cyclic_doc
+    cyclic = record.with(policy: record.policy.with(effective: cyclic_doc))
+    assert_raises(Dan::Schema::Error) { service.replay(cyclic) }
+
+    deep_doc = JSON.parse(JSON.generate(record.policy.effective))
+    deep = {}
+    40.times { deep = { "n" => deep } }
+    deep_doc["deep"] = deep
+    over_deep = record.with(policy: record.policy.with(effective: deep_doc))
+    assert_raises(Dan::Schema::Error) { service.replay(over_deep) }
+  end
+
   def redigest(record)
     base = record.with(digest: nil)
     base.with(digest: base.compute_digest)

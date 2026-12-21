@@ -323,4 +323,24 @@ class TestPolicyLoader < Minitest::Test
     error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
     assert error.violations.any? { |v| v.path.join("/").include?("priority") }
   end
+
+  # Each readiness rule pays its per-rule checks once: the same
+  # check_condition!/check_recorded_params! pair must not run a second
+  # time after the type/registration branch.
+  def test_each_readiness_rule_checked_once
+    data = fixture("valid-full.json")
+    rules = data["repository_policy"]["readiness"]["rules"]
+
+    condition = Dan::Policy::Loader.method(:check_condition!)
+    recorded = Dan::Policy::Loader.method(:check_recorded_params!)
+    counts = { condition: 0, params: 0 }
+    Dan::Policy::Loader.stub(:check_condition!, ->(*a) { counts[:condition] += 1; condition.call(*a) }) do
+      Dan::Policy::Loader.stub(:check_recorded_params!, ->(*a) { counts[:params] += 1; recorded.call(*a) }) do
+        Dan::Policy::Loader.config(data)
+      end
+    end
+
+    assert_equal rules.length, counts[:condition]
+    assert_equal rules.length, counts[:params]
+  end
 end
