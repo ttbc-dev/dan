@@ -38,7 +38,8 @@ module Dan
             raise ArgumentError, "registrations must be Policy::CustomRule values"
           end
           validate_argv!(registration.argv)
-          index[[registration.id, registration.version]] = registration
+          frozen = freeze_registration(registration)
+          index[[frozen.id, frozen.version]] = frozen
         end
         @registrations = index.freeze
         @process = process
@@ -89,6 +90,26 @@ module Dan
 
       private
 
+      # The host holds only immutable registration data: the stored
+      # registration is a private frozen copy of every member the host
+      # reads, so mutating the caller's argv, env_allowlist, inputs, id,
+      # version or limits objects after construction can never change the
+      # spawned executable, the forwarded environment, the applied limits
+      # or the recorded digests. The caller's own objects are neither
+      # mutated nor frozen.
+      def freeze_registration(registration)
+        validate_names!(registration.env_allowlist, "env_allowlist")
+        validate_names!(registration.inputs, "inputs")
+        Policy::CustomRule.new(
+          id: frozen_scalar(registration.id),
+          version: frozen_scalar(registration.version),
+          argv: frozen_array(registration.argv),
+          env_allowlist: frozen_array(registration.env_allowlist),
+          inputs: frozen_array(registration.inputs),
+          limits: frozen_limits(registration.limits)
+        ).freeze
+      end
+
       def validate_argv!(argv)
         unless argv.is_a?(Array) && !argv.empty? && argv.all? { |part| part.is_a?(String) }
           raise ArgumentError, "registration argv must be a non-empty Array of Strings"
@@ -96,6 +117,46 @@ module Dan
         return if argv[0].include?("/")
 
         raise ArgumentError, "registration argv[0] must be an explicit executable path"
+      end
+
+      # env_allowlist and inputs must be flat String arrays (variable and
+      # fact names, never values); flat members keep the private copies
+      # fully owned by the host — nested containers would share leaf
+      # objects with the caller.
+      def validate_names!(names, field)
+        return if names.is_a?(Array) && names.all? { |name| name.is_a?(String) }
+
+        raise ArgumentError, "registration " + field + " must be an Array of Strings"
+      end
+
+      # dup + freeze for scalar members: already-frozen values pass
+      # through; otherwise a private frozen copy is stored so the caller
+      # cannot mutate what the host read at construction.
+      def frozen_scalar(value)
+        return value if value.frozen?
+
+        value.dup.freeze
+      end
+
+      # Private deep-frozen copy of a flat String array member.
+      def frozen_array(values)
+        Domain.deep_freeze(values.map(&:dup))
+      end
+
+      # The stored limits are a private RuleLimits whose members are
+      # frozen scalars — a non-RuleLimits limits object would flow shared,
+      # mutable members into every observation and is rejected outright.
+      def frozen_limits(limits)
+        unless limits.is_a?(Policy::RuleLimits)
+          raise ArgumentError, "registration limits must be a Policy::RuleLimits"
+        end
+
+        Policy::RuleLimits.new(
+          max_request_bytes: frozen_scalar(limits.max_request_bytes),
+          max_response_bytes: frozen_scalar(limits.max_response_bytes),
+          max_wall_ms: frozen_scalar(limits.max_wall_ms),
+          max_stderr_bytes: frozen_scalar(limits.max_stderr_bytes)
+        ).freeze
       end
 
       def monotonic_now

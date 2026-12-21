@@ -38,6 +38,72 @@ class TestBootstrap < Minitest::Test
     PROCESS_ENV_PATTERNS.include?(pattern)
   end.freeze
 
+  # The carve-out stays narrow inside the adapter boundary: the injected
+  # process collaborator methods may only appear as `@process.<name>`
+  # calls on the exact `@process` ivar (the `@` lookbehind keeps
+  # `@@process` — including `@@` formed by whitespace removal in the
+  # normalized form — from smuggling the same substring; an identifier
+  # char directly before `@process` is not valid Ruby and only occurs in
+  # the whitespace-free normalized form, where it is benign). The
+  # explicit-argv pair form lives in spawn_child. Any other receiver — a
+  # bare call, a constant receiver, or an ivar aliased to Process/Kernel —
+  # could PATH-search, route through a shell, or bypass the collaborator.
+  ADAPTER_COLLABORATOR_ALLOWED =
+    /(?<!@)@process\.(?:spawn|kill|waitpid2|clock_gettime)/
+
+  # `ENV` may only appear as an allowlisted-name lookup: `ENV[name]`
+  # (optionally parenthesized) whose key is a bare identifier — never a
+  # literal and never a composed expression, so no literal or computed
+  # key can reach a variable outside the allowlist — or `ENV.key?(name)`
+  # with the same identifier rule. Every literal key form — quotes,
+  # %literals, symbols, `?c`, heredocs, backticks, regex — and every
+  # other access form (`to_h`, `each`, `clone`, `fetch`, …) stay
+  # forbidden.
+  ADAPTER_ENV_ALLOWED =
+    /ENV(?:\.key\?\(\s*[a-zA-Z_@$]|\[(?=\s*(?:[a-zA-Z_@$][\w@$]*|\(\s*[a-zA-Z_@$][\w@$]*\s*\))\s*\]))/
+
+  # Process and Kernel may never appear as call receivers inside the
+  # adapter boundary: constants (`Process::CLOCK_MONOTONIC`) stay
+  # allowed inline, but `Process.`/`Kernel.` receiver calls, method
+  # calls on namespaced constants (`Process::Sys.wait`), and bare
+  # collaborator method names (`kill`, `waitpid2`, `clock_gettime`,
+  # `spawn` — Kernel private methods are callable without a receiver)
+  # would bypass the injected collaborator. Assigning the module or any
+  # constant under it (`= Process`, `= ::Kernel`, `p = Process::Sys`,
+  # `x <<= Process`, `p = Object::Kernel`) is likewise forbidden — an
+  # aliased collaborator is a spoof, while the `process: Process`
+  # keyword default is an argument, not an assignment.
+  ADAPTER_PRIMITIVE_PATTERN =
+    /\b(?:spawn|kill|waitpid2|clock_gettime)\b|\bENV\b|\b(?:Process|Kernel)\.|\b(?:Process|Kernel)::\w+\.|(?:(?<![=<>!~])|(?<=<<)|(?<=>>))=\s*(?:::)?(?:[A-Z]\w*::)*(?:Process|Kernel)\b/
+
+  # `ENV[key] = value` writes the parent environment — the allowlist is a
+  # read contract, never a write one. Checked before the allowed lookup
+  # form is stripped; the non-greedy key crosses nested `]` (an injected
+  # `]` in the key expression cannot hide the write), compound
+  # assignments (`||=`, `&&=`, `+=`, `<<=`, `**=`, …) count as writes,
+  # and `==`, `=>`, `=~`, `<=`, `>=` are not assignments.
+  ADAPTER_ENV_WRITER =
+    /ENV\[[^\n]*?\]\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/
+
+  # Forbidden tokens left after the allowed contract forms are stripped.
+  # Runs the same scan forms as source_forbidden? — each logical line,
+  # the joined text and the normalized source — so a `#` inside a string
+  # literal, a line split or an inline comment cannot hide a forbidden
+  # `spawn`/`ENV`/`Process.`/`Kernel.` in any single representation.
+  def adapter_forbidden_residuals(text)
+    lines = scanned_lines(text)
+    (lines + [lines.join("\n"), normalized_source(text)]).flat_map do |form|
+      residual = form
+        .gsub(ADAPTER_COLLABORATOR_ALLOWED, "")
+        .gsub(ADAPTER_ENV_ALLOWED, "")
+      form.scan(ADAPTER_ENV_WRITER) + residual.scan(ADAPTER_PRIMITIVE_PATTERN)
+    end.uniq
+  end
+
+  def adapter_primitives_in_contract?(text)
+    adapter_forbidden_residuals(text).empty?
+  end
+
   # Constructs banned outside the CLI boundary (lib/dan/cli.rb): Core performs
   # no output and builds no display strings, so every implicit/explicit
   # object-to-string serialization path — console IO, interpolation, casts,
@@ -168,6 +234,104 @@ class TestBootstrap < Minitest::Test
       text = File.read(file)
       refute PROCESS_ENV_PATTERNS.any? { |p| scanned_lines(text).any? { |l| l.match?(p) } },
              "core file uses process/ENV primitives: #{file}"
+    end
+  end
+
+  # Inside the adapter boundary the spawn/ENV carve-out enforces the
+  # documented contract, not just the file location: spawn only through
+  # the injected @process collaborator, ENV only through
+  # allowlisted-name lookups, and no Process/Kernel receiver calls.
+  def test_adapter_primitives_stay_in_contract
+    adapter_files.each do |file|
+      residuals = adapter_forbidden_residuals(File.read(file))
+      assert_empty residuals,
+                 "adapter file uses off-contract process/ENV primitives: #{file}: #{residuals.inspect}"
+    end
+  end
+
+  def test_adapter_guards_catch_evasion_forms
+    bad = [
+      "Process.spawn(env, 'ls')",
+      "Kernel.spawn('id')",
+      "spawn('ls')",
+      "spawn 'ls'",
+      "obj.spawn('ls')",
+      "@shortcut = Process\n@shortcut.spawn(env, cmd)",
+      "@other.spawn(env, cmd)",
+      "Process.kill('TERM', pid)",
+      "Kernel.system('ls')",
+      "Process.\nspawn('ls')",
+      "spawn( # note\n  'ls'\n)",
+      "banner = \"v1# \"; Process.spawn(env, \"ls\")",
+      "ENV['GH_TOKEN']",
+      'ENV["GH_TOKEN"]',
+      "ENV[%(GH_TOKEN)]",
+      "ENV[:gh_token]",
+      "ENV[?x]",
+      "ENV[<<~KEY]\nGH_TOKEN\nKEY",
+      "ENV[0]",
+      "ENV.fetch('X')",
+      "ENV.to_h",
+      "ENV.each { |k, v| }",
+      "ENV.clone",
+      "ENV\n['GH_TOKEN']",
+      "ENV[ # note\n  'GH_TOKEN'\n]",
+      "tag = \"k# \"; ENV[\"GH_TOKEN\"]",
+      "ENV[name] = \"injected\"",
+      "ENV[name]=\"injected\"",
+      "ENV[name] ||= \"injected\"",
+      "ENV[name] += \"injected\"",
+      "ENV[a[0]] = \"injected\"",
+      'ENV[name + "]"] = "injected"',
+      "ENV[`KEY`]",
+      "ENV[/pat/]",
+      "ENV[(\"GH_TOKEN\")]",
+      "ENV[name + \"_TOKEN\"]",
+      "ENV[name.upcase]",
+      "ENV[(name + \"lit\")]",
+      "ENV[a[0]]",
+      "ENV.key?(\"GH_TOKEN\")",
+      "ENV[name] <<= \"injected\"",
+      "@process = Process",
+      "helper = Kernel",
+      "p = ::Process",
+      "p = ::Kernel",
+      "x <<= ::Process",
+      "x = Object::Process",
+      "p = Process::Sys",
+      "x = ::Kernel::Foo",
+      "clock = Process::CLOCK_MONOTONIC",
+      "@@process.spawn(env, cmd)",
+      "Process::Sys.wait(pid)",
+      "Process::UID.eid",
+      "kill(\"TERM\", pid)",
+      "waitpid2(pid)",
+      "clock_gettime(Process::CLOCK_MONOTONIC)"
+    ]
+    bad.each do |src|
+      refute adapter_primitives_in_contract?(src),
+             "adapter evasion not caught: #{src.inspect}"
+    end
+
+    good = [
+      "@process.spawn(env, [prog, prog], *args)",
+      "@process.spawn(\n  env,\n  [prog, prog], *args\n)",
+      "@process.clock_gettime(Process::CLOCK_MONOTONIC)",
+      "@process.waitpid2(pid, Process::WNOHANG)",
+      "ENV[name]",
+      "ENV.key?(name)",
+      "environment[name] = ENV[name]",
+      "ENV[(name)]",
+      "ENV[ name ]",
+      "ENV[name] == \"expected\"",
+      "ENV[name] <= limit",
+      "ENV[name] === pattern",
+      "@process.kill(\"TERM\", -pid)",
+      "pid = spawn_child(argv, environment, r, w, e)"
+    ]
+    good.each do |src|
+      assert adapter_primitives_in_contract?(src),
+             "in-contract form wrongly flagged: #{src.inspect}"
     end
   end
 

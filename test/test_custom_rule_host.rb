@@ -311,6 +311,84 @@ class TestCustomRuleHost < Minitest::Test
     assert_equal [ruby, script("echo_rule.rb")], reg.argv
   end
 
+  # INV-010: the host stores private frozen copies of the registration
+  # data it reads; mutating the caller's argv, env_allowlist, inputs, id,
+  # version or limits objects after construction cannot change the
+  # spawned executable, the forwarded environment, the applied limits or
+  # the recorded digests.
+  def test_registration_data_is_snapshotted_immutable
+    id = +"custom/echo"
+    argv = [ruby, script("echo_rule.rb")]
+    allowlist = ["RULES_HOME"]
+    inputs = ["labels"]
+    reg = Dan::Policy::CustomRule.new(
+      id: id, version: 1, argv: argv,
+      env_allowlist: allowlist, inputs: inputs, limits: limits
+    )
+    original_argv = argv.dup
+    request = build_request(reg, entry, facts: { "labels" => ["x"] })
+    host_instance = host([reg])
+
+    argv[0] = "/nonexistent/swapped-executable"
+    argv << "--injected"
+    allowlist << "GH_TOKEN"
+    inputs.clear
+    id.replace("custom/tampered")
+
+    result = host_instance.observe(request)
+    refute_nil result.response
+    assert_equal "custom/echo", result.external["executable"]["id"]
+    assert_equal Dan::Schema::CanonicalJson.digest("dan.rule-argv/v1:", original_argv),
+                 result.external["argv_digest"]
+    assert_empty result.external["observation"]["env_denied"]
+    refute argv.frozen?
+    refute allowlist.frozen?
+    refute inputs.frozen?
+    refute id.frozen?
+  end
+
+  # A mutable version member is snapshotted too: mutating the caller's
+  # string cannot corrupt the lookup key or the reported version.
+  def test_registration_version_is_snapshotted
+    version = +"7"
+    reg = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: version,
+      argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: [], inputs: [], limits: limits
+    )
+    host_instance = host([reg])
+    request = {
+      "schema" => "dan.rule/v1", "message" => "request", "request_id" => "x",
+      "rule" => { "id" => "custom/echo", "version" => "7" },
+      "issue" => {}, "facts" => {}, "config" => {}
+    }
+
+    version.replace("9")
+
+    result = host_instance.observe(request)
+    refute_nil result.response
+    assert_equal "7", result.external["executable"]["version"]
+    refute version.frozen?
+  end
+
+  # The stored limits are a private frozen copy too: the host never
+  # retains the caller's RuleLimits object, and the caller's object is
+  # left untouched.
+  def test_registration_limits_are_snapshotted
+    caller_limits = limits(max_wall_ms: 1234)
+    reg = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1,
+      argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: [], inputs: [], limits: caller_limits
+    )
+    host_instance = host([reg])
+    stored = host_instance.instance_variable_get(:@registrations).values.first.limits
+
+    refute_same caller_limits, stored
+    assert stored.frozen?
+    assert_equal 1234, stored.max_wall_ms
+  end
+
   # FIND-003: an unexpected exception escaping the exchange still kills
   # and reaps the child process group (defense in depth).
   def test_unexpected_exception_still_cleans_up_child
@@ -361,6 +439,21 @@ class TestCustomRuleHost < Minitest::Test
       env_allowlist: [], inputs: [], limits: limits
     )
     assert_raises(ArgumentError) { host([empty]) }
+    nested_allowlist = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: [["RULES_HOME"]], inputs: [], limits: limits
+    )
+    assert_raises(ArgumentError) { host([nested_allowlist]) }
+    symbol_inputs = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: [], inputs: [:labels], limits: limits
+    )
+    assert_raises(ArgumentError) { host([symbol_inputs]) }
+    nil_inputs = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: [], inputs: nil, limits: limits
+    )
+    assert_raises(ArgumentError) { host([nil_inputs]) }
   end
 
   # A process collaborator that raises on the first waitpid2 call (before
