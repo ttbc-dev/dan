@@ -50,8 +50,10 @@ module Dan
     )
 
     # One ordered priority rule: the first rule whose condition matches
-    # assigns the tier.
-    PriorityRule = Data.define(:when)
+    # assigns the tier. mandatory marks the predicate as required for a
+    # reliable order: an UNKNOWN evaluation then fails the invocation
+    # top-level instead of falling back to the default tier.
+    PriorityRule = Data.define(:when, :mandatory)
 
     # Within-tier stable sort; scoped identity ascending is always the
     # final tiebreaker after it.

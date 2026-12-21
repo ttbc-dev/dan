@@ -151,7 +151,7 @@ module Dan
         return entry if entry.is_a?(PriorityPolicy)
 
         rules = (entry["rules"] || []).map do |r|
-          PriorityRule.new(when: r["when"])
+          PriorityRule.new(when: r["when"], mandatory: r["mandatory"] == true)
         end.freeze
         order = entry["order_by"]
         order_by = order && OrderBy.new(
