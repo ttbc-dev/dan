@@ -181,4 +181,23 @@ class TestPolicyLoader < Minitest::Test
     error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
     assert error.violations.any? { |v| v.code == "violates pattern" }
   end
+
+  def test_priority_rule_mandatory_defaults_false_and_decodes_true
+    config = Dan::Policy::Loader.config(fixture("valid-full.json"))
+    assert_equal [false, false], config.selection_profiles.fetch("milestone")
+      .priority.rules.map(&:mandatory)
+
+    data = fixture("valid-full.json")
+    data["selection_profiles"]["milestone"]["priority"]["rules"][0]["mandatory"] = true
+    config = Dan::Policy::Loader.config(data)
+    assert_equal [true, false], config.selection_profiles.fetch("milestone")
+      .priority.rules.map(&:mandatory)
+  end
+
+  def test_priority_rule_mandatory_must_be_boolean
+    data = fixture("valid-full.json")
+    data["selection_profiles"]["milestone"]["priority"]["rules"][0]["mandatory"] = "yes"
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
+    assert error.violations.any? { |v| v.path.join("/").include?("priority") }
+  end
 end

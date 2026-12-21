@@ -261,7 +261,12 @@
       "additionalProperties": false,
       "required": ["when"],
       "properties": {
-        "when": { "$ref": "#/$defs/condition" }
+        "when": { "$ref": "#/$defs/condition" },
+        "mandatory": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, an UNKNOWN evaluation of this rule's predicate fails the selection invocation top-level (the order is not reliable). A non-mandatory UNKNOWN predicate never matches and yields the default tier with a diagnostic. Absent means false."
+        }
       }
     },
     "priority": {
@@ -272,7 +277,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/priorityRule" },
           "maxItems": 64,
-          "description": "Ordered first-match rules; the first matching rule assigns the tier, unmatched candidates fall to the final default tier."
+          "description": "Ordered first-match rules; the first matching rule assigns the tier, unmatched candidates fall to the final default tier. An UNKNOWN predicate never matches: unless the rule is mandatory, the candidate takes the default tier with a predicate_unknown diagnostic (record-compatible: no rule_index)."
         },
         "order_by": {
           "type": "object",
@@ -282,7 +287,7 @@
             "field": { "enum": ["created_at", "identity"] },
             "direction": { "enum": ["asc", "desc"] }
           },
-          "description": "Within-tier stable sort; scoped identity ascending is always the final tiebreaker."
+          "description": "Within-tier stable sort; scoped identity ascending is always the final tiebreaker. Absent order_by defaults to created_at ascending. A missing or malformed created_at among ranked candidates fails the selection invocation — never an identity fallback."
         }
       }
     },
