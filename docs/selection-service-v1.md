@@ -129,6 +129,11 @@ sets. The snapshot document's own array order is semantic bytes bound by
 - checks the retained record's component shapes — bindings and the deep
   fields replay dereferences — before use; malformed retained data
   raises `Schema::Error`, never `NoMethodError`/`TypeError`;
+- decodes the retained snapshot payload through the same loader
+  contract a live snapshot satisfies (`dan.snapshot/v1` plus
+  scoped-identity uniqueness, observed-edge endpoints and coverage
+  agreement) and replays on the decoded values — a payload that merely
+  projects a valid document fails closed;
 - verifies the retained record's own integrity before recomputing: the
   stored digest must bind the record's semantic content
   (`record.compute_digest == record.digest`), otherwise
@@ -142,8 +147,13 @@ sets. The snapshot document's own array order is semantic bytes bound by
 - validates and reconstructs the effective policy from the retained document
   with the same contracts as a live run: the config through `dan.config/v1`,
   the filter against the condition schema, the priority against the priority
-  schema, and the origins against the frozen origin vocabulary (a malformed
-  retained effective policy raises `Schema::Error`);
+  schema, and the origins against the frozen origin vocabulary plus the
+  resolution contract — an `invocation` origin carries a non-null field, a
+  `profile` origin carries the named profile's own field, a `default`
+  origin carries none and the named profile carries no such field, and
+  `repository_policy` is never an origin for
+  filter/priority (a malformed retained effective policy raises
+  `Schema::Error`);
 - validates `facts_by_issue` exactly like `run` (IssueIdentity keys and Hash
   values; an invalid map raises `ArgumentError`, never a silent drift);
 - reuses **retained external-rule results** through an internal replay host

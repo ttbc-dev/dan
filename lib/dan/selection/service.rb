@@ -2,6 +2,7 @@
 
 require_relative "../domain/freeze"
 require_relative "../domain/identity"
+require_relative "../domain/loader"
 require_relative "../domain/results"
 require_relative "../domain/snapshot"
 require_relative "../eligibility"
@@ -123,13 +124,15 @@ module Dan
           raise ArgumentError, "replay requires the retained snapshot payload"
         end
         # The retained payload is caller-controlled like every other
-        # retained field: re-validate its wire form before any stage
-        # dereferences it, so a hand-built Snapshot whose fields do not
-        # satisfy dan.snapshot/v1 fails closed instead of crashing inside
-        # an evaluator or sort key. copy_data bounds expansion first —
-        # the schema validator does not memoize shared references, so a
-        # shared-reference payload DAG would otherwise amplify traversal
-        # exponentially.
+        # retained field: copy_data bounds expansion first — the
+        # downstream traversals do not memoize shared references, so a
+        # shared-reference payload DAG would otherwise amplify
+        # exponentially — then it is decoded through the same loader a
+        # live snapshot passes. The wire form must satisfy the element
+        # shapes, scoped-identity uniqueness, observed-edge endpoints
+        # and coverage agreement the loader enforces, and execute runs
+        # on the loaded domain values — never on a hand-assembled
+        # object that merely projects a valid dan.snapshot/v1 document.
         snapshot_doc = copy_data(
           begin
             snapshot.to_h
@@ -137,8 +140,14 @@ module Dan
             malformed_record!
           end
         )
-        malformed_record! unless
-          Schema.check_ref("dan.snapshot/v1", snapshot_doc).empty?
+        snapshot =
+          begin
+            Domain::Loader.snapshot(snapshot_doc)
+          rescue Schema::Error
+            raise
+          rescue StandardError
+            malformed_record!
+          end
 
         effective_doc = record.policy.effective
         malformed_effective_policy! unless effective_doc.is_a?(Hash)
@@ -476,6 +485,15 @@ module Dan
           )
         end
         profile = frozen_string(profile)
+        # The recorded field origins must be ones Policy::Resolver can
+        # emit for the retained values: filter and priority resolve
+        # from the invocation, the named profile or the default —
+        # never repository_policy — and a profile origin carries the
+        # named profile's own field. A redigested record whose origins
+        # no live run could have produced fails closed.
+        profile_entry = profile.nil? ? nil : config.selection_profiles[profile]
+        check_retained_origin!("filter", origins["filter"], filter, profile_entry&.filter)
+        check_retained_origin!("priority", origins["priority"], priority, profile_entry&.priority)
         Policy::EffectivePolicy.new(
           repository_policy: config.repository_policy,
           profile: profile,
@@ -490,6 +508,33 @@ module Dan
 
       def valid_origin?(value)
         ["repository_policy", "profile", "invocation", "default"].include?(value)
+      end
+
+      # One retained field origin checked against the retained value
+      # and the named profile's own field — the consistency a live
+      # Policy::Resolver.resolve guarantees: an invocation field is
+      # non-null, a profile field equals the profile's, a default is
+      # null and the named profile carries no such field (a profile
+      # that has one resolves :profile, never :default), and
+      # repository_policy is never an origin for filter or priority
+      # (only the resolved repository policy carries it).
+      def check_retained_origin!(field, origin, value, profile_value)
+        consistent =
+          case origin
+          when "invocation" then !value.nil?
+          when "profile" then !profile_value.nil? && value == profile_value
+          when "default" then value.nil? && profile_value.nil?
+          else false
+          end
+        return if consistent
+
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: ["policy", "effective", "origins", field],
+            code: "origin does not match the retained value",
+            detail: origin
+          )
+        )
       end
 
       # The retained priority document must itself satisfy

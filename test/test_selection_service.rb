@@ -1454,6 +1454,112 @@ class TestSelectionService < Minitest::Test
     assert_raises(Dan::Schema::Error) { service.replay(cyclic_record) }
   end
 
+  # The retained snapshot payload is decoded through the same loader a
+  # live snapshot passes — element shapes, scoped-identity uniqueness,
+  # observed-edge endpoints and coverage agreement — and replay runs on
+  # the loaded domain values. A hand-built Snapshot that merely
+  # projects a valid wire document can no longer crash stage
+  # evaluation, and a payload no loader could emit fails closed.
+  def test_replay_decodes_snapshot_payload_through_loader
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+    binding = record.snapshot
+
+    # A hybrid payload whose issues are plain schema-valid hashes
+    # projects the same wire document the loader accepts; replay runs
+    # on the decoded values and still verifies the same digest.
+    hybrid = backlog_snapshot.with(
+      issues: backlog_snapshot.issues.map(&:to_h)
+    )
+    replayed = service.replay(record.with(snapshot: binding.with(payload: hybrid)))
+    assert_nil replayed.failure
+    assert_equal record.digest, replayed.record.digest
+
+    # Payloads no loader could emit fail closed with Schema::Error,
+    # never NoMethodError.
+    duplicate = backlog_snapshot.with(
+      issues: backlog_snapshot.issues + [backlog_snapshot.issues.first]
+    )
+    assert_raises(Dan::Schema::Error) do
+      service.replay(record.with(snapshot: binding.with(payload: duplicate)))
+    end
+
+    contradictory = backlog_snapshot.with(complete: false)
+    assert_raises(Dan::Schema::Error) do
+      service.replay(record.with(snapshot: binding.with(payload: contradictory)))
+    end
+
+    ghost_edge = backlog_snapshot.with(
+      dependencies: backlog_snapshot.dependencies + [
+        Dan::Domain::DependencyEdge.new(
+          source: backlog_snapshot.issues.first.identity,
+          target: identity(REPO_A, "I_ghost"),
+          target_ref: nil, origin: "github_native"
+        )
+      ]
+    )
+    assert_raises(Dan::Schema::Error) do
+      service.replay(record.with(snapshot: binding.with(payload: ghost_edge)))
+    end
+  end
+
+  # The retained field origins must be ones Policy::Resolver can emit
+  # for the retained values: filter and priority resolve from the
+  # invocation, the named profile or the default — never
+  # repository_policy — and a profile origin carries the named
+  # profile's own field. A redigested record whose origins no live run
+  # could have produced fails closed.
+  def test_replay_rejects_inconsistent_policy_origins
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+
+    bad_origin = tampered_record(record) do |doc|
+      doc["origins"]["filter"] = "repository_policy"
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(bad_origin) }
+
+    default_with_value = tampered_record(record) do |doc|
+      doc["origins"]["filter"] = "default"
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(default_with_value) }
+
+    # A profile that carries the field resolves :profile, never
+    # :default: claiming default + null under a profile that has a
+    # priority is a combination no live run can emit.
+    default_under_profile = tampered_record(record) do |doc|
+      doc["priority"] = nil
+      doc["origins"]["priority"] = "default"
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(default_under_profile) }
+
+    invocation_null = tampered_record(record) do |doc|
+      doc["origins"]["filter"] = "invocation"
+      doc["filter"] = nil
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(invocation_null) }
+
+    mismatched_profile = tampered_record(record) do |doc|
+      doc["filter"] = { "all" => [] }
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(mismatched_profile) }
+
+    mismatched_priority = tampered_record(record) do |doc|
+      doc["priority"] = nil
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(mismatched_priority) }
+
+    nil_profile = tampered_record(record) do |doc|
+      doc["profile"] = nil
+    end
+    assert_raises(Dan::Schema::Error) { service.replay(nil_profile) }
+  end
+
   # Retained content that cannot be canonicalized is malformed data: a
   # cyclic or over-deep semantic document reaches the digest emit's
   # bounded traversal and fails closed with Schema::Error instead of
@@ -1609,7 +1715,13 @@ class TestSelectionService < Minitest::Test
     )
     doc = JSON.parse(JSON.generate(result.record.policy.effective))
     doc["filter"] = { "all" => [] }
-    crafted = redigest(result.record.with(policy: result.record.policy.with(effective: doc)))
+    doc["origins"]["filter"] = "invocation"
+    policy = result.record.policy.with(
+      effective: doc,
+      digest: Dan::Schema::CanonicalJson.digest("dan.effective-policy/v1:", doc),
+      origins: result.record.policy.origins.with(filter: :invocation)
+    )
+    crafted = redigest(result.record.with(policy: policy))
     service.replay(crafted)
     refute doc["filter"].frozen?
     refute doc["profile"].frozen?
