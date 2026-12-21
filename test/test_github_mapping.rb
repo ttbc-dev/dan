@@ -276,6 +276,32 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "open", foreign["state"]
   end
 
+  # INV-019: a caller-supplied in_flight that is not an inFlight-shaped
+  # fact list fails closed instead of reaching a successful snapshot
+  # verbatim (the dan.snapshot/v1 in_flight bound is 32 facts).
+  def test_malformed_in_flight_argument_fails_closed
+    fact = { "kind" => "pull_request", "ref" => "PR_x", "state" => "open" }
+    bad = {
+      "non-Array" => "facts",
+      "non-Hash element" => ["x"],
+      "missing key" => [{ "kind" => "pull_request", "ref" => "PR_x" }],
+      "extra key" => [fact.merge("extra" => 1)],
+      "invalid kind" => [fact.merge("kind" => 1)],
+      "mixed key types" => [{ :kind => "pull_request", "ref" => "PR_x", "state" => nil }],
+      "invalid ref" => [fact.merge("ref" => nil)],
+      "invalid state" => [fact.merge("state" => 42)],
+      "above bound" => Array.new(33) { fact },
+    }
+    bad.each do |label, in_flight|
+      result = Mapping.issue_facts(fixture("rest-issue"), repository: REPO_DAN, in_flight: in_flight)
+      refute result.ok?, "#{label}: malformed in_flight unexpectedly accepted"
+      assert_equal "invalid_request", result.failure_code, label
+    end
+    assert_equal "in_flight_above_bound",
+                 Mapping.issue_facts(fixture("rest-issue"), repository: REPO_DAN,
+                                     in_flight: bad["above bound"]).detail
+  end
+
   # INV-003 (bound): more than the snapshot maxItems (32) of distinct PR
   # associations fails closed instead of emitting a schema-invalid array.
   def test_in_flight_facts_enforces_snapshot_bound
@@ -698,7 +724,9 @@ class TestGitHubMapping < Minitest::Test
   # or personal identifiers; every repository owner is either a recorded
   # allowlisted project/public org or the external-owner placeholder.
   def test_fixtures_are_sanitized
-    forbidden = [/ghp_/, /github_pat_/, /gho_/, /Authorization:/i, /Bearer\s/i, /token=/i, /avatar_url/, /@users\.noreply/]
+    forbidden = [/ghp_/, /github_pat_/, /gho_/, /Authorization:/i, /Bearer\s/i, /token=/i,
+                 /avatar_url/, /@users\.noreply/,
+                 %r{[?&](?:[a-z0-9_-]+[-_])?(signature|sig|sign|hmac)=(?!redacted\b)[^&\s"'\\]+}i]
     allowed_owners = %w[ttbc-dev cli external-owner]
     owners = []
     Dir[File.join(FIXTURES, "*.json")].each do |path|

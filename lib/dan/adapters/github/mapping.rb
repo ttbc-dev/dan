@@ -111,6 +111,23 @@ module Dan
             return failure(FAILURE_SOURCE, "missing_identity")
           end
 
+          # Caller-supplied in_flight must already be an inFlight-shaped
+          # fact list (nil when unobserved); a malformed argument is a
+          # caller-contract violation, not wire evidence, and fails
+          # closed before it can reach a successful snapshot verbatim.
+          unless in_flight.nil?
+            return failure(FAILURE_INVALID, "in_flight_invalid") unless in_flight.is_a?(Array)
+            return failure(FAILURE_INVALID, "in_flight_above_bound") if in_flight.size > IN_FLIGHT_MAX
+
+            in_flight.each do |fact|
+              valid = fact.is_a?(Hash) && fact.size == 3 &&
+                      fact.key?("kind") && fact.key?("ref") && fact.key?("state") &&
+                      valid_id?(fact["kind"]) && valid_id?(fact["ref"]) &&
+                      (fact["state"].nil? || valid_id?(fact["state"]))
+              return failure(FAILURE_INVALID, "in_flight_invalid") unless valid
+            end
+          end
+
           title = payload.key?("title") ? payload["title"] : nil
           unless title.nil? || (title.is_a?(String) && title.length <= TITLE_MAX_CHARS && !TEXT_CONTROL.match?(title))
             return failure(FAILURE_SOURCE, "title_unrepresentable")

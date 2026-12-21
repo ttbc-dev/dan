@@ -84,7 +84,7 @@ class TestAvailability < Minitest::Test
   end
 
   # INV-005: the availability result equals the frozen record verification
-  # fold (Selection::Record.availability_aggregate) for every fixture case.
+  # fold (Dan::Selection.availability_aggregate) for every fixture case.
   # The excluded flag comes from the same exclusion_match helper the
   # pipeline uses, so matching semantics have one source of truth.
   def test_record_fold_parity

@@ -85,11 +85,35 @@ def external_owners_in(doc):
     return found
 
 
+# Credential-shaped URL query parameters retained inside captured text
+# (e.g. third-party signed tracking links in issue/PR bodies) keep only
+# the parameter name. The optional dashed prefix covers names like
+# x-amz-signature. Real GitHub credentials are banned outright by
+# test_fixtures_are_sanitized rather than redacted.
+CREDENTIAL_PARAM = re.compile(
+    r"([?&](?:[A-Za-z0-9_-]+[-_])?(?:signature|sig|sign|hmac)=)[^&\"'\\\s]+",
+    flags=re.IGNORECASE,
+)
+
+
+def scrub_credential_params(node):
+    # Redact on raw string values (before serialization) so the value
+    # pattern cannot swallow a JSON-escaped closing quote.
+    if isinstance(node, str):
+        return CREDENTIAL_PARAM.sub(r"\1redacted", node)
+    if isinstance(node, list):
+        return [scrub_credential_params(v) for v in node]
+    if isinstance(node, dict):
+        return {k: scrub_credential_params(v) for k, v in node.items()}
+    return node
+
+
 def sanitize_owners(doc, owners):
     # Replace only the owner segment of the locator shapes detected above
     # (nameWithOwner values, repos/<o>/<r> and github.com/<o>/<r> URLs). A
     # bare `owner/` substring elsewhere — e.g. the repo segment of a URL
     # like github.com/ruby/ruby — is ordinary content and stays recorded.
+    doc = scrub_credential_params(doc)
     text = json.dumps(doc)
     for owner in sorted(owners):
         escaped = re.escape(owner)

@@ -43,7 +43,7 @@ raw observed String (`"open"`, `"draft"`, `"closed"`, `"merged"`, or
 of truth for exclusion matching: it returns `Match(by_identity, by_number)`
 with `excluded?` = either match. The selection pipeline (issue #12) uses
 this same helper to compute the `excluded` flag it passes to the frozen
-`Selection::Record.availability_aggregate` fold, so record verification and
+`Dan::Selection.availability_aggregate` fold, so record verification and
 availability evaluation cannot diverge on matching semantics.
 
 ## Caller exclusions
@@ -117,7 +117,7 @@ in_flight_coverage_incomplete
 issue_state_unobserved
 ```
 
-The result equals the frozen `Selection::Record.availability_aggregate` fold
+The result equals the frozen `Dan::Selection.availability_aggregate` fold
 for the same inputs under the frozen `[:open]` policy — the only policy a
 schema-valid `dan.config/v1` can produce (record emission is issue #12).
 The record fold does not read `policy.selectable_states`; a hand-built
