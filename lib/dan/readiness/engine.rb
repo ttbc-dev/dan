@@ -229,9 +229,24 @@ module Dan
           budget -= size
           payload_facts[name] = copy_value(facts[name])
         end
+        # Config and the issue projection go through the same
+        # measure-then-copy gate as the declared inputs: the declared
+        # bound limits the total copy cost of building the request, not
+        # only the facts. An over-limit component is rejected before it
+        # is duplicated; an over-deep or unserializable one is malformed.
+        size = Schema::CanonicalJson.bounded_size(entry.params, budget, Schema::Validator::MAX_DEPTH)
+        return nil if size == :too_deep
+        return :too_large if size > budget
+
+        budget -= size
         config = copy_value(entry.params)
         rule = { "id" => entry.type, "version" => entry.version }
-        issue_projection = copy_value(issue.to_h)
+        projection = issue.to_h
+        size = Schema::CanonicalJson.bounded_size(projection, budget, Schema::Validator::MAX_DEPTH)
+        return nil if size == :too_deep
+        return :too_large if size > budget
+
+        issue_projection = copy_value(projection)
         request = {
           "schema" => "dan.rule/v1",
           "message" => "request",

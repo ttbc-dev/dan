@@ -1181,6 +1181,68 @@ class TestReadinessEngine < Minitest::Test
     assert_empty host.requests
   end
 
+  def test_over_limit_request_never_copies_unchecked_components
+    # max_request_bytes is a bound on the work spent building the
+    # request, not only on the emitted bytes: every component (declared
+    # facts, rule config, the issue projection) is measured against the
+    # remaining budget by early-abort bounded_size before copy_value
+    # runs, so an over-limit request never duplicates the caller's data.
+    body = "x" * 100_000
+    body.singleton_class.prepend(
+      Module.new do
+        def dup
+          @dup_calls = (@dup_calls || 0) + 1
+          super
+        end
+      end
+    )
+    target = issue(body: body)
+    rule = entry(type: "custom/design-approved", version: 1, params: {})
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [custom_rule(max_request_bytes: 4096)],
+      facts: { "approvals" => ["a"] }, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "request_too_large", assessment.rules.first.reason_code
+    assert_empty host.requests
+    assert_nil body.instance_variable_get(:@dup_calls)
+
+    # Inside the declared bound the projection is copied and the rule
+    # runs normally.
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [custom_rule(max_request_bytes: 1 << 20)],
+      facts: { "approvals" => ["a"] }, rule_host: host
+    )
+    assert_equal :ready, assessment.outcome
+    assert_equal 1, body.instance_variable_get(:@dup_calls)
+  end
+
+  def test_over_limit_request_rejects_config_before_projection_copy
+    # The config branch of the same measure-then-copy gate: validated
+    # params that alone exceed the remaining budget reject the request
+    # before the issue projection is even materialized.
+    base = issue
+    to_h_calls = 0
+    spy_class = Class.new(Dan::Domain::Issue)
+    spy_class.define_method(:to_h) { to_h_calls += 1; super() }
+    target = spy_class.new(**base.members.to_h { |m| [m, base.public_send(m)] })
+    rule = entry(type: "custom/design-approved", version: 1, params: { "blob" => "x" * 100 })
+    host = StubHost.new { |req| Observation.new(response: response_for(req), external: nil) }
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]),
+      custom_rules: [custom_rule(max_request_bytes: 64)],
+      facts: { "approvals" => ["a"] }, rule_host: host
+    )
+    assert_equal :unknown, assessment.outcome
+    assert_equal "request_too_large", assessment.rules.first.reason_code
+    assert_empty host.requests
+    assert_equal 0, to_h_calls
+  end
+
   def test_missing_input_evidence_fits_the_evidence_bound
     target = issue
     long_names = Array.new(10) { |i| "n#{i}-" + "x" * 500 }

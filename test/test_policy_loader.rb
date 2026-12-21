@@ -172,6 +172,57 @@ class TestPolicyLoader < Minitest::Test
     assert_includes error.violations.map(&:code), "rule params exceed the recorded config bound"
   end
 
+  def test_rule_when_must_fit_the_engine_condition_bound
+    # The condition AST has no byte bound in the config schema; the
+    # engine bounds it at CONDITION_MAX_BYTES. A `when` past that bound
+    # would load yet deterministically evaluate to
+    # UNKNOWN/malformed_rule_config on every issue — an invalid
+    # configuration, rejected at load like the params bound.
+    leaf = { "label" => "x" * 100 }
+    inner = { "all" => [leaf] * 32 }
+    over = { "all" => [inner] * 5 }
+    over_size = Dan::Schema::CanonicalJson.bounded_size(over, 1 << 20, Dan::Schema::Validator::MAX_DEPTH)
+    assert_operator over_size, :>, Dan::Readiness::Engine::CONDITION_MAX_BYTES
+
+    data = fixture("valid-minimal.json")
+    data["repository_policy"]["readiness"] = {
+      "rules" => [
+        {
+          "type" => "builtin/required_section",
+          "version" => 1,
+          "params" => { "section" => "Objective" },
+          "when" => over
+        }
+      ],
+      "allow_empty" => false
+    }
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::Loader.config(data) }
+    assert_includes error.violations.map(&:code), "rule when exceeds the engine condition bound"
+    violation = error.violations.find { |v| v.code == "rule when exceeds the engine condition bound" }
+    assert_equal ["repository_policy", "readiness", "rules", 0, "when"], violation.path
+
+    # At or under the engine bound the same rule loads. (Loader.config
+    # deep-freezes its input, so the accepted case needs a fresh
+    # document.)
+    under = { "all" => [inner] * 4 }
+    under_size = Dan::Schema::CanonicalJson.bounded_size(under, 1 << 20, Dan::Schema::Validator::MAX_DEPTH)
+    assert_operator under_size, :<=, Dan::Readiness::Engine::CONDITION_MAX_BYTES
+    data = fixture("valid-minimal.json")
+    data["repository_policy"]["readiness"] = {
+      "rules" => [
+        {
+          "type" => "builtin/required_section",
+          "version" => 1,
+          "params" => { "section" => "Objective" },
+          "when" => under
+        }
+      ],
+      "allow_empty" => false
+    }
+    config = Dan::Policy::Loader.config(data)
+    assert_equal under, config.repository_policy.readiness.rules.first.when
+  end
+
   def test_rule_with_unknown_param_rejected
     data = fixture("valid-minimal.json")
     data["repository_policy"]["readiness"] = {

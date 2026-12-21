@@ -184,8 +184,35 @@ module Dan
               )
             end
           end
+          check_condition!(rule, path)
           check_recorded_params!(rule, path)
         end
+      end
+
+      # The condition AST has no byte bound of its own in the config
+      # schema; the engine bounds it at CONDITION_MAX_BYTES. A `when`
+      # past that bound is a schema-valid document that deterministically
+      # evaluates to UNKNOWN/malformed_rule_config on every issue — an
+      # invalid configuration, rejected here like the params bound. The
+      # engine keeps the same check for injected policies that never
+      # pass through this loader.
+      def check_condition!(rule, path)
+        return if rule.when.nil?
+
+        size = Schema::CanonicalJson.bounded_size(
+          rule.when,
+          Dan::Readiness::Engine::CONDITION_MAX_BYTES,
+          Schema::Validator::MAX_DEPTH
+        )
+        return if size.is_a?(Integer) && size <= Dan::Readiness::Engine::CONDITION_MAX_BYTES
+
+        raise Schema::Error.new(
+          Schema::Violation.new(
+            path: path + ["when"],
+            code: "rule when exceeds the engine condition bound",
+            detail: size
+          )
+        )
       end
 
       # ruleEntry bounds params' size and property count only; the
