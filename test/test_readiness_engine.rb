@@ -504,6 +504,7 @@ class TestReadinessEngine < Minitest::Test
         ->(req) { Observation.new(response: response_for(req).merge("reason_code" => false), external: nil) },
         ->(req) { Observation.new(response: response_for(req).merge("evidence" => false), external: nil) },
         ->(_req) { Observation.new(response: cyclic, external: nil) },
+        ->(_req) { Observation.new(response: { :sym => 1 }, external: nil) },
         ->(_req) { { "schema" => "dan.rule/v1" } },
         ->(_req) { nil },
         ->(_req) { "not an observation" }
@@ -707,6 +708,71 @@ class TestReadinessEngine < Minitest::Test
     assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
     assert_equal :unknown, assessment.outcome
     assert_equal "malformed_rule_config", assessment.rules.first.reason_code
+
+    # A `when` condition that does not satisfy the condition schema is
+    # malformed config: it must be rejected before Condition.evaluate,
+    # not crash inside fold or silently match on a malformed leaf.
+    [
+      { "all" => nil },
+      { "all" => ["not a condition"] },
+      { "not" => "x" },
+      { "label" => "type:bug", "extra" => 1 }
+    ].each do |when_node|
+      bad = entry(type: "custom/design-approved", version: 1, params: { "a" => 1 }, when_condition: when_node)
+      assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+      assert_equal :unknown, assessment.outcome, "when #{when_node.inspect}"
+      assert_equal "malformed_rule_config", assessment.rules.first.reason_code, "when #{when_node.inspect}"
+    end
+
+    # Entry fields are validated against the frozen ruleEntry contract:
+    # a non-integer or out-of-range version (including Float equality
+    # against the registration check), a type outside the id pattern
+    # and params beyond the declared bounds are malformed config and
+    # can never leak into the recorded outcome.
+    [
+      entry(type: "custom/design-approved", version: +"1", params: { "a" => 1 }),
+      entry(type: "custom/design-approved", version: 1.0, params: { "a" => 1 }),
+      entry(type: "custom/design-approved", version: 0, params: { "a" => 1 }),
+      entry(type: "bogus", version: 1, params: { "a" => 1 }),
+      entry(type: "custom/design-approved", version: 1, params: (1..33).to_h { |i| ["k#{i}", i] }),
+      entry(type: "custom/design-approved", version: 1, params: { "blob" => "x" * 9000 })
+    ].each do |bad|
+      assessment = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad)
+      assert_equal :unknown, assessment.outcome, "entry #{bad.inspect}"
+      assert_equal "malformed_rule_config", assessment.rules.first.reason_code, "entry #{bad.inspect}"
+    end
+
+    # The malformed fallback still records a conforming ruleEvaluation:
+    # a type or version rejected by ruleEntry is only echoed back when
+    # it itself fits the record's id/version contract.
+    {
+      entry(type: "bad\n", version: 1, params: {}) => "unknown",
+      entry(type: "x" * 600, version: 1, params: {}) => "unknown",
+      entry(type: "bogus", version: 1, params: {}) => "bogus"
+    }.each do |bad, recorded_id|
+      outcome = evaluate.call(facts: { "approvals" => ["a"] }, rule_entry: bad).rules.first
+      assert_equal "malformed_rule_config", outcome.reason_code
+      assert_equal recorded_id, outcome.rule_id
+    end
+    [-1, 0, 2**33].each do |v|
+      outcome = evaluate.call(
+        facts: { "approvals" => ["a"] },
+        rule_entry: entry(type: "custom/design-approved", version: v, params: {})
+      ).rules.first
+      assert_equal "malformed_rule_config", outcome.reason_code
+      assert_equal 1, outcome.rule_version
+    end
+
+    # A fact near the system's data bound stays malformed even though
+    # it nests two levels deeper inside the assembled request: depth
+    # overflow is malformed, not a byte-limit rejection.
+    near = "x"
+    (Dan::Schema::Validator::MAX_DEPTH - 1).times { near = [near] }
+    sent = host.requests.length
+    assessment = evaluate.call(facts: { "approvals" => near })
+    assert_equal :unknown, assessment.outcome
+    assert_equal "malformed_rule_request", assessment.rules.first.reason_code
+    assert_equal sent, host.requests.length
 
     # The builtin path bounds injected facts before the evaluator runs:
     # a cyclic fact makes the evaluation UNKNOWN and the evaluator is
@@ -937,7 +1003,10 @@ class TestReadinessEngine < Minitest::Test
       entry(type: "custom/unregistered", version: 1, params: {}),
       entry(type: "custom/tight", version: 1, params: {}),
       entry(type: "custom/tight-response", version: 1, params: {}),
-      entry(type: "custom/design-approved", version: 1, params: cyclic_params)
+      entry(type: "custom/design-approved", version: 1, params: cyclic_params),
+      entry(type: "bad\n", version: 1, params: {}),
+      entry(type: "custom/design-approved", version: 0, params: {}),
+      entry(type: "custom/design-approved", version: +"1", params: {})
     ]
     hosts = {
       "none" => nil,
