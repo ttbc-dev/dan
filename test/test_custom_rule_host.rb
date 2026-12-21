@@ -422,13 +422,16 @@ class TestCustomRuleHost < Minitest::Test
     original = IO.method(:pipe)
     before = open_fd_count
     result = nil
-    IO.stub(:pipe, ->(*args, **kwargs) {
+    IO.define_singleton_method(:pipe) do |*args, **kwargs|
       calls += 1
       raise Errno::EMFILE, "injected pipe failure" if calls > 1
 
       original.call(*args, **kwargs)
-    }) do
+    end
+    begin
       result = host([reg]).observe(request)
+    ensure
+      IO.define_singleton_method(:pipe, original)
     end
 
     assert_nil result.response
@@ -570,6 +573,39 @@ class TestCustomRuleHost < Minitest::Test
       )
     ]
     invalid_env_names.each do |reg|
+      assert_raises(ArgumentError) { host([reg]) }
+    end
+    nul_argv = [
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo\0x"], env_allowlist: [], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo", "arg\0x"], env_allowlist: [], inputs: [], limits: limits
+      )
+    ]
+    nul_argv.each do |reg|
+      assert_raises(ArgumentError) { host([reg]) }
+    end
+    spoofing = Class.new(String) do
+      def include?(*)
+        false
+      end
+
+      def match?(*)
+        true
+      end
+    end
+    spoofed = [
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [spoofing.new("/bin/echo\0x")],
+        env_allowlist: [], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: ["/bin/echo"],
+        env_allowlist: [spoofing.new("A\0B")], inputs: [], limits: limits
+      )
+    ]
+    spoofed.each do |reg|
       assert_raises(ArgumentError) { host([reg]) }
     end
   end

@@ -112,8 +112,16 @@ module Dan
       end
 
       def validate_argv!(argv)
-        unless argv.is_a?(Array) && !argv.empty? && argv.all? { |part| part.is_a?(String) }
+        # instance_of? (not is_a?): a String subclass could spoof include?
+        # and slip a NUL past validation straight into spawn's ArgumentError.
+        unless argv.is_a?(Array) && !argv.empty? && argv.all? { |part| part.instance_of?(String) }
           raise ArgumentError, "registration argv must be a non-empty Array of Strings"
+        end
+        # Spawn raises ArgumentError (not SystemCallError) on NUL bytes; a
+        # string spawn cannot exec must fail at registration, never
+        # mid-exchange — the same fail-early contract as validate_env_names!.
+        if argv.any? { |part| part.include?("\0") }
+          raise ArgumentError, "registration argv elements must not contain NUL bytes"
         end
         return if argv[0].include?("/")
 
@@ -125,7 +133,9 @@ module Dan
       # fully owned by the host — nested containers would share leaf
       # objects with the caller.
       def validate_names!(names, field)
-        return if names.is_a?(Array) && names.all? { |name| name.is_a?(String) }
+        # Plain Strings only (same instance_of? contract as validate_argv!):
+        # a subclass could spoof match?/include? and bypass validate_env_names!.
+        return if names.is_a?(Array) && names.all? { |name| name.instance_of?(String) }
 
         raise ArgumentError, "registration " + field + " must be an Array of Strings"
       end

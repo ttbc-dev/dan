@@ -28,7 +28,9 @@ custom_rules:
 
 - `argv` is the exact argv vector; `argv[0]` must contain `/` (an explicit
   executable path — no implicit `PATH` search). The host rejects a
-  registration whose argv is empty, non-string, or lacks `/`.
+  registration whose argv is empty, non-string, contains a NUL byte
+  (`Process.spawn` raises `ArgumentError` for one — it must fail at
+  registration, not mid-exchange), or lacks `/`.
 - `env_allowlist` lists variable **names** (never values).
 - `inputs` declares the auxiliary fact names the rule may receive; the Engine
   already sends only declared inputs.
