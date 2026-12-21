@@ -310,8 +310,9 @@ class TestReadinessEngine < Minitest::Test
     assert_equal :unknown, bad_version.outcome
     assert_equal "unregistered_rule", bad_version.rules.first.reason_code
 
-    # No evaluator registered yet (#7): rule_unavailable, never PASS.
-    missing = Engine.evaluate(target, readiness_policy([entry]))
+    # An absent evaluator in the injected table is rule_unavailable,
+    # never PASS.
+    missing = Engine.evaluate(target, readiness_policy([entry]), builtin_evaluators: {})
     assert_equal :unknown, missing.outcome
     assert_equal "rule_unavailable", missing.rules.first.reason_code
     assert_equal :applicable, missing.rules.first.applicability
@@ -947,10 +948,10 @@ class TestReadinessEngine < Minitest::Test
     assert_empty host.requests
 
     # Params at the boundedJson scalar/array bounds are still legal
-    # config: a builtin entry reaches the (absent) evaluator and a
-    # custom entry reaches the host.
+    # config: a builtin entry reaches the empty injected evaluator table
+    # and a custom entry reaches the host.
     builtin = entry(type: "builtin/required_section", version: 1, params: { "section" => "x" * 1024 })
-    assessment = Engine.evaluate(target, readiness_policy([builtin]))
+    assessment = Engine.evaluate(target, readiness_policy([builtin]), builtin_evaluators: {})
     assert_equal "rule_unavailable", assessment.rules.first.reason_code
 
     custom = entry(

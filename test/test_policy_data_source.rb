@@ -72,7 +72,7 @@ class TestPolicyDataSource < Minitest::Test
       File.read(File.expand_path("../docs/dan.config.example.yaml", __dir__))
     )
     config = Dan::Policy::Loader.config(doc)
-    assert_equal 4, config.repository_policy.readiness.rules.size
+    assert_equal 6, config.repository_policy.readiness.rules.size
     assert_equal 2, config.selection_profiles.size
   end
 

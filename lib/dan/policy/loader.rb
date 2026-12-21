@@ -171,6 +171,8 @@ module Dan
 
         rules.each_with_index do |rule, i|
           path = ["repository_policy", "readiness", "rules", i]
+          check_condition!(rule, path)
+          check_recorded_params!(rule, path)
           if rule.type.start_with?("builtin/")
             check_builtin!(rule, path)
           else
@@ -259,11 +261,42 @@ module Dan
       # turns the first violation into a Schema::Error.
       def check_params!(rule, spec, path)
         violation = Dan::Readiness.builtin_param_violation(spec, rule.params)
-        return unless violation
+        if violation
+          raise Schema::Error.new(
+            Schema::Violation.new(path: path, code: violation[0], detail: violation[1])
+          )
+        end
+        check_param_values!(rule, spec, path)
+      end
 
-        raise Schema::Error.new(
-          Schema::Violation.new(path: path, code: violation[0], detail: violation[1])
-        )
+      # Built-in rule string params reuse the shared text grammars: a
+      # section name must be a single control-free line and a label must
+      # match the snapshot label grammar. Fail closed at configuration
+      # load rather than treating a malformed param as a rule UNKNOWN.
+      PARAM_REFS = {
+        "section" => "dan.config/v1#/$defs/sectionName",
+        "label" => "dan.snapshot/v1#/$defs/label"
+      }.freeze
+
+      def check_param_values!(rule, spec, path)
+        allowed = spec["required"].merge(spec["optional"])
+        allowed.each do |key, kind|
+          next unless kind == "string" && rule.params.key?(key)
+
+          ref = PARAM_REFS[key]
+          next unless ref
+
+          violations = Schema.check_ref(ref, rule.params[key])
+          next if violations.empty?
+
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: path + ["params", key],
+              code: "rule param violates constraint",
+              detail: [key, violations.first.code]
+            )
+          )
+        end
       end
     end
   end

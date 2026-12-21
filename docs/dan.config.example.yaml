@@ -14,6 +14,10 @@ repository_policy:
   readiness:
     allow_empty: false
     rules:
+      # Section titles are matched case-insensitively against ATX headings
+      # (for example "Acceptance Criteria" or "Definition of Done"). The
+      # bounded Markdown interpretation is documented in
+      # docs/readiness-builtins-v1.md.
       - type: builtin/required_section
         version: 1
         params:
@@ -25,6 +29,18 @@ repository_policy:
           section: Steps to Reproduce
         when:
           label: type:bug
+      - type: builtin/required_label
+        version: 1
+        params:
+          label: type:bug
+        when:
+          label: severity:critical
+      - type: builtin/checklist_resolved
+        version: 1
+        params:
+          section: Acceptance Criteria
+        when:
+          label: type:feature
       - type: builtin/decisions_resolved
         version: 1
         params:

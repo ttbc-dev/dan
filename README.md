@@ -63,7 +63,7 @@ lib/dan/
   domain.rb        IssueRef, Issue, Snapshot, DependencyEdge, decisions
   policy.rb        strict config schema, merging, predicate evaluator
   eligibility.rb   standing exclusions + Filter eligibility gate
-  readiness.rb     engine, builtin rules, custom rule adapter
+  readiness/       engine, builtin rules, bounded Markdown contract, custom adapter
   dependency.rb    extraction strategies + deterministic resolver
   availability.rb  closed/in-flight/caller exclusion checks
   priority.rb      ordered rules, stable sort
