@@ -3,10 +3,10 @@
   "HTTP/2.0 200 OK",
   "Link: <https://api.github.com/repositories/1494394752/issues?state=all&per_page=1&page=2&after=Y3Vyc29yOnYyOpLPAAABopfeRQDPAAAAAapQNSg%3D>; rel=\"next\"",
   "X-Ratelimit-Limit: 5000",
-  "X-Ratelimit-Remaining: 2878",
+  "X-Ratelimit-Remaining: 2402",
   "X-Ratelimit-Reset: 1797856885",
   "X-Ratelimit-Resource: core",
-  "X-Ratelimit-Used: 2122"
+  "X-Ratelimit-Used: 2598"
  ],
  "graphql_page_info": {
   "hasNextPage": true,

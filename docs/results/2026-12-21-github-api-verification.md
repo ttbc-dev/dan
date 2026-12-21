@@ -53,7 +53,8 @@ doc). The raw captures are not committed; the sanitized fixtures are.
 | Cross-repository association | taisan#745 cross-referenced by issues #857/#860 and PR #861 in an out-of-scope repository (`isCrossRepository: true`, inline state `OPEN`) | `graphql-cross-repo-association.json` |
 | Pull request state fields | REST `/pulls/35`: `state: open`, `draft: false`, `merged: false`, `merged_at: null`; GraphQL PR node: `state`, `isDraft`, `merged` | `graphql-associations.json` |
 | Pagination | REST `Link: <…&page=2&after=…>; rel="next"`; GraphQL `pageInfo { hasNextPage: true, endCursor }`; `X-Ratelimit-*` headers present | `pagination.json` |
-| Error bodies | 401 `{"message":"Bad credentials","status":"401"}`; 404 `{"message":"Not Found","status":"404"}` | `rest-errors.json` |
+| Error bodies | 401 `{"message":"Bad credentials","status":"401"}` (invalid non-token string); 404 `{"message":"Not Found","status":"404"}` (`gh api -i`, real token never in curl argv) | `rest-errors.json` |
+| REST timeline cross-referenced events | #10: 6 events — issues #12/#13/#23 (no `pull_request`) and PRs #33 (`state: closed`, `merged_at` set), #35/#40 (`state: open`, `merged_at: null`) | `rest-timeline-cross-referenced.json` |
 
 ## NOT RUN / not observable in the authorized scope
 

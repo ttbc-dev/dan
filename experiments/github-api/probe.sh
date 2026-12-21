@@ -50,13 +50,18 @@ get rest_pr_1 repos/ttbc-dev/dan/issues/1
 get rest_deps_13_blocked_by repos/ttbc-dev/dan/issues/13/dependencies/blocked_by
 get rest_deps_13_blocking repos/ttbc-dev/dan/issues/13/dependencies/blocking
 
-# Read-only error bodies: 401 (invalid token, no real credential) and 404.
+# Read-only error bodies: 401 (invalid non-token string, no real
+# credential) and 404. The 404 uses gh api so the real token stays out of
+# the curl argv; gh api -i keeps the status line for the sanitizer.
 curl -s -o "$RAW/rest_error_401.json" -w '%{http_code}' \
-  -H "Authorization: token ghp_invalid_token_probe" \
+  -H "Authorization: token invalid-token-probe" \
   https://api.github.com/repos/ttbc-dev/dan/issues/13 > "$RAW/rest_error_401.status"
-curl -s -o "$RAW/rest_error_404.json" -w '%{http_code}' \
-  -H "Authorization: token $(gh auth token)" \
-  https://api.github.com/repos/ttbc-dev/dan/issues/999999 > "$RAW/rest_error_404.status"
+gh api -i repos/ttbc-dev/dan/issues/999999 > "$RAW/rest_error_404.raw" 2> "$RAW/rest_error_404.err" \
+  || echo "expected non-zero exit for the 404 probe" >&2
+
+# REST timeline cross-referenced events (shape evidence for the REST
+# association surface next to the GraphQL timelineItems capture).
+get rest_timeline_10 "repos/ttbc-dev/dan/issues/10/timeline?per_page=100"
 
 # Pagination headers: Link rel=next carries a cursor `after=` parameter.
 gh api "repos/ttbc-dev/dan/issues?state=all&per_page=1&page=1" -i 2>/dev/null \

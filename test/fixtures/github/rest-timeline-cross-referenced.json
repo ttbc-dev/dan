@@ -1,0 +1,83 @@
+{
+ "issue": 10,
+ "events": [
+  {
+   "event": "cross-referenced",
+   "source": {
+    "issue": {
+     "node_id": "I_kwDOWRKngM8AAAABpqQG2g",
+     "number": 12,
+     "state": "open",
+     "draft": null,
+     "pull_request": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "source": {
+    "issue": {
+     "node_id": "I_kwDOWRKngM8AAAABpqQH2w",
+     "number": 13,
+     "state": "open",
+     "draft": null,
+     "pull_request": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "source": {
+    "issue": {
+     "node_id": "I_kwDOWRKngM8AAAABpqQliA",
+     "number": 23,
+     "state": "open",
+     "draft": null,
+     "pull_request": null
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "source": {
+    "issue": {
+     "node_id": "PR_kwDOWRKngM8AAAABYnaCkA",
+     "number": 33,
+     "state": "closed",
+     "draft": false,
+     "pull_request": {
+      "merged_at": "2026-12-21T09:58:56Z"
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "source": {
+    "issue": {
+     "node_id": "PR_kwDOWRKngM8AAAABYn35SA",
+     "number": 35,
+     "state": "open",
+     "draft": false,
+     "pull_request": {
+      "merged_at": null
+     }
+    }
+   }
+  },
+  {
+   "event": "cross-referenced",
+   "source": {
+    "issue": {
+     "node_id": "PR_kwDOWRKngM8AAAABYpI_yg",
+     "number": 40,
+     "state": "open",
+     "draft": false,
+     "pull_request": {
+      "merged_at": null
+     }
+    }
+   }
+  }
+ ]
+}

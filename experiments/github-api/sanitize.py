@@ -1,27 +1,38 @@
 #!/usr/bin/env python3
 """Project raw GitHub API captures into sanitized fixtures for issue #13.
 
-Reads <rawdir>/*.json (produced by probe.sh) and writes the fixture set
-under test/fixtures/github/. Sanitization is a strict projection:
+Reads <rawdir>/* (produced by probe.sh) and writes the fixture set under
+test/fixtures/github/. Sanitization is a strict projection:
 
 - only the fields the mapping contract consumes (or needs for shape
   evidence) are retained;
-- user / assignee / creator identities, avatars, emails and URLs to
-  user profiles are dropped;
-- the out-of-scope repository owner in the cross-repo capture is replaced
-  by a placeholder ("external-owner");
+- user / assignee / creator identities, avatars, emails and URLs to user
+  profiles are dropped;
+- any repository owner outside the project allowlist is replaced by
+  "external-owner"; the allowlist is derived here and checked statically
+  by test/test_github_mapping.rb;
 - credentials never appear in any capture (the 401 probe uses an invalid
-  token string and only the error body is retained).
+  non-token string and only the error body is retained).
 
 Usage: sanitize.py <rawdir> <fixture-outdir>
 """
 
 import json
 import os
+import re
 import sys
 
 RAW, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
+
+# Repository owners that may appear in fixtures as recorded (the project
+# organization and the public example organization used for out-of-scope
+# dependency/association fixtures). Any other owner is an external account
+# and is replaced by EXTERNAL_OWNER.
+ALLOWED_OWNERS = {"ttbc-dev", "cli"}
+EXTERNAL_OWNER = "external-owner"
+
+NAME_WITH_OWNER = re.compile(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
 
 
 def load(name):
@@ -29,14 +40,42 @@ def load(name):
         return json.load(fh)
 
 
-def write(name, doc):
-    with open(os.path.join(OUT, name), "w") as fh:
-        json.dump(doc, fh, indent=1, ensure_ascii=False)
-        fh.write("\n")
+def load_raw(name):
+    with open(os.path.join(RAW, name)) as fh:
+        return fh.read()
 
 
-def sanitize_repo_url(url):
-    return url
+def external_owners_in(doc):
+    """Collect repository owners outside ALLOWED_OWNERS in a document."""
+    found = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "nameWithOwner" and isinstance(value, str):
+                    owner = value.split("/", 1)[0]
+                    if owner not in ALLOWED_OWNERS:
+                        found.add(owner)
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+        elif isinstance(node, str):
+            match = re.match(
+                r"^https://api\.github\.com/repos/([A-Za-z0-9_.-]+)/", node
+            )
+            if match and match.group(1) not in ALLOWED_OWNERS:
+                found.add(match.group(1))
+
+    walk(doc)
+    return found
+
+
+def sanitize_owners(doc, owners):
+    text = json.dumps(doc)
+    for owner in sorted(owners):
+        text = text.replace(owner + "/", EXTERNAL_OWNER + "/")
+    return json.loads(text)
 
 
 def sanitize_issue(doc):
@@ -52,7 +91,7 @@ def sanitize_issue(doc):
         "created_at": doc.get("created_at"),
         "updated_at": doc.get("updated_at"),
         "closed_at": doc.get("closed_at"),
-        "labels": [{"name": l["name"]} for l in doc.get("labels", [])],
+        "labels": [{"name": label["name"]} for label in doc.get("labels", [])],
         "milestone": (
             {"title": doc["milestone"]["title"]} if doc.get("milestone") else None
         ),
@@ -60,34 +99,75 @@ def sanitize_issue(doc):
         "issue_dependencies_summary": doc.get("issue_dependencies_summary"),
     }
     if "pull_request" in doc:
-        pr = doc.get("pull_request") or {}
+        pull = doc.get("pull_request") or {}
         out["pull_request"] = {
-            "url": pr.get("url"),
-            "html_url": pr.get("html_url"),
-            "merged_at": pr.get("merged_at"),
+            "url": pull.get("url"),
+            "html_url": pull.get("html_url"),
+            "merged_at": pull.get("merged_at"),
         }
         out["draft"] = doc.get("draft")
     return out
 
 
-def sanitize_issue_13_keep_repo(doc):
-    return sanitize_issue(doc)
+def parse_included(name):
+    """Parse `gh api -i` output into (status, body)."""
+    text = load_raw(name)
+    head, _, body = text.partition("\r\n\r\n")
+    if not body:
+        head, _, body = text.partition("\n\n")
+    status_line = head.splitlines()[0]
+    match = re.match(r"HTTP/\S+\s+(\d+)", status_line)
+    status = int(match.group(1)) if match else 0
+    return status, json.loads(body)
 
 
-for name, out_name in [
-    ("rest_issue_13.json", "rest-issue.json"),
-    ("rest_issue_16.json", "rest-issue-16.json"),
-    ("rest_issue_23.json", "rest-issue-23.json"),
-    ("rest_issue_12.json", "rest-issue-12.json"),
-    ("rest_issue_14.json", "rest-issue-14.json"),
-    ("rest_issue_15.json", "rest-issue-15.json"),
-    ("rest_pr_35.json", "rest-pr-payload.json"),
-    ("rest_issue_empty_body.json", "rest-issue-empty-body.json"),
-    ("rest_issue_duplicate.json", "rest-issue-duplicate.json"),
-    ("rest_issue_not_planned.json", "rest-issue-not-planned.json"),
-    ("rest_pr_1.json", "rest-pr-merged-1.json"),
+# --- REST issue payloads ---------------------------------------------------
+REST_ISSUES = {
+    "rest_issue_13.json": "rest-issue.json",
+    "rest_issue_16.json": "rest-issue-16.json",
+    "rest_issue_23.json": "rest-issue-23.json",
+    "rest_issue_12.json": "rest-issue-12.json",
+    "rest_issue_14.json": "rest-issue-14.json",
+    "rest_issue_15.json": "rest-issue-15.json",
+    "rest_pr_35.json": "rest-pr-payload.json",
+    "rest_pr_1.json": "rest-pr-merged-1.json",
+    "rest_issue_empty_body.json": "rest-issue-empty-body.json",
+    "rest_issue_not_planned.json": "rest-issue-not-planned.json",
+    "rest_issue_duplicate.json": "rest-issue-duplicate.json",
+}
+
+# Collect external owners across every raw capture first, so all written
+# fixtures use the same placeholder set.
+all_owners = set()
+for raw_name in list(REST_ISSUES) + [
+    "graphql_issue_13.json",
+    "graphql_issue_10.json",
+    "graphql_issue_8.json",
+    "graphql_closed_reasons.json",
+    "graphql_cross_repo_745.json",
+    "graphql_pagination.json",
+    "rest_timeline_10.json",
 ]:
-    write(out_name, sanitize_issue(load(name)))
+    try:
+        all_owners |= external_owners_in(load(raw_name))
+    except FileNotFoundError:
+        pass
+
+written = []
+
+
+def write(name, doc):
+    doc = sanitize_owners(doc, all_owners)
+    with open(os.path.join(OUT, name), "w") as fh:
+        json.dump(doc, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    written.append(name)
+
+
+sanitized_issues = {}
+for raw_name, out_name in REST_ISSUES.items():
+    sanitized_issues[raw_name] = sanitize_issue(load(raw_name))
+    write(out_name, sanitized_issues[raw_name])
 
 # Native dependency endpoints (empty for every authorized issue).
 write(
@@ -110,26 +190,22 @@ write(
         "note": "Item shape follows the pinned OpenAPI issue schema; no authorized repository has native issue dependencies (the live endpoints returned []). Items are recorded REST issue payloads of real issues used to exercise the mapping shape; the relation itself is synthetic.",
         "issue": 16,
         "blocked_by": [
-            sanitize_issue(load("rest_issue_12.json")),
-            sanitize_issue(load("rest_issue_23.json")),
-            sanitize_issue(load("rest_issue_empty_body.json")),
+            sanitized_issues["rest_issue_12.json"],
+            sanitized_issues["rest_issue_23.json"],
+            sanitized_issues["rest_issue_empty_body.json"],
         ],
         "blocking": [],
     },
 )
 
 # Read failure bodies with their recorded HTTP status.
+status_401 = int(load_raw("rest_error_401.status").strip())
+status_404, body_404 = parse_included("rest_error_404.raw")
 write(
     "rest-errors.json",
     {
-        "401": {
-            "status": int(open(os.path.join(RAW, "rest_error_401.status")).read()),
-            "body": load("rest_error_401.json"),
-        },
-        "404": {
-            "status": int(open(os.path.join(RAW, "rest_error_404.status")).read()),
-            "body": load("rest_error_404.json"),
-        },
+        "401": {"status": status_401, "body": load("rest_error_401.json")},
+        "404": {"status": status_404, "body": body_404},
     },
 )
 
@@ -137,34 +213,52 @@ write(
 write(
     "pagination.json",
     {
-        "rest_headers": open(os.path.join(RAW, "pagination_rest_headers.txt"))
-        .read()
-        .splitlines(),
+        "rest_headers": load_raw("pagination_rest_headers.txt").splitlines(),
         "graphql_page_info": load("graphql_pagination.json")["data"]["repository"][
             "issue"
         ]["timelineItems"]["pageInfo"],
     },
 )
 
-
-def replace_owner(doc):
-    """Replace the out-of-scope repository owner placeholder."""
-    text = json.dumps(doc)
-    text = text.replace("shimpeiws", "external-owner")
-    return json.loads(text)
-
-
-for name, out_name in [
+for raw_name, out_name in [
     ("graphql_issue_13.json", "graphql-issue-13.json"),
     ("graphql_issue_10.json", "graphql-associations.json"),
     ("graphql_issue_8.json", "graphql-issue-8.json"),
     ("graphql_closed_reasons.json", "graphql-closed-reasons.json"),
+    ("graphql_pr_number_1.json", "graphql-pr-number-boundary.json"),
 ]:
-    write(out_name, load(name))
+    write(out_name, load(raw_name))
 
-# PR-number boundary: GraphQL issue(number:) fails with NOT_FOUND.
-write("graphql-pr-number-boundary.json", load("graphql_pr_number_1.json"))
+write("graphql-cross-repo-association.json", load("graphql_cross_repo_745.json"))
 
-write("graphql-cross-repo-association.json", replace_owner(load("graphql_cross_repo_745.json")))
+# REST timeline cross-referenced events projected to the mapping shape.
+timeline = load("rest_timeline_10.json")
+events = []
+for event in timeline:
+    if event.get("event") != "cross-referenced":
+        continue
+    source_issue = (event.get("source") or {}).get("issue") or {}
+    events.append(
+        {
+            "event": "cross-referenced",
+            "source": {
+                "issue": {
+                    "node_id": source_issue.get("node_id"),
+                    "number": source_issue.get("number"),
+                    "state": source_issue.get("state"),
+                    "draft": source_issue.get("draft"),
+                    "pull_request": (
+                        {"merged_at": source_issue["pull_request"].get("merged_at")}
+                        if source_issue.get("pull_request")
+                        else None
+                    ),
+                }
+            },
+        }
+    )
+write(
+    "rest-timeline-cross-referenced.json",
+    {"issue": 10, "events": events},
+)
 
-print(f"wrote sanitized fixtures into {OUT}")
+print(f"wrote {len(written)} sanitized fixtures into {OUT}: {', '.join(sorted(written))}")

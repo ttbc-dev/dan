@@ -128,13 +128,20 @@ Two observed surfaces feed `in_flight`:
 1. **Closing-linked PRs** — GraphQL `Issue.closedByPullRequestsReferences`:
    PRs that close (or closed) the issue through a closing keyword.
 2. **Cross-referenced PRs** — GraphQL `timelineItems(itemTypes:
-   [CROSS_REFERENCED_EVENT])` (or REST `/issues/{number}/timeline`):
-   every issue or PR that mentions the issue. Only `source.__typename ==
-   "PullRequest"` becomes a fact; cross-referenced issues are not work
-   associations.
+   [CROSS_REFERENCED_EVENT])` or REST `/issues/{number}/timeline`:
+   every issue or PR that mentions the issue. Only pull-request sources
+   become facts (GraphQL `source.__typename == "PullRequest"`; REST
+   `source.issue.pull_request` present); cross-referenced issues are not
+   work associations.
+
+`Mapping.association_observation(closing:, cross:, closing_coverage:,
+ timeline_coverage:)` is the primary entry point: it returns the facts
+paired with the coverage mark of the reads that produced them, so a facts
+array can never be read as "completely observed" when a surface was not
+attempted or failed. `Mapping.in_flight_facts` maps the facts alone.
 
 Fact mapping: `kind = "pull_request"`, `ref =` PR `node_id` (opaque,
-stable), `state`:
+stable), `state` (both GraphQL and REST shapes are normalized):
 
 | GitHub observation | `InFlightFact.state` |
 | --- | --- |
@@ -263,6 +270,7 @@ out-of-scope repository owner is replaced by `external-owner`):
 | `graphql-cross-repo-association.json` | taisan#745 cross-repo issue/PR associations |
 | `graphql-pr-number-boundary.json` | GraphQL `NOT_FOUND` for PR number 1 |
 | `pagination.json` | REST `Link rel="next"` cursor header + GraphQL `pageInfo.hasNextPage` |
+| `rest-timeline-cross-referenced.json` | REST `/issues/10/timeline` cross-referenced events (issues #12/#13/#23, PRs #33 merged / #35 open / #40 open) |
 
 ## Deliberate limitations (v0.1)
 

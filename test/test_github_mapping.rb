@@ -246,6 +246,80 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "open", foreign["state"]
   end
 
+  # INV-003 / INV-004: an unread or failed association surface is paired
+  # with unknown/incomplete coverage by association_observation, so the
+  # facts can never look completely observed and availability stays
+  # UNKNOWN.
+  def test_unread_association_surface_pairs_facts_with_unknown_coverage
+    merged = [{ "id" => "PR_merged", "state" => "MERGED", "isDraft" => false, "merged" => true }]
+    observation = Mapping.association_observation(
+      closing: merged, cross: nil, closing_coverage: :complete, timeline_coverage: :unknown
+    )
+    assert observation.ok?
+    assert_equal :unknown, observation.value["coverage"]
+    assert_equal [{ "kind" => "pull_request", "ref" => "PR_merged", "state" => "merged" }],
+                 observation.value["in_flight"]
+
+    issue = mapped_issue("rest-issue", in_flight: observation.value["in_flight"])
+    snapshot = decoded_snapshot(
+      [issue],
+      coverage: {
+        "issues" => "complete", "dependencies" => "complete",
+        "in_flight" => observation.value["coverage"].to_s
+      }
+    )
+    assessment = Dan::Availability.evaluate(snapshot.issues.first, coverage: snapshot.coverage)
+    assert_equal :unknown, assessment.result
+    assert_includes assessment.reasons, "in_flight_coverage_incomplete"
+
+    # Both surfaces complete: the same facts now yield AVAILABLE.
+    complete = Mapping.association_observation(
+      closing: merged, cross: [], closing_coverage: :complete, timeline_coverage: :complete
+    )
+    assert_equal :complete, complete.value["coverage"]
+    snapshot = decoded_snapshot(
+      [mapped_issue("rest-issue", in_flight: complete.value["in_flight"])],
+      coverage: { "issues" => "complete", "dependencies" => "complete", "in_flight" => "complete" }
+    )
+    assert_equal :available, Dan::Availability.evaluate(snapshot.issues.first, coverage: snapshot.coverage).result
+
+    # Neither surface attempted: in_flight stays nil (unobserved).
+    unobserved = Mapping.association_observation(
+      closing: nil, cross: nil, closing_coverage: :unknown, timeline_coverage: :unknown
+    )
+    assert unobserved.ok?
+    assert_nil unobserved.value["in_flight"]
+    assert_equal :unknown, unobserved.value["coverage"]
+  end
+
+  # INV-003: the REST timeline cross-referenced event shape (source.issue
+  # with pull_request.merged_at and draft) maps to the same InFlightFact
+  # vocabulary as the GraphQL shape.
+  def test_rest_timeline_associations_map_like_graphql
+    events = fixture("rest-timeline-cross-referenced")["events"]
+    result = Mapping.in_flight_facts(cross: events)
+    assert result.ok?
+    by_ref = result.value.to_h { |fact| [fact["ref"], fact["state"]] }
+    assert_equal 3, by_ref.length
+    # PR #33 merged (state closed + pull_request.merged_at set), PR #35 and
+    # PR #40 open; the cross-referenced issues #12/#13/#23 are ignored.
+    assert_equal "merged", by_ref["PR_kwDOWRKngM8AAAABYnaCkA"]
+    assert_equal "open", by_ref["PR_kwDOWRKngM8AAAABYn35SA"]
+    assert_equal "open", by_ref["PR_kwDOWRKngM8AAAABYpI_yg"]
+
+    draft_event = {
+      "event" => "cross-referenced",
+      "source" => {
+        "issue" => {
+          "node_id" => "PR_draft", "state" => "open", "draft" => true,
+          "pull_request" => { "merged_at" => nil }
+        }
+      }
+    }
+    draft = Mapping.in_flight_facts(cross: [draft_event])
+    assert_equal [{ "kind" => "pull_request", "ref" => "PR_draft", "state" => "draft" }], draft.value
+  end
+
   # INV-004: coverage is complete only when every page succeeded and the
   # last page reported no next page.
   def test_coverage_is_complete_only_when_all_pages_succeeded
@@ -502,14 +576,37 @@ class TestGitHubMapping < Minitest::Test
   end
 
   # INV-010: fixtures are sanitized — no credentials, tokens, auth headers
-  # or personal identifiers.
+  # or personal identifiers; every repository owner is either a recorded
+  # allowlisted project/public org or the external-owner placeholder.
   def test_fixtures_are_sanitized
-    forbidden = [/ghp_/, /github_pat_/, /gho_/, /Authorization:/i, /Bearer\s/i, /token=/i, /shimpeiws/, /avatar_url/, /@users\.noreply/]
+    forbidden = [/ghp_/, /github_pat_/, /gho_/, /Authorization:/i, /Bearer\s/i, /token=/i, /avatar_url/, /@users\.noreply/]
+    allowed_owners = %w[ttbc-dev cli external-owner]
+    owners = []
     Dir[File.join(FIXTURES, "*.json")].each do |path|
       text = File.read(path)
       forbidden.each do |pattern|
         refute_match pattern, text, "#{File.basename(path)} contains forbidden pattern #{pattern.inspect}"
       end
+      JSON.parse(text).then { |doc| collect_owners(doc, owners) }
+    end
+    refute_empty owners
+    owners.uniq.each do |owner|
+      assert_includes allowed_owners, owner, "fixture leaks non-allowlisted repository owner #{owner.inspect}"
+    end
+  end
+
+  def collect_owners(node, owners)
+    case node
+    when Hash
+      node.each do |key, value|
+        owners << value.split("/", 2).first if key == "nameWithOwner" && value.is_a?(String)
+        collect_owners(value, owners)
+      end
+    when Array
+      node.each { |value| collect_owners(value, owners) }
+    when String
+      match = %r{\Ahttps://api\.github\.com/repos/([A-Za-z0-9_.-]+)/}.match(node)
+      owners << match[1] if match
     end
   end
 end

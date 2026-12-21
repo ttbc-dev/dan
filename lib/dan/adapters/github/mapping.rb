@@ -11,9 +11,10 @@ module Dan
       # turns recorded GitHub REST/GraphQL payloads into dan.snapshot/v1
       # observedIssue facts, in-flight pull-request associations, native
       # dependency references and read coverage marks. No network, process,
-      # environment, clock or filesystem access: the HTTP client, credential
-      # handling and pagination loop belong to the GitHubSourceAdapter
-      # (issue #14).
+      # environment, clock or filesystem access (the only file read is the
+      # stdlib digest lazy require when a digest is computed, matching
+      # Schema::CanonicalJson): the HTTP client, credential handling and
+      # pagination loop belong to the GitHubSourceAdapter (issue #14).
       #
       # Every mapping step is fail-closed: a payload that cannot be
       # represented faithfully returns a failure code (never a fabricated
@@ -159,6 +160,8 @@ module Dan
         def content_digest(title, body)
           return nil unless title.is_a?(String) && body.is_a?(String)
 
+          # Lazy stdlib require: require 'dan' must not load external
+          # features (enforced by test/test_bootstrap.rb).
           require "digest"
           Digest::SHA256.hexdigest(DIGEST_TAG + title + "\n" + body)
         end
@@ -178,12 +181,28 @@ module Dan
           end
         end
 
+        # Observed association pair: the in_flight facts plus the coverage
+        # mark of the reads that produced them. Each surface is nil (not
+        # attempted) or an Array of nodes (attempted, possibly empty); its
+        # coverage comes from read_coverage. The pair is the primary API so
+        # an unread or failed surface can never be paired with facts that
+        # look completely observed: availability turns a non-complete
+        # coverage into UNKNOWN.
+        def association_observation(closing:, cross:, closing_coverage:, timeline_coverage:)
+          coverage = association_coverage(closing: closing_coverage, timeline: timeline_coverage)
+          facts = in_flight_facts(closing: closing, cross: cross)
+          return facts unless facts.ok?
+
+          success("in_flight" => facts.value, "coverage" => coverage)
+        end
+
         # Builds the in_flight facts for one issue from the two association
         # surfaces: `closing` (GraphQL closedByPullRequestsReferences nodes)
-        # and `cross` (GraphQL timeline cross-referenced event nodes).
-        # nil means the surface was not observed; an array (possibly empty)
-        # is an observed surface. Only pull-request sources become facts;
-        # cross-referenced issues are not work associations.
+        # and `cross` (GraphQL timeline cross-referenced event nodes or REST
+        # timeline cross-referenced events). nil means the surface was not
+        # observed; an array (possibly empty) is an observed surface. Only
+        # pull-request sources become facts; cross-referenced issues are not
+        # work associations.
         #
         # Facts are deduplicated by PR node_id ref. When two observations of
         # the same PR disagree, a known state beats nil and two conflicting
@@ -208,10 +227,10 @@ module Dan
           cross.each do |event|
             return failure(FAILURE_SOURCE, "malformed_association") unless event.is_a?(Hash)
 
-            source = event["source"]
-            next unless source.is_a?(Hash) && source["__typename"] == "PullRequest"
+            node = cross_referenced_pull_request(event)
+            next if node.nil?
 
-            mapped = association_entry(source)
+            mapped = association_entry(node)
             return mapped if mapped.is_a?(Result)
 
             merge_fact(facts, mapped)
@@ -376,16 +395,34 @@ module Dan
           failure(FAILURE_SOURCE, "malformed_timestamp")
         end
 
+        # Extracts the pull-request node from a cross-referenced event:
+        # GraphQL carries source { __typename: "PullRequest", ... }; REST
+        # timeline events carry source.issue with a non-null pull_request
+        # object for PRs. Cross-referenced issues return nil.
+        def cross_referenced_pull_request(event)
+          source = event["source"]
+          return nil unless source.is_a?(Hash)
+          return source if source["__typename"] == "PullRequest"
+
+          issue = source["issue"]
+          return nil unless issue.is_a?(Hash) && issue["pull_request"].is_a?(Hash)
+
+          issue
+        end
+
+        # Maps one PR node (GraphQL: id/state/isDraft/merged; REST: node_id/
+        # state/draft/pull_request.merged_at) into an InFlightFact hash.
         def association_entry(node)
-          ref = node["id"]
+          ref = valid_id?(node["id"]) ? node["id"] : node["node_id"]
           return failure(FAILURE_SOURCE, "malformed_association") unless valid_id?(ref)
 
+          pull = node["pull_request"]
+          merged = node["merged"] == true || (pull.is_a?(Hash) && !pull["merged_at"].nil?)
+          draft = node["isDraft"] == true || node["draft"] == true
           {
             "kind" => KIND_PULL_REQUEST,
             "ref" => ref,
-            "state" => pull_request_state(
-              node["state"], draft: node["isDraft"] == true, merged: node["merged"] == true
-            )
+            "state" => pull_request_state(node["state"], draft: draft, merged: merged)
           }
         end
 
@@ -418,7 +455,7 @@ module Dan
 
         private_class_method :map_body, :map_labels, :map_milestone, :map_state,
                              :map_state_reason, :map_timestamp, :association_entry,
-                             :merge_fact, :decimal
+                             :cross_referenced_pull_request, :merge_fact, :decimal
       end
     end
   end
