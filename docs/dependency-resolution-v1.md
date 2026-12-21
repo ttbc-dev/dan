@@ -13,7 +13,9 @@ filesystem access.
   Hash of observed issue identity -> `Outcome`, covering every observed
   issue.
 - `Dan::Dependency::Resolver.resolve(identity, snapshot, policy = nil)` —
-  one issue's `Outcome`.
+  one issue's `Outcome`. An identity that is not an observed in-scope issue
+  yields UNKNOWN `unobserved_issue` (it cannot prove "no dependencies");
+  its outgoing edges, if any, are still classified.
 
 `policy` is the validated `Policy::DependencyPolicy`; `nil` means the frozen
 default completion list `["completed"]`. A wrong input type is a caller
@@ -42,6 +44,12 @@ issue that is `closed` with `state_reason` in the policy's
 | target is a member of an unresolved cycle | BLOCKED `cyclic_prerequisite`, target is a blocker |
 | target is `nil` (retained `target_ref` only) | UNKNOWN `unresolved_target` |
 | target identity is not observed or outside the snapshot scope | UNKNOWN `out_of_scope_target` |
+| the resolved issue itself is not observed or is outside scope | UNKNOWN `unobserved_issue` |
+
+**Precedence**: the scope check (target nil, unobserved, out-of-scope)
+precedes cycle membership. A target that is not an observed in-scope issue
+is UNKNOWN `out_of_scope_target` even when its identity takes part in a
+cyclic subgraph, and it is never a blocker identity.
 
 An unknown closure reason is never promoted to complete and never becomes a
 blocker identity. Only `closed` plus a configured completion reason proves
@@ -89,6 +97,7 @@ incomplete_prerequisite
 cyclic_prerequisite
 unresolved_target
 out_of_scope_target
+unobserved_issue
 missing_target_state
 unknown_closure_reason
 incomplete_dependency_coverage
@@ -101,8 +110,13 @@ blocking emerges because every observed issue is resolved independently.
 
 Under the default completion policy the resolver result and blocker set equal
 the frozen `Selection::Record.dependency_aggregate` /
-`dependency_blockers` fold (issue #3), proved over every fixture case; record
-emission (issue #12) can therefore reuse this resolver.
+`dependency_blockers` fold (issue #3) for every **observed in-scope** issue
+of a valid `dan.snapshot/v1` (loading enforces that every issue and every
+resolved target is observed and within scope), proved over every fixture
+case; record emission (issue #12) can therefore reuse this resolver. The
+record fold is only defined for validated snapshots; for hand-built
+snapshots containing unobserved or out-of-scope identities the resolver is
+strictly fail-closed (`out_of_scope_target` / `unobserved_issue`).
 
 The frozen record verification fold hardcodes `completed` and does not read
 `policy.completed_state_reasons`. A non-default `completed_state_reasons`

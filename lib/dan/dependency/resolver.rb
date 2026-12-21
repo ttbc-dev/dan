@@ -21,6 +21,7 @@ module Dan
       REASON_CYCLIC_PREREQUISITE = "cyclic_prerequisite"
       REASON_UNRESOLVED_TARGET = "unresolved_target"
       REASON_OUT_OF_SCOPE_TARGET = "out_of_scope_target"
+      REASON_UNOBSERVED_ISSUE = "unobserved_issue"
       REASON_MISSING_TARGET_STATE = "missing_target_state"
       REASON_UNKNOWN_CLOSURE_REASON = "unknown_closure_reason"
       REASON_INCOMPLETE_COVERAGE = "incomplete_dependency_coverage"
@@ -31,6 +32,7 @@ module Dan
         REASON_CYCLIC_PREREQUISITE,
         REASON_UNRESOLVED_TARGET,
         REASON_OUT_OF_SCOPE_TARGET,
+        REASON_UNOBSERVED_ISSUE,
         REASON_MISSING_TARGET_STATE,
         REASON_UNKNOWN_CLOSURE_REASON,
         REASON_INCOMPLETE_COVERAGE
@@ -97,6 +99,13 @@ module Dan
         seen = {}
         blockers = {}
 
+        repo = identity.repository
+        unless context[:observed].key?(identity) && context[:scope_keys].include?([repo.host, repo.repository])
+          # An unobserved or out-of-scope issue cannot prove "no
+          # dependencies": fail closed to UNKNOWN.
+          seen[REASON_UNOBSERVED_ISSUE] = true
+        end
+
         context[:snapshot].dependencies.each do |edge|
           next unless edge.source == identity
 
@@ -110,6 +119,7 @@ module Dan
         blocked = seen.key?(REASON_INCOMPLETE_PREREQUISITE) || seen.key?(REASON_CYCLIC_PREREQUISITE)
         unknown = seen.key?(REASON_UNRESOLVED_TARGET) ||
                   seen.key?(REASON_OUT_OF_SCOPE_TARGET) ||
+                  seen.key?(REASON_UNOBSERVED_ISSUE) ||
                   seen.key?(REASON_MISSING_TARGET_STATE) ||
                   seen.key?(REASON_UNKNOWN_CLOSURE_REASON) ||
                   seen.key?(REASON_INCOMPLETE_COVERAGE)

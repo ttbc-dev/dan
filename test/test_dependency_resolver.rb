@@ -53,7 +53,9 @@ class TestDependencyResolver < Minitest::Test
   end
 
   # INV-008: parity with the frozen Selection::Record fold under the
-  # default completion policy.
+  # default completion policy. Applies to valid dan.snapshot/v1 fixtures
+  # where every issue and resolved target is observed and in scope (the
+  # record fold is only defined for validated snapshots).
   def test_record_fold_parity
     cases.each do |entry|
       snapshot = decode_snapshot(entry["snapshot"])
@@ -198,18 +200,78 @@ class TestDependencyResolver < Minitest::Test
     end
   end
 
+  # FIND-001: scope checks precede cycle membership — a target that is
+  # not an observed in-scope issue is out_of_scope_target UNKNOWN even
+  # when its identity takes part in a cyclic subgraph, and never a
+  # blocker.
+  def test_cycle_through_unobserved_target
+    scope = [Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets")]
+    x = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_x")
+    z = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_z")
+    unobserved = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_t")
+    issues = [issue_value("I_x"), issue_value("I_z")]
+    edges = [
+      Dan::Domain::DependencyEdge.new(source: x, target: unobserved, target_ref: nil, origin: "github_native"),
+      Dan::Domain::DependencyEdge.new(source: unobserved, target: z, target_ref: nil, origin: "github_native"),
+      Dan::Domain::DependencyEdge.new(source: z, target: unobserved, target_ref: nil, origin: "github_native")
+    ]
+    snapshot = Dan::Domain::Snapshot.new(
+      observed_at: "2026-12-19T00:00:00Z",
+      source: Dan::Domain::SourceInfo.new(adapter: "github", version: "1"),
+      scope: scope, complete: true, issues: issues, dependencies: edges,
+      coverage: Dan::Domain::Coverage.new(issues: :complete, dependencies: :complete, in_flight: :complete)
+    )
+
+    x_outcome = resolver.resolve(x, snapshot)
+    assert_equal :unknown, x_outcome.result
+    assert_equal ["out_of_scope_target"], x_outcome.reasons
+    assert_empty x_outcome.blockers
+
+    z_outcome = resolver.resolve(z, snapshot)
+    assert_equal :unknown, z_outcome.result
+    assert_equal ["out_of_scope_target"], z_outcome.reasons
+    assert_empty z_outcome.blockers
+  end
+
+  # FIND-003: resolve on an unobserved identity fails closed to UNKNOWN
+  # (unobserved_issue) even without edges — never :resolved.
+  def test_resolve_unobserved_identity_is_unknown
+    snapshot = decode_snapshot(cases.first["snapshot"])
+    unobserved = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets"),
+      issue: "I_not_observed"
+    )
+    result = resolver.resolve(unobserved, snapshot)
+
+    assert_equal :unknown, result.result
+    assert_equal ["unobserved_issue"], result.reasons
+    assert_empty result.blockers
+  end
+
   # INV-007: inputs are never mutated or frozen.
   def test_input_immutability
-    entry = cases.first
-    snapshot = decode_snapshot(entry["snapshot"])
-    pol = policy(["completed"])
-    original = snapshot.digest
+    scope = [Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets")]
+    ident = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_a")
+    issues = [issue_value("I_a")]
+    edges = []
+    snapshot = Dan::Domain::Snapshot.new(
+      observed_at: "2026-12-19T00:00:00Z",
+      source: Dan::Domain::SourceInfo.new(adapter: "github", version: "1"),
+      scope: scope, complete: true, issues: issues, dependencies: edges,
+      coverage: Dan::Domain::Coverage.new(issues: :complete, dependencies: :complete, in_flight: :complete)
+    )
+    reasons = ["completed"]
+    pol = Dan::Policy::DependencyPolicy.new(strategies: [], completed_state_reasons: reasons)
 
     first = resolver.resolve_all(snapshot, pol)
     second = resolver.resolve_all(snapshot, pol)
-    assert_equal original, snapshot.digest
+    assert_equal :resolved, first.fetch(ident).result
     assert_equal first.length, second.length
-    first.each { |ident, result| assert_equal result.to_h, second.fetch(ident).to_h }
+    first.each { |key, result| assert_equal result.to_h, second.fetch(key).to_h }
+    refute issues.frozen?
+    refute edges.frozen?
+    refute reasons.frozen?
+    refute pol.completed_state_reasons.frozen?
   end
 
   # Caller contract violations raise instead of guessing.
@@ -243,6 +305,20 @@ class TestDependencyResolver < Minitest::Test
       "created_at" => "2026-12-01T00:00:00Z", "updated_at" => "2026-12-01T00:00:00Z",
       "in_flight" => []
     }
+  end
+
+  def issue_value(ident, state: :open, state_reason: nil)
+    repo = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets")
+    Dan::Domain::Issue.new(
+      ref: Dan::Domain::IssueRef.new(
+        identity: Dan::Domain::IssueIdentity.new(repository: repo, issue: ident),
+        display_number: 1
+      ),
+      revision: "rev-" + ident, content_digest: "a" * 64, title: ident, body: "b",
+      labels: [], milestone: nil, state: state, state_reason: state_reason,
+      created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+      in_flight: []
+    )
   end
 
   def edge_data(source, target)
