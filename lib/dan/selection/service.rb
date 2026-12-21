@@ -126,13 +126,17 @@ module Dan
         # retained field: re-validate its wire form before any stage
         # dereferences it, so a hand-built Snapshot whose fields do not
         # satisfy dan.snapshot/v1 fails closed instead of crashing inside
-        # an evaluator or sort key.
-        snapshot_doc =
+        # an evaluator or sort key. copy_data bounds expansion first —
+        # the schema validator does not memoize shared references, so a
+        # shared-reference payload DAG would otherwise amplify traversal
+        # exponentially.
+        snapshot_doc = copy_data(
           begin
             snapshot.to_h
           rescue StandardError
             malformed_record!
           end
+        )
         malformed_record! unless
           Schema.check_ref("dan.snapshot/v1", snapshot_doc).empty?
 
@@ -170,11 +174,26 @@ module Dan
         # as service-owned refs.
         exclusions_sorted = canonical_exclusions!(record.exclusions, snapshot)
 
+        # The retained operational envelope is echoed into the recomputed
+        # record: rebuild it through the same bounded copy + freeze the
+        # run path applies, so retained fields reach the trailing schema
+        # validation as service-owned bounded trees and the caller's own
+        # objects stay unfrozen.
+        op = record.operational
+        operational = build_operational_envelope(
+          "started_at" => op.started_at,
+          "finished_at" => op.finished_at,
+          "duration_ms" => op.duration_ms,
+          "request_ids" => op.request_ids,
+          "environment" => op.environment
+        )
+
         result = execute(
           snapshot: snapshot, effective: effective, config_doc: config_copy,
           exclusions: exclusions_sorted, max_candidates: record.limits.max_candidates,
-          rule_host: ReplayHost.new(record), facts_by_issue: facts_by_issue,
-          operational: record.operational,
+          rule_host: ReplayHost.new(record, method(:copy_data)),
+          facts_by_issue: facts_by_issue,
+          operational: operational,
           policy_revision: record.policy.revision,
           snapshot_ref: record.snapshot.ref, retain_snapshot: true
         )
@@ -427,12 +446,20 @@ module Dan
         origins = document["origins"]
         filter = document["filter"]
         unless filter.nil?
+          # Copy before validating or dereferencing: schema checks and
+          # the deep_freeze in effective_policy_document walk the value
+          # without memoization, so the retained object must first be
+          # expanded into a service-owned bounded tree — a shared-
+          # reference condition DAG would otherwise amplify traversal
+          # exponentially and freezing would mutate the caller's record.
+          filter = copy_data(filter)
           Schema.assert_ref!("dan.config/v1#/$defs/condition", filter)
         end
         priority = nil
         unless document["priority"].nil?
-          Schema.assert_ref!("dan.config/v1#/$defs/priority", document["priority"])
-          priority = Policy::Loader.decode_priority(copy_data(document["priority"]))
+          priority_copy = copy_data(document["priority"])
+          Schema.assert_ref!("dan.config/v1#/$defs/priority", priority_copy)
+          priority = Policy::Loader.decode_priority(priority_copy)
         end
         # Same contract as a live run: a non-null retained profile must
         # name a profile that exists in the retained config — a tampered
@@ -448,6 +475,7 @@ module Dan
             )
           )
         end
+        profile = frozen_string(profile)
         Policy::EffectivePolicy.new(
           repository_policy: config.repository_policy,
           profile: profile,
@@ -823,7 +851,12 @@ module Dan
       # unverifiable retained observation yields a nil response, so the
       # Engine records UNKNOWN.
       class ReplayHost
-        def initialize(record)
+        # Retained rule config/evidence and external wire parts are
+        # untrusted: they are copied through the service's bounded
+        # copy_data before use, so hashing them as lookup keys or
+        # freezing echoed metadata cannot amplify a shared-reference
+        # DAG into exponential work or mutate the caller's record.
+        def initialize(record, copier)
           observations = {}
           retained = {}
           record.evaluations.each do |evaluation|
@@ -834,8 +867,8 @@ module Dan
                 # Requests are only ever built for applicable rules.
                 next unless rule.applicability == :applicable
 
-                key = [issue_key, rule.rule_id, rule.rule_version, rule.config]
-                (retained[key] ||= {})[[rule.result, rule.reason_code, rule.evidence]] = nil
+                key = [issue_key, rule.rule_id, rule.rule_version, copier.call(rule.config)]
+                (retained[key] ||= {})[[rule.result, rule.reason_code, copier.call(rule.evidence)]] = nil
                 next
               end
 
@@ -846,8 +879,8 @@ module Dan
                 },
                 "argv_digest" => external.argv_digest,
                 "input_digest" => external.input_digest,
-                "response" => external.response,
-                "observation" => external.observation
+                "response" => copier.call(external.response),
+                "observation" => copier.call(external.observation)
               }
               response = external.response
               request_id = response.is_a?(Hash) ? response["request_id"] : nil
@@ -859,14 +892,14 @@ module Dan
                 # external metadata so the recomputed record matches.
                 next unless rule.applicability == :applicable
 
-                key = [issue_key, rule.rule_id, rule.rule_version, rule.config]
-                (retained[key] ||= {})[[rule.result, rule.reason_code, rule.evidence]] = external_wire
+                key = [issue_key, rule.rule_id, rule.rule_version, copier.call(rule.config)]
+                (retained[key] ||= {})[[rule.result, rule.reason_code, copier.call(rule.evidence)]] = external_wire
                 next
               end
               next if observations.key?(request_id)
 
               observations[request_id] = Readiness::Observation.new(
-                response: response,
+                response: external_wire["response"],
                 external: external_wire
               )
             end

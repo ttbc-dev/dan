@@ -1438,6 +1438,110 @@ class TestSelectionService < Minitest::Test
     assert_raises(Dan::Schema::Error) { service.replay(over_deep) }
   end
 
+  # Retained rule config/evidence and external wire parts are opaque
+  # boundedJson: they pass the shape guard's class checks but are hashed
+  # as ReplayHost lookup keys and echoed into the recomputed record —
+  # both unmemoized traversals. Copying bounds expansion before either
+  # touches the retained objects.
+  def test_replay_bounds_retained_rule_data
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+    entry = record.evaluations.first
+    rule = entry.readiness.rules.first
+
+    dag = { "label" => "x" }
+    11.times { dag = { "all" => [dag, dag, dag] } }
+
+    config_dag = rule.with(applicability: :applicable, config: dag)
+    crafted = redigest(record.with(evaluations: [
+      entry.with(readiness: entry.readiness.with(rules: [config_dag]))
+    ]))
+    assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+
+    evidence_dag = rule.with(applicability: :applicable, evidence: dag)
+    crafted = redigest(record.with(evaluations: [
+      entry.with(readiness: entry.readiness.with(rules: [evidence_dag]))
+    ]))
+    assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+
+    external_dag = rule.with(
+      applicability: :applicable,
+      external: Dan::Selection::ExternalExecution.new(
+        executable: Dan::Selection::ExternalExecutable.new(id: "e", version: "1"),
+        argv_digest: nil, input_digest: nil,
+        response: { "detail" => dag }, observation: nil
+      )
+    )
+    crafted = redigest(record.with(evaluations: [
+      entry.with(readiness: entry.readiness.with(rules: [external_dag]))
+    ]))
+    assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+  end
+
+  # The retained operational envelope is echoed into the recomputed
+  # record: replay rebuilds it through the same bounded copy + freeze as
+  # the run path, so the output record owns its fields and the caller's
+  # objects stay unfrozen.
+  def test_replay_rebuilds_retained_operational_envelope
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    ids = ["req-1", "req-2"]
+    crafted = redigest(result.record.with(
+      operational: Dan::Selection::OperationalEnvelope.new(
+        started_at: "2026-12-20T00:00:00Z",
+        finished_at: "2026-12-20T00:00:01Z",
+        duration_ms: 1000, request_ids: ids, environment: "local"
+      )
+    ))
+    replayed = service.replay(crafted)
+    assert_nil replayed.failure
+    assert replayed.record.operational.request_ids.frozen?
+    refute ids.frozen?
+  end
+
+  # A retained effective-policy filter is untrusted input: schema
+  # validation walks it without memoization, so a shared-reference
+  # condition DAG would amplify traversal exponentially. Copying must
+  # bound expansion before any validation touches it.
+  def test_replay_bounds_retained_condition_dag
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    doc = JSON.parse(JSON.generate(result.record.policy.effective))
+    # Three shared references per level: expansion 3^11 ≈ 177k nodes
+    # exceeds the copy budget while nesting depth stays within the
+    # validator bound — only a bounded copy rejects this without
+    # paying the expanded traversal.
+    sub = { "label" => "type:bug" }
+    11.times { sub = { "all" => [sub, sub, sub] } }
+    doc["filter"] = sub
+    crafted = result.record.with(policy: result.record.policy.with(effective: doc))
+    assert_raises(Dan::Schema::Error) { service.replay(crafted) }
+  end
+
+  # Replay must not mutate the caller's retained record: every retained
+  # effective-policy value handed to downstream traversals is a
+  # service-owned copy, so deep_freeze inside execute never freezes
+  # objects that belong to the input record.
+  def test_replay_does_not_freeze_retained_effective_policy
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    doc = JSON.parse(JSON.generate(result.record.policy.effective))
+    doc["filter"] = { "all" => [] }
+    crafted = redigest(result.record.with(policy: result.record.policy.with(effective: doc)))
+    service.replay(crafted)
+    refute doc["filter"].frozen?
+    refute doc["profile"].frozen?
+  end
+
   def redigest(record)
     base = record.with(digest: nil)
     base.with(digest: base.compute_digest)
