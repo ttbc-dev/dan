@@ -103,18 +103,21 @@ module Dan
 
       # Constraints for one task: sorted distinct by UTF-8 bytes,
       # including every request task_constraints entry plus the policy
-      # revision's task defaults.
+      # revision's task defaults. Entries are retagged UTF-8 before
+      # dedupe so identical bytes under different encoding tags cannot
+      # survive uniq and reach the wire as duplicates.
       def constraints_for(request_constraints, defaults = EMPTY_STRINGS)
         string_list!(request_constraints, "request_constraints")
         string_list!(defaults, "defaults")
-        (request_constraints + defaults).uniq.sort.freeze
+        (request_constraints + defaults).map { |s| private_copy(s) }.uniq.sort.freeze
       end
 
       # Permission declaration: sorted distinct by UTF-8 bytes, equal to
-      # the request's permission set (provenance, not a grant).
+      # the request's permission set (provenance, not a grant). The same
+      # pre-dedupe UTF-8 retag as constraints_for applies.
       def permissions_for(request_permissions)
         string_list!(request_permissions, "request_permissions")
-        request_permissions.uniq.sort.freeze
+        request_permissions.map { |s| private_copy(s) }.uniq.sort.freeze
       end
 
       # Singleton source record for one candidate issue: scoped identity

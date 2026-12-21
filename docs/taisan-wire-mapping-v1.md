@@ -115,7 +115,11 @@ non-integer or out-of-range `max_candidates` is not a protocol bound, so
 the same fail-closed rule as `request_id`. Combining
 request and default constraints beyond 64 entries, any single constraint
 beyond the 4,096-byte bound, or an intent beyond the byte bound fails with
-`member_limit` rather than truncating.
+`member_limit` rather than truncating. (Request-supplied constraints
+that exceed the normative byte bound are rejected earlier — as
+`input_limit` — by the request bound check; a single oversized
+constraint only reaches `member_limit` when it comes from the registry
+defaults.)
 
 ## Purity and validation responsibility
 

@@ -659,4 +659,37 @@ class TestTaisanWire < Minitest::Test
     assert_equal Encoding::UTF_8, result.candidate["selector"].encoding
     JSON.generate(JSON.parse(JSON.generate(result.candidate)))
   end
+
+  # INV-007: caller strings are retagged UTF-8 before dedupe — a
+  # non-UTF-8 tag on identical bytes must not let a duplicate survive
+  # uniq and reach the wire as a repeated element. ("é" as UTF-8 and as
+  # ASCII-8BIT are neither == nor eql?, so the request schema's
+  # uniqueItems check and a raw Array#uniq both keep them.)
+  def test_mixed_tag_strings_dedupe_on_utf8_bytes
+    binary = "é".dup.force_encoding(Encoding::ASCII_8BIT)
+
+    constraints = Dan::Taisan::Wire.constraints_for(["é", binary])
+    assert_equal ["é"], constraints
+    assert constraints.all? { |c| c.encoding == Encoding::UTF_8 }
+
+    permissions =
+      Dan::Taisan::Wire.permissions_for(["é", "é".dup.force_encoding(Encoding::ASCII_8BIT)])
+    assert_equal ["é"], permissions
+
+    # End to end: mixed-tag duplicates pass request schema validation
+    # (uniqueItems is likewise encoding-aware) but must not reach the
+    # emitted candidate, which must itself satisfy uniqueItems.
+    snap = snapshot
+    req = request.merge(
+      "task_constraints" => ["é", "é".dup.force_encoding(Encoding::ASCII_8BIT)]
+    )
+    result = wire.propose(
+      issue: snap.issues.first, request: req, registry: registry, snapshot: snap
+    )
+    assert_nil result.failure_code
+    # The registry default constraint merges in; the request's two
+    # same-byte entries dedupe to one.
+    assert_equal ["Do not change public interfaces.", "é"],
+                 result.candidate["task"]["constraints"]
+  end
 end
