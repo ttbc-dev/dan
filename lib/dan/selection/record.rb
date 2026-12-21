@@ -601,9 +601,15 @@ module Dan
     # Membership means the issue can reach itself through edges between
     # unresolved nodes only.
     def self.unresolved_cycle_members(payload, observed)
+      scope_keys = payload.scope.map { |repo| [repo.host, repo.repository] }
       unresolved = lambda do |ident|
         issue = observed[ident]
-        issue.nil? || issue.state != :closed || issue.state_reason != "completed"
+        next false if issue.nil?
+
+        repo = issue.identity.repository
+        next false unless scope_keys.include?([repo.host, repo.repository])
+
+        issue.state != :closed || issue.state_reason != "completed"
       end
       adjacency = {}
       payload.dependencies.each do |edge|

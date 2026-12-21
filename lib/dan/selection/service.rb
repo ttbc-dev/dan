@@ -890,7 +890,12 @@ module Dan
               }
               response = external.response
               request_id = response.is_a?(Hash) ? response["request_id"] : nil
-              if request_id.nil?
+              # Only an engine-shaped id can ever match a recomputed
+              # request ("req-" + digest, engine.rb request_id): opaque
+              # metadata with a nil, non-String or foreign id is indexed
+              # nowhere useful, so the rule falls back to the retained
+              # outcome instead of failing replay_mismatch.
+              unless request_id.is_a?(String) && request_id.start_with?("req-")
                 # The record contract treats external.response as opaque
                 # boundedJson; metadata that does not echo the request id
                 # cannot be matched by id, so the rule falls back to the

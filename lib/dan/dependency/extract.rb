@@ -205,7 +205,13 @@ module Dan
       # otherwise an unresolved edge with the raw token retained.
       def append_token(edges, unresolved, issue, token, origin, index, scope_keys)
         raw = token.raw
-        if raw.empty? || raw.bytesize > MAX_REF_BYTES || CONTROL_CHARS.match?(raw)
+        # The control-character check reads the token as UTF-8 text:
+        # bytes that are not valid UTF-8 are unrepresentable evidence,
+        # not a regexp error (extraction contract: every data failure
+        # becomes retained evidence).
+        utf8 = raw.dup.force_encoding(Encoding::UTF_8)
+        if raw.empty? || raw.bytesize > MAX_REF_BYTES ||
+           !utf8.valid_encoding? || CONTROL_CHARS.match?(utf8)
           unresolved << Unresolved.new(
             source: issue.identity, reason_code: REASON_UNREPRESENTABLE, reference: raw
           )

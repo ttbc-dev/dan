@@ -294,6 +294,22 @@ class TestDependencyExtract < Minitest::Test
     assert_equal "NativeRef#raw must be a String", error.message
   end
 
+  # INV-020: raw bytes that are not valid UTF-8 are a data failure —
+  # retained as unrepresentable evidence, not a regexp encoding error.
+  def test_native_ref_with_invalid_utf8_raw_becomes_unresolved_evidence
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    refs = [native_ref(source.identity, "github.com", "acme/widgets", nil, "\xFF\xFE".b)]
+    result = extract([source], policy([native_strategy]), refs)
+
+    assert_empty result.edges
+    assert_equal 1, result.unresolved.length
+    assert_equal "reference_unrepresentable", result.unresolved.first.reason_code
+    assert_equal "I_src", result.unresolved.first.source.issue
+    # The raw token is retained as evidence verbatim — the UTF-8 copy
+    # used for the representability check does not replace it.
+    assert_same refs.first.raw, result.unresolved.first.reference
+  end
+
   # INV-003: a token too large for the dan.snapshot/v1 target_ref bound
   # becomes unresolved evidence instead of an edge.
   def test_oversize_token_becomes_unresolved_evidence

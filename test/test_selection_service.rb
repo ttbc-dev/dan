@@ -1326,6 +1326,46 @@ class TestSelectionService < Minitest::Test
     assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
+  # Opaque external metadata whose request_id cannot echo an
+  # engine-issued id ("req-" + digest) is indexed under a key no
+  # recomputed request will ever use: it takes the retained-outcome
+  # path like a missing id instead of failing replay_mismatch.
+  def test_replay_external_response_with_foreign_request_id
+    data = snapshot_data(issues: [issue_data("I_a")])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+
+    [{ "request_id" => "" }, { "request_id" => 42 }, { "request_id" => "unrelated" }].each do |meta|
+      host = StubHost.new(result: "PASS", external_response: meta.merge("result" => "PASS"))
+      live = service.run(
+        snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
+        rule_host: host
+      )
+      assert_nil live.failure
+
+      replayed = service.replay(live.record)
+      assert_nil replayed.failure
+      assert_equal live.record.digest, replayed.record.digest
+      assert_equal 1, host.calls.length
+    end
+
+    # A "req-" prefixed id claims an engine-issued observation: it is
+    # indexed under that key and can only serve a request whose digest
+    # equals it, so a foreign "req-" id stays fail-closed — the rule
+    # replays as unobserved and the record reports replay_mismatch
+    # rather than silently trusting a retained outcome under an id the
+    # engine never issued.
+    host = StubHost.new(
+      result: "PASS",
+      external_response: { "request_id" => "req-notadigest", "result" => "PASS" }
+    )
+    live = service.run(
+      snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
+      rule_host: host
+    )
+    assert_nil live.failure
+    assert_equal "replay_mismatch", service.replay(live.record).failure.reason_code
+  end
+
   # The retained-record shape check must validate the wire types of
   # every field canonical_exclusions! dereferences or sorts on: an
   # in-scope ref whose identity fields are non-String (or whose
