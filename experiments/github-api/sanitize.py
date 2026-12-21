@@ -57,7 +57,7 @@ def external_owners_in(doc):
     def walk(node):
         if isinstance(node, dict):
             for key, value in node.items():
-                if key == "nameWithOwner" and isinstance(value, str):
+                if key == "nameWithOwner" and isinstance(value, str) and "/" in value:
                     owner = value.split("/", 1)[0]
                     if owner not in ALLOWED_OWNERS:
                         found.add(owner)
@@ -86,9 +86,26 @@ def external_owners_in(doc):
 
 
 def sanitize_owners(doc, owners):
+    # Replace only the owner segment of the locator shapes detected above
+    # (nameWithOwner values, repos/<o>/<r> and github.com/<o>/<r> URLs). A
+    # bare `owner/` substring elsewhere — e.g. the repo segment of a URL
+    # like github.com/ruby/ruby — is ordinary content and stays recorded.
     text = json.dumps(doc)
     for owner in sorted(owners):
-        text = text.replace(owner + "/", EXTERNAL_OWNER + "/")
+        escaped = re.escape(owner)
+        text = re.sub(
+            r"https://api\.github\.com/repos/" + escaped + "/",
+            "https://api.github.com/repos/" + EXTERNAL_OWNER + "/",
+            text,
+            flags=re.IGNORECASE,
+        )
+        text = re.sub(
+            r"(https://github\.com/)" + escaped + r"(/[A-Za-z0-9_.-]+)",
+            r"\1" + EXTERNAL_OWNER + r"\2",
+            text,
+            flags=re.IGNORECASE,
+        )
+        text = text.replace('"nameWithOwner": "' + owner + "/", '"nameWithOwner": "' + EXTERNAL_OWNER + "/")
     return json.loads(text)
 
 

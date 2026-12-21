@@ -189,8 +189,15 @@ module Dan
         # coverage comes from read_coverage. The pair is the primary API so
         # an unread or failed surface can never be paired with facts that
         # look completely observed: availability turns a non-complete
-        # coverage into UNKNOWN.
+        # coverage into UNKNOWN. A nil surface paired with a complete mark
+        # is a caller-contract violation and fails closed; nil + incomplete
+        # (failed read) or nil + unknown (unattempted) stay honest marks.
         def association_observation(closing:, cross:, closing_coverage:, timeline_coverage:)
+          if (closing.nil? && closing_coverage == COVERAGE_COMPLETE) ||
+             (cross.nil? && timeline_coverage == COVERAGE_COMPLETE)
+            return failure(FAILURE_INVALID, "inconsistent_coverage")
+          end
+
           coverage = association_coverage(closing: closing_coverage, timeline: timeline_coverage)
           facts = in_flight_facts(closing: closing, cross: cross)
           return facts unless facts.ok?
@@ -231,6 +238,7 @@ module Dan
             return failure(FAILURE_SOURCE, "malformed_association") unless event.is_a?(Hash)
 
             node = cross_referenced_pull_request(event)
+            return node if node.is_a?(Result)
             next if node.nil?
 
             mapped = association_entry(node)
@@ -422,16 +430,25 @@ module Dan
         # Extracts the pull-request node from a cross-referenced event:
         # GraphQL carries source { __typename: "PullRequest", ... }; REST
         # timeline events carry source.issue with a non-null pull_request
-        # object for PRs. Cross-referenced issues return nil.
+        # object for PRs. Cross-referenced issues return nil. A malformed
+        # source (absent, not an object, or matching neither wire shape)
+        # fails closed instead of silently dropping the event.
         def cross_referenced_pull_request(event)
           source = event["source"]
-          return nil unless source.is_a?(Hash)
+          return failure(FAILURE_SOURCE, "malformed_association") unless source.is_a?(Hash)
           return source if source["__typename"] == "PullRequest"
 
-          issue = source["issue"]
-          return nil unless issue.is_a?(Hash) && issue["pull_request"].is_a?(Hash)
+          if source.key?("issue")
+            issue = source["issue"]
+            return failure(FAILURE_SOURCE, "malformed_association") unless issue.is_a?(Hash)
+            pull = issue["pull_request"]
+            return failure(FAILURE_SOURCE, "malformed_association") unless pull.nil? || pull.is_a?(Hash)
 
-          issue
+            return pull ? issue : nil
+          end
+          return nil if source["__typename"].is_a?(String)
+
+          failure(FAILURE_SOURCE, "malformed_association")
         end
 
         # Maps one PR node (GraphQL: id/state/isDraft/merged; REST: node_id/

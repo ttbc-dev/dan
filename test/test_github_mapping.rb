@@ -363,6 +363,64 @@ class TestGitHubMapping < Minitest::Test
     assert_equal [{ "kind" => "pull_request", "ref" => "PR_draft", "state" => "draft" }], draft.value
   end
 
+  # INV-010: a nil (unattempted) association surface paired with a
+  # complete coverage mark is a caller-contract violation — facts that
+  # omit a whole surface can never be read as completely observed.
+  def test_unattempted_surface_with_complete_coverage_fails_closed
+    merged = [{ "id" => "PR_merged", "state" => "MERGED", "isDraft" => false, "merged" => true }]
+
+    bad_cross = Mapping.association_observation(
+      closing: merged, cross: nil, closing_coverage: :complete, timeline_coverage: :complete
+    )
+    refute bad_cross.ok?
+    assert_equal "inconsistent_coverage", bad_cross.detail
+
+    bad_closing = Mapping.association_observation(
+      closing: nil, cross: [], closing_coverage: :complete, timeline_coverage: :complete
+    )
+    refute bad_closing.ok?
+    assert_equal "inconsistent_coverage", bad_closing.detail
+
+    # Honest marks stay valid: nil + incomplete is a failed read, nil +
+    # unknown is unattempted.
+    failed_read = Mapping.association_observation(
+      closing: merged, cross: nil, closing_coverage: :complete, timeline_coverage: :incomplete
+    )
+    assert failed_read.ok?
+    assert_equal :incomplete, failed_read.value["coverage"]
+  end
+
+  # INV-011: a malformed cross-referenced event (missing or non-object
+  # source, or a source matching neither wire shape) fails closed instead
+  # of silently dropping the event into an observed fact list.
+  def test_malformed_cross_referenced_event_fails_closed
+    malformed = [
+      {},
+      { "source" => nil },
+      { "source" => "PR_kwDOWRKngM8" },
+      { "source" => {} },
+      { "source" => { "issue" => "not-an-object" } },
+      { "source" => { "issue" => { "pull_request" => "not-an-object" } } },
+      { "source" => { "__typename" => nil } },
+      { "source" => { "__typename" => 123 } },
+    ]
+    malformed.each do |event|
+      result = Mapping.in_flight_facts(cross: [event])
+      refute result.ok?, event.inspect
+      assert_equal "malformed_association", result.detail, event.inspect
+    end
+
+    # Legitimate non-PR sources still map to no fact: REST issue with
+    # null pull_request, GraphQL Issue source.
+    rest_issue_event = {
+      "event" => "cross-referenced",
+      "source" => { "issue" => { "node_id" => "I_x", "number" => 1, "pull_request" => nil } }
+    }
+    graphql_issue_event = { "source" => { "__typename" => "Issue", "id" => "I_x" } }
+    assert_equal [], Mapping.in_flight_facts(cross: [rest_issue_event]).value
+    assert_equal [], Mapping.in_flight_facts(cross: [graphql_issue_event]).value
+  end
+
   # INV-004: coverage is complete only when every page succeeded and the
   # last page reported no next page.
   def test_coverage_is_complete_only_when_all_pages_succeeded
@@ -661,11 +719,21 @@ class TestGitHubMapping < Minitest::Test
     assert_match(%r{\AW/"}, etag["etag"])
   end
 
+  # INV-009: sanitization replaces only the owner segment of repository
+  # locators — the repo-name segment of github.com/<o>/<r> must survive.
+  def test_sanitized_fixture_keeps_repo_segment
+    body = fixture("rest-issue-not-planned")["body"]
+    assert_includes body, "https://github.com/external-owner/ruby/blob/v3_4_0/NEWS.md"
+    refute_includes body, "external-owner/external-owner"
+  end
+
   def collect_owners(node, owners)
     case node
     when Hash
       node.each do |key, value|
-        owners << value.split("/", 2).first if key == "nameWithOwner" && value.is_a?(String)
+        if key == "nameWithOwner" && value.is_a?(String) && value.include?("/")
+          owners << value.split("/", 2).first
+        end
         collect_owners(value, owners)
       end
     when Array
