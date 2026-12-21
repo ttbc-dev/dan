@@ -1,0 +1,712 @@
+{
+  "cases": [
+    {
+      "name": "available-open-no-work",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "available",
+        "reasons": []
+      }
+    },
+    {
+      "name": "available-closed-and-merged-prs",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": "closed"
+          },
+          {
+            "kind": "pull_request",
+            "ref": "PR_2",
+            "state": "merged"
+          }
+        ]
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "available",
+        "reasons": []
+      }
+    },
+    {
+      "name": "excluded-by-identity",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          "issue": "I_open",
+          "display_number": null
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "caller_excluded_identity"
+        ]
+      }
+    },
+    {
+      "name": "excluded-by-display-number",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          "issue": "I_other",
+          "display_number": 1
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "caller_excluded_display_number"
+        ]
+      }
+    },
+    {
+      "name": "number-in-other-repository-does-not-collide",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 7,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "acme/parts"
+          },
+          "issue": "I_other",
+          "display_number": 7
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "available",
+        "reasons": []
+      }
+    },
+    {
+      "name": "null-exclusion-number-never-matches-by-number",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 7,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          "issue": "I_other",
+          "display_number": null
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "available",
+        "reasons": []
+      }
+    },
+    {
+      "name": "null-issue-number-never-matches-by-number",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": null,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          "issue": "I_other",
+          "display_number": 5
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "available",
+        "reasons": []
+      }
+    },
+    {
+      "name": "active-open-pr-blocks",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": "open"
+          }
+        ]
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "active_in_flight"
+        ]
+      }
+    },
+    {
+      "name": "draft-pr-blocks",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": "draft"
+          }
+        ]
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "active_in_flight"
+        ]
+      }
+    },
+    {
+      "name": "null-in-flight-state-is-unknown",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": null
+          }
+        ]
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "unknown",
+        "reasons": [
+          "in_flight_state_unknown"
+        ]
+      }
+    },
+    {
+      "name": "unrecognized-in-flight-state-is-unknown",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": "queued"
+          }
+        ]
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "unknown",
+        "reasons": [
+          "in_flight_state_unknown"
+        ]
+      }
+    },
+    {
+      "name": "unobserved-in-flight-is-unknown",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": null
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "unknown",
+        "reasons": [
+          "in_flight_unobserved"
+        ]
+      }
+    },
+    {
+      "name": "incomplete-in-flight-coverage-is-unknown",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "incomplete"
+      },
+      "expected": {
+        "result": "unknown",
+        "reasons": [
+          "in_flight_coverage_incomplete"
+        ]
+      }
+    },
+    {
+      "name": "unknown-in-flight-coverage-is-unknown",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_open",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "open",
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "unknown"
+      },
+      "expected": {
+        "result": "unknown",
+        "reasons": [
+          "in_flight_coverage_incomplete"
+        ]
+      }
+    },
+    {
+      "name": "closed-issue-blocks",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_closed",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "closed",
+        "state_reason": "completed",
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "issue_state_not_selectable"
+        ]
+      }
+    },
+    {
+      "name": "missing-state-is-unknown",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_nostate",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": null,
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": []
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "expected": {
+        "result": "unknown",
+        "reasons": [
+          "issue_state_unobserved"
+        ]
+      }
+    },
+    {
+      "name": "overlapping-blockers-preserve-every-reason",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_closed",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": "closed",
+        "state_reason": "completed",
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": "open"
+          }
+        ]
+      },
+      "exclusions": [
+        {
+          "repository": {
+            "host": "github.com",
+            "repository": "acme/widgets"
+          },
+          "issue": "I_closed",
+          "display_number": null
+        }
+      ],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "incomplete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "caller_excluded_identity",
+          "active_in_flight",
+          "issue_state_not_selectable",
+          "in_flight_coverage_incomplete"
+        ]
+      }
+    },
+    {
+      "name": "blocked-outranks-unknown-while-preserving-reasons",
+      "issue": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_nostate",
+        "display_number": 1,
+        "revision": "rev-1",
+        "content_digest": "abababababababababababababababababababababababababababababababab",
+        "title": "t",
+        "body": "b",
+        "labels": [],
+        "milestone": null,
+        "state": null,
+        "state_reason": null,
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+        "in_flight": [
+          {
+            "kind": "pull_request",
+            "ref": "PR_1",
+            "state": "open"
+          }
+        ]
+      },
+      "exclusions": [],
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "incomplete"
+      },
+      "expected": {
+        "result": "blocked",
+        "reasons": [
+          "active_in_flight",
+          "in_flight_coverage_incomplete",
+          "issue_state_unobserved"
+        ]
+      }
+    }
+  ]
+}
