@@ -623,6 +623,45 @@ class TestGitHubMapping < Minitest::Test
                                      scope_by_full_name: scope_by_full_name).detail
   end
 
+  # INV-016: reverse blocking items map to NativeRefs whose source is the
+  # blocking issue and whose target token names the observed issue; the
+  # authorized scope match is case-insensitive and out-of-scope items are
+  # omitted while in-scope source descriptors retain the display number.
+  def test_native_blocking_refs_reverse_edges_and_scope
+    target_issue = mapped_issue("rest-issue-16")
+    target = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: target_issue["issue"])
+    blocking = [
+      { "node_id" => "I_12", "number" => 12,
+        "repository_url" => "https://api.github.com/repos/TTBC-DEV/DAN" },
+      { "node_id" => "I_cli", "number" => 15366,
+        "repository_url" => "https://api.github.com/repos/cli/cli" }
+    ]
+    result = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert result.ok?
+    value = result.value
+    assert_equal 1, value["refs"].length
+    ref = value["refs"].first
+    assert_equal "I_12", ref.source.issue
+    assert_equal REPO_DAN.repository, ref.source.repository.repository
+    assert_equal "github.com", ref.host
+    assert_equal REPO_DAN.repository, ref.repository
+    assert_equal 16, ref.number
+    assert_equal "ttbc-dev/dan#16", ref.raw
+    assert_equal [{ "repository" => REPO_DAN.repository, "issue" => "I_12", "number" => 12 }],
+                 value["sources"]
+
+    bad_target = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME, scope_by_full_name: {}
+    )
+    refute bad_target.ok?
+    assert_equal "malformed_target", bad_target.detail
+  end
+
   # INV-007: native and Markdown reconciliation from recorded payloads —
   # the same prerequisite yields two edges with distinct origins and the
   # same target identity.

@@ -250,6 +250,7 @@ module Dan
           @by_repo_number = {}
           @enriched = {}
           @native_refs = []
+          @native_blocking_sources = []
           @secondary_attempted = {}
         end
 
@@ -725,7 +726,7 @@ module Dan
           return blocked unless blocked.ok?
 
           refs = Mapping.native_refs(
-            blocked_by: blocked.value, source: identity,
+            blocked_by: canonicalize_native_items(blocked.value), source: identity,
             scope_by_full_name: shadow_scope
           )
           return refs unless refs.ok?
@@ -742,7 +743,8 @@ module Dan
             scope_by_full_name: shadow_scope
           )
           return reverse unless reverse.ok?
-          @native_refs.concat(reverse.value)
+          @native_refs.concat(reverse.value["refs"])
+          @native_blocking_sources.concat(reverse.value["sources"])
           success(nil)
         end
 
@@ -895,8 +897,46 @@ module Dan
           )
         end
 
+        # Rewrites an in-scope native item's repository_url to the
+        # canonical authorized owner/name so the frozen Mapping.native_refs
+        # exact-match scope lookup resolves case-variant URLs (GitHub
+        # repository names are case-insensitive) instead of leaving them
+        # unresolved. Out-of-scope URLs pass through unchanged.
+        def canonicalize_native_items(items)
+          items.map do |item|
+            next item unless item.is_a?(Hash)
+
+            full_name = Mapping.repository_full_name(item["repository_url"])
+            next item if full_name.nil?
+
+            canonical = @full_name_by_key[full_name.downcase]
+            next item if canonical.nil?
+
+            item.merge(
+              "repository_url" => Source::API_BASE + "/repos/" + canonical
+            )
+          end
+        end
+
         def secondary_targets(extraction)
           targets = {}
+          @native_blocking_sources.each do |source|
+            repo_ref = source["repository"]
+            full_name = @repo_by_id[repo_ref]
+            if full_name.nil? && repo_ref.is_a?(String)
+              full_name = @full_name_by_key[repo_ref.downcase]
+            end
+            next if full_name.nil?
+
+            repo_id = @scope_by_full_name[full_name]
+            next if repo_id.nil?
+            next if @by_repo_number.key?([repo_id, source["number"]])
+
+            key = [full_name, source["number"]]
+            next if @secondary_attempted[key]
+
+            targets[key] = true
+          end
           extraction.edges.each do |edge|
             next unless edge.target.nil? && edge.target_ref.is_a?(String)
 

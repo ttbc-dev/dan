@@ -73,10 +73,14 @@ reused or called concurrently without sharing state.
      `dependencies/blocking` (paginated REST). Blocking items become
      reverse edges (`blocking_item -> target`). The `repository_url`
      designator is matched against the authorized scope case-insensitively
-     (GitHub repository names are case-insensitive). Items naming a
+     (GitHub repository names are case-insensitive), and so is the
+     `blocked_by` item `repository_url` before the frozen `Mapping.native_refs`
+     lookup. Items naming a
      repository outside the authorized scope are omitted: a snapshot edge
      requires an observed in-scope source, so the foreign repository is
-     never fetched or assigned an opaque identity.
+     never fetched or assigned an opaque identity. An in-scope blocking
+     source that is not yet observed is fetched as a secondary read in
+     step 4 so the reverse edge can resolve.
 4. **Extraction and secondary reads** — `Dan::Dependency::Extract.run` over
    the observed issues. Dependency references (native or Markdown) naming
    an issue that is inside the authorized scope but not yet observed are
@@ -216,5 +220,7 @@ and redaction paths.
   `coverage.in_flight` can be `complete`.
 - A non-empty extraction `unresolved` list marks dependency coverage
   `incomplete`, so `Service.run` rejects the snapshot as
-  `incomplete_observation`; the evidence stays in the snapshot for replay
-  and diagnostics.
+  `incomplete_observation`. `dan.snapshot/v1` has no field for extraction
+  `unresolved` evidence, so those entries (for example `source_not_observed`
+  or `reference_unrepresentable`) are not emitted in the snapshot; only the
+  incomplete coverage mark is retained.

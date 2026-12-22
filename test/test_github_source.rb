@@ -884,6 +884,67 @@ class TestGitHubSource < Minitest::Test
     refute_nil reverse, "case-variant in-scope blocking item must not be dropped"
   end
 
+  # INV-016 (FIND-007): a reverse blocking item naming an in-scope source
+  # issue that is not yet observed is fetched as a secondary read, and the
+  # reverse dependency resolves.
+  def test_reverse_blocking_unobserved_in_scope_source_is_secondary_fetched
+    rest16 = fixture("rest-issue-16")
+    sec23 = synthetic_issue(node_id: "I_blocker23", number: 23,
+                            body: "## Goal\n\nsynthetic blocker\n")
+    item23 = { "node_id" => "I_blocker23", "number" => 23, "repository_url" => REPO_DAN_URL }
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [rest16]),
+      *deps_routes("ttbc-dev/dan", 16, blocked: [], blocking: [item23]),
+      { "method" => "GET", "url" => "#{REPO_DAN_URL}/issues/23",
+        "responses" => [ok_response(sec23)] },
+      *deps_routes("ttbc-dev/dan", 23),
+      *assoc_routes(issue_id: rest16["node_id"], number: 16, updated_at: rest16["updated_at"]),
+      *assoc_routes(issue_id: "I_blocker23", number: 23, updated_at: sec23["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    assert_equal [16, 23], snapshot.issues.map(&:display_number).sort
+    assert_equal 1, @transport.count("GET", "#{REPO_DAN_URL}/issues/23")
+    edge = snapshot.dependencies.find do |dependency|
+      dependency.source.issue == "I_blocker23" && dependency.target &&
+        dependency.target.issue == rest16["node_id"]
+    end
+    refute_nil edge, "reverse dependency 23 -> 16 must resolve after secondary fetch"
+    assert snapshot.complete
+  end
+
+  # INV-016 (FIND-008): a blocked_by native item whose repository_url
+  # differs in case from the canonical authorized name still resolves to
+  # the observed in-scope target.
+  def test_blocked_by_case_variant_repository_url_resolves_in_scope
+    rest16 = fixture("rest-issue-16")
+    rest12 = fixture("rest-issue-12")
+    case_variant = {
+      "node_id" => rest12["node_id"], "number" => 12,
+      "repository_url" => "https://api.github.com/repos/TTBC-DEV/DAN"
+    }
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [rest16, rest12]),
+      *deps_routes("ttbc-dev/dan", 16, blocked: [case_variant], blocking: []),
+      *deps_routes("ttbc-dev/dan", 12),
+      *assoc_routes(issue_id: rest16["node_id"], number: 16, updated_at: rest16["updated_at"]),
+      *assoc_routes(issue_id: rest12["node_id"], number: 12, updated_at: rest12["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    edge = snapshot.dependencies.find do |dependency|
+      dependency.source.issue == rest16["node_id"] && dependency.target &&
+        dependency.target.issue == rest12["node_id"]
+    end
+    refute_nil edge, "case-variant blocked_by item must resolve to the observed target"
+    assert_equal 1, snapshot.dependencies.length
+    assert snapshot.complete
+  end
+
   # INV-005 / INV-014 (FIND-004): snapshot issue and dependency edge bounds
   # fail closed with a fixed detail.
   def test_issue_and_dependency_bounds_fail_closed

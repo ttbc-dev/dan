@@ -391,6 +391,7 @@ module Dan
 
           raw = target_full_name + "#" + decimal(target_number)
           refs = []
+          sources = []
           blocking.each do |item|
             return failure(FAILURE_SOURCE, "malformed_dependency") unless item.is_a?(Hash)
 
@@ -416,8 +417,9 @@ module Dan
               number: target_number,
               raw: raw
             )
+            sources << { "repository" => repo_id, "issue" => node_id, "number" => number }
           end
-          success(refs)
+          success({ "refs" => refs, "sources" => sources })
         end
 
         def success(value)
