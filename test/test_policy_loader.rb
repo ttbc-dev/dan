@@ -328,19 +328,26 @@ class TestPolicyLoader < Minitest::Test
   # check_condition!/check_recorded_params! pair must not run a second
   # time after the type/registration branch.
   def test_each_readiness_rule_checked_once
+    condition = Dan::Policy::Loader.method(:check_condition!)
+    recorded = Dan::Policy::Loader.method(:check_recorded_params!)
     data = fixture("valid-full.json")
     rules = data["repository_policy"]["readiness"]["rules"]
 
-    condition = Dan::Policy::Loader.method(:check_condition!)
-    recorded = Dan::Policy::Loader.method(:check_recorded_params!)
     counts = { condition: 0, params: 0 }
-    Dan::Policy::Loader.stub(:check_condition!, ->(*a) { counts[:condition] += 1; condition.call(*a) }) do
-      Dan::Policy::Loader.stub(:check_recorded_params!, ->(*a) { counts[:params] += 1; recorded.call(*a) }) do
-        Dan::Policy::Loader.config(data)
-      end
+    Dan::Policy::Loader.define_singleton_method(:check_condition!) do |*args|
+      counts[:condition] += 1
+      condition.call(*args)
     end
+    Dan::Policy::Loader.define_singleton_method(:check_recorded_params!) do |*args|
+      counts[:params] += 1
+      recorded.call(*args)
+    end
+    Dan::Policy::Loader.config(data)
 
     assert_equal rules.length, counts[:condition]
     assert_equal rules.length, counts[:params]
+  ensure
+    Dan::Policy::Loader.define_singleton_method(:check_condition!, condition) if condition
+    Dan::Policy::Loader.define_singleton_method(:check_recorded_params!, recorded) if recorded
   end
 end

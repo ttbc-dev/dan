@@ -1269,6 +1269,8 @@ class TestSelectionService < Minitest::Test
   # context rebuilds would turn a maximum snapshot's cycle membership
   # graph traversal quadratic-to-cubic.
   def test_dependency_resolution_uses_single_context
+    resolve = Dan::Dependency::Resolver.method(:resolve)
+    build_context = Dan::Dependency::Resolver.method(:build_context)
     data = snapshot_data(
       issues: [
         issue_data("I_a", num: 1),
@@ -1279,16 +1281,12 @@ class TestSelectionService < Minitest::Test
     )
     snapshot = Dan::Domain::Loader.snapshot(data)
 
-    result = nil
     per_issue = ->(*_args) { raise "per-issue Resolver.resolve called" }
-    build_context = Dan::Dependency::Resolver.method(:build_context)
     context_builds = 0
     counting = ->(*args) { context_builds += 1; build_context.call(*args) }
-    Dan::Dependency::Resolver.stub(:resolve, per_issue) do
-      Dan::Dependency::Resolver.stub(:build_context, counting) do
-        result = service.run(snapshot: snapshot, config: simple_config, max_candidates: 2)
-      end
-    end
+    Dan::Dependency::Resolver.define_singleton_method(:resolve) { |*args| per_issue.call(*args) }
+    Dan::Dependency::Resolver.define_singleton_method(:build_context) { |*args| counting.call(*args) }
+    result = service.run(snapshot: snapshot, config: simple_config, max_candidates: 2)
 
     assert_nil result.failure
     assert_equal 1, context_builds
@@ -1298,6 +1296,9 @@ class TestSelectionService < Minitest::Test
     assert_equal :resolved, evaluation(result.record, "I_a").dependency.result
     assert_equal :blocked, evaluation(result.record, "I_b").dependency.result
     assert_equal :resolved, evaluation(result.record, "I_c").dependency.result
+  ensure
+    Dan::Dependency::Resolver.define_singleton_method(:resolve, resolve) if resolve
+    Dan::Dependency::Resolver.define_singleton_method(:build_context, build_context) if build_context
   end
 
   # The record contract treats external.response as opaque boundedJson:
