@@ -146,7 +146,7 @@ class TestAvailability < Minitest::Test
     assert_equal :available, result.result
   end
 
-  # 要文脈: issue.state is a Symbol; a string state fails closed, never
+  # Needs context: issue.state is a Symbol; a string state fails closed, never
   # promotes to AVAILABLE.
   def test_string_issue_state_fails_closed
     observed = Dan::Domain::Issue.new(
