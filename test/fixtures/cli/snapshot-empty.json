@@ -1,0 +1,22 @@
+{
+  "complete": true,
+  "coverage": {
+    "dependencies": "complete",
+    "in_flight": "complete",
+    "issues": "complete"
+  },
+  "dependencies": [],
+  "issues": [],
+  "observed_at": "2026-12-19T00:00:00Z",
+  "schema": "dan.snapshot/v1",
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/widgets"
+    }
+  ],
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  }
+}

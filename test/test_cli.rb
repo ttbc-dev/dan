@@ -4,6 +4,8 @@ require_relative "test_helper"
 require "open3"
 require "rbconfig"
 require "timeout"
+require "json"
+require "tmpdir"
 
 class TestCli < Minitest::Test
   EXE = File.expand_path("../exe/dan", __dir__)
@@ -27,22 +29,33 @@ class TestCli < Minitest::Test
   end
 
   def test_unknown_command_exits_nonzero
-    _stdout, stderr, status = run_cli("bogus")
+    stdout, stderr, status = run_cli("bogus")
     refute_equal 0, status.exitstatus
+    assert_equal "", stdout
     assert_includes stderr, "unknown command"
+    doc = JSON.parse(stderr)
+    assert_equal "dan.cli-diagnostic/v1", doc["schema"]
+    assert_equal Dan::CLI::EXIT_USAGE, doc["exit_code"]
+    assert_equal "unknown_command", doc["error"]["code"]
   end
 
   def test_no_args_exits_nonzero_with_usage
-    _stdout, stderr, status = run_cli
+    stdout, stderr, status = run_cli
     refute_equal 0, status.exitstatus
+    assert_equal "", stdout
     assert_includes stderr, "Usage: dan"
+    doc = JSON.parse(stderr)
+    assert_equal "dan.cli-diagnostic/v1", doc["schema"]
+    assert_equal Dan::CLI::EXIT_USAGE, doc["exit_code"]
+    assert_equal "usage", doc["error"]["code"]
   end
 
-  def test_planned_commands_fail_closed_not_implemented
+  def test_machine_commands_require_arguments
     %w[select explain replay].each do |cmd|
-      _stdout, stderr, status = run_cli(cmd)
-      assert_equal Dan::CLI::EXIT_NOT_IMPLEMENTED, status.exitstatus, "#{cmd} must exit EXIT_NOT_IMPLEMENTED"
-      assert_includes stderr, "not implemented"
+      stdout, stderr, status = run_cli(cmd)
+      assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus, "#{cmd} without arguments must be a usage error"
+      assert_equal "", stdout
+      assert_includes stderr, "dan.cli-diagnostic/v1"
     end
   end
 
@@ -87,6 +100,19 @@ class TestCli < Minitest::Test
     assert_includes stderr, "non-finite number"
   end
 
+  def test_validate_config_bounds_oversize_json_source
+    Dir.mktmpdir("dan-cli-config") do |dir|
+      over = File.join(dir, "over.json")
+      File.write(over, " " * (Dan::Policy::DataSource::MAX_SOURCE_BYTES + 1))
+      stdout, stderr, status = run_cli("validate-config", over)
+      assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
+      assert_equal "", stdout
+      doc = JSON.parse(stderr)
+      assert_equal "dan.cli-diagnostic/v1", doc["schema"]
+      assert_equal "invalid_config", doc["error"]["code"]
+    end
+  end
+
   def test_validate_config_bounds_source_reads
     skip "requires /dev/zero" unless File.readable?("/dev/zero")
 
@@ -116,5 +142,20 @@ class TestCli < Minitest::Test
     _stdout, stderr, status = run_cli("validate-config", "/nonexistent/file.json")
     assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
     assert_includes stderr, "cannot read"
+  end
+
+  def test_validate_config_accepts_option_form_and_rejects_conflict
+    stdout, _stderr, status = run_cli(
+      "validate-config", "--config", File.join(FIXTURES, "valid-full.json")
+    )
+    assert_equal 0, status.exitstatus
+    assert_includes stdout, "valid dan.config/v1"
+
+    _stdout, stderr, status = run_cli(
+      "validate-config", "--config", File.join(FIXTURES, "valid-full.json"),
+      File.join(FIXTURES, "valid-minimal.json")
+    )
+    assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
+    assert_includes stderr, "conflicting_options"
   end
 end

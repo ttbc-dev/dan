@@ -1,0 +1,42 @@
+{
+  "complete": true,
+  "coverage": {
+    "dependencies": "complete",
+    "in_flight": "complete",
+    "issues": "complete"
+  },
+  "dependencies": [],
+  "issues": [
+    {
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "content_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-12-01T00:00:00Z",
+      "display_number": 7,
+      "in_flight": [],
+      "issue": "I_unknown",
+      "labels": null,
+      "milestone": null,
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "revision": "rev-I_unknown",
+      "state": "open",
+      "state_reason": null,
+      "title": "Issue I_unknown",
+      "updated_at": "2026-12-02T00:00:00Z"
+    }
+  ],
+  "observed_at": "2026-12-19T00:00:00Z",
+  "schema": "dan.snapshot/v1",
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/widgets"
+    }
+  ],
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  }
+}
