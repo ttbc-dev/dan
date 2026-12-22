@@ -73,6 +73,26 @@ end
     assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit({ "k" => bad }) }
   end
 
+  def test_mixed_encoding_hash_keys_are_canonicalized_or_rejected
+    # Same canonical UTF-8 bytes under different Ruby encoding tags are two
+    # distinct Hash keys; serializing both would produce duplicate JSON
+    # member names, so emit fails closed instead.
+    same_bytes = { "\u00e9".b => 1, "\u00e9" => 2 }
+    assert_equal 2, same_bytes.size
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(same_bytes)
+    end
+
+    # Different bytes under mixed encoding tags sort by canonical UTF-8
+    # bytes, independent of insertion order, and never raise a comparison
+    # error.
+    first = { "z".b => 2, "\u3042" => 1 }
+    second = { "\u3042" => 1, "z".b => 2 }
+    assert_equal '{"z":2,"あ":1}', Dan::Schema::CanonicalJson.emit(first)
+    assert_equal Dan::Schema::CanonicalJson.emit(first),
+                 Dan::Schema::CanonicalJson.emit(second)
+  end
+
   def test_digest_matches_taisan_prefix_convention
     digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
     require "digest"
@@ -209,5 +229,29 @@ end
     large = { "v" => 1 }
     20.times { large = { "a" => [large, large, large] } }
     assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(large) }
+
+    # Shared String leaves are charged by expanded byte count too: a small
+    # shared graph carrying a large leaf is rejected before emit_node
+    # materializes the repeated bytes.
+    leaf = "x" * 1_000_000
+    shared_wrapper = { "leaf" => leaf }
+    repeated_bytes = Array.new(1000) { shared_wrapper }
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(repeated_bytes)
+    end
+
+    # Escape expansion counts emitted bytes, not raw bytes: control
+    # characters serialize to six bytes each.
+    escaped_leaf = "\x01" * 1_000_000
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(Array.new(100) { escaped_leaf })
+    end
+
+    # Shared bignum scalar leaves are charged by their emitted decimal
+    # digit length and rejected before repeated emit_integer work.
+    big = 1 << 1_000_000
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(Array.new(2000) { big })
+    end
   end
 end

@@ -51,17 +51,23 @@ module Dan
 
       MAX_CANDIDATES_MIN = 1
       MAX_CANDIDATES_MAX = 32
-      # Bound on container nodes a single copy_data call expands into:
-      # generous for real configs yet small enough that every traversal
-      # downstream of the copy stays cheap.
+      # Bound on nodes (containers, object keys and scalar leaves) a single
+      # copy_data call expands into: generous for real configs yet small
+      # enough that every traversal downstream of the copy stays cheap.
       MAX_COPY_NODES = 1 << 16
       # The retained snapshot payload gets a larger bound: a schema-valid
-      # dan.snapshot/v1 document legitimately reaches ~190k container
-      # nodes (4096 issues each with up to 32 in_flight facts, 8192
-      # edges, 64 scope entries) and a record emitted by a valid live run
-      # must replay. Anything beyond schema max is a payload no valid
-      # snapshot projects anyway, so the bound still fails closed.
-      MAX_SNAPSHOT_COPY_NODES = 1 << 19
+      # dan.snapshot/v1 document legitimately reaches ~1.52M nodes including
+      # every object key and scalar leaf (4096 issues with 64 labels and 32
+      # in_flight facts, 8192 edges, 64 scope entries) and a record emitted
+      # by a valid live run must replay. 1 << 22 leaves ~2.7x margin;
+      # anything beyond schema max is a payload no valid snapshot projects
+      # anyway, so the bound still fails closed.
+      MAX_SNAPSHOT_COPY_NODES = 1 << 22
+      # Shared String leaves are still copied per occurrence: cap the byte
+      # excess beyond unique String objects so a small shared graph with a
+      # large String leaf cannot expand copied memory past the node budget
+      # (zero/small String occurrences are bounded by the per-node budget).
+      MAX_SHARED_COPY_BYTES = 1 << 24
 
       module_function
 
@@ -892,9 +898,10 @@ module Dan
       # (Schema.assert_valid!, Domain.deep_freeze, canonical digests)
       # can never amplify a small shared-reference DAG into exponential
       # work.
-      def copy_data(node, depth = 0, active = {}, budget = [MAX_COPY_NODES], bound = budget[0])
-        case node
-        when Hash, Array
+      def copy_data(node, depth = 0, active = {}, budget = [MAX_COPY_NODES], bound = budget[0],
+                    string_state = nil)
+        strings = string_state || { seen: {}, expanded: 0, unique: 0 }
+        if node.is_a?(Hash) || node.is_a?(Array)
           if depth > Schema::Validator::MAX_DEPTH
             raise Schema::Error.new(
               Schema::Violation.new(
@@ -903,14 +910,17 @@ module Dan
               )
             )
           end
-          if (budget[0] -= 1) < 0
-            raise Schema::Error.new(
-              Schema::Violation.new(
-                path: ["$"], code: "value expands past the copy bound",
-                detail: bound
-              )
+        end
+        if (budget[0] -= 1) < 0
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["$"], code: "value expands past the copy bound",
+              detail: bound
             )
-          end
+          )
+        end
+        case node
+        when Hash, Array
           id = node.object_id
           if active[id]
             raise Schema::Error.new(
@@ -925,12 +935,12 @@ module Dan
           begin
             if node.is_a?(Hash)
               node.each do |key, value|
-                copy[copy_data(key, depth + 1, active, budget, bound)] =
-                  copy_data(value, depth + 1, active, budget, bound)
+                copy[copy_data(key, depth + 1, active, budget, bound, strings)] =
+                  copy_data(value, depth + 1, active, budget, bound, strings)
               end
             else
               node.each do |value|
-                copy << copy_data(value, depth + 1, active, budget, bound)
+                copy << copy_data(value, depth + 1, active, budget, bound, strings)
               end
             end
           ensure
@@ -938,6 +948,20 @@ module Dan
           end
           copy
         when String
+          bytes = node.bytesize
+          strings[:expanded] += bytes
+          unless strings[:seen].key?(node.object_id)
+            strings[:seen][node.object_id] = true
+            strings[:unique] += bytes
+          end
+          if strings[:expanded] - strings[:unique] > MAX_SHARED_COPY_BYTES
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: ["$"], code: "value expands past the copy bound",
+                detail: MAX_SHARED_COPY_BYTES
+              )
+            )
+          end
           node.dup
         else
           node

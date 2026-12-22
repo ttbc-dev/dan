@@ -1285,6 +1285,26 @@ class TestSelectionService < Minitest::Test
     20.times { dag_deep = { "l" => dag_deep, "r" => dag_deep } }
     assert_raises(Dan::Schema::Error) { service.copy_data(dag_deep) }
 
+    # Shared String leaves are charged by byte expansion too: a small
+    # graph holding a large shared String cannot multiply copied memory
+    # past MAX_COPY_NODES via node.dup per occurrence.
+    shared_leaf = "x" * 100_000
+    shared_string_graph = Array.new(1000) { shared_leaf }
+    assert_raises(Dan::Schema::Error) { service.copy_data(shared_string_graph) }
+
+    # Small sharing stays bounded and still copies each occurrence.
+    small = "leaf"
+    copied_strings = service.copy_data([small, small, small])
+    refute_same copied_strings[0], copied_strings[1]
+
+    # Zero-byte shared Strings still consume a node per occurrence: a
+    # shared inner array of empty strings cannot be multiplied into
+    # unbounded node.dup calls.
+    empty = ""
+    inner = Array.new(10_000) { empty }
+    empty_graph = Array.new(10_000) { inner }
+    assert_raises(Dan::Schema::Error) { service.copy_data(empty_graph) }
+
     # A cyclic caller input reaches the copy gate before schema
     # validation and fails closed there too.
     cyclic_config = { "schema" => "dan.config/v1" }
@@ -1292,6 +1312,27 @@ class TestSelectionService < Minitest::Test
     assert_raises(Dan::Schema::Error) do
       service.run(snapshot: backlog_snapshot, config: cyclic_config, max_candidates: 1)
     end
+  end
+
+  # Live records do not alias rule config/evidence containers across
+  # evaluations: the Engine copies each rule's params per evaluation, so
+  # a valid live record's digest emit is tree-like and stays below the
+  # shared-expansion cap.
+  def test_evaluations_do_not_share_rule_config_containers
+    data = snapshot_data(issues: [issue_data("I_a"), issue_data("I_b")])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+    result = service.run(snapshot: snapshot, config: simple_config, max_candidates: 2)
+    assert_nil result.failure
+
+    configs = result.record.evaluations.map { |entry| entry.readiness.rules.first.config }
+    assert_equal 2, configs.length
+    refute_same configs[0], configs[1]
+    refute_same configs[0]["section"], configs[1]["section"]
+
+    evidences = result.record.evaluations.map { |entry| entry.readiness.rules.first.evidence }
+    assert_equal 2, evidences.length
+    refute_same evidences[0], evidences[1]
+    refute_same evidences[0]["section"], evidences[1]["section"]
   end
 
   # Retained limits carry the same 1..32 contract run enforces: a
@@ -1802,6 +1843,50 @@ class TestSelectionService < Minitest::Test
       operational: { "request_ids" => ["req-1"] }
     )
     assert_equal "incomplete_observation", result.failure.reason_code
+  end
+
+  # The snapshot copy node budget (containers, keys and scalar leaves)
+  # covers the schema-maximum dan.snapshot/v1 document; derive the bound
+  # from the schema so it cannot drift below a valid replay payload.
+  def test_snapshot_copy_budget_covers_schema_maximum
+    schema = Dan::Schema.document("dan.snapshot/v1")
+    defs = schema["$defs"]
+    # Formula below accounts for every property as required output; assert
+    # the schema has no optional property that would make it an undercount.
+    [schema, defs["observedIssue"], defs["repository"], defs["issueIdentity"],
+     defs["inFlight"], defs["dependencyEdge"], defs["coverage"]].each do |node|
+      assert_equal node["required"].sort, node["properties"].keys.sort
+    end
+    required = schema["properties"]
+    max_issues = required["issues"]["maxItems"]
+    max_edges = required["dependencies"]["maxItems"]
+    max_scope = required["scope"]["maxItems"]
+    max_labels = defs["observedIssue"]["properties"]["labels"]["anyOf"][1]["maxItems"]
+    max_facts = defs["observedIssue"]["properties"]["in_flight"]["anyOf"][1]["maxItems"]
+
+    repository_nodes = 1 + defs["repository"]["required"].length * 2
+    identity_nodes = 1 + defs["issueIdentity"]["required"].length +
+                     repository_nodes + 1
+    fact_nodes = 1 + defs["inFlight"]["required"].length * 2
+    labels_nodes = 1 + max_labels
+    inflight_nodes = 1 + (max_facts * fact_nodes)
+    simple_issue_values = defs["observedIssue"]["required"].length - 3
+    issue_nodes = 1 + defs["observedIssue"]["required"].length +
+                  repository_nodes + labels_nodes + inflight_nodes +
+                  simple_issue_values
+    edge_required = defs["dependencyEdge"]["required"].length
+    edge_nodes = 1 + edge_required + (identity_nodes * 2) +
+                 (edge_required - 2)
+    scope_nodes = 1 + (max_scope * repository_nodes)
+    issues_nodes = 1 + (max_issues * issue_nodes)
+    edges_nodes = 1 + (max_edges * edge_nodes)
+    source_nodes = 1 + 2 + 2
+    coverage_nodes = 1 + 3 + 3
+    top_keys = schema["properties"].length
+    needed = 1 + top_keys + 3 + source_nodes + scope_nodes + issues_nodes +
+             edges_nodes + coverage_nodes
+
+    assert_operator Dan::Selection::Service::MAX_SNAPSHOT_COPY_NODES, :>=, needed
   end
 
   # A schema-valid dan.snapshot/v1 document legitimately exceeds the
