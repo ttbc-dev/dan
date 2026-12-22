@@ -217,8 +217,11 @@ module Dan
 
         def validate_deadline!(value)
           return nil if value.nil?
-          unless value.is_a?(Numeric) && value.finite?
-            raise ArgumentError, "deadline_epoch must be a finite Numeric epoch second value"
+          # A Complex value is a finite Numeric but not comparable with a
+          # real epoch; rejecting it here keeps the failure at construction
+          # instead of an ArgumentError escaping observe mid-budget-check.
+          unless value.is_a?(Numeric) && value.real? && value.finite?
+            raise ArgumentError, "deadline_epoch must be a finite real Numeric epoch second value"
           end
           value
         end

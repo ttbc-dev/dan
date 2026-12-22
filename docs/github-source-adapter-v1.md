@@ -122,7 +122,8 @@ reused or called concurrently without sharing state.
 | unexpected HTTP status | `source_unavailable` | `unexpected_status` |
 | transport/TLS/timeout/oversized body | `source_unavailable` | `transport_error` / `tls_error` / `response_too_large` |
 | 422 | `invalid_request` | `validation_error` |
-| malformed JSON, Link header, pageInfo, repository/issue payload, missing identity, changed issue | `source_unavailable` | `malformed_json` / `malformed_link` / `untrusted_next_link` / `malformed_page_info` / `repository_identity_invalid` / `duplicate_repository_identity` / `issue_identity_mismatch` / `issue_changed` / `issue_unavailable` / `duplicate_issue` / `malformed_repository_payload` / `malformed_issue_list` / `malformed_issue` / `malformed_list` / `malformed_association_payload` / `malformed_dependency` / `malformed_scope` / `malformed_target` / `payload_not_array` / `association_coverage_incomplete` / `repository_outside_scope` |
+| malformed JSON, Link header, pageInfo, repository/issue payload, missing identity, changed issue | `source_unavailable` | `malformed_json` / `malformed_link` / `untrusted_next_link` / `malformed_page_info` / `repository_identity_invalid` / `duplicate_repository_identity` / `issue_identity_mismatch` / `issue_changed` / `issue_unavailable` / `duplicate_issue` / `malformed_repository_payload` / `malformed_issue_list` / `malformed_issue` / `malformed_list` / `malformed_association_payload` / `malformed_dependency` / `payload_not_array` / `association_coverage_incomplete` / `repository_outside_scope` |
+| caller-contract violations in native ref mapping (malformed source/scope/target) or a PR payload on an issue read | `invalid_request` | `not_an_issue` / `malformed_source` / `malformed_scope` / `malformed_target` |
 | GraphQL errors body or NOT_FOUND | `source_unavailable` | `graphql_error` |
 | budget exhausted | `source_unavailable` | `budget_exhausted` |
 | deadline reached (before a request or a wait that cannot fit) | `source_unavailable` | `deadline_exceeded` |
@@ -137,7 +138,7 @@ response bodies.
 ## Retries, waits and budget
 
 - Retryable failures: `429`, `403` with a rate-limit signal (`Retry-After`,
-  or `X-RateLimit-Remaining: 0` with `X-RateLimit-Reset`), `500/502/503/504`
+  or `X-RateLimit-Remaining: 0` with `X-RateLimit-Reset`), any `5xx` status
   and transport errors.
 - A wait is `Retry-After` seconds, the `X-RateLimit-Reset` delta, or
   exponential backoff `0.5 * 2^attempt`. Backoff applies to transport
@@ -159,10 +160,10 @@ response bodies.
 - Redirects are never followed; a 3xx is returned as a `Response`.
 - Response bodies are bounded at read time (`max_response_bytes`, default
   4 MiB) and the body is rejected whole when the bound is crossed.
-- Open/read/write timeouts are finite (10/30/10 seconds by default),
-  invalid timeout arguments (nil, non-numeric, non-positive, infinite or
-  NaN) raise `ArgumentError`, and TLS peer verification uses the OS trust
-  store.
+- Open/read/write timeouts are finite (10/30/10 seconds by default);
+  invalid timeout arguments (nil, non-numeric, non-positive, infinite,
+  NaN or non-real Complex values) raise `ArgumentError`; and TLS peer
+  verification uses the OS trust store.
 - Transport exceptions map to fixed `transport_error` / `tls_error`
   details. `net/http`, `openssl` and `uri` are loaded lazily on first use,
   so `require "dan"` still loads no external feature.

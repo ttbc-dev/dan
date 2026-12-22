@@ -301,9 +301,13 @@ class TestGitHubSource < Minitest::Test
     [-1, 6, "1"].each do |retries|
       assert_raises(ArgumentError) { Source.new(**base.merge(max_retries: retries)) }
     end
-    [Float::INFINITY, Float::NAN, "1"].each do |deadline|
+    [Float::INFINITY, Float::NAN, "1", Complex(1, 1), Complex(1, 0)].each do |deadline|
       assert_raises(ArgumentError) { Source.new(**base.merge(deadline_epoch: deadline)) }
     end
+
+    # INV-002 (shadow 088747ff): a finite non-real Numeric (Complex) is a
+    # programming error caught at construction, never an ArgumentError
+    # escaping observe at the deadline comparison.
     assert_empty transport.requests
   end
 

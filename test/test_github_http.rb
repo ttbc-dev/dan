@@ -72,7 +72,7 @@ class TestGitHubHttp < Minitest::Test
   # Numerics; invalid values raise ArgumentError instead of defeating the
   # finite-timeout bound on Net::HTTP.
   def test_transport_rejects_invalid_timeouts
-    [nil, 0, -1, Float::INFINITY, Float::NAN, "10", true].each do |bad|
+    [nil, 0, -1, Float::INFINITY, Float::NAN, "10", true, Complex(1, 1), Complex(1, 0)].each do |bad|
       %i[open_timeout read_timeout write_timeout].each do |key|
         assert_raises(ArgumentError, "#{key}=#{bad.inspect}") do
           Http.new(**{ key => bad })

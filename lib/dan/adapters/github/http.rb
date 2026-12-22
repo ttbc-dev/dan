@@ -65,8 +65,8 @@ module Dan
         # The transport promises finite timeouts; nil, non-numeric,
         # non-positive or infinite values would defeat that bound.
         def validate_timeout!(value)
-          unless value.is_a?(Numeric) && value.finite? && value > 0
-            raise ArgumentError, "timeouts must be finite positive Numerics"
+          unless value.is_a?(Numeric) && value.real? && value.finite? && value > 0
+            raise ArgumentError, "timeouts must be finite positive real Numerics"
           end
           value
         end

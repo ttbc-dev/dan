@@ -679,6 +679,17 @@ class TestGitHubMapping < Minitest::Test
     )
     refute bad_target.ok?
     assert_equal "malformed_target", bad_target.detail
+    # Caller-contract violations classify as invalid_request, matching the
+    # adapter failure taxonomy (docs/github-source-adapter-v1.md).
+    assert_equal "invalid_request", bad_target.failure_code
+
+    bad_scope = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME, scope_by_full_name: "scope"
+    )
+    refute bad_scope.ok?
+    assert_equal "invalid_request", bad_scope.failure_code
+    assert_equal "malformed_scope", bad_scope.detail
   end
 
   # INV-007: native and Markdown reconciliation from recorded payloads —
