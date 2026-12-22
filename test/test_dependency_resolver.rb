@@ -236,6 +236,65 @@ class TestDependencyResolver < Minitest::Test
     assert_empty z_outcome.blockers
   end
 
+  # INV-019: an unobserved or out-of-scope identity is not a node in the
+  # cycle graph — a cycle that exists only through one must not mark an
+  # observed in-scope issue as a cycle member. Its dependents then see
+  # the issue's own incompleteness (incomplete_prerequisite), never
+  # cyclic_prerequisite.
+  def test_cycle_via_unobserved_identity_is_not_a_cycle
+    scope = [Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets")]
+    dependent = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_d")
+    member = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_a")
+    ghost = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_g")
+    issues = [issue_value("I_d"), issue_value("I_a")]
+    edges = [
+      Dan::Domain::DependencyEdge.new(source: dependent, target: member, target_ref: nil, origin: "github_native"),
+      Dan::Domain::DependencyEdge.new(source: member, target: ghost, target_ref: nil, origin: "github_native"),
+      Dan::Domain::DependencyEdge.new(source: ghost, target: member, target_ref: nil, origin: "github_native")
+    ]
+    snapshot = Dan::Domain::Snapshot.new(
+      observed_at: "2026-12-19T00:00:00Z",
+      source: Dan::Domain::SourceInfo.new(adapter: "github", version: "1"),
+      scope: scope, complete: true, issues: issues, dependencies: edges,
+      coverage: Dan::Domain::Coverage.new(issues: :complete, dependencies: :complete, in_flight: :complete)
+    )
+
+    outcomes = resolver.resolve_all(snapshot)
+    d_outcome = outcome(outcomes, "I_d")
+    assert_equal :blocked, d_outcome.result
+    assert_equal ["incomplete_prerequisite"], d_outcome.reasons
+    assert_equal ["I_a"], d_outcome.blockers.map(&:issue)
+  end
+
+  def test_cycle_via_out_of_scope_identity_is_not_a_cycle
+    scope = [Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/widgets")]
+    other_repo = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "acme/other")
+    dependent = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_d")
+    member = Dan::Domain::IssueIdentity.new(repository: scope.first, issue: "I_a")
+    ghost = Dan::Domain::IssueIdentity.new(repository: other_repo, issue: "I_g")
+    ghost_issue = issue_value("I_g").with(
+      ref: Dan::Domain::IssueRef.new(identity: ghost, display_number: 9)
+    )
+    issues = [issue_value("I_d"), issue_value("I_a"), ghost_issue]
+    edges = [
+      Dan::Domain::DependencyEdge.new(source: dependent, target: member, target_ref: nil, origin: "github_native"),
+      Dan::Domain::DependencyEdge.new(source: member, target: ghost, target_ref: nil, origin: "github_native"),
+      Dan::Domain::DependencyEdge.new(source: ghost, target: member, target_ref: nil, origin: "github_native")
+    ]
+    snapshot = Dan::Domain::Snapshot.new(
+      observed_at: "2026-12-19T00:00:00Z",
+      source: Dan::Domain::SourceInfo.new(adapter: "github", version: "1"),
+      scope: scope, complete: true, issues: issues, dependencies: edges,
+      coverage: Dan::Domain::Coverage.new(issues: :complete, dependencies: :complete, in_flight: :complete)
+    )
+
+    outcomes = resolver.resolve_all(snapshot)
+    d_outcome = outcome(outcomes, "I_d")
+    assert_equal :blocked, d_outcome.result
+    assert_equal ["incomplete_prerequisite"], d_outcome.reasons
+    assert_equal ["I_a"], d_outcome.blockers.map(&:issue)
+  end
+
   # FIND-003: resolve on an unobserved identity fails closed to UNKNOWN
   # (unobserved_issue) even without edges — never :resolved.
   def test_resolve_unobserved_identity_is_unknown

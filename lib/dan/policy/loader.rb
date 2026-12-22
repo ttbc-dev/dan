@@ -200,8 +200,6 @@ module Dan
               )
             end
           end
-          check_condition!(rule, path)
-          check_recorded_params!(rule, path)
         end
       end
 

@@ -73,6 +73,32 @@ end
     assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit({ "k" => bad }) }
   end
 
+  def test_mixed_encoding_hash_keys_are_canonicalized_or_rejected
+    # Same canonical UTF-8 bytes under different Ruby encoding tags are two
+    # distinct Hash keys; serializing both would produce duplicate JSON
+    # member names, so emit fails closed instead.
+    same_bytes = { "\u00e9".b => 1, "\u00e9" => 2 }
+    assert_equal 2, same_bytes.size
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(same_bytes)
+    end
+
+    # Different bytes under mixed encoding tags sort by canonical UTF-8
+    # bytes, independent of insertion order, and never raise a comparison
+    # error.
+    first = { "z".b => 2, "\u3042" => 1 }
+    second = { "\u3042" => 1, "z".b => 2 }
+    assert_equal '{"z":2,"あ":1}', Dan::Schema::CanonicalJson.emit(first)
+    assert_equal Dan::Schema::CanonicalJson.emit(first),
+                 Dan::Schema::CanonicalJson.emit(second)
+  end
+
+  def test_digest_string_is_frozen
+    digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
+    assert_predicate digest, :frozen?
+    assert_raises(FrozenError) { digest << "x" }
+  end
+
   def test_digest_matches_taisan_prefix_convention
     digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
     require "digest"
@@ -130,6 +156,108 @@ end
     bad = "ab\xff".b
     assert_raises(Dan::Schema::Error) do
       Dan::Schema::CanonicalJson.bounded_size({ "k" => bad }, 1024, 32)
+    end
+  end
+
+  # The depth bound applies to scalar children too: a scalar at depth
+  # MAX_DEPTH + 1 is rejected by bounded_size, so emit must reject the
+  # same document instead of serializing it off by one.
+  def test_emit_depth_guard_covers_scalar_children
+    at_bound = "leaf"
+    Dan::Schema::Validator::MAX_DEPTH.times { at_bound = { "a" => at_bound } }
+    assert_equal '{"a":' * Dan::Schema::Validator::MAX_DEPTH + '"leaf"' +
+                 "}" * Dan::Schema::Validator::MAX_DEPTH,
+                 Dan::Schema::CanonicalJson.emit(at_bound)
+
+    over_depth = { "a" => at_bound }
+    assert_equal :too_deep,
+                 Dan::Schema::CanonicalJson.bounded_size(
+                   over_depth, 1 << 20, Dan::Schema::Validator::MAX_DEPTH
+                 )
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(over_depth) }
+  end
+
+  # The node budget must admit the largest semantic document a
+  # schema-valid dan.selection-record/v1 can carry. Derive the item and
+  # byte bounds from the schema itself so the check cannot drift from
+  # the frozen contract.
+  def test_emit_node_budget_covers_schema_record_maximum
+    schema = Dan::Schema.document("dan.selection-record/v1")
+    defs = schema["$defs"]
+    bounded_nodes = defs["boundedJson"]["x-maxBytes"] / 2 # container emits >= 2 bytes
+    evidence_nodes = 1 + defs["evidence"]["maxProperties"]
+    max_rules = defs["evaluation"]["properties"]["readiness"]["properties"]["rules"]["maxItems"]
+    max_evals = schema["properties"]["evaluations"]["maxItems"]
+    max_scope = schema["properties"]["scope"]["maxItems"]
+    max_exclusions = schema["properties"]["exclusions"]["maxItems"]
+    max_strategies = schema["properties"]["strategies"]["maxItems"]
+    max_candidates = schema["properties"]["candidates"]["maxItems"]
+
+    per_rule = 1 + bounded_nodes + evidence_nodes + 2 + (2 * bounded_nodes)
+    per_evaluation = (max_rules * per_rule) + 523
+    top_level = 1 + 1 + 1 + (1 + bounded_nodes + 1) + (max_scope + 1) + 1 +
+                (max_exclusions * 2 + 1) +
+                (max_strategies * (1 + bounded_nodes) + 1) +
+                (max_candidates * 2 + 1) + 1 + 1
+    needed = (max_evals * per_evaluation) + top_level
+
+    assert_operator Dan::Schema::CanonicalJson::MAX_EMIT_NODES, :>=, needed
+  end
+
+  # emit is a bounded traversal like bounded_size: a cyclic or
+  # over-deep document fails with Error at the depth bound instead of
+  # overflowing the stack, and a shared-reference DAG expands per
+  # occurrence until the node budget rejects it.
+  def test_emit_bounds_depth_cycles_and_expansion
+    cyclic = {}
+    cyclic["self"] = cyclic
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(cyclic) }
+
+    deep = "leaf"
+    40.times { deep = { "a" => deep } }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(deep) }
+
+    shared = { "v" => 1 }
+    dag = { "a" => shared, "b" => shared }
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(dag, 0, [2])
+    end
+    assert_equal '{"a":{"v":1},"b":{"v":1}}', Dan::Schema::CanonicalJson.emit(dag)
+
+    # A small shared DAG whose expansion exceeds the default bound is
+    # rejected by the memoized preflight without walking the expansion.
+    huge = { "v" => 1 }
+    22.times { huge = { "a" => [huge, huge, huge] } }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(huge) }
+
+    # Even below MAX_EMIT_NODES, shared-reference expansion is capped so
+    # a small DAG cannot materialize billions of repeated nodes first.
+    large = { "v" => 1 }
+    20.times { large = { "a" => [large, large, large] } }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(large) }
+
+    # Shared String leaves are charged by expanded byte count too: a small
+    # shared graph carrying a large leaf is rejected before emit_node
+    # materializes the repeated bytes.
+    leaf = "x" * 1_000_000
+    shared_wrapper = { "leaf" => leaf }
+    repeated_bytes = Array.new(1000) { shared_wrapper }
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(repeated_bytes)
+    end
+
+    # Escape expansion counts emitted bytes, not raw bytes: control
+    # characters serialize to six bytes each.
+    escaped_leaf = "\x01" * 1_000_000
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(Array.new(100) { escaped_leaf })
+    end
+
+    # Shared bignum scalar leaves are charged by their emitted decimal
+    # digit length and rejected before repeated emit_integer work.
+    big = 1 << 1_000_000
+    assert_raises(Dan::Schema::Error) do
+      Dan::Schema::CanonicalJson.emit(Array.new(2000) { big })
     end
   end
 end

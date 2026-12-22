@@ -259,6 +259,25 @@ class TestAvailability < Minitest::Test
                   "in_flight_coverage_incomplete"], forward.reasons
   end
 
+  # Identity comparison canonicalizes valid UTF-8 bytes tagged with an
+  # ASCII-compatible encoding (matching CanonicalJson retagging), so an
+  # ASCII-8BIT exclusion matches its UTF-8 issue; invalid encodings never
+  # match instead of raising a comparison error.
+  def test_exclusion_match_canonicalizes_string_encodings
+    observed = issue(ident: "I_あ", number: 1)
+    binary = exclusion(ident: "I_あ".b)
+    match = Dan::Availability.exclusion_match(observed, [binary])
+    assert_equal true, match.by_identity
+
+    invalid = exclusion(ident: "\xFF".b)
+    refute Dan::Availability.exclusion_match(observed, [invalid]).by_identity
+
+    malformed = Dan::Domain::IssueRef.new(identity: nil, display_number: nil)
+    match = Dan::Availability.exclusion_match(observed, [malformed])
+    assert_equal false, match.by_identity
+    assert_equal false, match.by_number
+  end
+
   # Caller contract violations raise instead of guessing.
   def test_type_violations_raise
     observed = issue(ident: "I_1")
@@ -301,6 +320,36 @@ class TestAvailability < Minitest::Test
       bad_policy = Dan::Policy::AvailabilityPolicy.new(selectable_states: bad)
       assert_raises(ArgumentError, "selectable_states #{bad.inspect[0, 40]}") do
         Dan::Availability.evaluate(observed, coverage: coverage, policy: bad_policy)
+      end
+    end
+  end
+
+  # A malformed in_flight is the same contract violation — ArgumentError,
+  # never a NoMethodError from facts.each/fact.state. nil means
+  # unobserved and is not a violation.
+  def test_non_array_in_flight_raises
+    ["open", { "state" => "open" }, 7].each do |bad|
+      assert_raises(ArgumentError) do
+        Dan::Availability.evaluate(issue(ident: "I_1", in_flight: bad), coverage: coverage)
+      end
+    end
+    assert_raises(ArgumentError) do
+      Dan::Availability.evaluate(issue(ident: "I_1", in_flight: ["open"]), coverage: coverage)
+    end
+    unobserved = Dan::Availability.evaluate(issue(ident: "I_1", in_flight: nil), coverage: coverage)
+    assert_equal :unknown, unobserved.result
+  end
+
+  # A non-Array exclusions container is the same contract violation —
+  # ArgumentError, never a NoMethodError from .each.
+  def test_non_array_exclusions_raise
+    observed = issue(ident: "I_1")
+    [nil, "I_1", 7, { "I_1" => true }].each do |bad|
+      assert_raises(ArgumentError) do
+        Dan::Availability.evaluate(observed, coverage: coverage, exclusions: bad)
+      end
+      assert_raises(ArgumentError) do
+        Dan::Availability.exclusion_match(observed, bad)
       end
     end
   end

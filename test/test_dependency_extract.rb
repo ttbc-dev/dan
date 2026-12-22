@@ -294,6 +294,64 @@ class TestDependencyExtract < Minitest::Test
     assert_equal "NativeRef#raw must be a String", error.message
   end
 
+  # INV-020: raw bytes that are not valid UTF-8 are a data failure —
+  # retained as unrepresentable evidence, not a regexp encoding error.
+  def test_native_ref_with_invalid_utf8_raw_becomes_unresolved_evidence
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    refs = [native_ref(source.identity, "github.com", "acme/widgets", nil, "\xFF\xFE".b)]
+    result = extract([source], policy([native_strategy]), refs)
+
+    assert_empty result.edges
+    assert_equal 1, result.unresolved.length
+    assert_equal "reference_unrepresentable", result.unresolved.first.reason_code
+    assert_equal "I_src", result.unresolved.first.source.issue
+    # The raw token is retained as evidence verbatim — the UTF-8 copy
+    # used for the representability check does not replace it.
+    assert_same refs.first.raw, result.unresolved.first.reference
+  end
+
+  # INV-020: canonical sorting compares raw tokens bytewise regardless
+  # of their Ruby encoding tag — mixed ASCII-8BIT and UTF-8 references
+  # retain deterministic canonical order and never raise a comparison
+  # error.
+  def test_mixed_encoding_references_sort_bytewise
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+
+    edge_refs = [
+      native_ref(source.identity, "github.com", "acme/widgets", nil, "\u3042".b),
+      native_ref(source.identity, "github.com", "acme/widgets", nil, "\u3044")
+    ]
+    forward_edges = extract([source], policy([native_strategy]), edge_refs)
+    backward_edges = extract([source], policy([native_strategy]), edge_refs.reverse)
+    assert_equal 2, forward_edges.edges.length
+    assert_equal forward_edges.edges.map(&:target_ref),
+                 backward_edges.edges.map(&:target_ref)
+    assert forward_edges.edges.all? { |edge| edge.target.nil? }
+
+    unresolved_refs = [
+      native_ref(source.identity, "github.com", "acme/widgets", nil, "\u3042" * 300),
+      native_ref(source.identity, "github.com", "acme/widgets", nil, ("\u3044" * 300).b)
+    ]
+    forward_unresolved = extract([source], policy([native_strategy]), unresolved_refs)
+    backward_unresolved = extract([source], policy([native_strategy]), unresolved_refs.reverse)
+    assert_equal 2, forward_unresolved.unresolved.length
+    assert_equal forward_unresolved.unresolved.map(&:reference),
+                 backward_unresolved.unresolved.map(&:reference)
+
+    # Same bytes under different encoding tags tie on the byte key; the
+    # encoding-name tiebreaker keeps order deterministic in both directions.
+    same_bytes_utf8 = "\u3042" * 300
+    same_bytes_binary = same_bytes_utf8.b
+    tie_refs = [
+      native_ref(source.identity, "github.com", "acme/widgets", nil, same_bytes_utf8),
+      native_ref(source.identity, "github.com", "acme/widgets", nil, same_bytes_binary)
+    ]
+    forward_tie = extract([source], policy([native_strategy]), tie_refs)
+    backward_tie = extract([source], policy([native_strategy]), tie_refs.reverse)
+    assert_equal forward_tie.unresolved.map { |entry| entry.reference.encoding.name },
+                 backward_tie.unresolved.map { |entry| entry.reference.encoding.name }
+  end
+
   # INV-003: a token too large for the dan.snapshot/v1 target_ref bound
   # becomes unresolved evidence instead of an edge.
   def test_oversize_token_becomes_unresolved_evidence
@@ -437,6 +495,77 @@ class TestDependencyExtract < Minitest::Test
     assert_equal 1, result.unresolved.length
     assert_equal "reference_unrepresentable", result.unresolved.first.reason_code
     assert_equal "", result.unresolved.first.reference
+  end
+
+  # Every emitted edge must satisfy dan.snapshot/v1 — a section
+  # name that pushes "markdown_section:<name>" past the $defs/id bound
+  # (512 chars / 512 bytes, no control characters) is an invalid
+  # configuration rejected fail-closed, never an unvalidatable edge.
+  def test_markdown_section_over_origin_bound_rejected
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    bound_section = "S" * 495 # "markdown_section:" (17) + 495 = 512
+    ok = extract([source], policy([markdown_strategy(section: bound_section)]))
+    assert_empty ok.edges
+
+    error = assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: "S" * 496)]))
+    end
+    assert_includes error.violations.map(&:code),
+                    "markdown_section origin violates the dan.snapshot/v1 id bound"
+
+    # The byte bound binds independently of the character bound.
+    multibyte = "あ" * 200 # 200 chars but 600 bytes once prefixed
+    assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: multibyte)]))
+    end
+
+    # An injected policy with a control character or a non-String section
+    # is rejected the same way — the loader's sectionName grammar never
+    # saw it.
+    assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: "Dep\nDependencies")]))
+    end
+    assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: nil)]))
+    end
+  end
+
+  # A non-ASCII-compatible section encoding cannot be concatenated into
+  # an origin; it is an invalid injected configuration and fails closed
+  # with Schema::Error, never Encoding::CompatibilityError.
+  def test_markdown_section_non_ascii_encoding_fails_closed
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    utf16 = "Dependencies".encode(Encoding::UTF_16LE)
+    error = assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: utf16)]))
+    end
+    assert_includes error.violations.map(&:code),
+                    "markdown_section origin violates the dan.snapshot/v1 id bound"
+  end
+
+  # Valid UTF-8 bytes tagged ASCII-8BIT are canonicalized to UTF-8 for
+  # markup matching and origin construction (the same retagging
+  # CanonicalJson applies), so the section still resolves normally.
+  def test_markdown_section_ascii_8bit_utf8_bytes_are_canonicalized
+    source = issue(repo: REPO_A, number: 1, body: "## テスト\n\n- #2", ident: "I_src")
+    target = issue(repo: REPO_A, number: 2, body: "x", ident: "I_tgt")
+    result = extract(
+      [source, target], policy([markdown_strategy(section: "テスト".b)])
+    )
+    assert_equal 1, result.edges.length
+    edge = result.edges.first
+    assert_equal identity(REPO_A, "I_tgt"), edge.target
+    assert_equal "markdown_section:テスト", edge.origin
+    assert_equal Encoding::UTF_8, edge.origin.encoding
+
+    absent_source = issue(repo: REPO_A, number: 1, body: "## Objective\n\nx", ident: "I_src")
+    absent = extract(
+      [absent_source], policy([markdown_strategy(section: "テスト".b, absent: :unknown)])
+    )
+    assert_empty absent.edges
+    assert_equal ["section_absent"], absent.unresolved.map(&:reason_code)
+    assert_equal Encoding::UTF_8, absent.unresolved.first.reference.encoding
+    assert_equal "テスト", absent.unresolved.first.reference
   end
 
   # No strategies configured: no extraction, no evidence.

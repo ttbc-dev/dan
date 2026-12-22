@@ -186,9 +186,16 @@ module Dan
       # edges between unresolved nodes only. Mirrors the frozen record
       # fold (Selection::Record.unresolved_cycle_members).
       def unresolved_cycle_members(snapshot, observed, scope_keys, completed_reasons)
+        # Scope checks precede cycle membership (docs §precedence): an
+        # unobserved or out-of-scope identity is out_of_scope_target
+        # UNKNOWN and never a blocker, so it cannot take part in an
+        # unresolved cycle either — it is not a node in the graph.
         unresolved = lambda do |identity|
           issue = observed[identity]
-          return true if issue.nil?
+          next false if issue.nil?
+
+          repo = issue.identity.repository
+          next false unless scope_keys.include?([repo.host, repo.repository])
 
           !complete_issue?(issue, scope_keys, completed_reasons)
         end
