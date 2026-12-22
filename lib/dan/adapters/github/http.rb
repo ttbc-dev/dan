@@ -90,7 +90,13 @@ module Dan
 
         def parse_allowed_url(url)
           require "uri"
-          unless url.is_a?(String) && !URL_FORBIDDEN.match?(url)
+          # Same encoding-safety rule as Pagination.next_link: view the URL
+          # as UTF-8 before matching a UTF-8 regexp, so non-ASCII bytes
+          # under a binary tag fail closed instead of raising.
+          return Mapping.failure(Mapping::FAILURE_SOURCE, "invalid_url") unless url.is_a?(String)
+
+          utf8 = url.dup.force_encoding(Encoding::UTF_8)
+          unless utf8.valid_encoding? && !URL_FORBIDDEN.match?(utf8)
             return Mapping.failure(Mapping::FAILURE_SOURCE, "invalid_url")
           end
 
@@ -133,7 +139,10 @@ module Dan
         end
 
         def valid_header_part?(value)
-          value.is_a?(String) && !value.empty? && !HEADER_FORBIDDEN.match?(value)
+          return false unless value.is_a?(String) && !value.empty?
+
+          utf8 = value.dup.force_encoding(Encoding::UTF_8)
+          utf8.valid_encoding? && !HEADER_FORBIDDEN.match?(utf8)
         end
 
         def execute_request(uri, request)

@@ -284,6 +284,13 @@ class TestGitHubSource < Minitest::Test
       assert_raises(ArgumentError, token.inspect) { Source.new(**base.merge(token: token)) }
     end
 
+    # INV-006 (pi FIND-002): a binary-tagged token with non-ASCII bytes
+    # raises the constructor's ArgumentError instead of
+    # Encoding::CompatibilityError.
+    binary_token = ("t" + 0xFF.chr).b
+    assert_raises(ArgumentError) { Source.new(**base.merge(token: binary_token)) }
+    assert_raises(ArgumentError) { Source.new(**base.merge(token: ("Bearer t" + 0xC3.chr).b)) }
+
     [nil, "policy", Object.new].each do |policy|
       assert_raises(ArgumentError) { Source.new(**base.merge(dependency_policy: policy)) }
     end
@@ -994,6 +1001,104 @@ class TestGitHubSource < Minitest::Test
     assert_nil edge.target
     assert_equal "TTBC-DEV/DAN#12", edge.target_ref
     assert_equal 0, @transport.count("GET", "#{REPO_DAN_URL}/issues/12")
+  end
+
+  # INV-001 (shadow 57208463): a Link header carrying non-ASCII bytes
+  # under a binary encoding tag fails closed as malformed_link instead of
+  # raising Encoding::CompatibilityError out of observe.
+  def test_binary_link_header_fails_closed_without_exception
+    binary_next = ("<https://api.github.com/repos/ttbc-dev/dan/issues?after=" + 0xFF.chr + ">; rel=\"next\"").b
+    route_list = replace_route(
+      routes("source-transcript-happy"), "/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: { "link" => binary_next })]
+    )
+    result = build_source(route_list).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_link", result.detail
+
+    # A binary-tagged but ASCII-only Link header still paginates.
+    ascii_binary = "<https://api.github.com/repos/ttbc-dev/dan/issues/12>; rel=\"next\"".b
+    routes_ascii = replace_route(
+      routes("source-transcript-happy"), "/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: { "link" => ascii_binary })]
+    )
+    follow = replace_route(
+      routes_ascii, "/issues/12", [ok_response(fixture("rest-issue-12"))]
+    )
+    # /issues/12 route replaces the dependencies route url fragment match;
+    # rebuild with explicit secondary-free transcript instead.
+    followed = build_source(routes_ascii).observe
+    # Without a route for the next page the observation fails closed, but
+    # the pagination URL itself was accepted (unexpected_request, not
+    # malformed_link).
+    assert_equal "unexpected_request", followed.detail
+  end
+
+  # INV-003 (shadow 57208463): a retry that cannot fit the request budget
+  # reports budget_exhausted immediately without sleeping, and a future
+  # deadline does not turn it into deadline_exceeded.
+  def test_retry_budget_exhaustion_reports_without_sleeping
+    cases = failure_cases
+    list_ok = ok_response([fixture("rest-issue")])
+    # Two requests fit: repo metadata + the first (failed) list attempt.
+    # The retry cannot fit the budget and must be reported without a wait
+    # (before the fix, the adapter slept Retry-After seconds first).
+    route_list = replace_route(routes("source-transcript-happy"), "/issues?state=all",
+                               [cases["429"], list_ok])
+    clock = FakeClock.new(CLOCK_TIME)
+    sleeper = FakeSleeper.new(clock)
+    result = build_source(
+      route_list, clock: clock, sleeper: sleeper, max_retries: 2,
+      max_requests: 2, deadline_epoch: CLOCK_TIME.to_f + 60
+    ).observe
+    assert_equal "budget_exhausted", result.detail
+    assert_empty sleeper.waits
+    assert_equal 2, @transport.requests.length
+    assert_equal CLOCK_TIME, clock.now
+    assert_equal 1, @transport.count("GET", "#{REPO_DAN_URL}/issues?state=all&per_page=100")
+
+    # The same holds for 5xx retries.
+    route_list = replace_route(routes("source-transcript-happy"), "/issues?state=all",
+                               [cases["500"], list_ok])
+    clock = FakeClock.new(CLOCK_TIME)
+    sleeper = FakeSleeper.new(clock)
+    server = build_source(
+      route_list, clock: clock, sleeper: sleeper, max_retries: 2,
+      max_requests: 2, deadline_epoch: CLOCK_TIME.to_f + 60
+    ).observe
+    assert_equal "budget_exhausted", server.detail
+    assert_empty sleeper.waits
+    assert_equal 2, @transport.requests.length
+  end
+
+  # INV-004 (shadow 57208463): every 5xx status is retried with backoff and
+  # mapped to server_error; unexpected_status is reserved for unhandled
+  # non-5xx statuses.
+  def test_all_5xx_statuses_retry_and_map_to_server_error
+    list_ok = ok_response([fixture("rest-issue")])
+    [501, 505, 507, 520, 599].each do |status|
+      retryable = { "status" => status, "headers" => { "content-type" => "application/json" }, "body" => {} }
+      route_list = replace_route(routes("source-transcript-happy"), "/issues?state=all",
+                                 [retryable, list_ok])
+      clock = FakeClock.new(CLOCK_TIME)
+      sleeper = FakeSleeper.new(clock)
+      result = build_source(route_list, clock: clock, sleeper: sleeper, max_retries: 1).observe
+      assert result.ok?, "#{status}: #{result.failure_code} #{result.detail}"
+      assert_equal [0.5], sleeper.waits, status
+
+      route_list = replace_route(routes("source-transcript-happy"), "/issues?state=all", [retryable])
+      clock = FakeClock.new(CLOCK_TIME)
+      sleeper = FakeSleeper.new(clock)
+      exhausted = build_source(route_list, clock: clock, sleeper: sleeper, max_retries: 0).observe
+      assert_equal "server_error", exhausted.detail, status
+    end
+
+    # A non-5xx unhandled status stays unexpected_status.
+    teapot = { "status" => 418, "headers" => { "content-type" => "application/json" }, "body" => {} }
+    route_list = replace_route(routes("source-transcript-happy"), "/issues?state=all", [teapot])
+    result = build_source(route_list, max_retries: 2).observe
+    assert_equal "unexpected_status", result.detail
   end
 
   # INV-004 (shadow a2d6500): snapshot scope keeps canonical owner/name

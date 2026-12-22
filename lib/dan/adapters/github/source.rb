@@ -149,8 +149,16 @@ module Dan
         private
 
         def validate_token!(token)
-          unless token.is_a?(String) && !token.empty? && token.bytesize <= TOKEN_MAX_BYTES &&
-                 !TOKEN_FORBIDDEN.match?(token)
+          # Encoding-safe view before the UTF-8 TOKEN_FORBIDDEN regexp: a
+          # binary-tagged token with non-ASCII bytes raises ArgumentError
+          # (the constructor's contract) instead of
+          # Encoding::CompatibilityError.
+          ok = false
+          if token.is_a?(String) && !token.empty? && token.bytesize <= TOKEN_MAX_BYTES
+            utf8 = token.dup.force_encoding(Encoding::UTF_8)
+            ok = utf8.valid_encoding? && !TOKEN_FORBIDDEN.match?(utf8)
+          end
+          unless ok
             raise ArgumentError,
                   "token must be an explicit non-empty credential String without whitespace or control characters"
           end
@@ -590,6 +598,8 @@ module Dan
             response = dispatch(method: method, url: url, headers: headers, body: body)
             unless response.ok?
               if retryable_transport?(response) && attempt < @max_retries
+                return failure(Mapping::FAILURE_SOURCE, "budget_exhausted") unless retry_budget_available?
+
                 waited = wait_for(backoff_seconds(attempt), "transport_error")
                 return waited unless waited.ok?
                 attempt += 1
@@ -612,6 +622,7 @@ module Dan
                 return failure(Mapping::FAILURE_SOURCE, detail)
               end
               return failure(Mapping::FAILURE_SOURCE, "rate_limited") if attempt >= @max_retries
+              return failure(Mapping::FAILURE_SOURCE, "budget_exhausted") unless retry_budget_available?
 
               waited = wait_for(wait, "rate_limited")
               return waited unless waited.ok?
@@ -625,8 +636,9 @@ module Dan
               return failure(Mapping::FAILURE_SOURCE, "gone")
             when 422
               return failure(Mapping::FAILURE_INVALID, "validation_error")
-            when 500, 502, 503, 504
+            when 500..599
               return failure(Mapping::FAILURE_SOURCE, "server_error") if attempt >= @max_retries
+              return failure(Mapping::FAILURE_SOURCE, "budget_exhausted") unless retry_budget_available?
 
               waited = wait_for(backoff_seconds(attempt), "server_error")
               return waited unless waited.ok?
@@ -636,6 +648,13 @@ module Dan
               return failure(Mapping::FAILURE_SOURCE, "unexpected_status")
             end
           end
+        end
+
+        # A retry consumes one more request; when the failed attempt
+        # already exhausted the request budget the adapter reports
+        # budget_exhausted immediately instead of sleeping first.
+        def retry_budget_available?
+          @requests_used < @max_requests
         end
 
         def ensure_request_budget
@@ -1069,9 +1088,15 @@ module Dan
         end
 
         def allowed_url?(url)
-          return false unless url.is_a?(String) && !URL_FORBIDDEN.match?(url)
+          return false unless url.is_a?(String)
 
-          url.start_with?(Source::API_BASE + "/")
+          # Encoding-safe view before the UTF-8 URL_FORBIDDEN regexp: a
+          # binary-tagged URL with non-ASCII bytes fails closed instead of
+          # raising Encoding::CompatibilityError.
+          utf8 = url.dup.force_encoding(Encoding::UTF_8)
+          return false unless utf8.valid_encoding? && !URL_FORBIDDEN.match?(utf8)
+
+          utf8.start_with?(Source::API_BASE + "/")
         end
 
         def decimal(value)

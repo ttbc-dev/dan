@@ -45,11 +45,18 @@ module Dan
 
           url = next_urls.first
           return Mapping.success(nil) if url.nil?
-          if url.empty? || CONTROL_CHARS.match?(url)
+          # The header may carry non-ASCII bytes under a binary encoding
+          # tag; CONTROL_CHARS is a UTF-8 regexp and matching it against
+          # such a string would raise Encoding::CompatibilityError. View
+          # the URL as UTF-8 first and fail closed on invalid bytes, so a
+          # malformed Link header always yields malformed_link instead of
+          # an exception.
+          utf8 = url.dup.force_encoding(Encoding::UTF_8)
+          if utf8.empty? || !utf8.valid_encoding? || CONTROL_CHARS.match?(utf8)
             return Mapping.failure("source_unavailable", "malformed_link")
           end
 
-          Mapping.success(url)
+          Mapping.success(utf8)
         end
 
         # Parses one GraphQL pageInfo object. Returns Mapping::Result whose

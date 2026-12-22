@@ -121,6 +121,33 @@ class TestGitHubHttp < Minitest::Test
     refute connection.started?
   end
 
+  # INV-002 (shadow 57208463): transport URL and header guards are
+  # encoding-safe; binary-tagged non-ASCII input fails closed instead of
+  # raising Encoding::CompatibilityError.
+  def test_transport_guards_fail_closed_on_binary_input
+    http = TestHttp.new
+    connection = FakeConnection.new(FakeResponse.new(status: 200, chunks: ["ok"]))
+    http.fake_connection = connection
+
+    binary_url = ("https://api.github.com/repos/ttbc-dev/dan?x=" + 0xFF.chr).b
+    result = http.get(url: binary_url, headers: { "Authorization" => "Bearer t" })
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "invalid_url", result.detail
+
+    binary_header = ("Bearer " + 0xC3.chr).b
+    header_result = http.get(url: "https://api.github.com/repos/ttbc-dev/dan",
+                             headers: { "Authorization" => binary_header })
+    refute header_result.ok?
+    assert_equal "invalid_request", header_result.failure_code
+    assert_equal "invalid_headers", header_result.detail
+
+    # Binary-tagged ASCII-only input still passes the guards.
+    ascii_ok = http.get(url: "https://api.github.com/repos/ttbc-dev/dan".b,
+                        headers: { "Authorization" => "Bearer t".b })
+    assert ascii_ok.ok?
+  end
+
   # INV-018 (FIND-003): the real connection builder enables TLS peer
   # verification, finite timeouts, no proxy and no implicit Net::HTTP
   # retries.
