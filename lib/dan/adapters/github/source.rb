@@ -392,11 +392,9 @@ module Dan
 
         def map_issue_payload(payload, entry, expected_number: nil)
           repo_url = payload["repository_url"]
-          unless repo_url.nil?
-            expected_url = Source::API_BASE + "/repos/" + entry[:full_name]
-            unless repo_url.is_a?(String) && repo_url.downcase == expected_url.downcase
-              return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
-            end
+          expected_url = Source::API_BASE + "/repos/" + entry[:full_name]
+          unless repo_url.is_a?(String) && repo_url.downcase == expected_url.downcase
+            return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
           end
           unless expected_number.nil?
             unless payload["number"] == expected_number

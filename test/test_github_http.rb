@@ -4,6 +4,7 @@ require_relative "test_helper"
 require "openssl"
 require "socket"
 require "timeout"
+require "uri"
 
 class TestGitHubHttp < Minitest::Test
   Http = Dan::Adapters::GitHub::Http
@@ -104,6 +105,26 @@ class TestGitHubHttp < Minitest::Test
     assert_equal "invalid_request", body_result.failure_code
     assert_equal "invalid_body", body_result.detail
     refute connection.started?
+  end
+
+  # INV-018 (FIND-003): the real connection builder enables TLS peer
+  # verification, finite timeouts, no proxy and no implicit Net::HTTP
+  # retries.
+  def test_transport_connection_uses_tls_verification_and_finite_timeouts
+    http = Http.new
+    http.send(:load_features)
+    uri = URI.parse("https://api.github.com/repos/ttbc-dev/dan")
+    connection = http.send(:connect, uri)
+    assert_instance_of Net::HTTP, connection
+    assert connection.use_ssl?
+    assert_equal OpenSSL::SSL::VERIFY_PEER, connection.verify_mode
+    assert_equal 443, connection.port
+    assert_nil connection.proxy_address
+    [connection.open_timeout, connection.read_timeout, connection.write_timeout].each do |timeout|
+      assert_kind_of Numeric, timeout
+      assert timeout.positive? && timeout.finite?, "timeout must be finite and positive"
+    end
+    assert_equal 0, connection.max_retries if connection.respond_to?(:max_retries)
   end
 
   def test_transport_bounds_response_and_maps_transport_errors

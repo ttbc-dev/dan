@@ -832,6 +832,88 @@ class TestGitHubSource < Minitest::Test
     refute(urls.any? { |url| url.include?("cli/cli") })
   end
 
+  # INV-016 (FIND-001): the same in-scope native dependency reported from
+  # both directions (X blocked_by Y and Y blocking X) collapses to one edge.
+  def test_native_edge_reported_from_both_directions_yields_single_edge
+    rest16 = fixture("rest-issue-16")
+    rest12 = fixture("rest-issue-12")
+    item12 = { "node_id" => rest12["node_id"], "number" => 12, "repository_url" => REPO_DAN_URL }
+    item16 = { "node_id" => rest16["node_id"], "number" => 16, "repository_url" => REPO_DAN_URL }
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [rest16, rest12]),
+      *deps_routes("ttbc-dev/dan", 16, blocked: [item12], blocking: []),
+      *deps_routes("ttbc-dev/dan", 12, blocked: [], blocking: [item16]),
+      *assoc_routes(issue_id: rest16["node_id"], number: 16, updated_at: rest16["updated_at"]),
+      *assoc_routes(issue_id: rest12["node_id"], number: 12, updated_at: rest12["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    assert_equal 1, snapshot.dependencies.length
+    edge = snapshot.dependencies.first
+    assert_equal rest16["node_id"], edge.source.issue
+    assert_equal rest12["node_id"], edge.target.issue
+    assert_equal "github_native", edge.origin
+  end
+
+  # INV-016 (FIND-002): an in-scope blocking item whose repository_url
+  # differs in case from the canonical authorized name is still in scope
+  # and is not silently dropped.
+  def test_native_blocking_item_with_case_variant_repository_url_is_still_in_scope
+    rest16 = fixture("rest-issue-16")
+    rest12 = fixture("rest-issue-12")
+    case_variant = {
+      "node_id" => rest12["node_id"], "number" => 12,
+      "repository_url" => "https://api.github.com/repos/TTBC-DEV/DAN"
+    }
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [rest16, rest12]),
+      *deps_routes("ttbc-dev/dan", 16, blocked: [], blocking: [case_variant]),
+      *deps_routes("ttbc-dev/dan", 12, blocked: [], blocking: []),
+      *assoc_routes(issue_id: rest16["node_id"], number: 16, updated_at: rest16["updated_at"]),
+      *assoc_routes(issue_id: rest12["node_id"], number: 12, updated_at: rest12["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    reverse = snapshot.dependencies.find do |edge|
+      edge.source.issue == rest12["node_id"] && edge.target && edge.target.issue == rest16["node_id"]
+    end
+    refute_nil reverse, "case-variant in-scope blocking item must not be dropped"
+  end
+
+  # INV-005 / INV-014 (FIND-004): snapshot issue and dependency edge bounds
+  # fail closed with a fixed detail.
+  def test_issue_and_dependency_bounds_fail_closed
+    issues = Array.new(4097) do |index|
+      {
+        "node_id" => "I_bound_#{index}", "number" => index + 1,
+        "repository_url" => REPO_DAN_URL
+      }
+    end
+    over_issues = build_source(
+      [meta_route("ttbc-dev/dan"), list_route("ttbc-dev/dan", issues)]
+    ).observe
+    refute over_issues.ok?
+    assert_equal "source_unavailable", over_issues.failure_code
+    assert_equal "issue_limit_exceeded", over_issues.detail
+
+    lines = Array.new(8193) { |index| "- other/repo##{index + 1}" }.join("\n")
+    body = "## Dependencies\n\n" + lines + "\n"
+    payload = synthetic_issue(node_id: "I_many_edges", number: 1, body: body)
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [payload]),
+      *assoc_routes(issue_id: payload["node_id"], number: 1, updated_at: payload["updated_at"])
+    ]
+    over_edges = build_source(route_list, dependency_policy: markdown_policy).observe
+    refute over_edges.ok?
+    assert_equal "source_unavailable", over_edges.failure_code
+    assert_equal "dependency_limit_exceeded", over_edges.detail
+  end
+
   # INV-013: changed or deleted issues during observation fail closed.
   def test_changed_or_deleted_issue_fails_closed
     rest12 = fixture("rest-issue-12")

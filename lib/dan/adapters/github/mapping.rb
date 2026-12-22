@@ -366,6 +366,18 @@ module Dan
         def native_blocking_refs(blocking:, target:, target_number:, target_full_name:, scope_by_full_name:)
           return failure(FAILURE_SOURCE, "payload_not_array") unless blocking.is_a?(Array)
           return failure(FAILURE_INVALID, "malformed_scope") unless scope_by_full_name.is_a?(Hash)
+
+          # GitHub repository names are case-insensitive; the authorized
+          # scope map is keyed by canonical owner/name. Normalizing the
+          # lookup keeps an in-scope item with a case-variant
+          # repository_url from being silently dropped as out-of-scope.
+          scope = {}
+          scope_by_full_name.each do |full_name, repo_id|
+            return failure(FAILURE_INVALID, "malformed_scope") unless full_name.is_a?(String)
+
+            scope[full_name.downcase] = repo_id
+          end
+          target_key = target_full_name.is_a?(String) ? target_full_name.downcase : nil
           unless target.is_a?(Domain::IssueIdentity) &&
                  target.repository.is_a?(Domain::RepositoryRef) &&
                  target.repository.host == HOST &&
@@ -373,8 +385,7 @@ module Dan
                  valid_id?(target.issue) &&
                  target_number.is_a?(Integer) && target_number >= 1 &&
                  target_number <= NUMBER_MAX &&
-                 target_full_name.is_a?(String) &&
-                 scope_by_full_name[target_full_name] == target.repository.repository
+                 target_key && scope[target_key] == target.repository.repository
             return failure(FAILURE_INVALID, "malformed_target")
           end
 
@@ -391,18 +402,17 @@ module Dan
                    full_name
               return failure(FAILURE_SOURCE, "malformed_dependency")
             end
-            next unless scope_by_full_name.key?(full_name)
+            repo_id = scope[full_name.downcase]
+            next if repo_id.nil?
 
             source = Domain::IssueIdentity.new(
-              repository: Domain::RepositoryRef.new(
-                host: HOST, repository: scope_by_full_name[full_name]
-              ),
+              repository: Domain::RepositoryRef.new(host: HOST, repository: repo_id),
               issue: node_id
             )
             refs << Dependency::Extract::NativeRef.new(
               source: source,
               host: HOST,
-              repository: scope_by_full_name[target_full_name],
+              repository: target.repository.repository,
               number: target_number,
               raw: raw
             )

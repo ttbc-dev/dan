@@ -71,10 +71,12 @@ reused or called concurrently without sharing state.
    - when the dependency policy configures `github_native`, both
      `dependencies/blocked_by` (paginated REST) and
      `dependencies/blocking` (paginated REST). Blocking items become
-     reverse edges (`blocking_item -> target`). Items naming a repository
-     outside the authorized scope are omitted: a snapshot edge requires an
-     observed in-scope source, so the foreign repository is never fetched or
-     assigned an opaque identity.
+     reverse edges (`blocking_item -> target`). The `repository_url`
+     designator is matched against the authorized scope case-insensitively
+     (GitHub repository names are case-insensitive). Items naming a
+     repository outside the authorized scope are omitted: a snapshot edge
+     requires an observed in-scope source, so the foreign repository is
+     never fetched or assigned an opaque identity.
 4. **Extraction and secondary reads** — `Dan::Dependency::Extract.run` over
    the observed issues. Dependency references (native or Markdown) naming
    an issue that is inside the authorized scope but not yet observed are
@@ -112,11 +114,17 @@ reused or called concurrently without sharing state.
 | 404 / 410 | `source_unavailable` | `not_found` / `gone` |
 | 301/302/303/307/308 (never followed) | `source_unavailable` | `redirect_not_followed` |
 | 5xx (after retries) | `source_unavailable` | `server_error` |
+| unexpected HTTP status | `source_unavailable` | `unexpected_status` |
 | transport/TLS/timeout/oversized body | `source_unavailable` | `transport_error` / `tls_error` / `response_too_large` |
 | 422 | `invalid_request` | `validation_error` |
-| malformed JSON, Link header, pageInfo, repository/issue payload, missing identity, changed issue | `source_unavailable` | `malformed_json` / `malformed_link` / `untrusted_next_link` / `malformed_page_info` / `repository_identity_invalid` / `duplicate_repository_identity` / `issue_identity_mismatch` / `issue_changed` / `issue_unavailable` / `duplicate_issue` / `malformed_*` |
+| malformed JSON, Link header, pageInfo, repository/issue payload, missing identity, changed issue | `source_unavailable` | `malformed_json` / `malformed_link` / `untrusted_next_link` / `malformed_page_info` / `repository_identity_invalid` / `duplicate_repository_identity` / `issue_identity_mismatch` / `issue_changed` / `issue_unavailable` / `duplicate_issue` / `malformed_repository_payload` / `malformed_issue_list` / `malformed_issue` / `malformed_list` / `malformed_association_payload` / `malformed_dependency` / `malformed_scope` / `malformed_target` / `payload_not_array` / `association_coverage_incomplete` / `repository_outside_scope` |
+| GraphQL errors body or NOT_FOUND | `source_unavailable` | `graphql_error` |
 | budget exhausted | `source_unavailable` | `budget_exhausted` |
 | deadline reached (before a request or a wait that cannot fit) | `source_unavailable` | `deadline_exceeded` |
+| issue / dependency bound exceeded | `source_unavailable` | `issue_limit_exceeded` / `dependency_limit_exceeded` |
+| extraction or snapshot validation failure, bad clock | `invalid_request` / `source_unavailable` | `extraction_failed` / `snapshot_invalid` / `clock_invalid` |
+| untrusted URL constructed internally | `source_unavailable` | `untrusted_url` / `invalid_url` |
+| invalid headers or body passed to the transport | `invalid_request` | `invalid_headers` / `invalid_body` / `invalid_method` |
 
 `Mapping::Result` details never include the credential, request headers or
 response bodies.
@@ -127,8 +135,10 @@ response bodies.
   or `X-RateLimit-Remaining: 0` with `X-RateLimit-Reset`), `500/502/503/504`
   and transport errors.
 - A wait is `Retry-After` seconds, the `X-RateLimit-Reset` delta, or
-  exponential backoff `0.5 * 2^attempt` (transport/5xx). Waits above 60
-  seconds fail `rate_limited`/`server_error` without sleeping.
+  exponential backoff `0.5 * 2^attempt`. Backoff applies to transport
+  errors, 5xx and a 429 that carries no rate-limit header signal; a 403
+  without any rate-limit signal is not retried. Waits above 60 seconds fail
+  `rate_limited`/`server_error` without sleeping.
 - A wait that does not fit the remaining deadline fails `deadline_exceeded`
   without sleeping.
 - Every attempt (including retries and secondary reads) consumes one
