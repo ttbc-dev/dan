@@ -27,12 +27,29 @@ module Dan
 
       # Bound on container nodes a single emit/digest walk expands into:
       # a shared-reference DAG would otherwise amplify a small input into
-      # exponential traversal. Sized from the schema item bounds — a
-      # maximum record (4096 evaluations x 64 rule outcomes plus the
-      # retained snapshot) stays well under this, while pathological DAG
-      # expansion is rejected early. Leaf bytes are bounded_size's
-      # declared-limit business, not this bound's.
-      MAX_EMIT_NODES = 1 << 24
+      # exponential traversal. Sized from the schema item bounds — the
+      # largest semantic document a valid dan.selection-record/v1 can
+      # carry stays under this:
+      #   4096 evaluations x 64 rule outcomes x
+      #     (ruleEvaluation 1 + config boundedJson 16384/2 = 8192 +
+      #      evidence 17 (object maxProperties 16 of scalar/16-scalar arrays)
+      #      + external 2 + response/observation 2 x 8192)
+      #   + per-evaluation common containers + policy.effective 8192 +
+      #   strategies (64 x (1 + 8192)) + exclusions (1024 x 2) + scope
+      #   + candidates + root/selector/snapshot/coverage/limits
+      #   ≈ 6.45 billion container nodes, below 1 << 33.
+      # A container emits at least two bytes, so x-maxBytes bounds the
+      # container count per bounded field; leaf bytes remain the
+      # bounded_size contract's business.
+      MAX_EMIT_NODES = 1 << 33
+
+      # Expansion caused specifically by shared references (total expanded
+      # container occurrences minus unique container objects) gets a much
+      # smaller cap: a small DAG can expand to billions of nodes below
+      # MAX_EMIT_NODES, which would otherwise make emit_node materialize
+      # an enormous string. Valid wire records are trees (the few shared
+      # containers in service-built policy documents stay far below this).
+      MAX_SHARED_EMIT_NODES = 1 << 24
 
       module_function
 
@@ -40,13 +57,72 @@ module Dan
       # rejects both over-deep and cyclic documents (a cycle always
       # descends), and the node budget rejects a shared-reference DAG
       # whose expansion exceeds it — all as Error, never a stack
-      # overflow.
+      # overflow. The node-count preflight memoizes shared subtrees by
+      # object identity and depth, so an expensively expanding DAG is
+      # rejected at O(unique nodes) instead of walking the expansion.
       def emit(node, depth = 0, budget = [MAX_EMIT_NODES])
+        check_emit_node_budget(node, depth, budget[0], {}, {}, {})
+        emit_node(node, depth, budget)
+      end
+
+      def check_emit_node_budget(node, depth, limit, memo, active, unique_ids)
+        if depth > Validator::MAX_DEPTH
+          raise Error, "exceeds maximum nesting depth"
+        end
+        return 0 unless node.is_a?(Hash) || node.is_a?(Array)
+
+        id = node.object_id
+        key = [id, depth]
+        return memo[key] if memo.key?(key)
+        raise Error, "cyclic value cannot be serialized" if active[id]
+
+        unique_ids[id] = true
+        active[id] = true
+        begin
+          count = 1
+          if count > limit
+            raise Error, "document expands past the emit bound"
+          end
+
+          if node.is_a?(Hash)
+            node.each do |key_name, value|
+              unless key_name.is_a?(String)
+                raise Error, "object key is not a string and cannot be serialized"
+              end
+              count += check_emit_node_budget(
+                value, depth + 1, limit, memo, active, unique_ids
+              )
+              check_expansion!(count, limit, unique_ids)
+            end
+          else
+            node.each do |value|
+              count += check_emit_node_budget(
+                value, depth + 1, limit, memo, active, unique_ids
+              )
+              check_expansion!(count, limit, unique_ids)
+            end
+          end
+          memo[key] = count
+          count
+        ensure
+          active.delete(id)
+        end
+      end
+
+      def check_expansion!(count, limit, unique_ids)
+        if count > limit ||
+           count - unique_ids.size > MAX_SHARED_EMIT_NODES
+          raise Error, "document expands past the emit bound"
+        end
+      end
+
+      def emit_node(node, depth, budget)
+        if depth > Validator::MAX_DEPTH
+          raise Error, "exceeds maximum nesting depth"
+        end
+
         case node
         when Hash
-          if depth > Validator::MAX_DEPTH
-            raise Error, "exceeds maximum nesting depth"
-          end
           if (budget[0] -= 1) < 0
             raise Error, "document expands past the emit bound"
           end
@@ -55,17 +131,14 @@ module Dan
               raise Error, "object key is not a string and cannot be serialized"
             end
 
-            [k, emit_string(k) + ":" + emit(v, depth + 1, budget)]
+            [k, emit_string(k) + ":" + emit_node(v, depth + 1, budget)]
           end
           "{" + pairs.sort_by { |k, _v| k }.map { |_k, entry| entry }.join(",") + "}"
         when Array
-          if depth > Validator::MAX_DEPTH
-            raise Error, "exceeds maximum nesting depth"
-          end
           if (budget[0] -= 1) < 0
             raise Error, "document expands past the emit bound"
           end
-          "[" + node.map { |v| emit(v, depth + 1, budget) }.join(",") + "]"
+          "[" + node.map { |v| emit_node(v, depth + 1, budget) }.join(",") + "]"
         when String
           emit_string(node)
         when Integer

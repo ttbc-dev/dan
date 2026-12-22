@@ -310,6 +310,48 @@ class TestDependencyExtract < Minitest::Test
     assert_same refs.first.raw, result.unresolved.first.reference
   end
 
+  # INV-020: canonical sorting compares raw tokens bytewise regardless
+  # of their Ruby encoding tag — mixed ASCII-8BIT and UTF-8 references
+  # retain deterministic canonical order and never raise a comparison
+  # error.
+  def test_mixed_encoding_references_sort_bytewise
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+
+    edge_refs = [
+      native_ref(source.identity, "github.com", "acme/widgets", nil, "\u3042".b),
+      native_ref(source.identity, "github.com", "acme/widgets", nil, "\u3044")
+    ]
+    forward_edges = extract([source], policy([native_strategy]), edge_refs)
+    backward_edges = extract([source], policy([native_strategy]), edge_refs.reverse)
+    assert_equal 2, forward_edges.edges.length
+    assert_equal forward_edges.edges.map(&:target_ref),
+                 backward_edges.edges.map(&:target_ref)
+    assert forward_edges.edges.all? { |edge| edge.target.nil? }
+
+    unresolved_refs = [
+      native_ref(source.identity, "github.com", "acme/widgets", nil, "\u3042" * 300),
+      native_ref(source.identity, "github.com", "acme/widgets", nil, ("\u3044" * 300).b)
+    ]
+    forward_unresolved = extract([source], policy([native_strategy]), unresolved_refs)
+    backward_unresolved = extract([source], policy([native_strategy]), unresolved_refs.reverse)
+    assert_equal 2, forward_unresolved.unresolved.length
+    assert_equal forward_unresolved.unresolved.map(&:reference),
+                 backward_unresolved.unresolved.map(&:reference)
+
+    # Same bytes under different encoding tags tie on the byte key; the
+    # encoding-name tiebreaker keeps order deterministic in both directions.
+    same_bytes_utf8 = "\u3042" * 300
+    same_bytes_binary = same_bytes_utf8.b
+    tie_refs = [
+      native_ref(source.identity, "github.com", "acme/widgets", nil, same_bytes_utf8),
+      native_ref(source.identity, "github.com", "acme/widgets", nil, same_bytes_binary)
+    ]
+    forward_tie = extract([source], policy([native_strategy]), tie_refs)
+    backward_tie = extract([source], policy([native_strategy]), tie_refs.reverse)
+    assert_equal forward_tie.unresolved.map { |entry| entry.reference.encoding.name },
+                 backward_tie.unresolved.map { |entry| entry.reference.encoding.name }
+  end
+
   # INV-003: a token too large for the dan.snapshot/v1 target_ref bound
   # becomes unresolved evidence instead of an edge.
   def test_oversize_token_becomes_unresolved_evidence

@@ -157,17 +157,15 @@ sets. The snapshot document's own array order is semantic bytes bound by
 - validates `facts_by_issue` exactly like `run` (IssueIdentity keys and Hash
   values; an invalid map raises `ArgumentError`, never a silent drift);
 - reuses **retained external-rule results** through an internal replay host
-  matched by `request_id` — it never spawns a process; a missing retained
-  observation becomes UNKNOWN through the Engine;
-- re-serves a rule observed **without external metadata** — or whose
-  retained `external.response` is opaque metadata that carries no
-  request-bound `request_id` — its retained outcome, but only when the
-  request carries no declared-input facts:
-  the request id binds facts the record does not retain, so a fact-bound
-  request can never be shown to equal the original invocation and gets a
-  nil response (UNKNOWN), surfacing as `replay_mismatch`; retained
-  external metadata is echoed with the synthesized response so the
-  recomputed record is identical;
+  matched by the engine-issued `request_id` — it never spawns a process; a
+  missing retained observation becomes UNKNOWN through the Engine;
+  the request id binds the full `dan.rule/v1` request (rule, issue
+  projection, declared-input facts and config), so an observation retained
+  without external metadata, or whose external `response` is opaque
+  metadata without a matching engine-issued `request_id`, cannot be
+  verified against the replay request and fails closed with a nil response
+  (UNKNOWN) surfacing as `replay_mismatch` — an unbound retained outcome
+  is never guessed or re-served;
 - recomputes the record and requires the semantic digest to equal the
   retained digest; otherwise returns
   `Failure(reason_code: "replay_mismatch", detail: {expected_digest,
@@ -186,7 +184,12 @@ record schema. Re-running external code is explicitly a new evaluation
 - The effective policy document is retained as `boundedJson` (16 KiB /
   scalar 1024 chars); a configuration exceeding those record bounds is
   rejected by record schema validation, never truncated.
-- Facts for custom rules are invocation inputs, not record fields.
+- Facts for custom rules are invocation inputs, not record fields; replay
+  reproduces the same `request_id` only when the caller supplies the same
+  `facts_by_issue`.
+- Custom-rule observations retained without external metadata, or with
+  external metadata whose `response` does not echo the request-bound
+  `request_id`, are not replayable and fail closed with `replay_mismatch`.
 
 ## Fixtures
 

@@ -273,7 +273,7 @@ module Dan
             edge.source.repository.host, edge.source.repository.repository, edge.source.issue,
             edge.origin,
             target ? [0, target.repository.host, target.repository.repository, target.issue] : [1, EMPTY_SORT_KEY, EMPTY_SORT_KEY, EMPTY_SORT_KEY],
-            edge.target_ref || EMPTY_SORT_KEY
+            edge.target_ref ? [edge.target_ref.bytes, edge.target_ref.encoding.name] : [[], ""]
           ]
         end.freeze
       end
@@ -283,7 +283,7 @@ module Dan
           [
             entry.source.repository.host, entry.source.repository.repository, entry.source.issue,
             entry.reason_code,
-            entry.reference || EMPTY_SORT_KEY
+            entry.reference ? [entry.reference.bytes, entry.reference.encoding.name] : [[], ""]
           ]
         end.freeze
       end

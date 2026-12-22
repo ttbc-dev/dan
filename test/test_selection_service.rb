@@ -903,12 +903,11 @@ class TestSelectionService < Minitest::Test
   end
 
   # A host response without optional external metadata retains only the
-  # rule evaluation; the replay host re-serves the retained outcome so a
-  # live-produced record still replays to the same digest. This is only
-  # faithful when the request carries no declared-input facts: facts are
-  # bound into the request id but not retained in the record, so a
-  # fact-bound request can never be shown to equal the original one.
-  def test_replay_response_without_external_metadata
+  # rule evaluation; no request-bound response or request_id is retained,
+  # so replay cannot verify the issue projection or declared-input facts
+  # the request id binds. The unbound outcome is never re-served: replay
+  # fails closed with replay_mismatch.
+  def test_replay_rejects_response_without_external_metadata
     data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
     snapshot = Dan::Domain::Loader.snapshot(data)
 
@@ -924,9 +923,9 @@ class TestSelectionService < Minitest::Test
     decode_roundtrip(live.record)
 
     replayed = service.replay(live.record)
-    assert_nil replayed.failure
-    assert_equal live.record.digest, replayed.record.digest
-    assert_equal live.record.semantic_h, replayed.record.semantic_h
+    refute_nil replayed.failure
+    assert_equal "replay_mismatch", replayed.failure.reason_code
+    assert_equal live.record.digest, replayed.failure.detail["expected_digest"]
     assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
@@ -1035,6 +1034,54 @@ class TestSelectionService < Minitest::Test
       ]
     )
     assert_raises(Dan::Schema::Error) { service.replay(bad_exec) }
+  end
+
+  # Binding and selector fields replay echoes or dereferences are
+  # wire-typed before use: a malformed binding fails closed with
+  # Schema::Error, never TypeError from frozen_string or a
+  # replay_mismatch that hides the malformed retained data.
+  def test_replay_rejects_malformed_binding_fields
+    result = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    )
+    record = result.record
+    malformed = [
+      record.with(digest: 7),
+      record.with(digest: "not-a-digest"),
+      record.with(selector: record.selector.with(id: 7)),
+      record.with(selector: record.selector.with(version: "1")),
+      record.with(selector: record.selector.with(core_version: nil)),
+      record.with(snapshot: record.snapshot.with(digest: 7)),
+      record.with(snapshot: record.snapshot.with(digest: "not-a-digest")),
+      record.with(snapshot: record.snapshot.with(ref: 7)),
+      record.with(snapshot: record.snapshot.with(ref: "x" * 513)),
+      record.with(policy: record.policy.with(revision: 7)),
+      record.with(policy: record.policy.with(profile: 7)),
+      record.with(policy: record.policy.with(digest: 7)),
+      record.with(policy: record.policy.with(effective: [])),
+      record.with(policy: record.policy.with(origins: nil)),
+      record.with(policy: record.policy.with(
+        origins: record.policy.origins.with(filter: :bogus)
+      ))
+    ]
+
+    malformed.each do |bad|
+      assert_raises(Dan::Schema::Error) { service.replay(bad) }
+    end
+  end
+
+  # The snapshot binding digest must match the retained inline payload
+  # it claims to bind: a digest-consistent record whose binding and
+  # payload disagree is malformed retained data (Schema::Error), not a
+  # digest mismatch.
+  def test_replay_rejects_snapshot_binding_digest_mismatch
+    record = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    ).record
+    mismatched = record.with(snapshot: record.snapshot.with(digest: "0" * 64))
+    assert_raises(Dan::Schema::Error) { service.replay(mismatched) }
   end
 
   # A retained rule outcome outside the result vocabulary makes the
@@ -1302,13 +1349,11 @@ class TestSelectionService < Minitest::Test
   end
 
   # The record contract treats external.response as opaque boundedJson:
-  # a retained observation whose external metadata does not echo the
-  # request id cannot be matched by id, so replay serves the retained
-  # outcome through the same fail-closed path as metadata-free rules —
-  # echoing retained external metadata so the recomputed record is
-  # identical. Without the fallback the record fails replay with a
-  # spurious replay_mismatch.
-  def test_replay_external_response_without_request_id
+  # a retained observation whose external metadata does not echo a
+  # request-bound request_id cannot be matched to the request, so replay
+  # fails closed with replay_mismatch instead of trusting an unbound
+  # retained outcome.
+  def test_replay_rejects_external_response_without_request_id
     data = snapshot_data(issues: [issue_data("I_a")])
     snapshot = Dan::Domain::Loader.snapshot(data)
     host = StubHost.new(result: "PASS", external_response: { "result" => "PASS" })
@@ -1322,21 +1367,23 @@ class TestSelectionService < Minitest::Test
     assert_equal({ "result" => "PASS" }, rule.external.response)
 
     replayed = service.replay(live.record)
-    assert_nil replayed.failure
-    assert_equal live.record.digest, replayed.record.digest
+    refute_nil replayed.failure
+    assert_equal "replay_mismatch", replayed.failure.reason_code
     assert_equal 1, host.calls.length # replay never consulted the live host
   end
 
-  # Opaque external metadata whose request_id cannot echo an
-  # engine-issued id ("req-" + digest) is indexed under a key no
-  # recomputed request will ever use: it takes the retained-outcome
-  # path like a missing id instead of failing replay_mismatch.
-  def test_replay_external_response_with_foreign_request_id
+  # Opaque external metadata whose request_id is missing, non-String,
+  # empty or not an engine-issued "req-" + digest id cannot be matched
+  # to a recomputed request: replay fails closed with replay_mismatch
+  # instead of trusting an unbound retained outcome.
+  def test_replay_rejects_foreign_or_missing_request_id
     data = snapshot_data(issues: [issue_data("I_a")])
     snapshot = Dan::Domain::Loader.snapshot(data)
 
-    [{ "request_id" => "" }, { "request_id" => 42 }, { "request_id" => "unrelated" }].each do |meta|
-      host = StubHost.new(result: "PASS", external_response: meta.merge("result" => "PASS"))
+    [nil, "", 42, "unrelated", "req-notadigest"].each do |bad_id|
+      meta = { "result" => "PASS" }
+      meta["request_id"] = bad_id unless bad_id.nil?
+      host = StubHost.new(result: "PASS", external_response: meta)
       live = service.run(
         snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
         rule_host: host
@@ -1344,27 +1391,69 @@ class TestSelectionService < Minitest::Test
       assert_nil live.failure
 
       replayed = service.replay(live.record)
-      assert_nil replayed.failure
-      assert_equal live.record.digest, replayed.record.digest
+      refute_nil replayed.failure
+      assert_equal "replay_mismatch", replayed.failure.reason_code
       assert_equal 1, host.calls.length
     end
+  end
 
-    # A "req-" prefixed id claims an engine-issued observation: it is
-    # indexed under that key and can only serve a request whose digest
-    # equals it, so a foreign "req-" id stays fail-closed — the rule
-    # replays as unobserved and the record reports replay_mismatch
-    # rather than silently trusting a retained outcome under an id the
-    # engine never issued.
-    host = StubHost.new(
-      result: "PASS",
-      external_response: { "request_id" => "req-notadigest", "result" => "PASS" }
-    )
+  # A tampered/redigested record that changes the retained snapshot issue
+  # projection cannot replay the old request-bound external outcome
+  # either: the recomputed request_id no longer matches the retained
+  # external response id, so replay fails closed.
+  def test_replay_rejects_tampered_issue_projection_with_request_bound_response
+    data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+    host = StubHost.new(result: "PASS")
     live = service.run(
       snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
       rule_host: host
     )
     assert_nil live.failure
-    assert_equal "replay_mismatch", service.replay(live.record).failure.reason_code
+    record = live.record
+    refute_nil record.evaluations.first.readiness.rules.first.external
+
+    tampered_snapshot = JSON.parse(JSON.generate(record.snapshot.payload.to_h))
+    tampered_snapshot["issues"][0]["title"] = "Tampered title"
+    tampered_payload = Dan::Domain::Loader.snapshot(tampered_snapshot)
+    tampered = redigest(record.with(
+      snapshot: record.snapshot.with(
+        digest: tampered_payload.digest, payload: tampered_payload
+      )
+    ))
+
+    replayed = service.replay(tampered)
+    refute_nil replayed.failure
+    assert_equal "replay_mismatch", replayed.failure.reason_code
+  end
+
+  # A tampered/redigested record that changes the retained snapshot issue
+  # projection cannot replay the old unbound external outcome: the
+  # recomputed request_id no longer matches any retained observation, so
+  # replay fails closed instead of silently reusing the old result.
+  def test_replay_rejects_tampered_issue_projection_with_unbound_outcome
+    data = snapshot_data(issues: [issue_data("I_a", labels: ["type:feature"])])
+    snapshot = Dan::Domain::Loader.snapshot(data)
+    host = StubHost.new(result: "PASS", external: false)
+    live = service.run(
+      snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
+      rule_host: host
+    )
+    assert_nil live.failure
+    record = live.record
+
+    tampered_snapshot = JSON.parse(JSON.generate(record.snapshot.payload.to_h))
+    tampered_snapshot["issues"][0]["title"] = "Tampered title"
+    tampered_payload = Dan::Domain::Loader.snapshot(tampered_snapshot)
+    tampered = redigest(record.with(
+      snapshot: record.snapshot.with(
+        digest: tampered_payload.digest, payload: tampered_payload
+      )
+    ))
+
+    replayed = service.replay(tampered)
+    refute_nil replayed.failure
+    assert_equal "replay_mismatch", replayed.failure.reason_code
   end
 
   # The retained-record shape check must validate the wire types of
@@ -1619,7 +1708,8 @@ class TestSelectionService < Minitest::Test
       external: Dan::Selection::ExternalExecution.new(
         executable: Dan::Selection::ExternalExecutable.new(id: "e", version: "1"),
         argv_digest: nil, input_digest: nil,
-        response: { "detail" => dag }, observation: nil
+        response: { "request_id" => "req-" + ("a" * 64), "detail" => dag },
+        observation: nil
       )
     )
     crafted = redigest(record.with(evaluations: [

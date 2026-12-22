@@ -133,6 +133,51 @@ end
     end
   end
 
+  # The depth bound applies to scalar children too: a scalar at depth
+  # MAX_DEPTH + 1 is rejected by bounded_size, so emit must reject the
+  # same document instead of serializing it off by one.
+  def test_emit_depth_guard_covers_scalar_children
+    at_bound = "leaf"
+    Dan::Schema::Validator::MAX_DEPTH.times { at_bound = { "a" => at_bound } }
+    assert_equal '{"a":' * Dan::Schema::Validator::MAX_DEPTH + '"leaf"' +
+                 "}" * Dan::Schema::Validator::MAX_DEPTH,
+                 Dan::Schema::CanonicalJson.emit(at_bound)
+
+    over_depth = { "a" => at_bound }
+    assert_equal :too_deep,
+                 Dan::Schema::CanonicalJson.bounded_size(
+                   over_depth, 1 << 20, Dan::Schema::Validator::MAX_DEPTH
+                 )
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(over_depth) }
+  end
+
+  # The node budget must admit the largest semantic document a
+  # schema-valid dan.selection-record/v1 can carry. Derive the item and
+  # byte bounds from the schema itself so the check cannot drift from
+  # the frozen contract.
+  def test_emit_node_budget_covers_schema_record_maximum
+    schema = Dan::Schema.document("dan.selection-record/v1")
+    defs = schema["$defs"]
+    bounded_nodes = defs["boundedJson"]["x-maxBytes"] / 2 # container emits >= 2 bytes
+    evidence_nodes = 1 + defs["evidence"]["maxProperties"]
+    max_rules = defs["evaluation"]["properties"]["readiness"]["properties"]["rules"]["maxItems"]
+    max_evals = schema["properties"]["evaluations"]["maxItems"]
+    max_scope = schema["properties"]["scope"]["maxItems"]
+    max_exclusions = schema["properties"]["exclusions"]["maxItems"]
+    max_strategies = schema["properties"]["strategies"]["maxItems"]
+    max_candidates = schema["properties"]["candidates"]["maxItems"]
+
+    per_rule = 1 + bounded_nodes + evidence_nodes + 2 + (2 * bounded_nodes)
+    per_evaluation = (max_rules * per_rule) + 523
+    top_level = 1 + 1 + 1 + (1 + bounded_nodes + 1) + (max_scope + 1) + 1 +
+                (max_exclusions * 2 + 1) +
+                (max_strategies * (1 + bounded_nodes) + 1) +
+                (max_candidates * 2 + 1) + 1 + 1
+    needed = (max_evals * per_evaluation) + top_level
+
+    assert_operator Dan::Schema::CanonicalJson::MAX_EMIT_NODES, :>=, needed
+  end
+
   # emit is a bounded traversal like bounded_size: a cyclic or
   # over-deep document fails with Error at the depth bound instead of
   # overflowing the stack, and a shared-reference DAG expands per
@@ -152,5 +197,17 @@ end
       Dan::Schema::CanonicalJson.emit(dag, 0, [2])
     end
     assert_equal '{"a":{"v":1},"b":{"v":1}}', Dan::Schema::CanonicalJson.emit(dag)
+
+    # A small shared DAG whose expansion exceeds the default bound is
+    # rejected by the memoized preflight without walking the expansion.
+    huge = { "v" => 1 }
+    22.times { huge = { "a" => [huge, huge, huge] } }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(huge) }
+
+    # Even below MAX_EMIT_NODES, shared-reference expansion is capped so
+    # a small DAG cannot materialize billions of repeated nodes first.
+    large = { "v" => 1 }
+    20.times { large = { "a" => [large, large, large] } }
+    assert_raises(Dan::Schema::Error) { Dan::Schema::CanonicalJson.emit(large) }
   end
 end

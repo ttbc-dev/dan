@@ -42,6 +42,8 @@ module Dan
       Failure = Data.define(:reason_code, :detail)
 
       OPERATIONAL_KEYS = %w[started_at finished_at duration_ms request_ids environment].freeze
+      ORIGIN_NAMES = %w[repository_policy profile invocation default].freeze
+      ORIGIN_SYMBOLS = %i[repository_policy profile invocation default].freeze
       EMPTY_EXCLUSIONS = [].freeze
       EMPTY_FACTS = {}.freeze
       EMPTY_LIST = [].freeze
@@ -110,21 +112,7 @@ module Dan
         # their decoded shapes: a hand-assembled record missing a
         # binding replay reads fails closed instead of crashing on a
         # nil or wrong-typed field.
-        unless record.snapshot.is_a?(SnapshotBinding) &&
-               (record.snapshot.payload.nil? ||
-                record.snapshot.payload.is_a?(Domain::Snapshot)) &&
-               record.policy.is_a?(PolicyBinding) &&
-               record.exclusions.is_a?(Array) &&
-               record.exclusions.all? { |ref| issue_ref?(ref) } &&
-               record.evaluations.is_a?(Array) &&
-               record.evaluations.all? { |entry| replayable_evaluation?(entry) } &&
-               record.limits.is_a?(Limits) &&
-               record.limits.max_candidates.is_a?(Integer) &&
-               record.limits.max_candidates >= MAX_CANDIDATES_MIN &&
-               record.limits.max_candidates <= MAX_CANDIDATES_MAX &&
-               record.operational.is_a?(OperationalEnvelope)
-          malformed_record!
-        end
+        malformed_record! unless replayable_record_shape?(record)
         validate_facts_by_issue!(facts_by_issue)
         snapshot = record.snapshot.payload
         if snapshot.nil?
@@ -156,6 +144,7 @@ module Dan
           rescue StandardError
             malformed_record!
           end
+        malformed_record! unless record.snapshot.digest == snapshot.digest
 
         effective_doc = record.policy.effective
         malformed_effective_policy! unless effective_doc.is_a?(Hash)
@@ -515,7 +504,7 @@ module Dan
       end
 
       def valid_origin?(value)
-        ["repository_policy", "profile", "invocation", "default"].include?(value)
+        value.is_a?(String) && ORIGIN_NAMES.include?(value)
       end
 
       # One retained field origin checked against the retained value
@@ -816,6 +805,55 @@ module Dan
             ref.display_number <= (2**64 - 1)))
       end
 
+      # Retained binding and selector fields are wire-typed before replay
+      # echoes them, canonicalizes them, or calls frozen_string on them:
+      # a digest-consistent malformed binding is malformed retained data
+      # (Schema::Error), never a TypeError or a replay_mismatch reported
+      # as if only the semantic digest differed.
+      def replayable_record_shape?(record)
+        snapshot = record.snapshot
+        policy = record.policy
+        selector = record.selector
+        selector.is_a?(SelectorId) &&
+          schema_string?("dan.selection-record/v1#/$defs/adapter", selector.id) &&
+          selector.version.is_a?(Integer) &&
+          selector.version >= 1 && selector.version <= 4_294_967_295 &&
+          schema_string?("dan.selection-record/v1#/$defs/id", selector.core_version) &&
+          schema_string?("dan.selection-record/v1#/$defs/digest", record.digest) &&
+          snapshot.is_a?(SnapshotBinding) &&
+          schema_string?("dan.selection-record/v1#/$defs/digest", snapshot.digest) &&
+          (snapshot.ref.nil? ||
+           schema_string?("dan.selection-record/v1#/$defs/id", snapshot.ref)) &&
+          (snapshot.payload.nil? || snapshot.payload.is_a?(Domain::Snapshot)) &&
+          policy.is_a?(PolicyBinding) &&
+          (policy.revision.nil? ||
+           schema_string?("dan.selection-record/v1#/$defs/id", policy.revision)) &&
+          (policy.profile.nil? ||
+           schema_string?("dan.selection-record/v1#/$defs/id", policy.profile)) &&
+          schema_string?("dan.selection-record/v1#/$defs/digest", policy.digest) &&
+          policy.effective.is_a?(Hash) &&
+          policy.origins.is_a?(FieldOrigins) &&
+          valid_origin_symbol?(policy.origins.filter) &&
+          valid_origin_symbol?(policy.origins.priority) &&
+          record.exclusions.is_a?(Array) &&
+          record.exclusions.all? { |ref| issue_ref?(ref) } &&
+          record.evaluations.is_a?(Array) &&
+          record.evaluations.all? { |entry| replayable_evaluation?(entry) } &&
+          record.limits.is_a?(Limits) &&
+          record.limits.max_candidates.is_a?(Integer) &&
+          record.limits.max_candidates >= MAX_CANDIDATES_MIN &&
+          record.limits.max_candidates <= MAX_CANDIDATES_MAX &&
+          record.operational.is_a?(OperationalEnvelope)
+      end
+
+      def schema_string?(ref, value)
+        value.is_a?(String) && Schema.check_ref(ref, value).empty?
+      end
+
+      def valid_origin_symbol?(value)
+        value.is_a?(Symbol) && ORIGIN_SYMBOLS.include?(value)
+      end
+
       # Deep shapes replay dereferences inside a retained issue
       # evaluation: ReplayHost reads the issue identity and walks
       # readiness rules, including each external execution's
@@ -911,37 +949,32 @@ module Dan
       end
 
       # Replay host: returns retained external-rule observations matched
-      # by request_id and never spawns a process. A host response recorded
-      # without optional external metadata retains no wire response, so it
-      # is re-served as a response synthesized from the retained rule
-      # evaluation instead — matched by the issue, rule identity and rule
-      # config the request names, and only when the request carries no
-      # declared-input facts (facts are not retained in the record, so a
-      # fact-bound request can never be shown to equal the request the
-      # retained outcome was derived from). A missing, ambiguous or
-      # unverifiable retained observation yields a nil response, so the
-      # Engine records UNKNOWN.
+      # by request_id and never spawns a process. The request id binds the
+      # full dan.rule/v1 request (rule, issue projection, declared-input
+      # facts and config), so only a retained response echoing a valid
+      # engine-issued request id can be matched. A missing, opaque,
+      # foreign or unverifiable retained observation yields a nil response
+      # (UNKNOWN) and replay surfaces replay_mismatch — an unbound
+      # retained outcome is never guessed from identity/rule/config.
       class ReplayHost
         # Retained rule config/evidence and external wire parts are
         # untrusted: they are copied through the service's bounded
-        # copy_data before use, so hashing them as lookup keys or
-        # freezing echoed metadata cannot amplify a shared-reference
-        # DAG into exponential work or mutate the caller's record.
+        # copy_data before use, so hashing them or freezing echoed
+        # metadata cannot amplify a shared-reference DAG into exponential
+        # work or mutate the caller's record.
         def initialize(record, copier)
           observations = {}
-          retained = {}
           record.evaluations.each do |evaluation|
-            issue_key = Service.identity_key(evaluation.issue.identity)
             evaluation.readiness.rules.each do |rule|
+              copier.call(rule.config)
+              copier.call(rule.evidence)
               external = rule.external
-              if external.nil?
-                # Requests are only ever built for applicable rules.
-                next unless rule.applicability == :applicable
+              next if external.nil?
 
-                key = [issue_key, rule.rule_id, rule.rule_version, copier.call(rule.config)]
-                (retained[key] ||= {})[[rule.result, rule.reason_code, copier.call(rule.evidence)]] = nil
-                next
-              end
+              response = external.response
+              request_id = response.is_a?(Hash) ? response["request_id"] : nil
+              next unless request_id.is_a?(String) && request_id.start_with?("req-")
+              next if observations.key?(request_id)
 
               external_wire = {
                 "executable" => {
@@ -950,30 +983,9 @@ module Dan
                 },
                 "argv_digest" => external.argv_digest,
                 "input_digest" => external.input_digest,
-                "response" => copier.call(external.response),
+                "response" => copier.call(response),
                 "observation" => copier.call(external.observation)
               }
-              response = external.response
-              request_id = response.is_a?(Hash) ? response["request_id"] : nil
-              # Only an engine-shaped id can ever match a recomputed
-              # request ("req-" + digest, engine.rb request_id): opaque
-              # metadata with a nil, non-String or foreign id is indexed
-              # nowhere useful, so the rule falls back to the retained
-              # outcome instead of failing replay_mismatch.
-              unless request_id.is_a?(String) && request_id.start_with?("req-")
-                # The record contract treats external.response as opaque
-                # boundedJson; metadata that does not echo the request id
-                # cannot be matched by id, so the rule falls back to the
-                # retained-outcome path — served with its retained
-                # external metadata so the recomputed record matches.
-                next unless rule.applicability == :applicable
-
-                key = [issue_key, rule.rule_id, rule.rule_version, copier.call(rule.config)]
-                (retained[key] ||= {})[[rule.result, rule.reason_code, copier.call(rule.evidence)]] = external_wire
-                next
-              end
-              next if observations.key?(request_id)
-
               observations[request_id] = Readiness::Observation.new(
                 response: external_wire["response"],
                 external: external_wire
@@ -981,69 +993,14 @@ module Dan
             end
           end
           @observations = observations.freeze
-          @retained = retained.freeze
         end
 
         def observe(request)
           if request.is_a?(Hash)
             retained = @observations[request["request_id"]]
             return retained unless retained.nil?
-
-            pair = retained_response(request)
-            return Readiness::Observation.new(response: pair[0], external: pair[1]) unless pair.nil?
           end
           Readiness::Observation.new(response: nil, external: nil)
-        end
-
-        private
-
-        # Rebuilds the wire response for a rule observed without external
-        # metadata: the record retains the outcome the Engine derived from
-        # it, so echoing the request's identity fields plus the retained
-        # result, reason code and evidence reproduces that outcome. The
-        # tuple is served only when it is the single distinct outcome
-        # retained for the (issue, rule, config) the request names — an
-        # ambiguous answer is never guessed — and only when the request
-        # carries no facts: the request id binds declared-input facts the
-        # record does not retain, so a fact-bound request could differ
-        # from the original invocation without leaving a trace, and a
-        # retained outcome must never verify a request it cannot match.
-        def retained_response(request)
-          facts = request["facts"]
-          return nil unless facts.is_a?(Hash) && facts.empty?
-
-          issue = request["issue"]
-          return nil unless issue.is_a?(Hash)
-
-          repository = issue["repository"]
-          return nil unless repository.is_a?(Hash)
-
-          rule = request["rule"]
-          return nil unless rule.is_a?(Hash)
-
-          key = [
-            [repository["host"], repository["repository"], issue["issue"]],
-            rule["id"], rule["version"], request["config"]
-          ]
-          outcomes = @retained[key]
-          return nil unless outcomes && outcomes.length == 1
-
-          result, reason_code, evidence = outcomes.keys.first
-          [
-            Domain.deep_freeze(
-              {
-                "schema" => "dan.rule/v1",
-                "message" => "response",
-                "request_id" => request["request_id"],
-                "rule" => rule,
-                "result" => Domain::Results.wire(result),
-                "reason_code" => reason_code,
-                "reason" => nil,
-                "evidence" => evidence
-              }
-            ),
-            outcomes.values.first
-          ]
         end
       end
     end
