@@ -31,10 +31,19 @@ module Dan
         def next_link(header)
           return Mapping.success(nil) if header.nil?
           return Mapping.failure("source_unavailable", "malformed_link") unless header.is_a?(String)
-          return Mapping.success(nil) if header.strip.empty?
+
+          # The header may carry non-ASCII bytes under a binary tag or a
+          # non-ASCII-compatible encoding (for example UTF-16LE): the
+          # UTF-8 regexps below would raise Encoding::CompatibilityError
+          # on such a string. View it as UTF-8 first and fail closed on
+          # invalid bytes, so a malformed Link header always yields
+          # malformed_link instead of an exception.
+          utf8 = Mapping.utf8_view(header)
+          return Mapping.failure("source_unavailable", "malformed_link") if utf8.nil?
+          return Mapping.success(nil) if utf8.strip.empty?
 
           next_urls = []
-          header.split(LINK_SEPARATOR).each do |part|
+          utf8.split(LINK_SEPARATOR).each do |part|
             matched = LINK_PART.match(part)
             return Mapping.failure("source_unavailable", "malformed_link") if matched.nil?
 
@@ -45,18 +54,11 @@ module Dan
 
           url = next_urls.first
           return Mapping.success(nil) if url.nil?
-          # The header may carry non-ASCII bytes under a binary encoding
-          # tag; CONTROL_CHARS is a UTF-8 regexp and matching it against
-          # such a string would raise Encoding::CompatibilityError. View
-          # the URL as UTF-8 first and fail closed on invalid bytes, so a
-          # malformed Link header always yields malformed_link instead of
-          # an exception.
-          utf8 = url.dup.force_encoding(Encoding::UTF_8)
-          if utf8.empty? || !utf8.valid_encoding? || CONTROL_CHARS.match?(utf8)
+          if url.empty? || CONTROL_CHARS.match?(url)
             return Mapping.failure("source_unavailable", "malformed_link")
           end
 
-          Mapping.success(utf8)
+          Mapping.success(url)
         end
 
         # Parses one GraphQL pageInfo object. Returns Mapping::Result whose
@@ -73,10 +75,8 @@ module Dan
           end
           return Mapping.success(nil) unless has_next
 
-          cursor = page_info["endCursor"]
-          unless Mapping.valid_id?(cursor)
-            return Mapping.failure("source_unavailable", "malformed_page_info")
-          end
+          cursor = Mapping.utf8_id(page_info["endCursor"])
+          return Mapping.failure("source_unavailable", "malformed_page_info") unless cursor
 
           Mapping.success(cursor)
         end

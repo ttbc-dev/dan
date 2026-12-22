@@ -167,6 +167,85 @@ class TestGitHubMapping < Minitest::Test
     assert leap.ok?, "2024-02-29 is a real date"
   end
 
+  # INV-002 / INV-005 (shadow f8a933eb): wire strings tagged with a
+  # non-ASCII-compatible encoding (UTF-16LE) or carrying invalid UTF-8
+  # bytes fail closed with the grammar's fixed failure detail instead of
+  # raising Encoding::CompatibilityError or an invalid-byte ArgumentError;
+  # accepted values are emitted as normalized UTF-8 strings.
+  def test_foreign_tagged_wire_strings_fail_closed
+    base = fixture("rest-issue")
+    utf16 = "x".encode(Encoding::UTF_16LE)
+    bad_binary = ("x" + 0xFF.chr).b
+
+    # The id and text-fact grammars.
+    {
+      "node_id" => "missing_identity",
+      "title" => "title_unrepresentable",
+      "body" => "body_unrepresentable",
+      "updated_at" => "malformed_timestamp",
+      "state_reason" => "malformed_state_reason"
+    }.each do |key, detail|
+      [utf16, bad_binary].each do |tagged|
+        result = Mapping.issue_facts(base.merge(key => tagged), repository: REPO_DAN)
+        refute result.ok?, "#{key} #{tagged.encoding}"
+        assert_equal detail, result.detail, "#{key} #{tagged.encoding}"
+      end
+    end
+    assert_equal "labels_unrepresentable",
+                 Mapping.issue_facts(base.merge("labels" => [{ "name" => utf16 }]),
+                                     repository: REPO_DAN).detail
+    assert_equal "milestone_unrepresentable",
+                 Mapping.issue_facts(base.merge("milestone" => { "title" => utf16 }),
+                                     repository: REPO_DAN).detail
+
+    # A binary-tagged ASCII id is accepted and emitted normalized UTF-8.
+    ok = Mapping.issue_facts(base.merge("node_id" => "I_binary".b), repository: REPO_DAN)
+    assert ok.ok?
+    assert_equal "I_binary", ok.value["issue"]
+    assert_equal Encoding::UTF_8, ok.value["issue"].encoding
+
+    # valid_id? never raises on a foreign tag.
+    refute Mapping.valid_id?(utf16)
+    refute Mapping.valid_id?(bad_binary)
+    assert Mapping.valid_id?("ok".b)
+
+    # repository_url extraction used by the native dependency reads.
+    utf16_url = "https://api.github.com/repos/ttbc-dev/dan".encode(Encoding::UTF_16LE)
+    assert_nil Mapping.repository_full_name(utf16_url)
+    assert_nil Mapping.repository_full_name(bad_binary)
+    assert_equal REPO_DAN_FULL_NAME,
+                 Mapping.repository_full_name("https://api.github.com/repos/ttbc-dev/dan".b)
+
+    # Native dependency item node ids.
+    source = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: "I_src")
+    item = { "node_id" => utf16, "number" => 1,
+             "repository_url" => "https://api.github.com/repos/ttbc-dev/dan" }
+    refs = Mapping.native_refs(
+      blocked_by: [item], source: source,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert_equal "malformed_dependency", refs.detail
+    blocking = Mapping.native_blocking_refs(
+      blocking: [item], target: source, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert_equal "malformed_dependency", blocking.detail
+
+    # A foreign-tagged caller-contract argument fails closed too.
+    bad_target = Mapping.native_blocking_refs(
+      blocking: [], target: source, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME.encode(Encoding::UTF_16LE),
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert_equal "malformed_target", bad_target.detail
+
+    # Association node refs.
+    assoc = Mapping.in_flight_facts(closing: [{ "id" => utf16 }])
+    refute assoc.ok?
+    assert_equal "malformed_association", assoc.detail
+  end
+
   # INV-002: GitHub returns body null for an observed empty body, so null
   # maps to "" (digest over title + LF), while absent fields stay nil
   # (unobserved) and are never coerced to false or [].

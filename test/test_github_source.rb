@@ -274,7 +274,12 @@ class TestGitHubSource < Minitest::Test
     bad_repositories = [
       [], Array.new(65) { |i| "ttbc-dev/repo#{i}" },
       ["ttbc-dev/dan", "TTBC-DEV/DAN"], ["not-a-repo"], ["owner/repo/extra"],
-      ["/repo"], ["owner/"], ["."], ["owner/.."], [123], ["owner/repo\nx"], ["owner/repo?"]
+      ["/repo"], ["owner/"], ["."], ["owner/.."], [123], ["owner/repo\nx"], ["owner/repo?"],
+      # INV-003 (shadow f8a933eb): a foreign encoding tag or invalid UTF-8
+      # bytes raise the documented ArgumentError, never
+      # Encoding::CompatibilityError.
+      ["ttbc-dev/dan".encode(Encoding::UTF_16LE)],
+      [("ttbc-dev/dan" + 0xFF.chr).b]
     ]
     bad_repositories.each do |repos|
       assert_raises(ArgumentError, repos.inspect) { Source.new(**base.merge(repositories: repos)) }
@@ -1037,6 +1042,85 @@ class TestGitHubSource < Minitest::Test
     # the pagination URL itself was accepted (unexpected_request, not
     # malformed_link).
     assert_equal "unexpected_request", followed.detail
+
+    # INV-001 (shadow f8a933eb): a Link header tagged with a
+    # non-ASCII-compatible encoding fails closed the same way — before
+    # the encoding-safe view, strip/split raised
+    # Encoding::CompatibilityError.
+    utf16_next = "<https://api.github.com/repos/ttbc-dev/dan/issues>; rel=\"next\"".encode(Encoding::UTF_16LE)
+    route_list = replace_route(
+      routes("source-transcript-happy"), "/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: { "link" => utf16_next })]
+    )
+    result = build_source(route_list).observe
+    refute result.ok?
+    assert_equal "malformed_link", result.detail
+  end
+
+  # INV-002 (shadow f8a933eb): a foreign-tagged endCursor fails closed as
+  # malformed_page_info instead of raising Encoding::CompatibilityError
+  # inside valid_id?; an accepted cursor is emitted as a normalized UTF-8
+  # string.
+  def test_pagination_cursor_rejects_foreign_tagged_ids
+    pagination = Dan::Adapters::GitHub::Pagination
+
+    [
+      "abc".encode(Encoding::UTF_16LE),
+      ("abc" + 0xFF.chr).b
+    ].each do |cursor|
+      result = pagination.next_cursor("hasNextPage" => true, "endCursor" => cursor)
+      refute result.ok?
+      assert_equal "malformed_page_info", result.detail
+    end
+
+    result = pagination.next_cursor("hasNextPage" => true, "endCursor" => "abc".b)
+    assert result.ok?
+    assert_equal "abc", result.value
+    assert_equal Encoding::UTF_8, result.value.encoding
+  end
+
+  # INV-004 (shadow f8a933eb): a wire full_name that only matches the
+  # authorized name under Unicode case folding (the Kelvin sign U+212A
+  # folds to "k") is rejected as repository_identity_invalid instead of
+  # flowing unvalidated into later request URLs.
+  def test_full_name_case_fold_lookalike_fails_closed
+    route_list = [
+      meta_route("ttbc-dev/k",
+                 responses: [ok_response({ "node_id" => REPO_DAN_ID,
+                                           "full_name" => "ttbc-dev/K" })])
+    ]
+    result = build_source(route_list, repositories: ["ttbc-dev/k"]).observe
+    refute result.ok?
+    assert_equal "repository_identity_invalid", result.detail
+    assert_equal 1, @transport.requests.length
+    assert_equal "#{API_BASE}/repos/ttbc-dev/k", @transport.requests.first["url"]
+  end
+
+  # INV-005 (shadow f8a933eb): retry-after / x-ratelimit-reset header
+  # values tagged with a non-ASCII-compatible encoding are ignored
+  # (treated as absent) instead of raising Encoding::CompatibilityError;
+  # the adapter falls back to the bounded backoff wait.
+  def test_foreign_tagged_retry_headers_are_ignored
+    cases = failure_cases
+    list_ok = ok_response([fixture("rest-issue")])
+    retryable = cases["429"].merge(
+      "headers" => {
+        "retry-after" => "5".encode(Encoding::UTF_16LE),
+        "x-ratelimit-remaining" => "0",
+        "x-ratelimit-reset" => "9999999999".encode(Encoding::UTF_16LE)
+      }
+    )
+    route_list = replace_route(
+      routes("source-transcript-happy"), "/issues?state=all",
+      [retryable, list_ok]
+    )
+    clock = FakeClock.new(CLOCK_TIME)
+    sleeper = FakeSleeper.new(clock)
+    result = build_source(
+      route_list, clock: clock, sleeper: sleeper, max_retries: 1
+    ).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [0.5], sleeper.waits
   end
 
   # INV-003 (shadow 57208463): a retry that cannot fit the request budget

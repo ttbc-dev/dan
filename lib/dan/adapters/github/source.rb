@@ -175,20 +175,25 @@ module Dan
 
           seen = {}
           names = repositories.map do |entry|
-            unless entry.is_a?(String) && entry.length <= REPOSITORY_MAX_CHARS &&
-                   REPOSITORY_NAME.match?(entry)
+            # Encoding-safe view before the UTF-8 REPOSITORY_NAME regexp
+            # and split: a non-ASCII-compatible String (e.g. UTF-16LE) or
+            # invalid UTF-8 bytes raises ArgumentError — the constructor's
+            # contract — instead of Encoding::CompatibilityError (the same
+            # rule validate_token! applies above).
+            utf8 = Mapping.utf8_view(entry)
+            unless utf8 && utf8.length <= REPOSITORY_MAX_CHARS && REPOSITORY_NAME.match?(utf8)
               raise ArgumentError, "each repository must be an owner/name String"
             end
-            owner, name = entry.split("/", 2)
+            owner, name = utf8.split("/", 2)
             if owner == "." || owner == ".." || name == "." || name == ".."
               raise ArgumentError, "each repository must be an owner/name String"
             end
-            key = entry.downcase
+            key = utf8.downcase
             raise ArgumentError, "repositories must be unique" if seen[key]
 
             seen[key] = true
             copy = +""
-            copy << entry
+            copy << utf8
             copy.freeze
           end
           names.sort_by { |name| name.downcase }
@@ -326,9 +331,17 @@ module Dan
             unless payload.is_a?(Hash)
               return failure(Mapping::FAILURE_SOURCE, "malformed_repository_payload")
             end
-            repo_id = payload["node_id"]
-            canonical = payload["full_name"]
-            unless Mapping.valid_id?(repo_id) && canonical.is_a?(String) &&
+            repo_id = Mapping.utf8_id(payload["node_id"])
+            canonical = Mapping.utf8_view(payload["full_name"])
+            # The canonical name must be ASCII within the same bound and
+            # charset the authorized name already satisfied, and equal to
+            # it modulo ASCII case: GitHub repository names are ASCII, so
+            # a canonical carrying non-ASCII bytes (Unicode case-fold
+            # lookalikes such as Kelvin sign U+212A that plain downcase
+            # equality would accept, or a non-ASCII-compatible tag) fails
+            # closed instead of flowing unvalidated into later URLs.
+            unless repo_id && canonical && canonical.ascii_only? &&
+                   canonical.length <= Source::REPOSITORY_MAX_CHARS &&
                    canonical.downcase == full_name.downcase
               return failure(Mapping::FAILURE_SOURCE, "repository_identity_invalid")
             end
@@ -398,14 +411,14 @@ module Dan
         def pull_request_payload?(payload)
           return true if payload.key?("pull_request")
 
-          node_id = payload["node_id"]
-          node_id.is_a?(String) && node_id.start_with?(PR_NODE_PREFIX)
+          node_id = Mapping.utf8_view(payload["node_id"])
+          !node_id.nil? && node_id.start_with?(PR_NODE_PREFIX)
         end
 
         def map_issue_payload(payload, entry, expected_number: nil)
-          repo_url = payload["repository_url"]
+          repo_url = Mapping.utf8_view(payload["repository_url"])
           expected_url = Source::API_BASE + "/repos/" + entry[:full_name]
-          unless repo_url.is_a?(String) && repo_url.downcase == expected_url.downcase
+          unless repo_url && repo_url.downcase == expected_url.downcase
             return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
           end
           unless expected_number.nil?
@@ -696,8 +709,8 @@ module Dan
 
           headers = res.headers
           remaining = headers["x-ratelimit-remaining"]
-          reset = headers["x-ratelimit-reset"]
-          if remaining == "0" && reset.is_a?(String) && /\A[0-9]+\z/.match?(reset)
+          reset = Mapping.utf8_view(headers["x-ratelimit-reset"])
+          if remaining == "0" && reset && /\A[0-9]+\z/.match?(reset)
             wait = reset.to_i - current_epoch
             return wait < 0 ? 0.0 : wait.to_f
           end
@@ -707,8 +720,8 @@ module Dan
         end
 
         def retry_after_seconds(headers)
-          value = headers["retry-after"]
-          return nil unless value.is_a?(String) && /\A[0-9]+\z/.match?(value)
+          value = Mapping.utf8_view(headers["retry-after"])
+          return nil unless value && /\A[0-9]+\z/.match?(value)
 
           value.to_i.to_f
         end
