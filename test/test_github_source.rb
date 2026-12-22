@@ -945,6 +945,76 @@ class TestGitHubSource < Minitest::Test
     assert snapshot.complete
   end
 
+  # INV-003 (shadow a2d6500): extraction matches repository designators
+  # case-sensitively, so a case-variant Markdown reference is never
+  # secondary-fetched and stays an unresolved edge instead of failing the
+  # whole observation on a 404.
+  def test_case_variant_markdown_reference_is_not_secondary_fetched
+    payload = synthetic_issue(
+      node_id: "I_case_ref", number: 16,
+      body: "## Dependencies\n\n- [ ] TTBC-DEV/DAN#12\n"
+    )
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [payload]),
+      *assoc_routes(issue_id: payload["node_id"], number: 16, updated_at: payload["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: markdown_policy).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    assert_equal 0, @transport.count("GET", "#{REPO_DAN_URL}/issues/12")
+    assert_equal 1, snapshot.dependencies.length
+    edge = snapshot.dependencies.first
+    assert_nil edge.target
+    assert_equal "TTBC-DEV/DAN#12", edge.target_ref
+    assert snapshot.complete
+  end
+
+  # INV-003 (pi FIND-001): extraction matches designators exactly, so a
+  # case-variant reference stays unresolved even when the target issue is
+  # already observed.
+  def test_case_variant_markdown_reference_to_observed_issue_stays_unresolved
+    observed12 = synthetic_issue(node_id: "I_observed12", number: 12, body: "## Goal\n\nx\n")
+    payload = synthetic_issue(
+      node_id: "I_case_ref2", number: 16,
+      body: "## Dependencies\n\n- [ ] TTBC-DEV/DAN#12\n"
+    )
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [payload, observed12]),
+      *assoc_routes(issue_id: payload["node_id"], number: 16, updated_at: payload["updated_at"]),
+      *assoc_routes(issue_id: observed12["node_id"], number: 12, updated_at: observed12["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: markdown_policy).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    assert_equal [12, 16], snapshot.issues.map(&:display_number).sort
+    assert_equal 1, snapshot.dependencies.length
+    edge = snapshot.dependencies.first
+    assert_nil edge.target
+    assert_equal "TTBC-DEV/DAN#12", edge.target_ref
+    assert_equal 0, @transport.count("GET", "#{REPO_DAN_URL}/issues/12")
+  end
+
+  # INV-004 (shadow a2d6500): snapshot scope keeps canonical owner/name
+  # order even when opaque repository ids sort in the opposite order.
+  def test_scope_preserves_canonical_name_order_over_opaque_id_order
+    route_list = [
+      meta_route("ttbc-dev/dan", repo_id: "R_aaa"),
+      meta_route("cli/cli", repo_id: "R_zzz"),
+      list_route("ttbc-dev/dan", []),
+      list_route("cli/cli", [])
+    ]
+    result = build_source(
+      route_list, repositories: ["ttbc-dev/dan", "cli/cli"], dependency_policy: native_policy
+    ).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal %w[R_zzz R_aaa], result.value.scope.map(&:repository)
+    assert_equal [{ "host" => "github.com", "repository" => "R_zzz" },
+                  { "host" => "github.com", "repository" => "R_aaa" }],
+                 result.value.to_h["scope"]
+  end
+
   # INV-005 / INV-014 (FIND-004): snapshot issue and dependency edge bounds
   # fail closed with a fixed detail.
   def test_issue_and_dependency_bounds_fail_closed

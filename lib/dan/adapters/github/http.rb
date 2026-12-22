@@ -47,9 +47,9 @@ module Dan
             raise ArgumentError, "max_response_bytes must be a positive Integer"
           end
           @max_response_bytes = max_response_bytes
-          @open_timeout = open_timeout
-          @read_timeout = read_timeout
-          @write_timeout = write_timeout
+          @open_timeout = validate_timeout!(open_timeout)
+          @read_timeout = validate_timeout!(read_timeout)
+          @write_timeout = validate_timeout!(write_timeout)
         end
 
         def get(url:, headers:)
@@ -61,6 +61,15 @@ module Dan
         end
 
         private
+
+        # The transport promises finite timeouts; nil, non-numeric,
+        # non-positive or infinite values would defeat that bound.
+        def validate_timeout!(value)
+          unless value.is_a?(Numeric) && value.finite? && value > 0
+            raise ArgumentError, "timeouts must be finite positive Numerics"
+          end
+          value
+        end
 
         def perform(method, url, headers, body)
           parsed = parse_allowed_url(url)

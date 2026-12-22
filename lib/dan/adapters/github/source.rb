@@ -923,8 +923,8 @@ module Dan
           @native_blocking_sources.each do |source|
             repo_ref = source["repository"]
             full_name = @repo_by_id[repo_ref]
-            if full_name.nil? && repo_ref.is_a?(String)
-              full_name = @full_name_by_key[repo_ref.downcase]
+            if full_name.nil? && repo_ref.is_a?(String) && @scope_by_full_name.key?(repo_ref)
+              full_name = repo_ref
             end
             next if full_name.nil?
 
@@ -949,11 +949,14 @@ module Dan
                           token.number.is_a?(Integer)
 
               designator = token.repository.nil? ? source_full : token.repository
-              full_name = @full_name_by_key[designator.downcase]
-              next if full_name.nil?
+              # Extraction matches repository designators exactly
+              # (case-sensitive), so only an exact canonical authorized
+              # name can ever resolve; fetching a case-variant reference
+              # would observe an issue the edge can never resolve to.
+              next unless @scope_by_full_name.key?(designator)
 
+              full_name = designator
               repo_id = @scope_by_full_name[full_name]
-              next if repo_id.nil?
               next if @by_repo_number.key?([repo_id, token.number])
 
               key = [full_name, token.number]
@@ -1024,9 +1027,12 @@ module Dan
         end
 
         def scope_wire
+          # @scope_entries is already in canonical owner/name order
+          # (resolve_repositories); preserve it instead of re-sorting by
+          # opaque repository id.
           @scope_entries.map do |entry|
             { "host" => entry[:ref].host, "repository" => entry[:ref].repository }
-          end.sort_by { |item| [item["host"].bytes, item["repository"].bytes] }
+          end
         end
 
         def sorted_issue_facts

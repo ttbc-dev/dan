@@ -68,6 +68,20 @@ class TestGitHubHttp < Minitest::Test
     end
   end
 
+  # INV-001 (shadow a2d6500): timeout arguments must be finite positive
+  # Numerics; invalid values raise ArgumentError instead of defeating the
+  # finite-timeout bound on Net::HTTP.
+  def test_transport_rejects_invalid_timeouts
+    [nil, 0, -1, Float::INFINITY, Float::NAN, "10", true].each do |bad|
+      %i[open_timeout read_timeout write_timeout].each do |key|
+        assert_raises(ArgumentError, "#{key}=#{bad.inspect}") do
+          Http.new(**{ key => bad })
+        end
+      end
+    end
+    assert_instance_of Http, Http.new(open_timeout: 1, read_timeout: 0.5, write_timeout: 2)
+  end
+
   def test_transport_rejects_untrusted_urls_and_headers
     http = TestHttp.new
     connection = FakeConnection.new(FakeResponse.new(status: 200, chunks: ["ok"]))

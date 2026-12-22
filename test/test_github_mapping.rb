@@ -623,6 +623,25 @@ class TestGitHubMapping < Minitest::Test
                                      scope_by_full_name: scope_by_full_name).detail
   end
 
+  # INV-002 (shadow a2d6500): a blocked_by item carrying a PR node id is
+  # not an issue dependency and fails closed instead of resolving by
+  # repository/number.
+  def test_native_refs_rejects_pull_request_node_id
+    source_issue = mapped_issue("rest-issue-16")
+    source = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: source_issue["issue"])
+    item = {
+      "node_id" => "PR_kwDOWRKngM8AAAABYn35SA", "number" => 12,
+      "repository_url" => "https://api.github.com/repos/ttbc-dev/dan"
+    }
+    result = Mapping.native_refs(
+      blocked_by: [item], source: source,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_dependency", result.detail
+  end
+
   # INV-016: reverse blocking items map to NativeRefs whose source is the
   # blocking issue and whose target token names the observed issue; the
   # authorized scope match is case-insensitive and out-of-scope items are

@@ -334,7 +334,9 @@ module Dan
 
             number = item["number"]
             full_name = repository_full_name(item["repository_url"])
-            unless valid_id?(item["node_id"]) && number.is_a?(Integer) && number >= 1 &&
+            node_id = item["node_id"]
+            unless valid_id?(node_id) && !node_id.start_with?("PR_") &&
+                   number.is_a?(Integer) && number >= 1 &&
                    number <= NUMBER_MAX && full_name
               return failure(FAILURE_SOURCE, "malformed_dependency")
             end

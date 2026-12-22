@@ -91,7 +91,8 @@ reused or called concurrently without sharing state.
    `invalid_request`/`not_an_issue`; a 404/410 fails
    `source_unavailable`.
 5. **Snapshot assembly** — issues, edges, scope and coverage are emitted
-   in canonical order (scope by canonical name, issues by
+   in canonical order (scope by canonical owner/name in case-insensitive
+   name order with the opaque id as tiebreak, issues by
    `(host, opaque repository, issue)` UTF-8 bytes, edges by the frozen
    extraction order over opaque identities) and validated through
    `Domain::Loader.snapshot`.
@@ -158,8 +159,10 @@ response bodies.
 - Redirects are never followed; a 3xx is returned as a `Response`.
 - Response bodies are bounded at read time (`max_response_bytes`, default
   4 MiB) and the body is rejected whole when the bound is crossed.
-- Open/read/write timeouts are finite (10/30/10 seconds by default) and
-  TLS peer verification uses the OS trust store.
+- Open/read/write timeouts are finite (10/30/10 seconds by default),
+  invalid timeout arguments (nil, non-numeric, non-positive, infinite or
+  NaN) raise `ArgumentError`, and TLS peer verification uses the OS trust
+  store.
 - Transport exceptions map to fixed `transport_error` / `tls_error`
   details. `net/http`, `openssl` and `uri` are loaded lazily on first use,
   so `require "dan"` still loads no external feature.
