@@ -53,6 +53,13 @@ module Dan
       # generous for real configs yet small enough that every traversal
       # downstream of the copy stays cheap.
       MAX_COPY_NODES = 1 << 16
+      # The retained snapshot payload gets a larger bound: a schema-valid
+      # dan.snapshot/v1 document legitimately reaches ~190k container
+      # nodes (4096 issues each with up to 32 in_flight facts, 8192
+      # edges, 64 scope entries) and a record emitted by a valid live run
+      # must replay. Anything beyond schema max is a payload no valid
+      # snapshot projects anyway, so the bound still fails closed.
+      MAX_SNAPSHOT_COPY_NODES = 1 << 19
 
       module_function
 
@@ -138,7 +145,8 @@ module Dan
             snapshot.to_h
           rescue StandardError
             malformed_record!
-          end
+          end,
+          0, {}, [MAX_SNAPSHOT_COPY_NODES]
         )
         snapshot =
           begin
@@ -719,18 +727,30 @@ module Dan
         # like every other retained field (the caller's own objects stay
         # unfrozen). operational is excluded from the digest, so a mutable
         # envelope would let callers mutate recorded metadata unchecked.
-        OperationalEnvelope.new(
-          started_at: Domain.deep_freeze(copy_data(operational["started_at"])),
-          finished_at: Domain.deep_freeze(copy_data(operational["finished_at"])),
-          duration_ms: Domain.deep_freeze(copy_data(operational["duration_ms"])),
+        wire = {
+          "started_at" => copy_data(operational["started_at"]),
+          "finished_at" => copy_data(operational["finished_at"]),
+          "duration_ms" => copy_data(operational["duration_ms"]),
           # request_ids defaults to empty only when the caller omits the
-          # key: an explicit nil or wrong type flows through the copy and
-          # fails the record schema check — silently coercing it would
-          # rewrite retained metadata the digest does not cover.
-          request_ids: Domain.deep_freeze(copy_data(
+          # key: an explicit nil or wrong type is malformed input —
+          # silently coercing it would rewrite retained metadata the
+          # digest does not cover.
+          "request_ids" => copy_data(
             operational.key?("request_ids") ? operational["request_ids"] : EMPTY_LIST
-          )),
-          environment: Domain.deep_freeze(copy_data(operational["environment"]))
+          ),
+          "environment" => copy_data(operational["environment"])
+        }
+        # Invalid value types fail closed here, not only at the trailing
+        # record schema assertion: the incomplete_observation and
+        # priority-failure paths return before that check, and the frozen
+        # contract rejects invalid operational types on every path.
+        Schema.assert_ref!("dan.selection-record/v1#/properties/operational", wire)
+        OperationalEnvelope.new(
+          started_at: Domain.deep_freeze(wire["started_at"]),
+          finished_at: Domain.deep_freeze(wire["finished_at"]),
+          duration_ms: Domain.deep_freeze(wire["duration_ms"]),
+          request_ids: Domain.deep_freeze(wire["request_ids"]),
+          environment: Domain.deep_freeze(wire["environment"])
         )
       end
 
@@ -834,7 +854,7 @@ module Dan
       # (Schema.assert_valid!, Domain.deep_freeze, canonical digests)
       # can never amplify a small shared-reference DAG into exponential
       # work.
-      def copy_data(node, depth = 0, active = {}, budget = [MAX_COPY_NODES])
+      def copy_data(node, depth = 0, active = {}, budget = [MAX_COPY_NODES], bound = budget[0])
         case node
         when Hash, Array
           if depth > Schema::Validator::MAX_DEPTH
@@ -849,7 +869,7 @@ module Dan
             raise Schema::Error.new(
               Schema::Violation.new(
                 path: ["$"], code: "value expands past the copy bound",
-                detail: MAX_COPY_NODES
+                detail: bound
               )
             )
           end
@@ -867,12 +887,12 @@ module Dan
           begin
             if node.is_a?(Hash)
               node.each do |key, value|
-                copy[copy_data(key, depth + 1, active, budget)] =
-                  copy_data(value, depth + 1, active, budget)
+                copy[copy_data(key, depth + 1, active, budget, bound)] =
+                  copy_data(value, depth + 1, active, budget, bound)
               end
             else
               node.each do |value|
-                copy << copy_data(value, depth + 1, active, budget)
+                copy << copy_data(value, depth + 1, active, budget, bound)
               end
             end
           ensure

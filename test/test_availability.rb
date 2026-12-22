@@ -305,6 +305,22 @@ class TestAvailability < Minitest::Test
     end
   end
 
+  # A malformed in_flight is the same contract violation — ArgumentError,
+  # never a NoMethodError from facts.each/fact.state. nil means
+  # unobserved and is not a violation.
+  def test_non_array_in_flight_raises
+    ["open", { "state" => "open" }, 7].each do |bad|
+      assert_raises(ArgumentError) do
+        Dan::Availability.evaluate(issue(ident: "I_1", in_flight: bad), coverage: coverage)
+      end
+    end
+    assert_raises(ArgumentError) do
+      Dan::Availability.evaluate(issue(ident: "I_1", in_flight: ["open"]), coverage: coverage)
+    end
+    unobserved = Dan::Availability.evaluate(issue(ident: "I_1", in_flight: nil), coverage: coverage)
+    assert_equal :unknown, unobserved.result
+  end
+
   # A non-Array exclusions container is the same contract violation —
   # ArgumentError, never a NoMethodError from .each.
   def test_non_array_exclusions_raise

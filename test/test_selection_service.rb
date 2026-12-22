@@ -1683,6 +1683,62 @@ class TestSelectionService < Minitest::Test
     assert_empty omitted.record.operational.request_ids
   end
 
+  # The trailing record schema assertion is skipped on early failure
+  # paths (incomplete_observation, priority failures), so the envelope
+  # must validate its wire types when it is built — the frozen contract
+  # rejects invalid operational types on every path.
+  def test_run_rejects_invalid_operational_on_early_failure_path
+    incomplete = Dan::Domain::Loader.snapshot(
+      snapshot_data(issues: [issue_data("I_a")], issues_cov: "incomplete")
+    )
+    [false, nil, "req-1"].each do |bad_ids|
+      assert_raises(Dan::Schema::Error) do
+        service.run(
+          snapshot: incomplete, config: backlog_config, max_candidates: 2,
+          operational: { "request_ids" => bad_ids }
+        )
+      end
+    end
+    assert_raises(Dan::Schema::Error) do
+      service.run(
+        snapshot: incomplete, config: backlog_config, max_candidates: 2,
+        operational: { "duration_ms" => -1 }
+      )
+    end
+
+    result = service.run(
+      snapshot: incomplete, config: backlog_config, max_candidates: 2,
+      operational: { "request_ids" => ["req-1"] }
+    )
+    assert_equal "incomplete_observation", result.failure.reason_code
+  end
+
+  # A schema-valid dan.snapshot/v1 document legitimately exceeds the
+  # generic copy bound (4096 issues x 32 in_flight facts + 8192 edges
+  # reach ~190k container nodes): a record emitted by a valid live run
+  # must replay, so the payload copy carries its own bound.
+  def test_replay_replays_large_retained_snapshot
+    facts = Array.new(32) { |k| { "kind" => "pull_request", "ref" => "PR_#{k}", "state" => "closed" } }
+    issues = (1..2048).map { |n| issue_data("I_#{n}", num: n, in_flight: facts) }
+    snapshot = Dan::Domain::Loader.snapshot(snapshot_data(issues: issues))
+    record = service.run(
+      snapshot: snapshot, config: backlog_config, max_candidates: 2
+    ).record
+    replayed = service.replay(record)
+    assert_nil replayed.failure
+    assert_equal record.digest, replayed.record.digest
+  end
+
+  # The copy-bound violation reports the bound actually applied — the
+  # snapshot payload copy runs with MAX_SNAPSHOT_COPY_NODES, so a
+  # constant 65536 detail would misreport the real limit.
+  def test_copy_bound_violation_reports_applied_bound
+    error = assert_raises(Dan::Schema::Error) do
+      service.copy_data([[["a"], ["b"], ["c"]]], 0, {}, [4])
+    end
+    assert_equal 4, error.violations.first.detail
+  end
+
   # A retained effective-policy filter is untrusted input: schema
   # validation walks it without memoization, so a shared-reference
   # condition DAG would amplify traversal exponentially. Copying must
