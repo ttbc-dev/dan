@@ -210,9 +210,10 @@ module Dan
         # and REST (open/closed, draft, merged/merged_at) shapes.
         def pull_request_state(state, draft: false, merged: false)
           return "merged" if merged == true
-          return nil unless state.is_a?(String)
+          utf8 = utf8_view(state)
+          return nil if utf8.nil?
 
-          case state
+          case utf8
           when "OPEN", "open" then draft == true ? "draft" : "open"
           when "CLOSED", "closed" then "closed"
           when "MERGED", "merged" then "merged"
@@ -532,8 +533,9 @@ module Dan
           state = payload["state"]
           return nil if state.nil?
 
-          case state
-          when "open", "closed" then return state
+          utf8 = utf8_view(state)
+          case utf8
+          when "open", "closed" then return utf8
           end
 
           failure(FAILURE_SOURCE, "unknown_state")

@@ -1398,6 +1398,79 @@ class TestGitHubSource < Minitest::Test
     assert_equal 1, @transport.count("GET", page2)
   end
 
+  # INV-002 (shadow acdd2c76): a repeated continuation token means upstream
+  # is replaying pages; all three pagination loops fail promptly with the
+  # fixed malformed detail instead of accumulating duplicates until the
+  # request budget is exhausted.
+  def test_pagination_rejects_repeated_continuation_tokens
+    page1 = "#{REPO_DAN_URL}/issues?state=all&per_page=100"
+    page2 = "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1"
+
+    # REST: page 2's Link points back at the already-followed page-1 URL.
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [fixture("rest-issue")], headers: {
+        "link" => "<#{page2}>; rel=\"next\""
+      }),
+      { "method" => "GET", "url" => page2, "responses" => [ok_response(
+        [synthetic_issue(node_id: "I_page2", number: 31)],
+        headers: { "link" => "<#{page1}>; rel=\"next\"" }
+      )] }
+    ]
+    result = build_source(route_list).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_link", result.detail
+    assert_equal 1, @transport.count("GET", page1)
+    assert_equal 1, @transport.count("GET", page2)
+
+    # GraphQL: pageInfo returns an endCursor that was already followed.
+    issue = synthetic_issue(node_id: "I_cycle", number: 21)
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [issue]),
+      *deps_routes("ttbc-dev/dan", 21),
+      *assoc_routes(issue_id: "I_cycle", number: 21, updated_at: issue["updated_at"],
+                    closing_pages: [
+                      { after: nil, nodes: [],
+                        page_info: { "hasNextPage" => true, "endCursor" => "C1" } },
+                      { after: "C1", nodes: [],
+                        page_info: { "hasNextPage" => true, "endCursor" => "C1" } }
+                    ])
+    ]
+    result = build_source(route_list).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_page_info", result.detail
+    closing = @transport.requests.count do |request|
+      request["body"] && request["body"].include?("closedByPullRequestsReferences")
+    end
+    assert_equal 2, closing
+
+    # REST dependencies (paginated_array): blocked_by page 2 links back to
+    # the already-followed page-1 URL.
+    deps_page1 = "#{REPO_DAN_URL}/issues/21/dependencies/blocked_by?per_page=100"
+    deps_page2 = "#{deps_page1}&after=CURSOR1"
+    issue = synthetic_issue(node_id: "I_deps_cycle", number: 21)
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [issue]),
+      *assoc_routes(issue_id: "I_deps_cycle", number: 21, updated_at: issue["updated_at"]),
+      { "method" => "GET", "url" => deps_page1, "responses" => [ok_response(
+        [], headers: { "link" => "<#{deps_page2}>; rel=\"next\"" }
+      )] },
+      { "method" => "GET", "url" => deps_page2, "responses" => [ok_response(
+        [], headers: { "link" => "<#{deps_page1}>; rel=\"next\"" }
+      )] }
+    ]
+    result = build_source(route_list).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_link", result.detail
+    assert_equal 1, @transport.count("GET", deps_page1)
+    assert_equal 1, @transport.count("GET", deps_page2)
+  end
+
   # INV-014: extraction unresolved marks coverage.dependencies incomplete and
   # complete false while still emitting a schema-valid snapshot.
   def test_extraction_unresolved_marks_dependency_coverage_incomplete

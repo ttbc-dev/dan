@@ -381,6 +381,7 @@ module Dan
             url = api_url(
               "/repos/" + entry[:full_name] + "/issues?state=all&per_page=" + decimal(Source::PAGE_SIZE)
             )
+            seen_urls = { url => true }
             loop do
               result = request_json_get(url)
               return result unless result.ok?
@@ -406,6 +407,12 @@ module Dan
               return nxt unless nxt.ok?
               break if nxt.value.nil?
 
+              # A next URL already followed means upstream is replaying
+              # pages; fail promptly instead of looping until the
+              # request budget is exhausted.
+              return failure(Mapping::FAILURE_SOURCE, "malformed_link") if seen_urls[nxt.value]
+
+              seen_urls[nxt.value] = true
               url = nxt.value
             end
           end
@@ -506,6 +513,7 @@ module Dan
           owner, name = entry[:full_name].split("/", 2)
           nodes = []
           after = nil
+          seen_cursors = {}
           loop do
             variables = {
               "owner" => owner, "name" => name,
@@ -527,6 +535,13 @@ module Dan
             return cursor unless cursor.ok?
             break if cursor.value.nil?
 
+            # A cursor already followed means upstream is replaying pages;
+            # fail promptly instead of accumulating duplicates until the
+            # request budget is exhausted.
+            if seen_cursors[cursor.value]
+              return failure(Mapping::FAILURE_SOURCE, "malformed_page_info")
+            end
+            seen_cursors[cursor.value] = true
             after = cursor.value
           end
           success(
@@ -794,6 +809,7 @@ module Dan
         def paginated_array(path)
           url = api_url(path)
           items = []
+          seen_urls = { url => true }
           loop do
             result = request_json_get(url)
             return result unless result.ok?
@@ -808,6 +824,12 @@ module Dan
             return nxt unless nxt.ok?
             break if nxt.value.nil?
 
+            # A next URL already followed means upstream is replaying
+            # pages; fail promptly instead of accumulating duplicates
+            # until the request budget is exhausted.
+            return failure(Mapping::FAILURE_SOURCE, "malformed_link") if seen_urls[nxt.value]
+
+            seen_urls[nxt.value] = true
             url = nxt.value
           end
           success(items)

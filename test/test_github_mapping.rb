@@ -183,6 +183,7 @@ class TestGitHubMapping < Minitest::Test
       "title" => "title_unrepresentable",
       "body" => "body_unrepresentable",
       "updated_at" => "malformed_timestamp",
+      "state" => "unknown_state",
       "state_reason" => "malformed_state_reason"
     }.each do |key, detail|
       [utf16, bad_binary].each do |tagged|
@@ -203,6 +204,13 @@ class TestGitHubMapping < Minitest::Test
     assert ok.ok?
     assert_equal "I_binary", ok.value["issue"]
     assert_equal Encoding::UTF_8, ok.value["issue"].encoding
+
+    # A binary-tagged accepted enum value is emitted normalized UTF-8 too —
+    # the original wire string must not cross the mapping boundary.
+    ok = Mapping.issue_facts(base.merge("state" => "closed".b), repository: REPO_DAN)
+    assert ok.ok?
+    assert_equal "closed", ok.value["state"]
+    assert_equal Encoding::UTF_8, ok.value["state"].encoding
 
     # valid_id? never raises on a foreign tag.
     refute Mapping.valid_id?(utf16)
