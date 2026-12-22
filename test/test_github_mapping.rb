@@ -217,6 +217,30 @@ class TestGitHubMapping < Minitest::Test
     refute Mapping.valid_id?(bad_binary)
     assert Mapping.valid_id?("ok".b)
 
+    # Caller-supplied in_flight facts: ids are normalized before the
+    # duplicate check and before emission, so refs equal modulo encoding
+    # tag are duplicates and accepted facts carry only UTF-8 strings.
+    dup = Mapping.issue_facts(
+      base, repository: REPO_DAN,
+      in_flight: [
+        { "kind" => "pull_request", "ref" => "PR_é", "state" => "open" },
+        { "kind" => "pull_request", "ref" => "PR_é".b, "state" => "open" }
+      ]
+    )
+    refute dup.ok?
+    assert_equal "in_flight_invalid", dup.detail
+
+    accepted = Mapping.issue_facts(
+      base, repository: REPO_DAN,
+      in_flight: [{ "kind" => "pull_request".b, "ref" => "PR_2".b, "state" => "open".b }]
+    )
+    assert accepted.ok?
+    fact = accepted.value["in_flight"].first
+    assert_equal({ "kind" => "pull_request", "ref" => "PR_2", "state" => "open" }, fact)
+    assert_equal Encoding::UTF_8, fact["kind"].encoding
+    assert_equal Encoding::UTF_8, fact["ref"].encoding
+    assert_equal Encoding::UTF_8, fact["state"].encoding
+
     # repository_url extraction used by the native dependency reads.
     utf16_url = "https://api.github.com/repos/ttbc-dev/dan".encode(Encoding::UTF_16LE)
     assert_nil Mapping.repository_full_name(utf16_url)

@@ -447,7 +447,20 @@ class TestGitHubSource < Minitest::Test
       "garbage" => "malformed_link",
       "<https://api.github.com/x>; rel=" => "malformed_link",
       "<https://evil.example/x>; rel=\"next\"" => "untrusted_next_link",
-      "<https://api.github.com/a>; rel=\"next\", <https://api.github.com/b>; rel=\"next\"" => "malformed_link"
+      "<https://api.github.com/a>; rel=\"next\", <https://api.github.com/b>; rel=\"next\"" => "malformed_link",
+      # A present-but-empty header is malformed evidence, not a final page.
+      "" => "malformed_link",
+      "   " => "malformed_link",
+      # Control bytes inside a rel token or a part URL are malformed, not
+      # silently "not next" / ignored.
+      "<https://api.github.com/x>; rel=\"nex\u0001t\"" => "malformed_link",
+      "<https://api.github.com/a\u0001>; rel=\"last\"" => "malformed_link",
+      "<https://api.github.com/a\x01>; rel=\"next\"" => "malformed_link",
+      # A control byte that is not legal OWS (only SP/HTAB are, per RFC
+      # 7230) is malformed even where the part grammar's \s* would absorb
+      # it — a stray VT between the URL and the parameter, for example.
+      "<https://api.github.com/x>\x0b; rel=\"next\"" => "malformed_link",
+      "<https://api.github.com/x>\x0b; rel=\"next\",<https://api.github.com/y>; rel=\"last\"" => "malformed_link"
     }
     link_cases.each do |header, detail|
       route_list = replace_route(
@@ -802,6 +815,42 @@ class TestGitHubSource < Minitest::Test
     end
     refute_nil target_edge
     assert_equal "I_cli15366", target_edge.target.issue
+  end
+
+  # INV-003 (shadow 2fcd9257): a reverse-blocking source's repository is an
+  # owner/name designator (the shadow-scope value native_blocking_refs was
+  # given), not an opaque node_id. An opaque node_id that textually equals
+  # an authorized designator must not misroute the secondary fetch.
+  def test_secondary_target_resolves_blocking_source_by_designator
+    acme_url = "https://api.github.com/repos/acme/thing"
+    dan_issue = synthetic_issue(node_id: "I_13", number: 13)
+    acme_issue = synthetic_issue(node_id: "I_21", number: 21, repository_url: acme_url)
+    blocking_item = { "node_id" => "I_16", "number" => 16, "repository_url" => REPO_DAN_URL }
+    fetched16 = synthetic_issue(node_id: "I_16", number: 16)
+
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      # acme/thing's opaque node_id collides textually with dan's designator.
+      meta_route("acme/thing", repo_id: "ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [dan_issue]),
+      list_route("acme/thing", [acme_issue]),
+      *assoc_routes(issue_id: "I_13", number: 13, updated_at: dan_issue["updated_at"]),
+      *deps_routes("ttbc-dev/dan", 13),
+      *assoc_routes(issue_id: "I_21", number: 21, updated_at: acme_issue["updated_at"],
+                    repo_id: "ttbc-dev/dan"),
+      { "method" => "GET", "url" => "#{acme_url}/issues/21/dependencies/blocked_by?per_page=100",
+        "responses" => [ok_response([])] },
+      { "method" => "GET", "url" => "#{acme_url}/issues/21/dependencies/blocking?per_page=100",
+        "responses" => [ok_response([blocking_item])] },
+      { "method" => "GET", "url" => "#{REPO_DAN_URL}/issues/16",
+        "responses" => [ok_response(fetched16)] },
+      *assoc_routes(issue_id: "I_16", number: 16, updated_at: fetched16["updated_at"]),
+      *deps_routes("ttbc-dev/dan", 16)
+    ]
+    result = build_source(route_list, repositories: ["ttbc-dev/dan", "acme/thing"]).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal 1, @transport.count("GET", "#{REPO_DAN_URL}/issues/16")
+    assert_equal 0, @transport.count("GET", "#{acme_url}/issues/16")
   end
 
   # INV-011 / INV-016: recorded native blocked_by secondary read fetches
@@ -1396,6 +1445,19 @@ class TestGitHubSource < Minitest::Test
     assert result.ok?, "#{result.failure_code} #{result.detail}"
     assert_equal [12, 13], result.value.issues.map(&:display_number).sort
     assert_equal 1, @transport.count("GET", page2)
+
+    # HTAB is legal OWS (RFC 7230): a header using tab around the part
+    # separator still parses instead of failing malformed.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => "<#{page2}>\t; rel=\"next\""
+      })]
+    )
+    result = build_source(route_list).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [12, 13], result.value.issues.map(&:display_number).sort
   end
 
   # INV-002 (shadow acdd2c76): a repeated continuation token means upstream

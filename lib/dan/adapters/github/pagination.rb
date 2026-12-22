@@ -40,27 +40,43 @@ module Dan
           # malformed_link instead of an exception.
           utf8 = Mapping.utf8_view(header)
           return Mapping.failure("source_unavailable", "malformed_link") if utf8.nil?
-          return Mapping.success(nil) if utf8.strip.empty?
+          # A present-but-empty header is malformed evidence, not a final
+          # page: an absent header ends pagination, a corrupt one must not
+          # silently truncate the backlog.
+          return Mapping.failure("source_unavailable", "malformed_link") if utf8.strip.empty?
+          # Only SP/HTAB is legal whitespace in a Link header (RFC 7230
+          # OWS): other control bytes are corruption wherever they sit —
+          # a stray VT between parts would otherwise be absorbed by the
+          # grammar's \s* and swallowed. HTAB stays allowed so a header
+          # using tab as OWS still parses.
+          return Mapping.failure("source_unavailable", "malformed_link") if CONTROL_CHARS.match?(utf8.delete("\t"))
 
           next_urls = []
           utf8.split(LINK_SEPARATOR).each do |part|
             matched = LINK_PART.match(part)
             return Mapping.failure("source_unavailable", "malformed_link") if matched.nil?
 
+            # HTAB survives the header-level check as legal OWS, but a
+            # tab inside a part's URL or rel token is still corruption:
+            # letting it pass as "a different rel" or an ignored URL
+            # would swallow upstream corruption.
+            rel_token = matched[2] || matched[3]
+            if CONTROL_CHARS.match?(matched[1]) || CONTROL_CHARS.match?(rel_token)
+              return Mapping.failure("source_unavailable", "malformed_link")
+            end
+
             # RFC 8288 section 3.3: registered relation types compare
             # case-insensitively, so rel="Next"/"NEXT" must follow the
             # next page too — case-sensitive matching would silently
             # truncate the backlog.
-            rels = (matched[2] || matched[3]).split(/\s+/)
+            rels = rel_token.split(/\s+/)
             next_urls << matched[1] if rels.any? { |rel| rel.downcase == NEXT_REL }
           end
           return Mapping.failure("source_unavailable", "malformed_link") if next_urls.length > 1
 
           url = next_urls.first
           return Mapping.success(nil) if url.nil?
-          if url.empty? || CONTROL_CHARS.match?(url)
-            return Mapping.failure("source_unavailable", "malformed_link")
-          end
+          return Mapping.failure("source_unavailable", "malformed_link") if url.empty?
 
           Mapping.success(url)
         end

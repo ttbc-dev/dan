@@ -986,15 +986,15 @@ module Dan
         def secondary_targets(extraction)
           targets = {}
           @native_blocking_sources.each do |source|
+            # native_blocking_refs fills repository with the shadow-scope
+            # value — an owner/name designator, never an opaque node_id.
+            # Resolving it through @repo_by_id would misroute when an
+            # opaque id textually collides with an authorized designator.
             repo_ref = source["repository"]
-            full_name = @repo_by_id[repo_ref]
-            if full_name.nil? && repo_ref.is_a?(String) && @scope_by_full_name.key?(repo_ref)
-              full_name = repo_ref
-            end
-            next if full_name.nil?
+            next unless repo_ref.is_a?(String) && @scope_by_full_name.key?(repo_ref)
 
+            full_name = repo_ref
             repo_id = @scope_by_full_name[full_name]
-            next if repo_id.nil?
             next if @by_repo_number.key?([repo_id, source["number"]])
 
             key = [full_name, source["number"]]

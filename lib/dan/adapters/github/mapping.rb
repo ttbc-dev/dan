@@ -130,17 +130,28 @@ module Dan
             return failure(FAILURE_INVALID, "in_flight_invalid") unless in_flight.is_a?(Array)
             return failure(FAILURE_INVALID, "in_flight_above_bound") if in_flight.size > IN_FLIGHT_MAX
 
+            # Normalize before deduplicating and emitting: keying the raw
+            # strings would let two refs equal modulo encoding tag slip
+            # past the duplicate check (String#eql? is tag-sensitive),
+            # and emitting the originals would let a foreign-tagged id
+            # cross the boundary unnormalized.
             refs = {}
+            normalized = []
             in_flight.each do |fact|
-              valid = fact.is_a?(Hash) && fact.size == 3 &&
-                      fact.key?("kind") && fact.key?("ref") && fact.key?("state") &&
-                      valid_id?(fact["kind"]) && valid_id?(fact["ref"]) &&
-                      (fact["state"].nil? || valid_id?(fact["state"]))
-              return failure(FAILURE_INVALID, "in_flight_invalid") unless valid
-              return failure(FAILURE_INVALID, "in_flight_invalid") if refs[fact["ref"]]
+              shaped = fact.is_a?(Hash) && fact.size == 3 &&
+                       fact.key?("kind") && fact.key?("ref") && fact.key?("state")
+              kind = shaped && utf8_id(fact["kind"])
+              ref = shaped && utf8_id(fact["ref"])
+              raw_state = shaped ? fact["state"] : nil
+              state = raw_state.nil? ? nil : utf8_id(raw_state)
+              return failure(FAILURE_INVALID, "in_flight_invalid") unless
+                kind && ref && (raw_state.nil? || state)
+              return failure(FAILURE_INVALID, "in_flight_invalid") if refs[ref]
 
-              refs[fact["ref"]] = true
+              refs[ref] = true
+              normalized << { "kind" => kind, "ref" => ref, "state" => state }
             end
+            in_flight = normalized
           end
 
           title = payload.key?("title") ? payload["title"] : nil
