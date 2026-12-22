@@ -1,0 +1,17 @@
+{
+  "schema": "dan.config/v1",
+  "repository_policy": {
+    "readiness": {
+      "rules": [
+        {
+          "type": "builtin/required_label",
+          "version": 1,
+          "params": { "label": "type:bug" },
+          "when": null
+        }
+      ],
+      "allow_empty": false
+    }
+  },
+  "selection_profiles": {}
+}

@@ -38,11 +38,12 @@ class TestCli < Minitest::Test
     assert_includes stderr, "Usage: dan"
   end
 
-  def test_planned_commands_fail_closed_not_implemented
+  def test_machine_commands_require_arguments
     %w[select explain replay].each do |cmd|
-      _stdout, stderr, status = run_cli(cmd)
-      assert_equal Dan::CLI::EXIT_NOT_IMPLEMENTED, status.exitstatus, "#{cmd} must exit EXIT_NOT_IMPLEMENTED"
-      assert_includes stderr, "not implemented"
+      stdout, stderr, status = run_cli(cmd)
+      assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus, "#{cmd} without arguments must be a usage error"
+      assert_equal "", stdout
+      assert_includes stderr, "dan.cli-diagnostic/v1"
     end
   end
 
@@ -116,5 +117,20 @@ class TestCli < Minitest::Test
     _stdout, stderr, status = run_cli("validate-config", "/nonexistent/file.json")
     assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
     assert_includes stderr, "cannot read"
+  end
+
+  def test_validate_config_accepts_option_form_and_rejects_conflict
+    stdout, _stderr, status = run_cli(
+      "validate-config", "--config", File.join(FIXTURES, "valid-full.json")
+    )
+    assert_equal 0, status.exitstatus
+    assert_includes stdout, "valid dan.config/v1"
+
+    _stdout, stderr, status = run_cli(
+      "validate-config", "--config", File.join(FIXTURES, "valid-full.json"),
+      File.join(FIXTURES, "valid-minimal.json")
+    )
+    assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
+    assert_includes stderr, "conflicting_options"
   end
 end

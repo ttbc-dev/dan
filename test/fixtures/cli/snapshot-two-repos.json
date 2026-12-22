@@ -1,0 +1,65 @@
+{
+  "complete": true,
+  "coverage": {
+    "dependencies": "complete",
+    "in_flight": "complete",
+    "issues": "complete"
+  },
+  "dependencies": [],
+  "issues": [
+    {
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "content_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-12-01T00:00:00Z",
+      "display_number": 101,
+      "in_flight": [],
+      "issue": "I_w",
+      "labels": [],
+      "milestone": null,
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "revision": "rev-I_w",
+      "state": "open",
+      "state_reason": null,
+      "title": "Issue I_w",
+      "updated_at": "2026-12-02T00:00:00Z"
+    },
+    {
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "content_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-12-01T00:00:00Z",
+      "display_number": 42,
+      "in_flight": [],
+      "issue": "I_p",
+      "labels": [],
+      "milestone": null,
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/parts"
+      },
+      "revision": "rev-I_p",
+      "state": "open",
+      "state_reason": null,
+      "title": "Issue I_p",
+      "updated_at": "2026-12-02T00:00:00Z"
+    }
+  ],
+  "observed_at": "2026-12-19T00:00:00Z",
+  "schema": "dan.snapshot/v1",
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/widgets"
+    },
+    {
+      "host": "github.com",
+      "repository": "acme/parts"
+    }
+  ],
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  }
+}

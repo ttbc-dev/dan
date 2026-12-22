@@ -11,3 +11,4 @@ module Dan
 end
 
 require_relative "adapters/github/mapping"
+require_relative "adapters/snapshot_file"
