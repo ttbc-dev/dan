@@ -641,6 +641,45 @@ class TestCliSelection < Minitest::Test
     assert_equal "", stdout
     assert_diagnostic(stderr, "input_too_large", 66)
 
+    # config byte bound: an over-bound .json config reaches the bound
+    # branch (not the extension check) and fails closed with 65.
+    with_tmpdir do |dir|
+      over = File.join(dir, "over.json")
+      File.write(over, " " * (Dan::Policy::DataSource::MAX_SOURCE_BYTES + 1))
+      out, err, status = run_cli(
+        "validate-config", "--config", over
+      )
+      assert_equal 65, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "invalid_config", 65)
+
+      out, err, status = run_cli(
+        "select", "--snapshot", cli_fixture("snapshot-single.json"), "--config", over
+      )
+      assert_equal 65, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "invalid_config", 65)
+    end
+
+    # record byte bound: an over-bound record stream fails closed with 67.
+    stdout = stderr = status = nil
+    Open3.popen3(RbConfig.ruby, EXE, "replay", "--record", "/dev/zero") do |_in, out, err, thr|
+      begin
+        Timeout.timeout(30) do
+          stdout = out.read
+          stderr = err.read
+          status = thr.value
+        end
+      rescue Timeout::Error
+        Process.kill("KILL", thr.pid)
+        thr.value
+        flunk "replay read the record path without the byte bound"
+      end
+    end
+    assert_equal 67, status.exitstatus
+    assert_equal "", stdout
+    assert_diagnostic(stderr, "input_too_large", 67)
+
     with_tmpdir do |dir|
       dup = File.join(dir, "dup.json")
       File.write(dup, '{"schema": "dan.snapshot/v1", "schema": "dan.snapshot/v1"}')

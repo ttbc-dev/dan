@@ -4,6 +4,8 @@ require_relative "test_helper"
 require "open3"
 require "rbconfig"
 require "timeout"
+require "json"
+require "tmpdir"
 
 class TestCli < Minitest::Test
   EXE = File.expand_path("../exe/dan", __dir__)
@@ -27,15 +29,25 @@ class TestCli < Minitest::Test
   end
 
   def test_unknown_command_exits_nonzero
-    _stdout, stderr, status = run_cli("bogus")
+    stdout, stderr, status = run_cli("bogus")
     refute_equal 0, status.exitstatus
+    assert_equal "", stdout
     assert_includes stderr, "unknown command"
+    doc = JSON.parse(stderr)
+    assert_equal "dan.cli-diagnostic/v1", doc["schema"]
+    assert_equal Dan::CLI::EXIT_USAGE, doc["exit_code"]
+    assert_equal "unknown_command", doc["error"]["code"]
   end
 
   def test_no_args_exits_nonzero_with_usage
-    _stdout, stderr, status = run_cli
+    stdout, stderr, status = run_cli
     refute_equal 0, status.exitstatus
+    assert_equal "", stdout
     assert_includes stderr, "Usage: dan"
+    doc = JSON.parse(stderr)
+    assert_equal "dan.cli-diagnostic/v1", doc["schema"]
+    assert_equal Dan::CLI::EXIT_USAGE, doc["exit_code"]
+    assert_equal "usage", doc["error"]["code"]
   end
 
   def test_machine_commands_require_arguments
@@ -86,6 +98,19 @@ class TestCli < Minitest::Test
     assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
     assert_includes stderr, "not a valid dan.config/v1"
     assert_includes stderr, "non-finite number"
+  end
+
+  def test_validate_config_bounds_oversize_json_source
+    Dir.mktmpdir("dan-cli-config") do |dir|
+      over = File.join(dir, "over.json")
+      File.write(over, " " * (Dan::Policy::DataSource::MAX_SOURCE_BYTES + 1))
+      stdout, stderr, status = run_cli("validate-config", over)
+      assert_equal Dan::CLI::EXIT_CONFIG, status.exitstatus
+      assert_equal "", stdout
+      doc = JSON.parse(stderr)
+      assert_equal "dan.cli-diagnostic/v1", doc["schema"]
+      assert_equal "invalid_config", doc["error"]["code"]
+    end
   end
 
   def test_validate_config_bounds_source_reads
