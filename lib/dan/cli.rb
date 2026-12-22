@@ -66,23 +66,33 @@ module Dan
     def self.run(argv, stdout: $stdout, stderr: $stderr)
       configure_output_stream(stdout)
       configure_output_stream(stderr)
+      command = argv.first
+      label = command_label(command)
       argv.each do |arg|
         next unless arg.is_a?(String)
         next if valid_utf8?(arg)
 
-        emit_error(stderr, "dan", EXIT_USAGE, "invalid_encoding",
+        # The diagnostic names the invoked command (canonical form for
+        # the version/help aliases, verbatim for unknown tokens); only a
+        # missing or unusable command token falls back to "dan".
+        emit_error(stderr, label, EXIT_USAGE, "invalid_encoding",
                    "dan: argument is not valid UTF-8")
         return EXIT_USAGE
       end
-      command = argv.first
 
       case command
       when "version", "--version", "-v"
-        stdout.puts "dan #{Dan::VERSION}"
-        EXIT_OK
+        dispatch("version", stderr) do
+          reject_extra_arguments!(argv[1..])
+          stdout.puts "dan #{Dan::VERSION}"
+          EXIT_OK
+        end
       when "help", "--help", "-h"
-        stdout.puts USAGE
-        EXIT_OK
+        dispatch("help", stderr) do
+          reject_extra_arguments!(argv[1..])
+          stdout.puts USAGE
+          EXIT_OK
+        end
       when nil
         emit_error(stderr, "dan", EXIT_USAGE, "usage", "Usage: dan <command> [options]")
         EXIT_USAGE
@@ -96,7 +106,7 @@ module Dan
         dispatch("replay", stderr) { replay_command(argv[1..], stdout) }
       else
         emit_error(
-          stderr, "dan", EXIT_USAGE, "unknown_command",
+          stderr, label, EXIT_USAGE, "unknown_command",
           "dan: unknown command " + command.to_s + "\n" + USAGE
         )
         EXIT_USAGE
@@ -597,6 +607,20 @@ module Dan
       value.dup.force_encoding(Encoding::UTF_8).valid_encoding?
     end
 
+    # Canonical diagnostic label for the invoked command token: the
+    # version/help aliases normalize to their command names, an unknown
+    # but usable token is reported verbatim, and only a missing or
+    # non-UTF-8 token falls back to the "dan" program label.
+    def self.command_label(token)
+      return "dan" unless token.is_a?(String) && valid_utf8?(token)
+
+      case token
+      when "--version", "-v" then "version"
+      when "--help", "-h" then "help"
+      else token
+      end
+    end
+
     # Machine streams carry canonical UTF-8 JSON bytes regardless of the
     # process default_external (for example -EUS-ASCII): otherwise a
     # non-ASCII record or diagnostic would raise EncodingError on write.
@@ -648,6 +672,19 @@ module Dan
       end
     end
 
+    # `dan version` and `dan help` take no arguments at all: any
+    # additional token — option or positional — is a usage error under
+    # the frozen grammar, never silently ignored success.
+    def self.reject_extra_arguments!(args)
+      args.each do |arg|
+        if arg.is_a?(String) && arg.start_with?("-")
+          raise Options::UsageError.new(:unknown_option, arg)
+        end
+
+        raise Options::UsageError.new(:unexpected_argument, arg.is_a?(String) ? arg : nil)
+      end
+    end
+
     def self.usage_line(command)
       case command
       when "select"
@@ -658,6 +695,10 @@ module Dan
         "dan replay --record PATH"
       when "validate-config"
         "dan validate-config --config PATH"
+      when "version"
+        "dan version"
+      when "help"
+        "dan help"
       else
         "dan <command> [options]"
       end

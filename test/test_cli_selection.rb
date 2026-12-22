@@ -1142,6 +1142,84 @@ class TestCliSelection < Minitest::Test
     end
   end
 
+  # FIND-016 regression: the invalid-encoding diagnostic names the invoked
+  # command when the command token itself is valid UTF-8.
+  def test_invalid_utf8_diagnostic_names_the_invoked_command
+    bad = "bad\xFF".dup.force_encoding(Encoding::UTF_8)
+
+    out, err, status = run_cli("select", "--repo", bad)
+    doc = assert_diagnostic(err, "invalid_encoding", 64)
+    assert_equal "select", doc["command"]
+
+    out, err, status = run_cli("explain", "--issue", bad)
+    doc = assert_diagnostic(err, "invalid_encoding", 64)
+    assert_equal "explain", doc["command"]
+
+    out, err, status = run_cli("version", bad)
+    doc = assert_diagnostic(err, "invalid_encoding", 64)
+    assert_equal "version", doc["command"]
+
+    # the program label appears only when the command token is unusable
+    out, err, status = run_cli(bad)
+    doc = assert_diagnostic(err, "invalid_encoding", 64)
+    assert_equal "dan", doc["command"]
+
+    # version/help aliases normalize to their command names
+    [["--version", "version"], ["-v", "version"], ["--help", "help"], ["-h", "help"]].each do |token, name|
+      out, err, status = run_cli(token, bad)
+      doc = assert_diagnostic(err, "invalid_encoding", 64)
+      assert_equal name, doc["command"]
+    end
+
+    # an unknown but usable command token is reported verbatim, both for
+    # invalid_encoding and for unknown_command diagnostics
+    out, err, status = run_cli("bogus", bad)
+    doc = assert_diagnostic(err, "invalid_encoding", 64)
+    assert_equal "bogus", doc["command"]
+
+    out, err, status = run_cli("bogus")
+    doc = assert_diagnostic(err, "unknown_command", 64)
+    assert_equal "bogus", doc["command"]
+  end
+
+  # FIND-017 regression: version/help take no arguments at all; any
+  # additional option or positional is a usage error, not silent success.
+  def test_version_and_help_reject_extra_arguments
+    ["version", "help"].each do |cmd|
+      stdout, stderr, status = run_cli(cmd)
+      assert_equal 0, status.exitstatus, stderr
+    end
+
+    out, err, status = run_cli("version", "--bogus")
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    doc = assert_diagnostic(err, "unknown_option", 64)
+    assert_equal "version", doc["command"]
+    assert_equal "--bogus", doc["error"]["detail"]
+
+    out, err, status = run_cli("help", "extra")
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    doc = assert_diagnostic(err, "unexpected_argument", 64)
+    assert_equal "help", doc["command"]
+    assert_equal "extra", doc["error"]["detail"]
+
+    out, err, status = run_cli("version", "-x")
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unknown_option", 64)
+
+    out, err, status = run_cli("--version", "positional")
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unexpected_argument", 64)
+
+    out, err, status = run_cli("help", "--format", "json")
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unknown_option", 64)
+  end
+
   def stderr_utf8?(text)
     text.dup.force_encoding(Encoding::UTF_8).valid_encoding?
   end

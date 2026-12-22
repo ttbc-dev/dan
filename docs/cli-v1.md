@@ -32,9 +32,12 @@ dan help
 
 Options accept `--name value` and `--name=value`. Unknown, duplicate
 (non-repeatable), missing-value and unexpected positional arguments are usage
-errors. Every argv string must be valid UTF-8; an invalid byte sequence is a
-usage error (`invalid_encoding`, 64) reported as a strict UTF-8 JSON
-diagnostic — never an internal error or an unserializable diagnostic.
+errors for **every** command; `version` and `help` take no arguments at all,
+so any additional option or positional after them is a usage error (64). Every
+argv string must be valid UTF-8; an invalid byte sequence is a usage error
+(`invalid_encoding`, 64) reported as a strict UTF-8 JSON diagnostic naming the
+invoked command when the command token itself is usable (`"dan"` only when
+it is not) — never an internal error or an unserializable diagnostic.
 `--format json` is accepted by every machine command and is the only supported
 encoding; any other value is a usage error. Output is canonical UTF-8 JSON
 (`Schema::CanonicalJson`) followed by a single newline.
@@ -210,8 +213,13 @@ JSON document:
 }
 ```
 
-`detail` and `violations` are present only when applicable. `version` and
-`help` remain plain-text human commands.
+`detail` and `violations` are present only when applicable. `command` names
+the invoked command in canonical form (`select`, `explain`, `replay`,
+`validate-config`, `version`, `help` — `--version`/`-v` and `--help`/`-h`
+normalize to `version`/`help`); an unknown but usable command token is
+reported verbatim, and the `dan` program label appears only when the command
+token is missing or not valid UTF-8. `version` and `help` remain plain-text
+human commands on stdout, but their diagnostics follow the JSON contract.
 
 ## Exit-code taxonomy
 
