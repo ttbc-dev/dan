@@ -152,18 +152,22 @@ module Dan
           # Encoding-safe view before the UTF-8 TOKEN_FORBIDDEN regexp: a
           # binary-tagged token with non-ASCII bytes raises ArgumentError
           # (the constructor's contract) instead of
-          # Encoding::CompatibilityError.
-          ok = false
-          if token.is_a?(String) && !token.empty? && token.bytesize <= TOKEN_MAX_BYTES
-            utf8 = token.dup.force_encoding(Encoding::UTF_8)
-            ok = utf8.valid_encoding? && !TOKEN_FORBIDDEN.match?(utf8)
-          end
-          unless ok
+          # Encoding::CompatibilityError. The stored credential is the
+          # normalized view itself — copying the original would keep a
+          # non-ASCII-compatible tag whose bytes merely happen to be valid
+          # UTF-8, and "Bearer " + @token would then raise
+          # Encoding::CompatibilityError when the header is built.
+          utf8 =
+            if token.is_a?(String) && !token.empty? && token.bytesize <= TOKEN_MAX_BYTES
+              view = token.dup.force_encoding(Encoding::UTF_8)
+              view if view.valid_encoding? && !TOKEN_FORBIDDEN.match?(view)
+            end
+          unless utf8
             raise ArgumentError,
                   "token must be an explicit non-empty credential String without whitespace or control characters"
           end
           copy = +""
-          copy << token
+          copy << utf8
           copy.freeze
         end
 

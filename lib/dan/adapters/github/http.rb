@@ -92,7 +92,11 @@ module Dan
           require "uri"
           # Same encoding-safety rule as Pagination.next_link: view the URL
           # as UTF-8 before matching a UTF-8 regexp, so non-ASCII bytes
-          # under a binary tag fail closed instead of raising.
+          # under a binary tag fail closed instead of raising. The view is
+          # also what URI.parse and the prefix check consume — the original
+          # string may carry a non-ASCII-compatible tag (UTF-16LE) whose
+          # bytes are valid UTF-8, and running those operations on it would
+          # raise Encoding::CompatibilityError outside the URI rescue.
           return Mapping.failure(Mapping::FAILURE_SOURCE, "invalid_url") unless url.is_a?(String)
 
           utf8 = url.dup.force_encoding(Encoding::UTF_8)
@@ -102,12 +106,12 @@ module Dan
 
           uri =
             begin
-              URI.parse(url)
+              URI.parse(utf8)
             rescue URI::InvalidURIError
               return Mapping.failure(Mapping::FAILURE_SOURCE, "invalid_url")
             end
           unless uri.is_a?(URI::HTTPS) && uri.host == HOST && uri.port == 443 &&
-                 uri.userinfo.nil? && uri.fragment.nil? && url.start_with?(API_BASE)
+                 uri.userinfo.nil? && uri.fragment.nil? && utf8.start_with?(API_BASE)
             return Mapping.failure(Mapping::FAILURE_SOURCE, "invalid_url")
           end
 
@@ -124,11 +128,16 @@ module Dan
             end
 
           headers.each do |key, value|
-            unless valid_header_part?(key) && valid_header_part?(value)
+            key_utf8 = header_part_view(key)
+            value_utf8 = header_part_view(value)
+            if key_utf8.nil? || value_utf8.nil?
               return Mapping.failure(Mapping::FAILURE_INVALID, "invalid_headers")
             end
 
-            request[key] = value
+            # The request stores the normalized UTF-8 views: the original
+            # strings may carry a non-ASCII-compatible tag that net/http's
+            # own key lookup and serialization would meet later.
+            request[key_utf8] = value_utf8
           end
           unless body.nil?
             return Mapping.failure(Mapping::FAILURE_INVALID, "invalid_body") unless body.is_a?(String)
@@ -138,11 +147,11 @@ module Dan
           Mapping.success(request)
         end
 
-        def valid_header_part?(value)
-          return false unless value.is_a?(String) && !value.empty?
+        def header_part_view(value)
+          return nil unless value.is_a?(String) && !value.empty?
 
           utf8 = value.dup.force_encoding(Encoding::UTF_8)
-          utf8.valid_encoding? && !HEADER_FORBIDDEN.match?(utf8)
+          utf8.valid_encoding? && !HEADER_FORBIDDEN.match?(utf8) ? utf8 : nil
         end
 
         def execute_request(uri, request)

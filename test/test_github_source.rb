@@ -296,6 +296,24 @@ class TestGitHubSource < Minitest::Test
     assert_raises(ArgumentError) { Source.new(**base.merge(token: binary_token)) }
     assert_raises(ArgumentError) { Source.new(**base.merge(token: ("Bearer t" + 0xC3.chr).b)) }
 
+    # INV-002 (shadow fec5df18): a token carrying a non-ASCII-compatible
+    # tag whose bytes are valid UTF-8 is normalized at construction — the
+    # stored credential and the Authorization header built from it are
+    # UTF-8. Before the fix, "copy << token" raised
+    # Encoding::CompatibilityError on the non-ASCII-bytes case.
+    ["toké-x", TOKEN].each do |content|
+      tagged = content.dup.force_encoding(Encoding::UTF_16LE)
+      normalized_transport = FakeTransport.new(routes("source-transcript-happy"))
+      normalized = Source.new(
+        token: tagged, repositories: ["ttbc-dev/dan"], dependency_policy: native_policy,
+        transport: normalized_transport, clock: clock, sleeper: FakeSleeper.new(clock)
+      )
+      assert normalized.observe.ok?, content.inspect
+      auth = normalized_transport.requests.map { |r| r["headers"]["Authorization"] }.uniq
+      assert_equal ["Bearer #{content}"], auth
+      assert_equal Encoding::UTF_8, auth.first.encoding
+    end
+
     [nil, "policy", Object.new].each do |policy|
       assert_raises(ArgumentError) { Source.new(**base.merge(dependency_policy: policy)) }
     end

@@ -148,6 +148,32 @@ class TestGitHubHttp < Minitest::Test
     assert ascii_ok.ok?
   end
 
+  # INV-001/INV-003 (shadow fec5df18): input whose bytes are valid UTF-8
+  # under a non-ASCII-compatible tag is normalized to its UTF-8 view —
+  # URI.parse, the API_BASE prefix check and net/http's header storage
+  # all consume the normalized strings, never the foreign-tagged
+  # originals.
+  def test_transport_normalizes_foreign_tagged_url_and_headers
+    http = TestHttp.new
+    connection = FakeConnection.new(FakeResponse.new(status: 200, chunks: ["ok"]))
+    http.fake_connection = connection
+
+    foreign = ->(text) { text.dup.force_encoding(Encoding::UTF_16LE) }
+    result = http.get(
+      url: foreign.call("https://api.github.com/graphql"),
+      headers: {
+        "Authorization" => "Bearer t",
+        foreign.call("X-Auth-Token") => foreign.call("x")
+      }
+    )
+    assert result.ok?
+    assert connection.started?
+    request = connection.requests.last
+    assert_equal "Bearer t", request["authorization"]
+    assert_equal "x", request["x-auth-token"]
+    assert_equal Encoding::UTF_8, request["x-auth-token"].encoding
+  end
+
   # INV-018 (FIND-003): the real connection builder enables TLS peer
   # verification, finite timeouts, no proxy and no implicit Net::HTTP
   # retries.
