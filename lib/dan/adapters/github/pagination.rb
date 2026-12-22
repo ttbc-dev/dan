@@ -47,8 +47,12 @@ module Dan
             matched = LINK_PART.match(part)
             return Mapping.failure("source_unavailable", "malformed_link") if matched.nil?
 
+            # RFC 8288 section 3.3: registered relation types compare
+            # case-insensitively, so rel="Next"/"NEXT" must follow the
+            # next page too — case-sensitive matching would silently
+            # truncate the backlog.
             rels = (matched[2] || matched[3]).split(/\s+/)
-            next_urls << matched[1] if rels.include?(NEXT_REL)
+            next_urls << matched[1] if rels.any? { |rel| rel.downcase == NEXT_REL }
           end
           return Mapping.failure("source_unavailable", "malformed_link") if next_urls.length > 1
 

@@ -1358,6 +1358,46 @@ class TestGitHubSource < Minitest::Test
     assert_equal "issue_identity_mismatch", foreign.detail
   end
 
+  # INV-002 (shadow 088c48df): the wire repository_url must be ASCII
+  # modulo ASCII case — unrestricted downcase folds Unicode lookalikes
+  # (Kelvin sign U+212A -> 'k') onto the authorized URL and would bind a
+  # mismatched payload to the authorized repository identity.
+  def test_repository_url_case_fold_lookalike_fails_closed
+    # "ttbc-dev/dan\k" folds to the authorized "ttbc-dev/dank" under
+    # unrestricted downcase; without the ascii_only? guard the payload
+    # is accepted and bound to the authorized repository.
+    lookalike = synthetic_issue(
+      node_id: "I_kelvin", number: 12,
+      repository_url: "https://api.github.com/repos/ttbc-dev/dan\u212A"
+    )
+    route_list = [
+      meta_route("ttbc-dev/dank"),
+      list_route("ttbc-dev/dank", [lookalike])
+    ]
+    result = build_source(route_list, repositories: ["ttbc-dev/dank"]).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "issue_identity_mismatch", result.detail
+  end
+
+  # INV-003 (shadow 088c48df): RFC 8288 section 3.3 compares registered
+  # relation types case-insensitively — rel="NEXT" must still follow the
+  # next page instead of silently truncating the backlog.
+  def test_rest_pagination_rel_is_case_insensitive
+    page2 = "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1"
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => "<#{page2}>; rel=\"NEXT\""
+      })]
+    )
+    result = build_source(route_list).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [12, 13], result.value.issues.map(&:display_number).sort
+    assert_equal 1, @transport.count("GET", page2)
+  end
+
   # INV-014: extraction unresolved marks coverage.dependencies incomplete and
   # complete false while still emitting a schema-valid snapshot.
   def test_extraction_unresolved_marks_dependency_coverage_incomplete

@@ -377,15 +377,20 @@ module Dan
           # scope map is keyed by canonical owner/name. Normalizing the
           # lookup keeps an in-scope item with a case-variant
           # repository_url from being silently dropped as out-of-scope.
+          # Both sides must be ASCII before folding — the same rule
+          # resolve_repositories applies — because unrestricted downcase
+          # folds Unicode lookalikes (Kelvin sign U+212A -> 'k') onto the
+          # authorized ASCII key and would let a fold lookalike claim an
+          # authorized identity.
           scope = {}
           scope_by_full_name.each do |full_name, repo_id|
             view = utf8_view(full_name)
-            return failure(FAILURE_INVALID, "malformed_scope") unless view
+            return failure(FAILURE_INVALID, "malformed_scope") unless view && view.ascii_only?
 
             scope[view.downcase] = repo_id
           end
           target_view = utf8_view(target_full_name)
-          target_key = target_view && target_view.downcase
+          target_key = target_view && target_view.ascii_only? && target_view.downcase
           unless target.is_a?(Domain::IssueIdentity) &&
                  target.repository.is_a?(Domain::RepositoryRef) &&
                  target.repository.host == HOST &&

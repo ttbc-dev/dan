@@ -771,6 +771,46 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "malformed_scope", bad_scope.detail
   end
 
+  # INV-001 (shadow 088c48df): scope keys and target_full_name must be
+  # ASCII before folding — unrestricted downcase folds Unicode
+  # lookalikes (Kelvin sign U+212A -> 'k') onto an authorized ASCII key
+  # and would let a fold lookalike claim an authorized identity.
+  def test_native_blocking_refs_rejects_case_fold_lookalikes
+    target_issue = mapped_issue("rest-issue-16")
+    target = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: target_issue["issue"])
+    blocking = [
+      { "node_id" => "I_12", "number" => 12,
+        "repository_url" => "https://api.github.com/repos/ttbc-dev/dan" }
+    ]
+
+    # "ttbc-dev/dan\k" folds to the authorized "ttbc-dev/dank" key
+    # under unrestricted downcase; without the ascii_only? guard the
+    # lookalike resolves the scope entry and the call succeeds.
+    lookalike_target = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: "ttbc-dev/dan\u212A",
+      scope_by_full_name: { "ttbc-dev/dank" => REPO_DAN.repository }
+    )
+    refute lookalike_target.ok?
+    assert_equal "malformed_target", lookalike_target.detail
+
+    lookalike_scope = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: "ttbc-dev/dank",
+      scope_by_full_name: { "ttbc-dev/dan\u212A" => REPO_DAN.repository }
+    )
+    refute lookalike_scope.ok?
+    assert_equal "malformed_scope", lookalike_scope.detail
+
+    # A legitimate case variant still resolves modulo ASCII case.
+    variant = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: "TTBC-DEV/DANK",
+      scope_by_full_name: { "ttbc-dev/dank" => REPO_DAN.repository }
+    )
+    assert variant.ok?
+  end
+
   # INV-007: native and Markdown reconciliation from recorded payloads —
   # the same prerequisite yields two edges with distinct origins and the
   # same target identity.

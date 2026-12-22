@@ -422,7 +422,11 @@ module Dan
         def map_issue_payload(payload, entry, expected_number: nil)
           repo_url = Mapping.utf8_view(payload["repository_url"])
           expected_url = Source::API_BASE + "/repos/" + entry[:full_name]
-          unless repo_url && repo_url.downcase == expected_url.downcase
+          # Same identity rule as resolve_repositories: ASCII-only modulo
+          # ASCII case. Unrestricted downcase folds Unicode lookalikes
+          # (Kelvin sign U+212A -> 'k') onto the authorized URL and would
+          # bind a mismatched payload to this repository's identity.
+          unless repo_url && repo_url.ascii_only? && repo_url.downcase == expected_url.downcase
             return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
           end
           unless expected_number.nil?
