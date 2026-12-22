@@ -161,24 +161,61 @@ module Dan
       unless exclusions.is_a?(Array)
         raise ArgumentError, "exclusions must be an Array of IssueRef values"
       end
-      exclusions.each do |ref|
-        unless ref.is_a?(Domain::IssueRef)
-          raise ArgumentError, "exclusions must be IssueRef values"
-        end
+      unless exclusions.is_a?(Array) && exclusions.all? { |ref| ref.is_a?(Domain::IssueRef) }
+        raise ArgumentError, "exclusions must be an Array of IssueRef values"
       end
 
       ident = issue.identity
       by_identity = false
       by_number = false
       exclusions.each do |ref|
-        by_identity = true if ref.identity == ident
+        ref_identity = ref.identity
+        next unless ref_identity.is_a?(Domain::IssueIdentity)
+
+        by_identity = true if same_identity?(ref_identity, ident)
         if !ref.display_number.nil? &&
-           ref.identity.repository == ident.repository &&
+           same_repository?(ref_identity.repository, ident.repository) &&
            ref.display_number == issue.display_number
           by_number = true
         end
       end
       Match.new(by_identity: by_identity, by_number: by_number)
+    end
+
+    # Canonical UTF-8 comparison for scoped identity strings: bytes valid
+    # UTF-8 under an ASCII-compatible encoding tag compare equal to the
+    # UTF-8 spelling, matching CanonicalJson's wire normalization. Invalid
+    # encodings never match.
+    def same_identity?(left, right)
+      return false unless left.is_a?(Domain::IssueIdentity) &&
+                          right.is_a?(Domain::IssueIdentity)
+
+      same_repository?(left.repository, right.repository) &&
+        same_identity_string?(left.issue, right.issue)
+    end
+
+    def same_repository?(left, right)
+      return false unless left.is_a?(Domain::RepositoryRef) &&
+                          right.is_a?(Domain::RepositoryRef)
+
+      same_identity_string?(left.host, right.host) &&
+        same_identity_string?(left.repository, right.repository)
+    end
+
+    def same_identity_string?(left, right)
+      canonical = lambda do |value|
+        next nil unless value.is_a?(String) && value.encoding.ascii_compatible?
+
+        utf8 = if value.encoding == Encoding::UTF_8
+                 value
+               else
+                 value.dup.force_encoding(Encoding::UTF_8)
+               end
+        utf8.valid_encoding? ? utf8 : nil
+      end
+      left_utf8 = canonical.call(left)
+      right_utf8 = canonical.call(right)
+      !left_utf8.nil? && !right_utf8.nil? && left_utf8 == right_utf8
     end
   end
 end

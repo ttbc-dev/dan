@@ -1,0 +1,252 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-12-19T00:00:00Z",
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  },
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/widgets"
+    }
+  ],
+  "complete": true,
+  "issues": [
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_crit",
+      "display_number": 101,
+      "revision": "rev-I_crit",
+      "content_digest": "9f119e59bb958dce05c3420aa33e87f501ffba5dd71ce71e580d46030b33118e",
+      "title": "Issue I_crit",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [
+        "severity:critical",
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-05T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_feat",
+      "display_number": 102,
+      "revision": "rev-I_feat",
+      "content_digest": "cddd63c31affa4b9f65ec8d87d0beb10232d1fe2c3c6ded90dd85cb23367256f",
+      "title": "Issue I_feat",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-04T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_dep_closed",
+      "display_number": 103,
+      "revision": "rev-I_dep_closed",
+      "content_digest": "73d0a3ecdf270e88e667cd3cdf962702e67bf725e7668be2c9b1b105843359d3",
+      "title": "Issue I_dep_closed",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [],
+      "milestone": null,
+      "state": "closed",
+      "state_reason": "completed",
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_bug_outside",
+      "display_number": 104,
+      "revision": "rev-I_bug_outside",
+      "content_digest": "0c2087c68e4dbb5e566be92788c3f85c99c06dc8d1e234a9cb71c11a154f8bd9",
+      "title": "Issue I_bug_outside",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-03T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_unready",
+      "display_number": 105,
+      "revision": "rev-I_unready",
+      "content_digest": "dfb948d056e14564021564f6e7fde9b8e25599e2860b163a4ab091f6aeec4172",
+      "title": "Issue I_unready",
+      "body": "## Objective\n\nOnly objective.",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_blocked",
+      "display_number": 106,
+      "revision": "rev-I_blocked",
+      "content_digest": "ced667adbbb14c250f9b6c241cc73583afa703b2a98347cf995b092db421690f",
+      "title": "Issue I_blocked",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-06T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_dep_open",
+      "display_number": 107,
+      "revision": "rev-I_dep_open",
+      "content_digest": "b42a49b4843ae882ca0348ad31aece89a2c936b75abfd6c8829d417818530221",
+      "title": "Issue I_dep_open",
+      "body": "## Objective\n\nOnly objective.",
+      "labels": [],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_excluded",
+      "display_number": 108,
+      "revision": "rev-I_excluded",
+      "content_digest": "0c0c3aef402718f44ed5512346ff75b0033d4a57aec28e6d48bbb62b460c3699",
+      "title": "Issue I_excluded",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [
+        "status:blocked"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_inflight",
+      "display_number": 109,
+      "revision": "rev-I_inflight",
+      "content_digest": "d73f1108b2e43b0d3d0cb43d81f6362f6997342fae1a1626a631dd30cf2c69db",
+      "title": "Issue I_inflight",
+      "body": "## Objective\n\nDo it.\n\n## Acceptance Criteria\n\n- [x] Done",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-18T00:00:00Z",
+      "in_flight": [
+        {
+          "kind": "pull_request",
+          "ref": "PR_1",
+          "state": "open"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "source": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_feat"
+      },
+      "target": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_dep_closed"
+      },
+      "target_ref": null,
+      "origin": "github_native"
+    },
+    {
+      "source": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_blocked"
+      },
+      "target": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_dep_open"
+      },
+      "target_ref": null,
+      "origin": "github_native"
+    }
+  ],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  }
+}

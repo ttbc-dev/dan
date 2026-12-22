@@ -2,6 +2,7 @@
 
 require_relative "../domain/dependency_edge"
 require_relative "../readiness"
+require_relative "../schema"
 require_relative "reference"
 
 module Dan
@@ -33,6 +34,13 @@ module Dan
       NativeRef = Data.define(:source, :host, :repository, :number, :raw)
 
       ORIGIN_NATIVE = "github_native"
+      ORIGIN_PREFIX = "markdown_section:"
+      private_constant :ORIGIN_PREFIX
+
+      # Edge origins are dan.snapshot/v1 ids: a markdown_section strategy
+      # whose configured section cannot form a schema-valid origin is an
+      # invalid configuration, never an edge that cannot validate.
+      ID_REF = "dan.snapshot/v1#/$defs/id"
 
       # dan.snapshot/v1 bounds target_ref at 512 bytes; a longer token
       # cannot be carried as evidence on an edge.
@@ -72,6 +80,7 @@ module Dan
 
         use_native = policy.strategies.any? { |strategy| strategy.type == :github_native }
         markdown_strategies = policy.strategies.select { |strategy| strategy.type == :markdown_section }
+        check_markdown_origins!(policy.strategies)
 
         native_by_source = {}
         if use_native
@@ -108,6 +117,45 @@ module Dan
         Extraction.new(edges: canonical_edges(edges), unresolved: canonical_unresolved(unresolved))
       end
 
+      # Returns the section name as canonical UTF-8, or nil when the
+      # injected policy's section is not a valid UTF-8 String (including
+      # non-ASCII-compatible encoding tags such as UTF-16LE, which must
+      # fail closed with Schema::Error rather than raising a concatenation
+      # Encoding::CompatibilityError).
+      def markdown_section_utf8(section)
+        return nil unless section.is_a?(String) && section.encoding.ascii_compatible?
+
+        utf8 = if section.encoding == Encoding::UTF_8
+                 section
+               else
+                 section.dup.force_encoding(Encoding::UTF_8)
+               end
+        utf8.valid_encoding? ? utf8 : nil
+      end
+
+      # Every emitted edge must satisfy dan.snapshot/v1, so a markdown
+      # strategy whose section cannot form a schema-valid origin
+      # (the $defs/id bound) is an invalid configuration — rejected
+      # fail-closed like every other semantic policy violation, for
+      # injected policies that never pass through the config loader.
+      def check_markdown_origins!(strategies)
+        strategies.each_with_index do |strategy, index|
+          next unless strategy.type == :markdown_section
+
+          section = markdown_section_utf8(strategy.section)
+          next if section &&
+                  Schema.check_ref(ID_REF, ORIGIN_PREFIX + section).empty?
+
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["repository_policy", "dependencies", "strategies", index],
+              code: "markdown_section origin violates the dan.snapshot/v1 id bound",
+              detail: nil
+            )
+          )
+        end
+      end
+
       def extract_issue(issue, edges, unresolved, native_refs_for:, markdown_strategies:, index:, scope_keys:)
         if native_refs_for
           native_refs_for.each do |ref|
@@ -131,8 +179,19 @@ module Dan
       end
 
       def extract_markdown_section(issue, strategy, edges, unresolved, index, scope_keys)
+        section_name = markdown_section_utf8(strategy.section)
+        unless section_name
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["repository_policy", "dependencies", "strategies"],
+              code: "markdown_section origin violates the dan.snapshot/v1 id bound",
+              detail: nil
+            )
+          )
+        end
+
         lines = Readiness::Markdown.scan(issue.body)
-        section = Readiness::Markdown.section_lines(lines, strategy.section)
+        section = Readiness::Markdown.section_lines(lines, section_name)
         if section.count.zero?
           # An absent section proves no dependencies only when the
           # strategy's contract says an absent optional section means
@@ -140,13 +199,14 @@ module Dan
           # evidence (fail-closed).
           if strategy.absent != :empty
             unresolved << Unresolved.new(
-              source: issue.identity, reason_code: REASON_SECTION_ABSENT, reference: strategy.section
+              source: issue.identity, reason_code: REASON_SECTION_ABSENT,
+              reference: section_name
             )
           end
           return
         end
 
-        origin = "markdown_section:" + strategy.section
+        origin = ORIGIN_PREFIX + section_name
         Readiness::Markdown.structural_lines(section.lines).each do |line|
           Reference.scan(line.text, issue.identity.repository.host).each do |token|
             append_token(edges, unresolved, issue, token, origin, index, scope_keys)
@@ -173,7 +233,13 @@ module Dan
       # otherwise an unresolved edge with the raw token retained.
       def append_token(edges, unresolved, issue, token, origin, index, scope_keys)
         raw = token.raw
-        if raw.empty? || raw.bytesize > MAX_REF_BYTES || CONTROL_CHARS.match?(raw)
+        # The control-character check reads the token as UTF-8 text:
+        # bytes that are not valid UTF-8 are unrepresentable evidence,
+        # not a regexp error (extraction contract: every data failure
+        # becomes retained evidence).
+        utf8 = raw.dup.force_encoding(Encoding::UTF_8)
+        if raw.empty? || raw.bytesize > MAX_REF_BYTES ||
+           !utf8.valid_encoding? || CONTROL_CHARS.match?(utf8)
           unresolved << Unresolved.new(
             source: issue.identity, reason_code: REASON_UNREPRESENTABLE, reference: raw
           )
@@ -235,7 +301,7 @@ module Dan
             edge.source.repository.host, edge.source.repository.repository, edge.source.issue,
             edge.origin,
             target ? [0, target.repository.host, target.repository.repository, target.issue] : [1, EMPTY_SORT_KEY, EMPTY_SORT_KEY, EMPTY_SORT_KEY],
-            edge.target_ref || EMPTY_SORT_KEY
+            edge.target_ref ? [edge.target_ref.bytes, edge.target_ref.encoding.name] : [[], ""]
           ]
         end.freeze
       end
@@ -245,7 +311,7 @@ module Dan
           [
             entry.source.repository.host, entry.source.repository.repository, entry.source.issue,
             entry.reason_code,
-            entry.reference || EMPTY_SORT_KEY
+            entry.reference ? [entry.reference.bytes, entry.reference.encoding.name] : [[], ""]
           ]
         end.freeze
       end

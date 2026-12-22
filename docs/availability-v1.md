@@ -44,10 +44,12 @@ raw observed String (`"open"`, `"draft"`, `"closed"`, `"merged"`, or
 
 `Dan::Availability.exclusion_match(issue, exclusions)` is the single source
 of truth for exclusion matching: it returns `Match(by_identity, by_number)`
-with `excluded?` = either match. The selection pipeline (issue #12) uses
-this same helper to compute the `excluded` flag it passes to the frozen
-`Dan::Selection.availability_aggregate` fold, so record verification and
-availability evaluation cannot diverge on matching semantics.
+with `excluded?` = either match. The selection pipeline (issue #12) calls
+`Availability.evaluate` per issue, which applies this helper internally to
+derive the `caller_excluded_*` reasons. Record verification
+(`Selection::Record.decode_record`) re-checks the same scoped-identity /
+same-repository display-number predicate when it verifies that an excluded
+issue was recorded BLOCKED.
 
 ## Caller exclusions
 

@@ -1,0 +1,96 @@
+{
+  "schema": "dan.config/v1",
+  "repository_policy": {
+    "exclusions": {
+      "labels": [
+        "status:blocked"
+      ],
+      "issues": []
+    },
+    "readiness": {
+      "rules": [
+        {
+          "type": "builtin/required_section",
+          "version": 1,
+          "params": {
+            "section": "Acceptance Criteria"
+          },
+          "when": null
+        }
+      ],
+      "allow_empty": false
+    },
+    "dependencies": {
+      "strategies": [
+        {
+          "type": "github_native"
+        }
+      ],
+      "completed_state_reasons": [
+        "completed"
+      ]
+    },
+    "availability": {
+      "selectable_states": [
+        "open"
+      ]
+    },
+    "custom_rules": []
+  },
+  "selection_profiles": {
+    "milestone": {
+      "filter": {
+        "all": [
+          {
+            "milestone": "v0.5"
+          }
+        ]
+      },
+      "priority": {
+        "rules": [
+          {
+            "when": {
+              "label": "severity:critical"
+            }
+          },
+          {
+            "when": {
+              "label": "type:bug"
+            }
+          }
+        ],
+        "order_by": {
+          "field": "created_at",
+          "direction": "asc"
+        }
+      }
+    },
+    "bug-fix": {
+      "filter": {
+        "label": "type:bug"
+      },
+      "priority": {
+        "rules": [
+          {
+            "when": {
+              "label": "severity:critical"
+            }
+          },
+          {
+            "when": {
+              "label": "type:bug"
+            }
+          }
+        ],
+        "order_by": {
+          "field": "created_at",
+          "direction": "desc"
+        }
+      }
+    },
+    "open-ended": {
+      "filter": null,
+      "priority": null
+    }
+  }
+}
