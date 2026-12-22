@@ -760,6 +760,54 @@ class TestReadinessEngine < Minitest::Test
     assert_equal "metadata_too_large", assessment.rules.first.reason_code
   end
 
+  # The external response echo is exact, not Ruby-==: a member recorded
+  # with a different JSON numeric type (1.0 where the validated response
+  # held 1) is not an echo of what was validated — replay metadata would
+  # otherwise misrepresent the response.
+  def test_external_response_echo_is_type_strict
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1)
+    registration = custom_rule(inputs: ["approvals"])
+    facts = { "approvals" => ["alice"] }
+
+    host = StubHost.new do |req|
+      response = response_for(req, evidence: { "count" => 1 })
+      external = {
+        "executable" => { "id" => "host", "version" => 1 },
+        "argv_digest" => "b" * 64,
+        "input_digest" => "c" * 64,
+        "response" => response.merge("evidence" => { "count" => 1.0 }),
+        "observation" => {}
+      }
+      Observation.new(response: response, external: external)
+    end
+    outcome = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: facts, rule_host: host
+    ).rules.first
+    assert_equal :unknown, outcome.result
+    assert_equal "malformed_rule_metadata", outcome.reason_code
+
+    # An echo identical down to numeric types is still recorded.
+    recorded = nil
+    assessment = Engine.evaluate(
+      target, readiness_policy([rule]), custom_rules: [registration],
+      facts: facts,
+      rule_host: StubHost.new do |req|
+        recorded = {
+          "executable" => { "id" => "host", "version" => 1 },
+          "argv_digest" => "b" * 64,
+          "input_digest" => "c" * 64,
+          "response" => response_for(req, evidence: { "count" => 1 }),
+          "observation" => {}
+        }
+        Observation.new(response: response_for(req, evidence: { "count" => 1 }), external: recorded)
+      end
+    )
+    assert_equal :ready, assessment.outcome
+    assert_equal recorded, assessment.rules.first.external
+  end
+
   def test_outcome_config_is_copied_and_frozen
     target = issue
     params = { "artifact" => "design.md", "window" => { "days" => 7 } }

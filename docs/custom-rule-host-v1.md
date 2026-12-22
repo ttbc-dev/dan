@@ -116,9 +116,12 @@ sequentially (no fan-out).
    child that closes stdin early just ends the write leg. stdout over
    `limits.max_response_bytes` or stderr over `limits.max_stderr_bytes`
    aborts the exchange. Raw stderr is counted and discarded — never
-   retained, forwarded or recorded (redaction by non-retention).
+   retained, forwarded or recorded (redaction by non-retention). The
+   deadline bound applies to acceptance, not just waiting: a drain
+   observed complete at or after the deadline is a timeout.
 7. **Exit**: the child must exit normally with status 0 before the deadline.
-   Nonzero exit, signal death, timeout or spawn error fails.
+   An exit first observed at or after the deadline is a timeout, not a
+   clean exit. Nonzero exit, signal death, timeout or spawn error fails.
 8. **Group cleanup**: the child runs in its own process group. On
    timeout/abort/oversize the group is killed with `TERM`, then `KILL` after
    the bounded grace (200 ms), and the child is reaped. Cleanup is verified
@@ -146,7 +149,7 @@ On success the host returns the parsed response plus the
 | `executable` | `{ "id": <registration id>, "version": <registration version> }` |
 | `argv_digest` | SHA-256 canonical JSON digest of the registration argv with tag `dan.rule-argv/v1:` |
 | `input_digest` | SHA-256 over `dan.rule-input/v1:` plus the exact UTF-8 request bytes sent |
-| `response` | the parsed `dan.rule/v1` response object (the Engine verifies it echoes the validated response, the same echo contract as `request_id`/`rule`) |
+| `response` | the parsed `dan.rule/v1` response object (the Engine verifies it is an exact — type-strict — echo of the validated response, the same echo contract as `request_id`/`rule`) |
 | `observation` | deterministic metadata: `exit_status`, `stdout_bytes`, `stderr_bytes`, `env_denied` (sorted), `cleanup_verified` |
 
 Observation metadata carries **no timing or volatile fields**, so replay and

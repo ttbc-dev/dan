@@ -400,6 +400,9 @@ module Dan
           ready = IO.select(readers.keys, writers, nil, remaining)
           return [:timeout, out, stderr_total] if ready.nil?
 
+          remaining = deadline - monotonic_now
+          return [:timeout, out, stderr_total] if remaining <= 0
+
           ready[1].each do |io|
             begin
               written = io.write_nonblock(payload.byteslice(offset, total - offset))
@@ -432,6 +435,8 @@ module Dan
             end
           end
         end
+        remaining = deadline - monotonic_now
+        return [:timeout, out, stderr_total] if remaining <= 0
         [:ok, out, stderr_total]
       end
 
@@ -443,10 +448,9 @@ module Dan
           rescue Errno::ECHILD
             return [:error, nil]
           end
-          return [:exited, waited[1]] if waited
-
           remaining = deadline - monotonic_now
           return [:timeout, nil] if remaining <= 0
+          return [:exited, waited[1]] if waited
 
           sleep(remaining < POLL_INTERVAL_SECONDS ? remaining : POLL_INTERVAL_SECONDS)
         end

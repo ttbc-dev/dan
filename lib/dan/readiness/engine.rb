@@ -432,7 +432,7 @@ module Dan
           end
           return unknown_outcome(entry, "malformed_rule_metadata") if external_size == :too_deep
           return unknown_outcome(entry, "metadata_too_large") if external_size > limits.max_response_bytes + size
-          return unknown_outcome(entry, "malformed_rule_metadata") unless external["response"] == response
+          return unknown_outcome(entry, "malformed_rule_metadata") unless external["response"].eql?(response)
           return unknown_outcome(entry, "malformed_rule_metadata") unless Schema.check_ref(EXTERNAL_REF, external).empty?
         end
 

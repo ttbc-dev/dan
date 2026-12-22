@@ -738,12 +738,96 @@ class TestBootstrap < Minitest::Test
         in_rdoc = true
         next
       end
-      line.scan(/<<(?:[-~]|['"])\s*['"]?(\w+)['"]?/) { |m| heredoc_ends << m[0] }
+      heredoc_code(line).scan(/<<(?:[-~]|['"])\s*['"]?(\w+)['"]?/) { |m| heredoc_ends << m[0] }
       body << line
     end
     body.reject { |l| l.lstrip.start_with?("#") }
         .join
         .gsub(/\.\s*\n\s*/, ".").gsub(/\n\s*\./, ".").gsub(/\\\n\s*/, " ").lines
+  end
+
+  # Reduces a source line to just its code tokens for heredoc-opener
+  # detection: a `#` outside literals ends the code, and the contents of
+  # '...' / "..." literals, %literals and regex literals are dropped — a
+  # `<<~` inside any of them is data, not an opener, and must never mark
+  # following lines as heredoc body (a fake opener would swallow real
+  # code lines = fail-open). A quote following `<<`/`<<-`/`<<~` is kept
+  # only when that `<<` is in opener position (not preceded by an
+  # operand — `buf <<'x'` is a shift call, `x = <<'x'` is a heredoc).
+  # Residual ambiguity stays fail-open only for constructs lib does not
+  # use (regex in method-arg position, multiline strings, `<<-` after an
+  # operand); missing a real opener always fails closed instead.
+  def heredoc_code(line)
+    code = +""
+    quote = nil
+    keep = false
+    i = 0
+    while i < line.length
+      ch = line[i]
+      if quote
+        if ch == "\\" && i + 1 < line.length
+          code << ch << line[i + 1] if keep
+          i += 1
+        else
+          code << ch if keep
+          quote = nil if ch == quote
+        end
+      elsif ch == '"' || ch == "'"
+        quote = ch
+        keep = code.match?(/<<[-~]?\s*\z/) && !code.match?(/[\w)\]'"]\s*<<[-~]?\s*\z/)
+        code << ch if keep
+      elsif ch == "#"
+        break
+      elsif ch == "%" && (j = percent_literal_end(line, i))
+        i = j - 1
+      elsif ch == "/" && regex_position?(code)
+        j = i + 1
+        j += 1 while j < line.length && line[j] != "/" && (line[j] == "\\" ? (j += 1; true) : true)
+        i = [j, line.length].min
+      else
+        code << ch
+      end
+      i += 1
+    end
+    code
+  end
+
+  # Index just past a %literal (%q/%Q/%w/%W/%i/%I/%r/%x/%s and plain %)
+  # starting at i, or nil when `%` is the modulo operator / the
+  # delimiter is not a literal delimiter. Paired delimiters nest.
+  def percent_literal_end(line, i)
+    j = i + 1
+    j += 1 if line[j] =~ /[a-zA-Z]/
+    open = line[j]
+    return nil if open.nil? || open.match?(/[a-zA-Z0-9_\s"'#\\%]/)
+
+    pairs = { "(" => ")", "[" => "]", "{" => "}", "<" => ">" }
+    close = pairs[open] || open
+    depth = 1
+    j += 1
+    while j < line.length
+      ch = line[j]
+      if ch == "\\"
+        j += 2
+        next
+      elsif pairs.key?(open) && ch == open
+        depth += 1
+      elsif ch == close
+        depth -= 1
+        return j + 1 if depth.zero?
+      end
+      j += 1
+    end
+    nil
+  end
+
+  # A `/` opens a regex literal unless the code so far ends with an
+  # operand (then it is division) — or that operand is a keyword that a
+  # regex may follow (`if /x/`, `while /x/`).
+  def regex_position?(code)
+    return true unless code.match?(/[\w)\]'"]\s*\z/)
+
+    code.match?(/\b(?:if|elsif|unless|while|until|when|and|or|not|return|case|then|do|in)\s*\z/)
   end
 
   def test_module_skeleton_exists
@@ -899,6 +983,16 @@ class TestBootstrap < Minitest::Test
       "ENV[:gh_token]",
       "ENV[?x]",
       "ENV[<<~KEY]\nGH_TOKEN\nKEY",
+      "# see <<~HIDDEN\nProcess.spawn(env, 'ls')",
+      "\"has <<~HIDDEN inside\"\nENV[\"GH_TOKEN\"]",
+      "# opener <<-'EVADE' here\nENV[\"GH_TOKEN\"]",
+      "'<<~EVADE' # fake\nProcess.kill('TERM', pid)",
+      "%q(<<~HIDDEN)\nProcess.spawn(env, 'ls')",
+      "%w[<<~HIDDEN other]\nENV['GH_TOKEN']",
+      "%x(<<~HIDDEN)\nProcess.kill('TERM', pid)",
+      "x = /<<~HIDDEN/\nProcess.spawn(env, 'ls')",
+      "if /<<~HIDDEN/\n  ENV['GH_TOKEN']\nend",
+      "buf <<'<<~HIDDEN'\nProcess.kill('TERM', pid)\nHIDDEN",
       "ENV[0]",
       "ENV.fetch('X')",
       "ENV.to_h",
@@ -1037,7 +1131,13 @@ class TestBootstrap < Minitest::Test
       "program = argv[0]\nlimits = registration.limits\npayload = JSON.generate(request)\nwaited = @process.waitpid2(pid, Process::WNOHANG)\nreaped = reap_child(pid)\ngone = wait_group_gone(pid)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\n@process = process\n@deadline_monotonic = deadline_monotonic\npayload[written, remaining]\npayload.bytesize\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\nwaited[1]\nready[0]\nregistration.argv\nregistration.env_allowlist\nnames.all?\nnames.instance_of?\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
-      "program = argv[0]\nio.write_nonblock(payload[written, remaining], exception: false)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)"
+      "program = argv[0]\nio.write_nonblock(payload[written, remaining], exception: false)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "text = <<~BODY\n  spawn(\"ls\")\nBODY\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "text = <<'BODY'\n  ENV['GH_TOKEN']\nBODY\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "# note about <<~X in comments\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "text = <<~'BODY'\n  spawn(\"ls\")\nBODY\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "text = <<~ 'BODY'\n  spawn(\"ls\")\nBODY\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "buf << 'a'\nbuf << 'b'\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)"
     ]
     good.each do |src|
       assert adapter_primitives_in_contract?(src),

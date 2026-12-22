@@ -626,6 +626,35 @@ class TestCustomRuleHost < Minitest::Test
     assert_equal 1, process.signals["KILL"]
   end
 
+  # The wall deadline is a hard bound on accepting work: a child reaped
+  # only when the clock has already crossed the deadline is a timeout,
+  # not a clean exit — the exchange aborts (one TERM→KILL sequence) and
+  # observe fails closed.
+  def test_wait_child_never_accepts_a_post_deadline_exit
+    process = LateExitProcess.new
+    reg = registration(script_name: "echo_rule.rb")
+    request = build_request(reg, entry)
+
+    result = host([reg], process: process).observe(request)
+
+    assert_nil result.response
+    assert_equal 1, process.signals["TERM"]
+  end
+
+  # Same bound on the multiplexed drain: pump_streams must not return
+  # :ok for a drain observed complete at or after the deadline — the
+  # post-IO-select recheck reports :timeout so the exchange aborts.
+  def test_pump_streams_never_accepts_a_post_deadline_drain
+    process = PostDrainTimeoutProcess.new
+    reg = registration(script_name: "echo_rule.rb")
+    request = build_request(reg, entry)
+
+    result = host([reg], process: process).observe(request)
+
+    assert_nil result.response
+    assert_equal 1, process.signals["TERM"]
+  end
+
   # An unexpected collaborator error on the cleanup path must not skip
   # close_all(ios): fds are released even when the liveness probe itself
   # raises something other than SystemCallError/IOError.
@@ -676,6 +705,84 @@ class TestCustomRuleHost < Minitest::Test
     def waitpid2(_pid, _flags)
       nil
     end
+  end
+
+  # Process collaborator whose clock stays under the deadline until the
+  # child is reaped, then jumps past it: waitpid2 reports an exited
+  # child only while monotonic_now is already beyond the deadline — a
+  # post-deadline exit must never be accepted as [:exited] (fail-closed:
+  # the exchange reports timeout and aborts).
+  class LateExitProcess
+    attr_reader :signals
+
+    def initialize
+      @signals = Hash.new(0)
+      @reaped = false
+    end
+
+    def clock_gettime(_clock_id)
+      @reaped ? 1_000.0 : 100.0
+    end
+
+    def spawn(_env, *_args, **opts)
+      opts[:in].close
+      opts[:out].close
+      opts[:err].close
+      12_345
+    end
+
+    def kill(signal, _target)
+      raise Errno::ESRCH if signal == 0
+
+      @signals[signal] += 1
+      1
+    end
+
+    def waitpid2(_pid, _flags)
+      @reaped = true
+      [12_345, FakeStatus.new]
+    end
+  end
+
+  # Process collaborator whose scripted clock crosses the deadline right
+  # after the drain legs complete: the first two clock_gettime calls
+  # (deadline computation + pump loop-top check) stay under, every later
+  # call is past it — pump_streams must not return :ok for a drain
+  # observed complete after the deadline.
+  class PostDrainTimeoutProcess
+    attr_reader :signals
+
+    def initialize
+      @signals = Hash.new(0)
+      @calls = 0
+    end
+
+    def clock_gettime(_clock_id)
+      @calls += 1
+      @calls <= 2 ? 100.0 : 1_000.0
+    end
+
+    def spawn(_env, *_args, **opts)
+      opts[:in].close
+      opts[:out].close
+      opts[:err].close
+      12_345
+    end
+
+    def kill(signal, _target)
+      raise Errno::ESRCH if signal == 0
+
+      @signals[signal] += 1
+      1
+    end
+
+    def waitpid2(_pid, _flags)
+      [12_345, FakeStatus.new]
+    end
+  end
+
+  FakeStatus = Struct.new(:exitstatus) do
+    def success? = true
   end
 
   # Process collaborator that returns a fake pid after closing the
