@@ -11,3 +11,6 @@ module Dan
 end
 
 require_relative "adapters/github/mapping"
+require_relative "adapters/github/pagination"
+require_relative "adapters/github/http"
+require_relative "adapters/github/source"

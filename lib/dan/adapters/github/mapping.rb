@@ -350,6 +350,66 @@ module Dan
           success(refs)
         end
 
+        # Maps the items of a REST dependencies/blocking read for one
+        # observed target issue X into reverse NativeRef values: each item
+        # names an issue Y that is blocked by X, so the dependency edge is
+        # Y -> X. `target` is X's identity, `target_number` its display
+        # number, `target_full_name` the authorized full name of X's
+        # repository and `scope_by_full_name` the authorized
+        # "owner/repo" -> opaque repository id map.
+        #
+        # Items naming a repository outside the authorized scope are
+        # skipped (the foreign repository is never fetched or assigned an
+        # opaque identity). In-scope items yield a NativeRef whose source
+        # is the dependent issue identity; that source may be unobserved,
+        # in which case extraction retains source_not_observed evidence.
+        def native_blocking_refs(blocking:, target:, target_number:, target_full_name:, scope_by_full_name:)
+          return failure(FAILURE_SOURCE, "payload_not_array") unless blocking.is_a?(Array)
+          return failure(FAILURE_INVALID, "malformed_scope") unless scope_by_full_name.is_a?(Hash)
+          unless target.is_a?(Domain::IssueIdentity) &&
+                 target.repository.is_a?(Domain::RepositoryRef) &&
+                 target.repository.host == HOST &&
+                 valid_id?(target.repository.repository) &&
+                 valid_id?(target.issue) &&
+                 target_number.is_a?(Integer) && target_number >= 1 &&
+                 target_number <= NUMBER_MAX &&
+                 target_full_name.is_a?(String) &&
+                 scope_by_full_name[target_full_name] == target.repository.repository
+            return failure(FAILURE_INVALID, "malformed_target")
+          end
+
+          raw = target_full_name + "#" + decimal(target_number)
+          refs = []
+          blocking.each do |item|
+            return failure(FAILURE_SOURCE, "malformed_dependency") unless item.is_a?(Hash)
+
+            number = item["number"]
+            full_name = repository_full_name(item["repository_url"])
+            node_id = item["node_id"]
+            unless valid_id?(node_id) && !node_id.start_with?("PR_") &&
+                   number.is_a?(Integer) && number >= 1 && number <= NUMBER_MAX &&
+                   full_name
+              return failure(FAILURE_SOURCE, "malformed_dependency")
+            end
+            next unless scope_by_full_name.key?(full_name)
+
+            source = Domain::IssueIdentity.new(
+              repository: Domain::RepositoryRef.new(
+                host: HOST, repository: scope_by_full_name[full_name]
+              ),
+              issue: node_id
+            )
+            refs << Dependency::Extract::NativeRef.new(
+              source: source,
+              host: HOST,
+              repository: scope_by_full_name[target_full_name],
+              number: target_number,
+              raw: raw
+            )
+          end
+          success(refs)
+        end
+
         def success(value)
           Result.new(value: value, failure_code: nil, detail: nil)
         end
