@@ -31,7 +31,11 @@ custom_rules:
   registration whose argv is empty, non-string, contains a NUL byte
   (`Process.spawn` raises `ArgumentError` for one — it must fail at
   registration, not mid-exchange), or lacks `/`.
-- `env_allowlist` lists variable **names** (never values).
+- `env_allowlist` lists variable **names** (never values). Every name must
+  satisfy the `dan.config/v1` `envName` grammar
+  (`^[A-Za-z_][A-Za-z0-9_]{0,127}$`) — a name outside it (leading digit,
+  whitespace or control characters, `=`/NUL, over-length) is rejected at
+  registration rather than making `ENV.key?` raise mid-exchange.
 - `inputs` declares the auxiliary fact names the rule may receive; the Engine
   already sends only declared inputs.
 - `limits` are the hard numeric bounds (schema: request/response 1–16,777,216
@@ -91,8 +95,10 @@ sequentially (no fan-out).
    O(limit), not O(request size) materialization. The bounded request is
    then serialized as UTF-8 JSON and rechecked; bytes over
    `limits.max_request_bytes` fail without spawning.
-3. **Budget**: effective wall budget = `min(limits.max_wall_ms, remaining
-   outer deadline)`. A budget ≤ 0 fails without spawning.
+3. **Deadline**: the exchange deadline is a single absolute monotonic
+   timestamp = `min(now + limits.max_wall_ms, deadline_monotonic)`,
+   anchored at one clock read so no later read can stretch it past the
+   outer deadline. A deadline already at/past now fails without spawning.
 4. **Spawn**: `Process.spawn(env, [argv[0], argv[0]], *argv[1..], in:,
    out:, err:, pgroup: true, unsetenv_others: true, close_others: true)` —
    the `[program, argv0]` pair form guarantees direct `exec` without a shell

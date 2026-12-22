@@ -99,10 +99,10 @@ module Dan
         payload = JSON.generate(request)
         return failure if payload.bytesize > limits.max_request_bytes
 
-        budget_ms = effective_budget_ms(limits.max_wall_ms)
-        return failure if budget_ms <= 0
+        deadline = effective_deadline(limits.max_wall_ms)
+        return failure if deadline <= monotonic_now
 
-        exchange = exchange(registration, payload, limits, budget_ms)
+        exchange = exchange(registration, payload, limits, deadline)
         return failure if exchange.nil?
 
         response = exchange[0]
@@ -217,11 +217,14 @@ module Dan
         raise ArgumentError, "registration argv[0] must be an explicit executable path"
       end
 
-      # env_allowlist entries are environment variable names: non-empty
-      # and free of `=` and NUL bytes. A name that makes ENV.key? raise
-      # must fail at registration, not mid-exchange after pipes open.
+      # env_allowlist entries are environment variable names in the
+      # dan.config/v1 envName grammar (`^[A-Za-z_][A-Za-z0-9_]{0,127}$`).
+      # A name outside that grammar — a leading digit, whitespace or
+      # control characters, `=`/NUL, or over-length — makes ENV.key?
+      # raise mid-exchange and diverges from the schema contract, so it
+      # fails at registration, before any pipe or process exists.
       def validate_env_names!(names)
-        return if names.all? { |name| name.match?(/\A[^=\x00]+\z/) }
+        return if names.all? { |name| name.match?(/\A[A-Za-z_][A-Za-z0-9_]{0,127}\z/) }
 
         raise ArgumentError, "registration env_allowlist must contain valid environment variable names"
       end
@@ -261,21 +264,23 @@ module Dan
         @process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
 
-      # The effective wall budget nests the rule limit inside an optional
-      # outer monotonic deadline; an expired budget is <= 0 and fails
-      # before spawning.
-      def effective_budget_ms(max_wall_ms)
-        return max_wall_ms if @deadline_monotonic.nil?
+      # The exchange deadline nests the rule limit inside an optional
+      # outer monotonic deadline as one absolute clock value. Anchoring
+      # it at a single read is what keeps the nesting honest: a relative
+      # budget re-anchored at a later read would let the child's
+      # deadline drift past @deadline_monotonic by the gap between the
+      # two reads. A deadline already at/past now fails before spawning.
+      def effective_deadline(max_wall_ms)
+        deadline = monotonic_now + max_wall_ms / 1000.0
+        return deadline if @deadline_monotonic.nil?
 
-        remaining_ms = ((@deadline_monotonic - monotonic_now) * 1000).floor
-        remaining_ms < max_wall_ms ? remaining_ms : max_wall_ms
+        [@deadline_monotonic, deadline].min
       end
 
       # Runs one bounded exchange. Returns [response_hash, observation] on
       # success or nil on any failure; the child process group is always
       # cleaned up and reaped before returning.
-      def exchange(registration, payload, limits, budget_ms)
-        deadline = monotonic_now + budget_ms / 1000.0
+      def exchange(registration, payload, limits, deadline)
         environment, denied = child_environment(registration.env_allowlist)
         ios = []
         pid = nil

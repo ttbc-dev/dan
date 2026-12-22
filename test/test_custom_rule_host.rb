@@ -248,6 +248,24 @@ class TestCustomRuleHost < Minitest::Test
     assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2.0
   end
 
+  # The exchange deadline is a single absolute monotonic timestamp
+  # clamped to the caller's outer deadline: a relative budget re-anchored
+  # at a later clock read could drift past deadline_monotonic, so
+  # effective_deadline must return min(now + max_wall_ms, outer) —
+  # never a value above the outer deadline.
+  def test_exchange_deadline_is_clamped_to_outer_deadline
+    echo = registration(script_name: "echo_rule.rb", limit_overrides: { max_wall_ms: 300_000 })
+    process = VirtualClockProcess.new
+    host_instance = host([echo], process: process, deadline_monotonic: 0.05)
+
+    assert_equal 0.05, host_instance.send(:effective_deadline, 300_000)
+
+    # Without an outer deadline the budget is now + max_wall_ms.
+    process2 = VirtualClockProcess.new
+    host2 = host([echo], process: process2)
+    assert_operator host2.send(:effective_deadline, 300_000), :>=, 300.0
+  end
+
   # INV-005: forking rules leaving live group members are killed and
   # never trusted; unverified cleanup also fails closed.
   def test_process_group_cleanup
@@ -851,6 +869,10 @@ class TestCustomRuleHost < Minitest::Test
       env_allowlist: [], inputs: nil, limits: limits
     )
     assert_raises(ArgumentError) { host([nil_inputs]) }
+    # env_allowlist names must satisfy the dan.config/v1 envName
+    # grammar (^[A-Za-z_][A-Za-z0-9_]{0,127}$): a name ENV.key? would
+    # raise on, or that the schema never produced, fails at
+    # registration.
     invalid_env_names = [
       Dan::Policy::CustomRule.new(
         id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
@@ -863,11 +885,36 @@ class TestCustomRuleHost < Minitest::Test
       Dan::Policy::CustomRule.new(
         id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
         env_allowlist: [""], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["1FOO"], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["FOO BAR"], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["FOO\tBAR"], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["FOO-BAR"], inputs: [], limits: limits
+      ),
+      Dan::Policy::CustomRule.new(
+        id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+        env_allowlist: ["A" * 129], inputs: [], limits: limits
       )
     ]
     invalid_env_names.each do |reg|
       assert_raises(ArgumentError) { host([reg]) }
     end
+    valid_env_names = Dan::Policy::CustomRule.new(
+      id: "custom/echo", version: 1, argv: [ruby, script("echo_rule.rb")],
+      env_allowlist: ["RULES_HOME", "A1_", "_PRIVATE", "A" * 128], inputs: [], limits: limits
+    )
+    host([valid_env_names])
     nul_argv = [
       Dan::Policy::CustomRule.new(
         id: "custom/echo", version: 1, argv: ["/bin/echo\0x"], env_allowlist: [], inputs: [], limits: limits

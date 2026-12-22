@@ -86,25 +86,25 @@ class TestBootstrap < Minitest::Test
     /\bname\s*(?:\|\||&&|\*\*|<<|>>|[+\-*\/%^|&])?=(?![=>~])/,
     /\bname\s*,/
   )
-  # Inside the allowlist loop body `name` is the loop variable and never
-  # takes a second binding, a mutation (`name.replace`/`name[0]=`/`name <<`),
-  # a method call (`name(x)` resolves nothing useful) or a `def name`
-  # redefinition — a paren-less `def name` defines a `name` method that an
-  # `ENV[name]` outside the block-param scope would resolve to.
-  ADAPTER_NAME_BINDING = Regexp.union(
-    ADAPTER_NAME_ASSIGN,
-    /\|[^|]*\bname\b[^|]*\|/,
-    /\bfor\s+name\b/,
-    /=>\s*name\b/,
-    /->\s*\(?\s*name\b/,
-    /\bdef\s+\S*\([^)]*\bname\b/,
-    /\bdef\s+(?:self\.)?name\b/,
-    /\bin\s+[\[{][^\]}]*\bname\b/,
-    /\bname\s*\./,
-    /\bname\s*\[/,
-    /\bname\s*<</,
-    /\bname\s*\(/
+  # Inside the allowlist loop body the loop variable may only occur in
+  # the four contract uses: the credential check, the denied record, the
+  # allowlisted ENV reads, and the environment assignment built from
+  # them. Everything else — assignment, block/for/rescue/lambda/def
+  # params, every case/in or `=>` pattern-binding form, mutation,
+  # `local_variable_set`, a plain `name` read — is a second binding or
+  # an off-contract use. Enumerating binding syntaxes cannot be
+  # exhaustive (a bare `in name` rebinds without any of the listed
+  # forms), so the guard strips exactly these allowed uses and then
+  # flags any residual `name`/`names` token — fail-closed against
+  # binding constructs the union below does not know about.
+  ADAPTER_NAME_USE = Regexp.union(
+    /environment\s*\[\s*name\s*\]\s*=\s*ENV\s*\[\s*\(?\s*name\s*\)?\s*\]/,
+    /ENV\s*\[\s*\(?\s*name\s*\)?\s*\]/,
+    /ENV\.key\?\s*\(\s*name\s*\)/,
+    /credential_name\?\s*\(\s*name\s*\)/,
+    /denied\s*<<\s*name\b/
   )
+  ADAPTER_NAME_RESIDUAL = /\bnames?\b/
   ADAPTER_NAME_OUTSIDE = Regexp.union(
     ADAPTER_NAME_ASSIGN,
     /\bdef\s+(?:self\.)?name\b/,
@@ -252,15 +252,15 @@ class TestBootstrap < Minitest::Test
     /denied\s*=\s*\[\s*\](?=$|\n)/,
     /denied\s*<<\s*name(?=$|\n)/,
     /denied\.uniq\.sort/,
-    /deadline\s*=\s*monotonic_now\s*\+\s*(?:budget_ms|KILL_GRACE_MS)\s*\/\s*1000\.0(?=$|\n)/,
+    /deadline\s*=\s*monotonic_now\s*\+\s*(?:max_wall_ms|KILL_GRACE_MS)\s*\/\s*1000\.0(?=$|\n)/,
+    /deadline\s*=\s*effective_deadline\s*\(\s*limits\.max_wall_ms\s*\)(?=$|\n)/,
     /remaining\s*=\s*deadline\s*-\s*monotonic_now(?=$|\n)/,
-    /budget_ms\s*=\s*effective_budget_ms\s*\(\s*limits\.max_wall_ms\s*\)(?=$|\n)/,
     /limits\s*=\s*registration\.limits(?=$|\n)/,
     /payload\s*=\s*JSON\.generate\s*\(\s*request\s*\)(?=$|\n)/,
     /registration\s*=\s*@registrations\s*\[\s*\[\s*rule_ref\s*\[\s*"id"\s*\]\s*,\s*rule_ref\s*\[\s*"version"\s*\]\s*\]\s*\](?=$|\n)/,
     /rule_ref\s*=\s*request\s*\[\s*"rule"\s*\](?=$|\n)/,
     /failure\s*=\s*Readiness::Observation\.new\s*\(\s*response\s*:\s*nil\s*,\s*external\s*:\s*nil\s*\)(?=$|\n)/,
-    /exchange\s*=\s*exchange\s*\(\s*registration\s*,\s*payload\s*,\s*limits\s*,\s*budget_ms\s*\)(?=$|\n)/,
+    /exchange\s*=\s*exchange\s*\(\s*registration\s*,\s*payload\s*,\s*limits\s*,\s*deadline\s*\)(?=$|\n)/,
     /response\s*=\s*JSON\.parse\s*\(\s*out\s*\)(?=$|\n)/,
     /observation\s*=\s*\{/,
     /external\s*=\s*\{/,
@@ -281,7 +281,7 @@ class TestBootstrap < Minitest::Test
     /waited\s*=\s*@process\.waitpid2\s*\(\s*pid\s*,\s*Process::WNOHANG\s*\)(?=$|\n)/,
     /reaped\s*=\s*reap_child\s*\(\s*pid\s*(?:\s*,\s*deadline\s*)?\)(?:\s*unless\s*reaped)?(?=$|\n)/,
     /gone\s*=\s*wait_group_gone\s*\(\s*pid\s*(?:\s*,\s*deadline\s*)?\)(?:\s*unless\s*gone)?(?=$|\n)/,
-    /remaining_ms\s*=\s*\(\s*\(\s*@deadline_monotonic\s*-\s*monotonic_now\s*\)\s*\*\s*1000\s*\)\.floor(?=$|\n)/,
+    /\[\s*@deadline_monotonic\s*,\s*deadline\s*\]\s*\.min(?=$|\n)/,
     /size\s*=\s*Schema::CanonicalJson\.bounded_size\s*\(\s*request\s*,\s*limits\.max_request_bytes\s*,\s*Schema::Validator::MAX_DEPTH\s*\)(?=$|\n)/,
     /id\s*=\s*frozen_string\s*\(\s*registration\.id\s*,\s*"id"\s*\)(?=$|\n)/,
     /version\s*=\s*registration\.version(?=$|\n)/,
@@ -313,8 +313,8 @@ class TestBootstrap < Minitest::Test
     /def\s+validate_env_names!\s*\(\s*names\s*\)/,
     /def\s+frozen_limits\s*\(\s*limits\s*\)/,
     /def\s+monotonic_now\b/,
-    /def\s+effective_budget_ms\s*\(\s*max_wall_ms\s*\)/,
-    /def\s+exchange\s*\(\s*registration\s*,\s*payload\s*,\s*limits\s*,\s*budget_ms\s*\)/,
+    /def\s+effective_deadline\s*\(\s*max_wall_ms\s*\)/,
+    /def\s+exchange\s*\(\s*registration\s*,\s*payload\s*,\s*limits\s*,\s*deadline\s*\)/,
     /def\s+spawn_child\s*\(\s*argv\s*,\s*environment\s*,\s*stdin_r\s*,\s*stdout_w\s*,\s*stderr_w\s*\)/,
     /def\s+child_environment\s*\(\s*names\s*\)/,
     /def\s+credential_name\?\s*\(\s*name\s*\)/,
@@ -516,7 +516,7 @@ class TestBootstrap < Minitest::Test
   # the pins trust (`signal_group(1, "KILL")`, `reap_child(0, deadline)`)
   # or reaches an off-contract surface (`child_environment(attacker)`).
   ADAPTER_HELPER_CALL =
-    /\b(?:spawn_child|child_environment|reap_child|wait_group_gone|wait_child|abort_and_fail|abort_group|signal_group|group_alive\?|pump_streams|close_all|effective_budget_ms|freeze_registration|frozen_limits|frozen_string|frozen_array|validate_argv!|validate_env_names!|validate_version!|argv_digest|input_digest|credential_name\?|observe|initialize|exchange|monotonic_now)\s*\(/
+    /\b(?:spawn_child|child_environment|reap_child|wait_group_gone|wait_child|abort_and_fail|abort_group|signal_group|group_alive\?|pump_streams|close_all|effective_deadline|freeze_registration|frozen_limits|frozen_string|frozen_array|validate_argv!|validate_env_names!|validate_version!|argv_digest|input_digest|credential_name\?|observe|initialize|exchange|monotonic_now)\s*\(/
 
   # Contract surfaces beyond local bindings: the method/constant
   # definition layer (`def` after the signature strips — pi K-R2),
@@ -648,13 +648,13 @@ class TestBootstrap < Minitest::Test
       end
     end
     # ENV lookups are only legitimate inside the allowlist loop, and
-    # inside that loop `name` may take no second binding or mutation
-    # (assignment, nested block param, def/lambda param, for target,
-    # rescue var, pattern binding, method call, element write or append)
-    # that would shadow or mutate the loop variable. A `names.each` header
-    # that sits outside `def child_environment(names)` or whose bare `end`
-    # is missing counts as a residual itself — everything under it keeps
-    # its ENV lines and `name` uses flagged.
+    # inside that loop `name`/`names` may only appear in the contract
+    # uses — strip those and any residual token is a second binding, a
+    # mutation or an off-contract read of the loop variable (fail-closed
+    # against binding syntaxes not yet enumerated). A `names.each` header
+    # that sits outside `def child_environment(names)` or whose bare
+    # `end` is missing counts as a residual itself — everything under it
+    # keeps its ENV lines and `name` uses flagged.
     ranges, bad = adapter_env_loop_ranges(lines)
     bad.each { |idx| residuals << "off-contract names.each header: #{lines[idx].strip}" }
     lines.each_with_index do |line, idx|
@@ -667,7 +667,9 @@ class TestBootstrap < Minitest::Test
       lines[range].each_with_index do |line, offset|
         next if offset.zero? # the loop header's own |name| binding
 
-        residuals += line.scan(ADAPTER_NAME_BINDING)
+        residual = line.sub(/(?<!['"])#.*/, "")
+                       .gsub(ADAPTER_NAME_USE, "")
+        residuals << "off-contract loop-variable use: #{line.strip}" if residual.match?(ADAPTER_NAME_RESIDUAL)
       end
     end
     # The `name` binding rules only apply to a file that declares the
@@ -1099,7 +1101,16 @@ class TestBootstrap < Minitest::Test
       "def child_environment(names)\n  names.each do |name|\n    ENV[dup(name)]\n  end\nend",
       "def child_environment(names)\n  names << \"GH_TOKEN\"\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "def child_environment(names)\n  names.replace([\"GH_TOKEN\"])\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend\nprogram = argv[0]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
-      "def child_environment(names)\n  ENV[name]\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend"
+      "def child_environment(names)\n  ENV[name]\n  names.each do |name|\n    environment[name] = ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    case params\n    in name\n      ENV[name]\n    end\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    case params\n    in name:\n      ENV[name]\n    end\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    case params\n    in *name\n      ENV[name]\n    end\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    case params\n    in {key: name}\n      ENV[name]\n    end\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    params => {name:}\n    ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    params => name\n    ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    binding.local_variable_set(:name, \"GH_TOKEN\")\n    ENV[name]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    leak = name\n    ENV[leak]\n  end\nend",
+      "def child_environment(names)\n  names.each do |name|\n    names << \"GH_TOKEN\"\n    environment[name] = ENV[name]\n  end\nend"
     ]
     bad.each do |src|
       refute adapter_primitives_in_contract?(src),
@@ -1126,7 +1137,7 @@ class TestBootstrap < Minitest::Test
       "program = argv[0]\npid = nil\npid = spawn_child(argv, environment, stdin_r, stdin_w, stderr_w)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\nios = []\nios.push(stdin_r, stdin_w)\nios.each do |io|\n  io.close unless io.closed?\nend\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\nreaders = { stdout_r => :stdout, stderr_r => :stderr }\nready = IO.select(readers.keys, writers, nil, remaining)\nready[0].each do |io|\n  chunk = io.readpartial(READ_CHUNK_BYTES)\nend\nreaders[io]\nreaders.delete(io)\nreaders.empty?\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
-      "program = argv[0]\ndeadline = monotonic_now + budget_ms / 1000.0\ndeadline = monotonic_now + KILL_GRACE_MS / 1000.0\nremaining = deadline - monotonic_now\nbudget_ms = effective_budget_ms(limits.max_wall_ms)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
+      "program = argv[0]\ndeadline = monotonic_now + max_wall_ms / 1000.0\ndeadline = monotonic_now + KILL_GRACE_MS / 1000.0\nremaining = deadline - monotonic_now\ndeadline = effective_deadline(limits.max_wall_ms)\n[@deadline_monotonic, deadline].min\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\nindex = {}\nindex[key] = frozen\nindex.key?(key)\nfrozen = freeze_registration(registration)\nkey = [frozen.id, frozen.version]\n@registrations = index.freeze\nregistration = @registrations[[rule_ref[\"id\"], rule_ref[\"version\"]]]\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\nlimits = registration.limits\npayload = JSON.generate(request)\nwaited = @process.waitpid2(pid, Process::WNOHANG)\nreaped = reap_child(pid)\ngone = wait_group_gone(pid)\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
       "program = argv[0]\n@process = process\n@deadline_monotonic = deadline_monotonic\npayload[written, remaining]\npayload.bytesize\n@process.spawn(environment, [program, program], *arguments, in: stdin_r, out: stdout_w, err: stderr_w, pgroup: true, unsetenv_others: true, close_others: true)",
