@@ -70,6 +70,7 @@ lib/dan/
   selection.rb     immutable pipeline and records
   adapters.rb      github source, taisan selector, optional mcp
   cli.rb           command dispatch and rendering
+  cli/options.rb   pure frozen CLI argv grammar (docs/cli-v1.md)
 test/              minitest suite + fixtures
 toolchain.json     machine-readable toolchain manifest
 ```
@@ -87,14 +88,31 @@ coverage).
 repository is private, jobs run on Blacksmith runners; when public, on standard
 GitHub-hosted runners — the runner is selected from repository visibility.
 
-## CLI exit codes
+## CLI
+
+Frozen grammar, JSON stream contract and exit taxonomy: [docs/cli-v1.md](docs/cli-v1.md).
+
+```bash
+ruby exe/dan select --snapshot test/fixtures/selection/backlog.json \
+  --config test/fixtures/selection/config.json --profile milestone --max-candidates 2
+ruby exe/dan explain --issue acme/widgets#101 \
+  --snapshot test/fixtures/selection/backlog.json --config test/fixtures/selection/config.json --profile milestone
+ruby exe/dan replay --record /tmp/selection-record.json
+ruby exe/dan validate-config --config docs/dan.config.example.yaml
+```
 
 | Code | Meaning |
 | --- | --- |
-| 0 | success |
+| 0 | success (including a valid-empty selection) |
 | 64 | usage error / unknown command |
-| 65 | invalid configuration (`validate-config`) |
-| 69 | recognized but not implemented yet |
+| 65 | invalid configuration or policy |
+| 66 | source/data failure (snapshot, coverage, scope, issue address) |
+| 67 | invalid retained record |
+| 69 | rule evaluation unknown (top-level mandatory predicate) |
+| 70 | internal error |
+| 74 | sidecar IO failure |
+| 76 | incompatible protocol / schema version |
+| 77 | replay digest mismatch |
 
 ## License
 

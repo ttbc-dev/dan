@@ -1,0 +1,28 @@
+{
+  "repository_policy": {
+    "readiness": {
+      "allow_empty": true,
+      "rules": []
+    }
+  },
+  "schema": "dan.config/v1",
+  "selection_profiles": {
+    "p": {
+      "filter": null,
+      "priority": {
+        "order_by": {
+          "direction": "asc",
+          "field": "created_at"
+        },
+        "rules": [
+          {
+            "mandatory": true,
+            "when": {
+              "label": "severity:critical"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

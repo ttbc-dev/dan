@@ -32,9 +32,9 @@ module Dan
 
       module_function
 
-      def load_json(text)
-        check_bound(text)
-        JsonParser.new(text).parse
+      def load_json(text, max_bytes: MAX_SOURCE_BYTES, max_nodes: JsonParser::MAX_NODES)
+        check_bound(text, max_bytes)
+        JsonParser.new(text, max_nodes: max_nodes).parse
       end
 
       def load_yaml(text)
@@ -60,11 +60,11 @@ module Dan
         convert_node(stream.children.first.children.first, budget)
       end
 
-      def check_bound(text)
-        return if text.bytesize <= MAX_SOURCE_BYTES
+      def check_bound(text, max_bytes = MAX_SOURCE_BYTES)
+        return if text.bytesize <= max_bytes
 
         raise Schema::Error.new(
-          Schema::Violation.new(path: ["$"], code: "exceeds byte bound", detail: [text.bytesize, MAX_SOURCE_BYTES])
+          Schema::Violation.new(path: ["$"], code: "exceeds byte bound", detail: [text.bytesize, max_bytes])
         )
       end
 
@@ -236,10 +236,11 @@ module Dan
           0x66 => "\f", 0x6e => "\n", 0x72 => "\r", 0x74 => "\t"
         }.freeze
 
-        def initialize(text)
+        def initialize(text, max_nodes: MAX_NODES)
           @text = text.b
           @pos = 0
           @nodes = 0
+          @max_nodes = max_nodes
         end
 
         def parse
@@ -270,7 +271,7 @@ module Dan
         def parse_value(depth)
           invalid!("exceeds maximum nesting depth", MAX_DEPTH) if depth > MAX_DEPTH
           @nodes += 1
-          invalid!("exceeds JSON node bound", MAX_NODES) if @nodes > MAX_NODES
+          invalid!("exceeds JSON node bound", @max_nodes) if @nodes > @max_nodes
           skip_ws
           b = @text.getbyte(@pos) or invalid!("unexpected end of input")
           case b

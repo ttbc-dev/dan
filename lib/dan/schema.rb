@@ -27,8 +27,11 @@ module Dan
       end
       require "json"
       path = File.join(ROOT, name)
-      JSON.parse(File.read(path))
-    rescue Errno::ENOENT, JSON::ParserError => e
+      # Frozen schema documents are UTF-8 regardless of the process
+      # default_external (for example -EUS-ASCII); read them as UTF-8 so
+      # validation never depends on the locale.
+      JSON.parse(File.read(path, encoding: Encoding::UTF_8))
+    rescue Errno::ENOENT, JSON::ParserError, EncodingError => e
       raise Error.new(Violation.new(path: ["$"], code: "schema unreadable", detail: e.message))
     end
 
