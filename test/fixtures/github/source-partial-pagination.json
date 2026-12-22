@@ -1,0 +1,81 @@
+{
+ "description": "Partial pagination failure: issue list page 2 returns 500 after a successful page 1; the entire observation must fail closed, never emit page 1 as a truncated backlog.",
+ "routes": [
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "R_kgDOWRKngA",
+      "full_name": "ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues?state=all&per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json",
+      "link": "<https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1>; rel=\"next\""
+     },
+     "body": [
+      {
+       "id": 7090735067,
+       "node_id": "I_kwDOWRKngM8AAAABpqQH2w",
+       "number": 13,
+       "title": "M2: Verify GitHub dependency and active-work coverage against real APIs",
+       "body": "## Goal\n\nEstablish actual read-only API endpoints/permissions/pagination for native dependencies, completion reasons, revisions and associated active PRs. Capture sanitized response fixtures, repository-boundary rules and a field-to-fact coverage table. Define which association states can be proved and when observation must fail or remain Unknown; avoid heuristic claims of completeness.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) \u00a7\u00a74,8; D-05/06/07; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #8 \u2014 Implement dependency extraction contracts and Markdown strategy\n- [ ] #10 \u2014 Implement availability and scoped caller exclusions\n\n## Acceptance Criteria\n\n- [ ] Document executable API examples and verified mappings; native and Markdown reconciliation has fixtures. Required read failures cannot look like empty facts. Unsupported coverage has explicit fail-closed behavior, not a silent fallback.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nRead-only live checks on authorized test repositories plus recorded pagination/error/association fixtures. No tracker mutation.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-17T23:42:03Z",
+       "updated_at": "2026-12-18T15:27:17Z",
+       "closed_at": null,
+       "labels": [
+        {
+         "name": "enhancement"
+        },
+        {
+         "name": "priority:P1"
+        }
+       ],
+       "milestone": {
+        "title": "M2 \u2014 Live GitHub and CLI"
+       },
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1",
+   "responses": [
+    {
+     "status": 500,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "message": "Server Error"
+     }
+    }
+   ]
+  }
+ ]
+}

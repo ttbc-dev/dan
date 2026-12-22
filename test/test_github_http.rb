@@ -1,0 +1,177 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "openssl"
+require "socket"
+require "timeout"
+
+class TestGitHubHttp < Minitest::Test
+  Http = Dan::Adapters::GitHub::Http
+  Mapping = Dan::Adapters::GitHub::Mapping
+
+  class FakeResponse
+    def initialize(status:, headers: {}, chunks: [])
+      @status = status
+      @headers = headers
+      @chunks = chunks
+    end
+
+    def code
+      @status.to_s
+    end
+
+    def each_header
+      @headers.each { |key, value| yield key, value }
+    end
+
+    def read_body
+      raise @chunks if @chunks.is_a?(Exception)
+
+      @chunks.each { |chunk| yield chunk }
+    end
+  end
+
+  class FakeConnection
+    attr_reader :requests
+
+    def initialize(response)
+      @response = response
+      @requests = []
+      @started = false
+    end
+
+    def started?
+      @started
+    end
+
+    def start
+      @started = true
+      yield self
+    end
+
+    def request(req)
+      @requests << req
+      raise @response if @response.is_a?(Exception)
+
+      yield @response
+    end
+  end
+
+  class TestHttp < Http
+    attr_accessor :fake_connection
+
+    private
+
+    def connect(_uri)
+      @fake_connection
+    end
+  end
+
+  def test_transport_rejects_untrusted_urls_and_headers
+    http = TestHttp.new
+    connection = FakeConnection.new(FakeResponse.new(status: 200, chunks: ["ok"]))
+    http.fake_connection = connection
+    headers = { "Authorization" => "Bearer token-abc" }
+
+    bad_urls = [
+      "http://api.github.com/repos/ttbc-dev/dan",
+      "https://evil.example/repos/ttbc-dev/dan",
+      "https://api.github.com.evil.example/x",
+      "https://user:pass@api.github.com/repos/ttbc-dev/dan",
+      "https://api.github.com/repos/ttbc-dev/dan#frag",
+      "https://api.github.com/repos/ttbc-dev/dan\n",
+      "https://api.github.com/repos/ttbc-dev/dan x",
+      nil, 123, ""
+    ]
+    bad_urls.each do |url|
+      result = http.get(url: url, headers: headers)
+      refute result.ok?, url.inspect
+      assert_equal "source_unavailable", result.failure_code, url.inspect
+      assert_equal "invalid_url", result.detail, url.inspect
+    end
+    refute connection.started?, "invalid URL must fail before any connection is opened"
+
+    valid_url = "https://api.github.com/repos/ttbc-dev/dan"
+    [nil, "headers", { "X-Bad" => "a\r\nb" }, { "X-Empty" => "" }, { "X-Bad" => 1 }].each do |bad_headers|
+      result = http.get(url: valid_url, headers: bad_headers)
+      refute result.ok?, bad_headers.inspect
+      assert_equal "invalid_request", result.failure_code
+      assert_equal "invalid_headers", result.detail
+    end
+
+    body_result = http.post_json(url: "https://api.github.com/graphql", headers: headers, body: 123)
+    refute body_result.ok?
+    assert_equal "invalid_request", body_result.failure_code
+    assert_equal "invalid_body", body_result.detail
+    refute connection.started?
+  end
+
+  def test_transport_bounds_response_and_maps_transport_errors
+    headers = { "Authorization" => "Bearer token-abc" }
+    url = "https://api.github.com/repos/ttbc-dev/dan"
+
+    # Response capture: lowercase headers, bounded body, no redirect follow.
+    response = FakeResponse.new(
+      status: 302,
+      headers: { "Location" => "https://api.github.com/other", "X-RateLimit-Remaining" => "1" },
+      chunks: ["redirect"]
+    )
+    http = TestHttp.new(max_response_bytes: 8)
+    connection = FakeConnection.new(response)
+    http.fake_connection = connection
+    result = http.get(url: url, headers: headers)
+    assert result.ok?
+    assert_equal 302, result.value.status
+    assert_equal "https://api.github.com/other", result.value.headers["location"]
+    assert_equal "1", result.value.headers["x-ratelimit-remaining"]
+    assert_equal "redirect", result.value.body
+    assert_equal 1, connection.requests.length
+    request = connection.requests.first
+    assert_equal "GET", request.method
+    assert_equal "/repos/ttbc-dev/dan", request.path
+    assert_equal "Bearer token-abc", request["Authorization"]
+
+    # Oversized body fails closed without returning partial bytes.
+    oversized = FakeResponse.new(status: 200, chunks: ["abc", "def"])
+    http = TestHttp.new(max_response_bytes: 5)
+    http.fake_connection = FakeConnection.new(oversized)
+    too_large = http.get(url: url, headers: headers)
+    refute too_large.ok?
+    assert_equal "source_unavailable", too_large.failure_code
+    assert_equal "response_too_large", too_large.detail
+
+    # Exactly at the bound is accepted.
+    at_bound = FakeResponse.new(status: 200, chunks: ["abcde"])
+    http = TestHttp.new(max_response_bytes: 5)
+    http.fake_connection = FakeConnection.new(at_bound)
+    accepted = http.get(url: url, headers: headers)
+    assert accepted.ok?
+    assert_equal "abcde", accepted.value.body
+
+    # Transport failures map to fixed credential-free details.
+    cases = {
+      EOFError.new("eof") => "transport_error",
+      Timeout::Error.new("timeout") => "transport_error",
+      Errno::ECONNRESET.new("reset") => "transport_error",
+      SocketError.new("socket") => "transport_error",
+      OpenSSL::SSL::SSLError.new("cert") => "tls_error"
+    }
+    cases.each do |exception, detail|
+      fake = FakeResponse.new(status: 200, chunks: exception)
+      http = TestHttp.new
+      http.fake_connection = FakeConnection.new(fake)
+      result = http.get(url: url, headers: headers)
+      refute result.ok?, exception.class.name
+      assert_equal "source_unavailable", result.failure_code
+      assert_equal detail, result.detail
+      refute_includes result.detail.to_s, "token-abc"
+    end
+
+    # A request-stage failure maps the same way.
+    http = TestHttp.new
+    http.fake_connection = FakeConnection.new(Errno::ECONNREFUSED.new("refused"))
+    result = http.get(url: url, headers: headers)
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "transport_error", result.detail
+  end
+end
