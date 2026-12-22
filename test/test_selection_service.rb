@@ -1493,17 +1493,30 @@ class TestSelectionService < Minitest::Test
   def test_replay_rejects_external_response_without_request_id
     data = snapshot_data(issues: [issue_data("I_a")])
     snapshot = Dan::Domain::Loader.snapshot(data)
-    host = StubHost.new(result: "PASS", external_response: { "result" => "PASS" })
+    host = StubHost.new(result: "PASS")
     live = service.run(
       snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
       rule_host: host
     )
     assert_nil live.failure
-    rule = live.record.evaluations.first.readiness.rules.first
+    record = live.record
+    rule = record.evaluations.first.readiness.rules.first
     refute_nil rule.external
-    assert_equal({ "result" => "PASS" }, rule.external.response)
 
-    replayed = service.replay(live.record)
+    # A live host always retains the validated response under the
+    # engine's echo contract, so an opaque response can only come from a
+    # foreign or tampered record: swap the retained response for opaque
+    # metadata without a request_id and redigest. Replay cannot bind it
+    # to the recomputed request.
+    tampered_rule = rule.with(
+      external: rule.external.with(response: { "result" => "PASS" })
+    )
+    entry = record.evaluations.first
+    tampered = redigest(record.with(evaluations: [
+      entry.with(readiness: entry.readiness.with(rules: [tampered_rule]))
+    ]))
+
+    replayed = service.replay(tampered)
     refute_nil replayed.failure
     assert_equal "replay_mismatch", replayed.failure.reason_code
     assert_equal 1, host.calls.length # replay never consulted the live host
@@ -1518,16 +1531,28 @@ class TestSelectionService < Minitest::Test
     snapshot = Dan::Domain::Loader.snapshot(data)
 
     [nil, "", 42, "unrelated", "req-notadigest"].each do |bad_id|
-      meta = { "result" => "PASS" }
-      meta["request_id"] = bad_id unless bad_id.nil?
-      host = StubHost.new(result: "PASS", external_response: meta)
+      host = StubHost.new(result: "PASS")
       live = service.run(
         snapshot: snapshot, config: custom_config(inputs: []), max_candidates: 1,
         rule_host: host
       )
       assert_nil live.failure
+      record = live.record
+      rule = record.evaluations.first.readiness.rules.first
+      refute_nil rule.external
 
-      replayed = service.replay(live.record)
+      # The engine's echo contract keeps opaque external responses out
+      # of live records, so the retained opaque metadata is injected as
+      # a foreign/tampered record field and redigested before replay.
+      meta = { "result" => "PASS" }
+      meta["request_id"] = bad_id unless bad_id.nil?
+      tampered_rule = rule.with(external: rule.external.with(response: meta))
+      entry = record.evaluations.first
+      tampered = redigest(record.with(evaluations: [
+        entry.with(readiness: entry.readiness.with(rules: [tampered_rule]))
+      ]))
+
+      replayed = service.replay(tampered)
       refute_nil replayed.failure
       assert_equal "replay_mismatch", replayed.failure.reason_code
       assert_equal 1, host.calls.length
