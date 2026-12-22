@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
+require_relative "adapters/rule_host"
+
 module Dan
-  # GitHub source, Taisan selector, optional MCP (spec §2, §10, §11).
+  # Explicit IO boundary adapters (technical-spec sections 2, 7.1). Core
+  # stays pure; only adapters spawn processes, read the environment or
+  # perform network/process I/O.
   module Adapters
   end
 end
