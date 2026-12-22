@@ -259,6 +259,25 @@ class TestAvailability < Minitest::Test
                   "in_flight_coverage_incomplete"], forward.reasons
   end
 
+  # Identity comparison canonicalizes valid UTF-8 bytes tagged with an
+  # ASCII-compatible encoding (matching CanonicalJson retagging), so an
+  # ASCII-8BIT exclusion matches its UTF-8 issue; invalid encodings never
+  # match instead of raising a comparison error.
+  def test_exclusion_match_canonicalizes_string_encodings
+    observed = issue(ident: "I_あ", number: 1)
+    binary = exclusion(ident: "I_あ".b)
+    match = Dan::Availability.exclusion_match(observed, [binary])
+    assert_equal true, match.by_identity
+
+    invalid = exclusion(ident: "\xFF".b)
+    refute Dan::Availability.exclusion_match(observed, [invalid]).by_identity
+
+    malformed = Dan::Domain::IssueRef.new(identity: nil, display_number: nil)
+    match = Dan::Availability.exclusion_match(observed, [malformed])
+    assert_equal false, match.by_identity
+    assert_equal false, match.by_number
+  end
+
   # Caller contract violations raise instead of guessing.
   def test_type_violations_raise
     observed = issue(ident: "I_1")

@@ -1389,6 +1389,102 @@ class TestSelectionService < Minitest::Test
     Dan::Dependency::Resolver.define_singleton_method(:build_context, build_context) if build_context
   end
 
+  # Generated digest strings are immutable end to end: the run record's
+  # own digest and every retained binding digest are frozen service-owned
+  # copies, so mutating the returned record cannot corrupt verification.
+  def test_run_returns_frozen_digest_strings
+    record = service.run(
+      snapshot: backlog_snapshot, config: backlog_config,
+      profile: "milestone", max_candidates: 2
+    ).record
+
+    [record.digest, record.snapshot.digest, record.policy.digest,
+     record.snapshot.payload.digest].each do |digest|
+      assert_predicate digest, :frozen?
+    end
+    assert_raises(FrozenError) { record.digest << "x" }
+    assert_raises(FrozenError) { record.snapshot.digest << "x" }
+    assert_raises(FrozenError) { record.policy.digest << "x" }
+  end
+
+  # Exclusion identities are canonicalized to UTF-8 just like
+  # CanonicalJson emits them: valid non-ASCII bytes under an ASCII-8BIT
+  # tag match the UTF-8 snapshot issue and duplicates across encoding tags
+  # are still detected; invalid/non-ASCII-compatible strings fail closed
+  # with Schema::Error instead of leaking an encoding/comparison error.
+  def test_exclusions_canonicalize_identity_encodings
+    data = snapshot_data(
+      issues: [issue_data("I_あ", labels: ["type:feature"])]
+    )
+    snapshot = Dan::Domain::Loader.snapshot(data)
+
+    binary_ref = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(
+        repository: Dan::Domain::RepositoryRef.new(
+          host: "github.com".b, repository: "acme/widgets".b
+        ),
+        issue: "I_あ".b
+      ),
+      display_number: 1
+    )
+    result = service.run(
+      snapshot: snapshot, config: simple_config, max_candidates: 1,
+      exclusions: [binary_ref]
+    )
+    assert_nil result.failure
+    kept = result.record.exclusions.first
+    assert_equal Encoding::UTF_8, kept.identity.repository.host.encoding
+    assert_equal Encoding::UTF_8, kept.identity.repository.repository.encoding
+    assert_equal Encoding::UTF_8, kept.identity.issue.encoding
+    assert_predicate kept.identity.issue, :frozen?
+    blocked = evaluation(result.record, "I_あ")
+    assert_equal :blocked, blocked.availability.result
+    assert_includes blocked.availability.reasons, "caller_excluded_identity"
+
+    utf8_ref = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: "I_あ"),
+      display_number: nil
+    )
+    binary_nil = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: "I_あ".b),
+      display_number: nil
+    )
+    assert_raises(Dan::Schema::Error) do
+      service.run(
+        snapshot: snapshot, config: simple_config, max_candidates: 1,
+        exclusions: [utf8_ref, binary_nil]
+      )
+    end
+
+    invalid_utf8 = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(repository: REPO_A, issue: "\xFF".b),
+      display_number: nil
+    )
+    assert_raises(Dan::Schema::Error) do
+      service.run(
+        snapshot: snapshot, config: simple_config, max_candidates: 1,
+        exclusions: [invalid_utf8]
+      )
+    end
+
+    utf16_ref = Dan::Domain::IssueRef.new(
+      identity: Dan::Domain::IssueIdentity.new(
+        repository: Dan::Domain::RepositoryRef.new(
+          host: "github.com".encode(Encoding::UTF_16LE),
+          repository: REPO_A.repository
+        ),
+        issue: "I_あ".encode(Encoding::UTF_16LE)
+      ),
+      display_number: nil
+    )
+    assert_raises(Dan::Schema::Error) do
+      service.run(
+        snapshot: snapshot, config: simple_config, max_candidates: 1,
+        exclusions: [utf16_ref]
+      )
+    end
+  end
+
   # The record contract treats external.response as opaque boundedJson:
   # a retained observation whose external metadata does not echo a
   # request-bound request_id cannot be matched to the request, so replay

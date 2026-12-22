@@ -93,6 +93,12 @@ end
                  Dan::Schema::CanonicalJson.emit(second)
   end
 
+  def test_digest_string_is_frozen
+    digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
+    assert_predicate digest, :frozen?
+    assert_raises(FrozenError) { digest << "x" }
+  end
+
   def test_digest_matches_taisan_prefix_convention
     digest = Dan::Schema::CanonicalJson.digest("proposal-v1:", { "schema" => "proposal-v1" })
     require "digest"

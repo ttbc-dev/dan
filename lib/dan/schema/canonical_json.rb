@@ -294,7 +294,7 @@ module Dan
 
       def digest(prefix, node)
         require "digest"
-        Digest::SHA256.hexdigest(prefix + emit(node))
+        Digest::SHA256.hexdigest(prefix + emit(node)).freeze
       end
 
       # Canonical byte size of node for x-maxBytes enforcement: counts

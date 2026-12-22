@@ -117,6 +117,22 @@ module Dan
         Extraction.new(edges: canonical_edges(edges), unresolved: canonical_unresolved(unresolved))
       end
 
+      # Returns the section name as canonical UTF-8, or nil when the
+      # injected policy's section is not a valid UTF-8 String (including
+      # non-ASCII-compatible encoding tags such as UTF-16LE, which must
+      # fail closed with Schema::Error rather than raising a concatenation
+      # Encoding::CompatibilityError).
+      def markdown_section_utf8(section)
+        return nil unless section.is_a?(String) && section.encoding.ascii_compatible?
+
+        utf8 = if section.encoding == Encoding::UTF_8
+                 section
+               else
+                 section.dup.force_encoding(Encoding::UTF_8)
+               end
+        utf8.valid_encoding? ? utf8 : nil
+      end
+
       # Every emitted edge must satisfy dan.snapshot/v1, so a markdown
       # strategy whose section cannot form a schema-valid origin
       # (the $defs/id bound) is an invalid configuration — rejected
@@ -126,8 +142,8 @@ module Dan
         strategies.each_with_index do |strategy, index|
           next unless strategy.type == :markdown_section
 
-          section = strategy.section
-          next if section.is_a?(String) &&
+          section = markdown_section_utf8(strategy.section)
+          next if section &&
                   Schema.check_ref(ID_REF, ORIGIN_PREFIX + section).empty?
 
           raise Schema::Error.new(
@@ -163,8 +179,19 @@ module Dan
       end
 
       def extract_markdown_section(issue, strategy, edges, unresolved, index, scope_keys)
+        section_name = markdown_section_utf8(strategy.section)
+        unless section_name
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: ["repository_policy", "dependencies", "strategies"],
+              code: "markdown_section origin violates the dan.snapshot/v1 id bound",
+              detail: nil
+            )
+          )
+        end
+
         lines = Readiness::Markdown.scan(issue.body)
-        section = Readiness::Markdown.section_lines(lines, strategy.section)
+        section = Readiness::Markdown.section_lines(lines, section_name)
         if section.count.zero?
           # An absent section proves no dependencies only when the
           # strategy's contract says an absent optional section means
@@ -172,13 +199,14 @@ module Dan
           # evidence (fail-closed).
           if strategy.absent != :empty
             unresolved << Unresolved.new(
-              source: issue.identity, reason_code: REASON_SECTION_ABSENT, reference: strategy.section
+              source: issue.identity, reason_code: REASON_SECTION_ABSENT,
+              reference: section_name
             )
           end
           return
         end
 
-        origin = ORIGIN_PREFIX + strategy.section
+        origin = ORIGIN_PREFIX + section_name
         Readiness::Markdown.structural_lines(section.lines).each do |line|
           Reference.scan(line.text, issue.identity.repository.host).each do |token|
             append_token(edges, unresolved, issue, token, origin, index, scope_keys)

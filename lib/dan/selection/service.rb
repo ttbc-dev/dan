@@ -620,41 +620,73 @@ module Dan
         )
       end
 
-      def canonical_exclusions!(exclusions, snapshot)
-        scope_keys = snapshot.scope.map { |repo| [repo.host, repo.repository] }
-        seen = {}
-        owned = exclusions.map do |ref|
-          repo = ref.identity.repository
-          unless scope_keys.include?([repo.host, repo.repository])
-            raise Schema::Error.new(
-              Schema::Violation.new(
-                path: ["exclusions"], code: "exclusion outside declared scope",
-                detail: ref.identity.issue
-              )
+      # Canonical UTF-8 identity String for exclusions/scope matching:
+      # bytes valid UTF-8 under an ASCII-compatible tag (for example
+      # ASCII-8BIT) are retagged to UTF-8 just like CanonicalJson emits
+      # them, then frozen as a service-owned copy. Invalid/non-UTF-8
+      # encoding tags fail closed with Schema::Error instead of leaking an
+      # Encoding::CompatibilityError from comparison or sorting.
+      def canonical_identity_string(value, path)
+        unless value.is_a?(String) && value.encoding.ascii_compatible?
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: path, code: "identity must be a UTF-8 string", detail: nil
             )
-          end
-          if seen.key?(ref.identity)
-            raise Schema::Error.new(
-              Schema::Violation.new(
-                path: ["exclusions"], code: "duplicate scoped exclusion identity",
-                detail: ref.identity.issue
-              )
-            )
-          end
-          seen[ref.identity] = true
-          # Retained exclusion refs are service-owned frozen copies: a
-          # caller mutating its ref's strings after the run can neither
-          # change recorded content nor invalidate the digest.
-          Domain::IssueRef.new(
-            identity: Domain::IssueIdentity.new(
-              repository: Domain::RepositoryRef.new(
-                host: frozen_string(repo.host),
-                repository: frozen_string(repo.repository)
-              ),
-              issue: frozen_string(ref.identity.issue)
-            ),
-            display_number: ref.display_number
           )
+        end
+        utf8 = if value.encoding == Encoding::UTF_8
+                 value
+               else
+                 value.dup.force_encoding(Encoding::UTF_8)
+               end
+        unless utf8.valid_encoding?
+          raise Schema::Error.new(
+            Schema::Violation.new(
+              path: path, code: "identity must be a UTF-8 string", detail: nil
+            )
+          )
+        end
+        utf8.dup.freeze
+      end
+
+      def canonical_exclusions!(exclusions, snapshot)
+        scope_keys = snapshot.scope.map do |repo|
+          [
+            canonical_identity_string(repo.host, ["scope"]),
+            canonical_identity_string(repo.repository, ["scope"])
+          ]
+        end
+        seen = {}
+        owned = exclusions.each_with_index.map do |ref, index|
+          repo = ref.identity.repository
+          path = ["exclusions", index]
+          host = canonical_identity_string(repo.host, path)
+          repository = canonical_identity_string(repo.repository, path)
+          issue = canonical_identity_string(ref.identity.issue, path)
+          identity = Domain::IssueIdentity.new(
+            repository: Domain::RepositoryRef.new(
+              host: host, repository: repository
+            ),
+            issue: issue
+          )
+          unless scope_keys.include?([host, repository])
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: path, code: "exclusion outside declared scope",
+                detail: issue
+              )
+            )
+          end
+          if seen.key?(identity)
+            raise Schema::Error.new(
+              Schema::Violation.new(
+                path: path, code: "duplicate scoped exclusion identity",
+                detail: issue
+              )
+            )
+          end
+          seen[identity] = true
+          Domain::IssueRef.new(identity: identity, display_number: ref.display_number)
         end
         owned.sort_by do |ref|
           [

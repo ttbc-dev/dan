@@ -530,6 +530,44 @@ class TestDependencyExtract < Minitest::Test
     end
   end
 
+  # A non-ASCII-compatible section encoding cannot be concatenated into
+  # an origin; it is an invalid injected configuration and fails closed
+  # with Schema::Error, never Encoding::CompatibilityError.
+  def test_markdown_section_non_ascii_encoding_fails_closed
+    source = issue(repo: REPO_A, number: 1, body: "x", ident: "I_src")
+    utf16 = "Dependencies".encode(Encoding::UTF_16LE)
+    error = assert_raises(Dan::Schema::Error) do
+      extract([source], policy([markdown_strategy(section: utf16)]))
+    end
+    assert_includes error.violations.map(&:code),
+                    "markdown_section origin violates the dan.snapshot/v1 id bound"
+  end
+
+  # Valid UTF-8 bytes tagged ASCII-8BIT are canonicalized to UTF-8 for
+  # markup matching and origin construction (the same retagging
+  # CanonicalJson applies), so the section still resolves normally.
+  def test_markdown_section_ascii_8bit_utf8_bytes_are_canonicalized
+    source = issue(repo: REPO_A, number: 1, body: "## テスト\n\n- #2", ident: "I_src")
+    target = issue(repo: REPO_A, number: 2, body: "x", ident: "I_tgt")
+    result = extract(
+      [source, target], policy([markdown_strategy(section: "テスト".b)])
+    )
+    assert_equal 1, result.edges.length
+    edge = result.edges.first
+    assert_equal identity(REPO_A, "I_tgt"), edge.target
+    assert_equal "markdown_section:テスト", edge.origin
+    assert_equal Encoding::UTF_8, edge.origin.encoding
+
+    absent_source = issue(repo: REPO_A, number: 1, body: "## Objective\n\nx", ident: "I_src")
+    absent = extract(
+      [absent_source], policy([markdown_strategy(section: "テスト".b, absent: :unknown)])
+    )
+    assert_empty absent.edges
+    assert_equal ["section_absent"], absent.unresolved.map(&:reason_code)
+    assert_equal Encoding::UTF_8, absent.unresolved.first.reference.encoding
+    assert_equal "テスト", absent.unresolved.first.reference
+  end
+
   # No strategies configured: no extraction, no evidence.
   def test_empty_strategy_list_extracts_nothing
     source = issue(repo: REPO_A, number: 1, body: "## Dependencies\n\n- #2", ident: "I_src")
