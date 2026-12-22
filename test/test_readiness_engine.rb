@@ -702,6 +702,48 @@ class TestReadinessEngine < Minitest::Test
     assert_equal recorded, hosted.rules.first.external
   end
 
+  # The external's depth bound is measured from the external's own root:
+  # a member nested so its leaf sits exactly at MAX_DEPTH is accepted,
+  # one level deeper is malformed metadata. The embedded "response"
+  # member is necessarily shallow anyway (dan.rule/v1 members are
+  # strings, scalars, and flat evidence — a schema-valid response can
+  # never reach the depth boundary at all), so the deep "observation"
+  # member is what actually exercises the boundary.
+  def test_external_depth_bound_is_measured_from_external_root
+    target = issue
+    rule = entry(type: "custom/design-approved", version: 1)
+    registration = custom_rule(inputs: ["approvals"])
+    facts = { "approvals" => ["alice"] }
+    evaluate_with = lambda do |wraps|
+      host = StubHost.new do |req|
+        obs = "leaf"
+        wraps.times { obs = { "n" => obs } }
+        Observation.new(
+          response: response_for(req),
+          external: {
+            "executable" => { "id" => "host", "version" => 1 },
+            "argv_digest" => "b" * 64,
+            "input_digest" => "c" * 64,
+            "response" => response_for(req),
+            "observation" => obs
+          }
+        )
+      end
+      Engine.evaluate(
+        target, readiness_policy([rule]), custom_rules: [registration],
+        facts: facts, rule_host: host
+      )
+    end
+
+    # leaf at depth 1 + wraps: MAX_DEPTH - 1 wraps puts it exactly at
+    # the bound; MAX_DEPTH wraps pushes it one level over.
+    assert_equal :ready, evaluate_with.call(Dan::Schema::Validator::MAX_DEPTH - 1).outcome
+
+    over = evaluate_with.call(Dan::Schema::Validator::MAX_DEPTH).rules.first
+    assert_equal :unknown, over.result
+    assert_equal "malformed_rule_metadata", over.reason_code
+  end
+
   # The external object embeds the validated response for the selection
   # record (the same echo contract as request_id/rule): response bytes
   # are bounded once, so a response that fits the declared cap is not

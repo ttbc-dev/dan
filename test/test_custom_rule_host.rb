@@ -548,6 +548,58 @@ class TestCustomRuleHost < Minitest::Test
     assert_equal "PASS", result.response["result"]
   end
 
+  # A valid UTF-8 response containing non-ASCII bytes must parse:
+  # stdout is accumulated as raw pipe bytes (readpartial returns
+  # ASCII-8BIT chunks; the empty UTF-8 accumulator adopts that
+  # encoding), so multi-byte characters — including ones split across
+  # the 8192-byte read chunks — reach JSON.parse intact.
+  def test_non_ascii_utf8_response_parses_across_pipe_chunks
+    reg = registration(script_name: "utf8_out_rule.rb")
+    request = build_request(reg, entry)
+
+    result = host([reg]).observe(request)
+
+    refute_nil result.response
+    assert_equal "PASS", result.response["result"]
+    assert_equal "日" * 4000, result.response["reason"]
+  end
+
+  # The same non-ASCII response also passes Engine validation: the
+  # dan.rule/v1 response contract (reasonText maxLength 1024 chars,
+  # non-control UTF-8) accepts the multi-byte reason, and the echoed
+  # external metadata stays schema-valid.
+  def test_non_ascii_utf8_response_is_accepted_by_engine
+    reg = registration(script_name: "utf8_out_rule.rb")
+    rule_entry = entry(config: { "n" => 500 })
+
+    assessment = evaluate_with_engine(reg, rule_entry)
+
+    assert_equal :ready, assessment.outcome
+    assert_equal "日" * 500, assessment.rules.first.external["response"]["reason"]
+  end
+
+  # Undecodable stdout still fails closed: bytes that cannot parse as a
+  # UTF-8 JSON object surface as a JSON::ParserError inside observe's
+  # rescue — never a raised encoding error or a partial response. The
+  # fixture is exercised directly first so a child that crashed for an
+  # unrelated reason cannot satisfy the nil assertion vacuously.
+  def test_undecodable_stdout_fails_closed
+    emitted = nil
+    status = nil
+    IO.popen([ruby, script("binary_out_rule.rb"), err: File::NULL], "r+") do |io|
+      io.close_write
+      emitted = io.read
+      _, status = Process.wait2(io.pid)
+    end
+    assert status.success?, "fixture must emit its bytes and exit cleanly"
+    assert_equal [0x7B, 0xFF, 0xFE, 0x7D].pack("C*"), emitted.b
+
+    reg = registration(script_name: "binary_out_rule.rb")
+    request = build_request(reg, entry)
+
+    assert_nil host([reg]).observe(request).response
+  end
+
   # The stored limits are a private frozen copy too: the host never
   # retains the caller's RuleLimits object, and the caller's object is
   # left untouched.
