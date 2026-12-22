@@ -464,13 +464,25 @@ class TestCliSelection < Minitest::Test
     assert_equal 0, status.exitstatus, stderr
     assert_equal 2, parse_json(stdout)["scope"].length
 
-    # subset or superset of snapshot scope is a scope mismatch
+    # subset or superset of snapshot scope is a scope mismatch; the
+    # diagnostic detail carries resolved repository ref objects
     out, err, status = run_cli(
       "select", "--snapshot", two, "--config", config, "--repo", "acme/widgets"
     )
     assert_equal 66, status.exitstatus
     assert_equal "", out
-    assert_diagnostic(err, "scope_mismatch", 66)
+    doc = assert_diagnostic(err, "scope_mismatch", 66)
+    assert_equal(
+      [{ "host" => "github.com", "repository" => "acme/widgets" }],
+      doc["error"]["detail"]["requested"]
+    )
+    assert_equal(
+      [
+        { "host" => "github.com", "repository" => "acme/parts" },
+        { "host" => "github.com", "repository" => "acme/widgets" }
+      ],
+      doc["error"]["detail"]["scope"]
+    )
 
     out, err, status = run_cli(
       "select", "--snapshot", two, "--config", config,
@@ -478,7 +490,7 @@ class TestCliSelection < Minitest::Test
     )
     assert_equal 66, status.exitstatus
     assert_equal "", out
-    assert_diagnostic(err, "scope_mismatch", 66)
+    assert_diagnostic(err, "unresolvable_repo", 66)
 
     # duplicate repo -> usage 64
     out, err, status = run_cli(
@@ -502,7 +514,7 @@ class TestCliSelection < Minitest::Test
     repos64 = (1..64).map { |i| "org/repo-#{i}" }.flat_map { |r| ["--repo", r] }
     _out, err, status = run_cli("select", "--snapshot", two, "--config", config, *repos64)
     assert_equal 66, status.exitstatus
-    assert_diagnostic(err, "scope_mismatch", 66)
+    assert_diagnostic(err, "unresolvable_repo", 66)
 
     repos65 = (1..65).map { |i| "org/repo-#{i}" }.flat_map { |r| ["--repo", r] }
     out, err, status = run_cli("select", "--snapshot", two, "--config", config, *repos65)
@@ -920,5 +932,494 @@ class TestCliSelection < Minitest::Test
     assert_equal 64, status.exitstatus
     assert_equal "", out
     assert_diagnostic(err, "missing_required_option", 64)
+  end
+
+  # INV-018: the sidecar temp file is created exclusively with no-follow
+  # protection under a random name; a pre-existing file or symlink at a
+  # temp path is never truncated or followed.
+  def test_sidecar_temp_is_exclusive_and_does_not_follow_symlinks
+    assert (Dan::CLI::SIDECAR_TEMP_FLAGS & File::EXCL) != 0
+    assert (Dan::CLI::SIDECAR_TEMP_FLAGS & File::NOFOLLOW) != 0
+
+    with_tmpdir do |dir|
+      target = File.join(dir, "record.json")
+      victim = File.join(dir, "victim.txt")
+      File.write(victim, "victim-content")
+      candidate = File.join(
+        dir, ".record.json.tmp." + Process.pid.to_s + ".deadbeef"
+      )
+      File.symlink(victim, candidate)
+
+      assert_raises(Errno::EEXIST) do
+        Dan::CLI.create_sidecar_temp(target, hex: -> { "deadbeef" })
+      end
+      assert_equal "victim-content", File.read(victim)
+      assert File.symlink?(candidate)
+
+      # a pre-existing regular file at the temp path is likewise untouched
+      File.delete(candidate)
+      File.write(candidate, "pre-existing")
+      assert_raises(Errno::EEXIST) do
+        Dan::CLI.create_sidecar_temp(target, hex: -> { "deadbeef" })
+      end
+      assert_equal "pre-existing", File.read(candidate)
+      File.delete(candidate)
+
+      # created temp is a fresh private regular file with a random name
+      first_path, first_io = Dan::CLI.create_sidecar_temp(target)
+      second_path, second_io = Dan::CLI.create_sidecar_temp(target)
+      begin
+        refute_equal first_path, second_path
+        assert File.file?(first_path)
+        refute File.symlink?(first_path)
+        assert_equal 0o600, File.stat(first_path).mode & 0o777
+        assert_includes File.basename(first_path), ".record.json.tmp."
+      ensure
+        first_io.close
+        second_io.close
+        File.delete(first_path)
+        File.delete(second_path)
+      end
+    end
+  end
+
+  # FIND-010 regression: the sidecar temp IO is binary (no transcoding)
+  # and writes bytes unchanged even when the process default external
+  # encoding is not UTF-8 (no EncodingError / internal 70).
+  def test_sidecar_writes_non_ascii_record_under_non_utf8_default_external
+    with_tmpdir do |dir|
+      sidecar = File.join(dir, "record.json")
+      text = "{\"title\":\"\u00e9\u65e5\"}\n"
+      opts = Struct.new(:sidecar).new(sidecar)
+      temp_path, temp_io = Dan::CLI.create_sidecar_temp(sidecar)
+      begin
+        assert_nil temp_io.external_encoding
+      ensure
+        temp_io.close
+        File.delete(temp_path)
+      end
+      previous = Encoding.default_external
+      begin
+        Encoding.default_external = Encoding::US_ASCII
+        Dan::CLI.write_sidecar!(opts, text)
+      ensure
+        Encoding.default_external = previous
+      end
+      assert_equal text.bytes, File.binread(sidecar).bytes
+      assert_equal ["record.json"], Dir.children(dir).sort
+    end
+  end
+
+  # INV-019: sidecar conflict detection uses canonical file identity, so
+  # symlinked files, symlinked directories and hard links to an input are
+  # rejected before any write and the input file is untouched.
+  def test_sidecar_conflict_uses_canonical_file_identity
+    with_tmpdir do |dir|
+      snapshot = File.join(dir, "snap.json")
+      config = File.join(dir, "conf.json")
+      FileUtils.cp(cli_fixture("snapshot-single.json"), snapshot)
+      FileUtils.cp(fixture(CONFIG_FIXTURES, "valid-minimal.json"), config)
+      original_snapshot = File.binread(snapshot)
+      original_config = File.binread(config)
+
+      # sidecar through a symlinked directory pointing at the snapshot
+      linkdir = File.join(dir, "linkdir")
+      File.symlink(dir, linkdir)
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", config,
+        "--sidecar", File.join(linkdir, "snap.json")
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "sidecar_conflict", 64)
+
+      # sidecar as a symlink to the snapshot
+      alias_path = File.join(dir, "alias.json")
+      File.symlink(snapshot, alias_path)
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", config,
+        "--sidecar", alias_path
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "sidecar_conflict", 64)
+
+      # snapshot given through a symlink, sidecar as the real file
+      snap_link = File.join(dir, "snap-link.json")
+      File.symlink(snapshot, snap_link)
+      out, err, status = run_cli(
+        "select", "--snapshot", snap_link, "--config", config,
+        "--sidecar", snapshot
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "sidecar_conflict", 64)
+
+      # hard link to the config file
+      hard = File.join(dir, "hard-conf.json")
+      File.link(config, hard)
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", config,
+        "--sidecar", hard
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "sidecar_conflict", 64)
+
+      # sidecar equal to --repo-map, directly and through a symlinked dir
+      map = File.join(dir, "map.json")
+      FileUtils.cp(cli_fixture("repo-map.json"), map)
+      original_map = File.binread(map)
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", config,
+        "--repo-map", map, "--sidecar", map
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "sidecar_conflict", 64)
+
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", config,
+        "--repo-map", map, "--sidecar", File.join(linkdir, "map.json")
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "sidecar_conflict", 64)
+
+      assert_equal original_snapshot, File.binread(snapshot)
+      assert_equal original_config, File.binread(config)
+      assert_equal original_map, File.binread(map)
+    end
+  end
+
+  # INV-020: invalid UTF-8 argv is a usage diagnostic (64), never an
+  # internal error or an unserializable diagnostic.
+  def test_invalid_utf8_argv_is_a_usage_diagnostic
+    bad = "bad\xFF".dup.force_encoding(Encoding::UTF_8)
+    refute bad.valid_encoding?
+
+    out, err, status = run_cli(bad)
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_equal "invalid_encoding", parse_json(err)["error"]["code"]
+
+    out, err, status = run_cli(
+      "select", "--snapshot", cli_fixture("snapshot-single.json"),
+      "--config", fixture(CONFIG_FIXTURES, "valid-minimal.json"),
+      "--repo", bad
+    )
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "invalid_encoding", 64)
+    assert stderr_utf8?(err)
+
+    out, err, status = run_cli(
+      "explain", "--issue", bad,
+      "--snapshot", cli_fixture("snapshot-single.json"),
+      "--config", fixture(CONFIG_FIXTURES, "valid-minimal.json")
+    )
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "invalid_encoding", 64)
+    assert stderr_utf8?(err)
+
+    out, err, status = run_cli(
+      "select", "--snapshot", bad,
+      "--config", fixture(CONFIG_FIXTURES, "valid-minimal.json")
+    )
+    assert_equal 64, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "invalid_encoding", 64)
+    assert stderr_utf8?(err)
+
+    # human commands also reject invalid UTF-8 argv (every argv string)
+    ["version", "help"].each do |cmd|
+      out, err, status = run_cli(cmd, bad)
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "invalid_encoding", 64)
+      assert stderr_utf8?(err)
+    end
+  end
+
+  def stderr_utf8?(text)
+    text.dup.force_encoding(Encoding::UTF_8).valid_encoding?
+  end
+
+  # FIND-014 regression: machine streams carry UTF-8 JSON bytes even when
+  # the process default_external is US-ASCII (-EUS-ASCII), both for
+  # non-ASCII records on stdout and non-ASCII paths in diagnostics.
+  def test_cli_emits_utf8_json_under_non_utf8_default_external
+    with_tmpdir do |dir|
+      doc = parse_json(File.read(cli_fixture("snapshot-single.json")))
+      doc["issues"][0]["title"] = "\u00c9v\u00e9nement \u65e5\u672c\u8a9e"
+      doc["issues"][0]["body"] = "## Objective\n\n\u65e5\u672c\u8a9e body"
+      doc["issues"][0]["milestone"] = "\u65e5\u672c\u8a9e"
+      snapshot = File.join(dir, "utf8-snapshot.json")
+      File.write(snapshot, JSON.generate(doc))
+      config = fixture(CONFIG_FIXTURES, "valid-minimal.json")
+
+      stdout, stderr, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", config,
+        env: { "RUBYOPT" => "-EUS-ASCII" }
+      )
+      assert_equal 0, status.exitstatus, stderr
+      assert_equal "", stderr
+      assert stderr_utf8?(stdout)
+      out_doc = parse_json(stdout)
+      assert_equal ["I_single"], out_doc["candidates"].map { |c| c["issue"] }
+      assert_equal "\u00c9v\u00e9nement \u65e5\u672c\u8a9e",
+                   out_doc["snapshot"]["payload"]["issues"][0]["title"]
+
+      missing_config = File.join(dir, "caf\u00e9.json")
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", missing_config,
+        env: { "RUBYOPT" => "-EUS-ASCII" }
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", out
+      assert stderr_utf8?(err)
+      diag = assert_diagnostic(err, "cannot_read_file", 64)
+      assert_includes diag["error"]["message"], "caf\u00e9.json"
+
+      # non-ASCII JSON and YAML configs validate and select under -EUS-ASCII
+      json_config = File.join(dir, "utf8-config.json")
+      File.write(json_config, JSON.generate(
+        "schema" => "dan.config/v1",
+        "repository_policy" => { "readiness" => { "rules" => [], "allow_empty" => true } },
+        "selection_profiles" => {
+          "p" => { "filter" => { "milestone" => "\u65e5\u672c\u8a9e" }, "priority" => nil }
+        }
+      ))
+      yaml_config = File.join(dir, "utf8-config.yaml")
+      File.write(yaml_config, <<~YAML)
+        schema: dan.config/v1
+        repository_policy:
+          readiness:
+            rules: []
+            allow_empty: true
+        selection_profiles:
+          p:
+            filter:
+              milestone: "\u65e5\u672c\u8a9e"
+            priority: null
+      YAML
+      [json_config, yaml_config].each do |path|
+        out, err, status = run_cli(
+          "validate-config", path, env: { "RUBYOPT" => "-EUS-ASCII" }
+        )
+        assert_equal 0, status.exitstatus, err
+        assert_equal "", err
+        assert stderr_utf8?(out)
+        assert_equal true, parse_json(out)["valid"]
+      end
+      out, err, status = run_cli(
+        "select", "--snapshot", snapshot, "--config", json_config, "--profile", "p",
+        env: { "RUBYOPT" => "-EUS-ASCII" }
+      )
+      assert_equal 0, status.exitstatus, err
+      assert_equal "", err
+      assert stderr_utf8?(out)
+      assert_equal ["I_single"], parse_json(out)["candidates"].map { |c| c["issue"] }
+    end
+  end
+
+  # INV-021: OWNER/NAME designators resolve through the source adapter's
+  # explicit repository map; opaque-id snapshots fail closed without it.
+  def test_owner_name_resolution_uses_explicit_repo_map
+    config = fixture(CONFIG_FIXTURES, "valid-minimal.json")
+    opaque = cli_fixture("snapshot-opaque.json")
+    repo_map = cli_fixture("repo-map.json")
+
+    stdout, stderr, status = run_cli(
+      "select", "--snapshot", opaque, "--config", config,
+      "--repo", "acme/widgets", "--repo-map", repo_map
+    )
+    assert_equal 0, status.exitstatus, stderr
+    doc = parse_json(stdout)
+    assert_equal [{ "host" => "github.com", "repository" => "R_kgDO_abc" }], doc["scope"]
+    assert_equal ["I_opaque"], doc["candidates"].map { |c| c["issue"] }
+
+    stdout, stderr, status = run_cli(
+      "explain", "--issue", "acme/widgets#7", "--snapshot", opaque,
+      "--config", config, "--repo-map", repo_map
+    )
+    assert_equal 0, status.exitstatus, stderr
+    doc = parse_json(stdout)
+    assert_equal "I_opaque", doc["issue"]["issue"]
+    assert_equal 7, doc["issue"]["display_number"]
+    assert_equal true, doc["selected"]
+
+    # explain from a retained record with the same explicit map
+    with_tmpdir do |dir|
+      record_path = File.join(dir, "record.json")
+      _out, err, status = run_cli(
+        "select", "--snapshot", opaque, "--config", config,
+        "--repo", "acme/widgets", "--repo-map", repo_map,
+        "--sidecar", record_path
+      )
+      assert_equal 0, status.exitstatus, err
+      stdout, stderr, status = run_cli(
+        "explain", "--issue", "acme/widgets#7", "--record", record_path,
+        "--repo-map", repo_map
+      )
+      assert_equal 0, status.exitstatus, stderr
+      assert_equal "record", parse_json(stdout)["mode"]
+      assert_equal "I_opaque", parse_json(stdout)["issue"]["issue"]
+    end
+
+    # without a map, opaque ids fail closed instead of being guessed
+    out, err, status = run_cli(
+      "select", "--snapshot", opaque, "--config", config, "--repo", "acme/widgets"
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unresolvable_repo", 66)
+
+    out, err, status = run_cli(
+      "explain", "--issue", "acme/widgets#7", "--snapshot", opaque, "--config", config
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unresolvable_issue_address", 66)
+
+    # map entry outside the snapshot scope fails closed
+    out, err, status = run_cli(
+      "select", "--snapshot", opaque, "--config", config,
+      "--repo", "acme/widgets", "--repo-map", cli_fixture("repo-map-outside.json")
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unresolvable_repo", 66)
+
+    # designator absent from an explicit map fails closed (no fallback)
+    out, err, status = run_cli(
+      "select", "--snapshot", opaque, "--config", config,
+      "--repo", "other/repo", "--repo-map", repo_map
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "unresolvable_repo", 66)
+
+    # an explicit map suppresses direct designator matching even when a
+    # scope entry stores the designator string
+    with_tmpdir do |dir|
+      other_map = File.join(dir, "other-map.json")
+      File.write(other_map, JSON.generate(
+        "other/repo" => { "host": "github.com", "repository": "acme/widgets" }
+      ))
+      out, err, status = run_cli(
+        "select", "--snapshot", cli_fixture("snapshot-multihost.json"),
+        "--config", config, "--repo", "acme/widgets", "--repo-map", other_map
+      )
+      assert_equal 66, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "unresolvable_repo", 66)
+    end
+
+    # two designators resolving to the same identity is a scope mismatch
+    with_tmpdir do |dir|
+      dup_map = File.join(dir, "dup-map.json")
+      File.write(dup_map, JSON.generate(
+        "acme/widgets" => { "host" => "github.com", "repository" => "R_kgDO_abc" },
+        "acme/alias" => { "host" => "github.com", "repository" => "R_kgDO_abc" }
+      ))
+      out, err, status = run_cli(
+        "select", "--snapshot", opaque, "--config", config,
+        "--repo", "acme/widgets", "--repo", "acme/alias",
+        "--repo-map", dup_map
+      )
+      assert_equal 66, status.exitstatus
+      assert_equal "", out
+      diag = assert_diagnostic(err, "scope_mismatch", 66)
+      assert_equal "duplicate_resolved_repository", diag["error"]["detail"]["reason"]
+    end
+
+    # malformed maps fail closed
+    ["repo-map-invalid.json", "repo-map-bad-key.json"].each do |name|
+      out, err, status = run_cli(
+        "select", "--snapshot", opaque, "--config", config,
+        "--repo", "acme/widgets", "--repo-map", cli_fixture(name)
+      )
+      assert_equal 66, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "invalid_repo_map", 66)
+    end
+
+    out, err, status = run_cli(
+      "select", "--snapshot", opaque, "--config", config,
+      "--repo", "acme/widgets", "--repo-map", "/nonexistent/map.json"
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "source_unavailable", 66)
+
+    with_tmpdir do |dir|
+      array_map = File.join(dir, "array.json")
+      File.write(array_map, "[]")
+      out, err, status = run_cli(
+        "select", "--snapshot", opaque, "--config", config,
+        "--repo", "acme/widgets", "--repo-map", array_map
+      )
+      assert_equal 66, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "invalid_repo_map", 66)
+
+      big_map = File.join(dir, "big.json")
+      entries = (1..65).map { |i| "\"org/repo-#{i}\":{\"host\":\"github.com\",\"repository\":\"R_#{i}\"}" }
+      File.write(big_map, "{" + entries.join(",") + "}")
+      out, err, status = run_cli(
+        "select", "--snapshot", opaque, "--config", config,
+        "--repo", "acme/widgets", "--repo-map", big_map
+      )
+      assert_equal 66, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "invalid_repo_map", 66)
+
+      # byte bound: 64 schema-valid entries whose values exceed 64 KiB
+      long_map = File.join(dir, "long.json")
+      long_entries = (1..64).map do |i|
+        "\"org/repo-#{i}\":{\"host\":\"#{"h" * 510}\",\"repository\":\"#{"R" * 510}\"}"
+      end
+      File.write(long_map, "{" + long_entries.join(",") + "}")
+      assert File.size(long_map) > Dan::Adapters::SnapshotFile::MAX_REPO_MAP_BYTES
+      out, err, status = run_cli(
+        "select", "--snapshot", opaque, "--config", config,
+        "--repo", "acme/widgets", "--repo-map", long_map
+      )
+      assert_equal 66, status.exitstatus
+      assert_equal "", out
+      assert_diagnostic(err, "input_too_large", 66)
+    end
+
+    # ambiguous direct designator match across hosts fails closed
+    multi = cli_fixture("snapshot-multihost.json")
+    out, err, status = run_cli(
+      "select", "--snapshot", multi, "--config", config, "--repo", "acme/widgets"
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "ambiguous_repo", 66)
+
+    out, err, status = run_cli(
+      "explain", "--issue", "acme/widgets#7", "--snapshot", multi, "--config", config
+    )
+    assert_equal 66, status.exitstatus
+    assert_equal "", out
+    assert_diagnostic(err, "ambiguous_issue_address", 66)
+
+    # a map disambiguates the same repository name across hosts
+    with_tmpdir do |dir|
+      map = File.join(dir, "multi-map.json")
+      File.write(map, JSON.generate(
+        "acme/widgets" => { "host" => "github.com", "repository" => "acme/widgets" }
+      ))
+      stdout, stderr, status = run_cli(
+        "explain", "--issue", "acme/widgets#7", "--snapshot", multi,
+        "--config", config, "--repo-map", map
+      )
+      assert_equal 0, status.exitstatus, stderr
+      assert_equal "I_gh", parse_json(stdout)["issue"]["issue"]
+    end
   end
 end

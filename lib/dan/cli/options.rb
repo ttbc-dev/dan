@@ -24,24 +24,25 @@ module Dan
       OUTPUT_FORMAT_OPTION = "--form" "at"
 
       SELECT_OPTIONS = [
-        "--snapshot", "--config", "--profile", "--repo", "--max-candidates",
-        "--filter", "--priority", "--sidecar", "--snapshot-ref",
-        "--policy-revision", OUTPUT_FORMAT_OPTION
+        "--snapshot", "--config", "--profile", "--repo", "--repo-map",
+        "--max-candidates", "--filter", "--priority", "--sidecar",
+        "--snapshot-ref", "--policy-revision", OUTPUT_FORMAT_OPTION
       ].freeze
       EXPLAIN_OPTIONS = [
         "--issue", "--snapshot", "--config", "--record", "--profile", "--repo",
-        "--max-candidates", "--filter", "--priority", OUTPUT_FORMAT_OPTION
+        "--repo-map", "--max-candidates", "--filter", "--priority",
+        OUTPUT_FORMAT_OPTION
       ].freeze
       REPLAY_OPTIONS = ["--record", OUTPUT_FORMAT_OPTION].freeze
       VALIDATE_OPTIONS = ["--config", OUTPUT_FORMAT_OPTION].freeze
       REPEATABLE = ["--repo"].freeze
 
       Select = Data.define(
-        :snapshot, :config, :profile, :repos, :max_candidates, :filter,
-        :priority, :sidecar, :snapshot_ref, :policy_revision
+        :snapshot, :config, :profile, :repos, :repo_map, :max_candidates,
+        :filter, :priority, :sidecar, :snapshot_ref, :policy_revision
       )
       Explain = Data.define(
-        :issue, :snapshot, :config, :record, :profile, :repos,
+        :issue, :snapshot, :config, :record, :profile, :repos, :repo_map,
         :max_candidates, :filter, :priority
       )
       Replay = Data.define(:record)
@@ -70,6 +71,7 @@ module Dan
           config: values["--config"],
           profile: values["--profile"],
           repos: parse_repos(values),
+          repo_map: values["--repo-map"],
           max_candidates: parse_max_candidates(values),
           filter: values["--filter"],
           priority: values["--priority"],
@@ -103,6 +105,7 @@ module Dan
           record: values["--record"],
           profile: values["--profile"],
           repos: parse_repos(values),
+          repo_map: values["--repo-map"],
           max_candidates: parse_max_candidates(values),
           filter: values["--filter"],
           priority: values["--priority"]
@@ -136,20 +139,21 @@ module Dan
         positionals = []
         index = 0
         while index < args.length
-          arg = args[index]
-          raise UsageError.new(:invalid_argument, nil) unless arg.is_a?(String)
-
+          arg = normalize_arg(args[index])
           if arg.start_with?("--")
             name, inline = split_inline(arg)
             raise UsageError.new(:unknown_option, name) unless allowed.include?(name)
 
             if inline.nil?
               index += 1
-              if index >= args.length || args[index].start_with?("--")
+              if index >= args.length
                 raise UsageError.new(:missing_option_value, name)
               end
 
-              value = args[index]
+              value = normalize_arg(args[index])
+              if value.start_with?("--")
+                raise UsageError.new(:missing_option_value, name)
+              end
             else
               value = inline
             end
@@ -168,6 +172,20 @@ module Dan
           index += 1
         end
         [values, positionals]
+      end
+
+      # Every argv string is validated as UTF-8 before any option match,
+      # regex comparison or diagnostic text is built: an invalid byte
+      # sequence must be a usage diagnostic (64), never an ArgumentError
+      # classified as internal or an unserializable diagnostic.
+      def normalize_arg(value)
+        raise UsageError.new(:invalid_encoding, nil) unless value.is_a?(String)
+        raise UsageError.new(:invalid_encoding, nil) unless value.encoding.ascii_compatible?
+
+        utf8 = value.dup.force_encoding(Encoding::UTF_8)
+        raise UsageError.new(:invalid_encoding, nil) unless utf8.valid_encoding?
+
+        utf8
       end
 
       def split_inline(arg)

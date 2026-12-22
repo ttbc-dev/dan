@@ -32,9 +32,12 @@ dan help
 
 Options accept `--name value` and `--name=value`. Unknown, duplicate
 (non-repeatable), missing-value and unexpected positional arguments are usage
-errors. `--format json` is accepted by every machine command and is the only
-supported encoding; any other value is a usage error. Output is canonical
-UTF-8 JSON (`Schema::CanonicalJson`) followed by a single newline.
+errors. Every argv string must be valid UTF-8; an invalid byte sequence is a
+usage error (`invalid_encoding`, 64) reported as a strict UTF-8 JSON
+diagnostic — never an internal error or an unserializable diagnostic.
+`--format json` is accepted by every machine command and is the only supported
+encoding; any other value is a usage error. Output is canonical UTF-8 JSON
+(`Schema::CanonicalJson`) followed by a single newline.
 
 ### `dan select`
 
@@ -43,7 +46,8 @@ UTF-8 JSON (`Schema::CanonicalJson`) followed by a single newline.
 | `--snapshot PATH` | required; retained `dan.snapshot/v1` JSON observation |
 | `--config PATH` | required; `dan.config/v1` JSON/YAML document (`.json`, `.yaml`, `.yml`) |
 | `--profile NAME` | optional named profile from `selection_profiles` |
-| `--repo OWNER/NAME` | repeatable; when present the snapshot scope must equal the requested unique set (1–64) |
+| `--repo OWNER/NAME` | repeatable; designators resolve through the source adapter (see Repository resolution); when present the resolved scope must equal the snapshot scope (1–64 unique) |
+| `--repo-map PATH` | optional explicit repository map (JSON object `OWNER/NAME` → `{host, repository}`) binding designators to the snapshot's scoped opaque repository identities |
 | `--max-candidates N` | integer 1–32; default 32 |
 | `--filter JSON` | whole-field Filter override (inline JSON condition object) |
 | `--priority JSON` | whole-field Priority override (inline JSON priority object) |
@@ -63,29 +67,38 @@ scope without bypassing standing exclusions. Absence of an override inherits
 the profile or default.
 
 `--sidecar PATH` is written atomically: the exact stdout bytes are written to
-a unique temporary file in the same directory (`PATH.tmp.<pid>`) and renamed
-over `PATH`. The sidecar path may not equal `--snapshot` or `--config`
-(usage error `sidecar_conflict`). A sidecar write failure exits 74 with a
-diagnostic and **no** stdout record; any temporary file is removed.
+a randomly named private temporary file in the same directory
+(`.<basename>.tmp.<pid>.<random>`) created exclusively with no-follow
+protection (`O_CREAT|O_EXCL|O_NOFOLLOW`, mode 0600) and renamed over `PATH`.
+A pre-existing file or symlink at any temp path is never truncated or
+followed. The sidecar path is compared to `--snapshot`, `--config` and
+`--repo-map` by canonical file identity (realpath of the file or its parent
+directory plus dev/ino identity), so a sidecar that reaches an input through
+a symlinked file, symlinked directory or hard link is rejected as a usage
+error (`sidecar_conflict`) before any write. A sidecar write failure exits 74 with
+a diagnostic and **no** stdout record; the temporary file this process
+created is removed.
 
 ### `dan explain`
 
 `--issue OWNER/NAME#N` is required. Two input modes exist:
 
 - Snapshot mode: `--snapshot PATH --config PATH` plus the same
-  `--profile`, `--repo`, `--max-candidates`, `--filter`, `--priority` options
-  as `select`. The Core runs the selection and the addressed issue's
-  evaluation is emitted.
+  `--profile`, `--repo`, `--repo-map`, `--max-candidates`, `--filter`,
+  `--priority` options as `select`. The Core runs the selection and the
+  addressed issue's evaluation is emitted.
 - Record mode: `--record PATH` reads a retained `dan.selection-record/v1`
   record (must carry its inline snapshot payload) and explains the issue from
   the retained evidence without recomputation or external-rule rerun.
-  Mixing `--record` with snapshot/config/selection options is a usage error.
+  `--repo-map` is allowed in record mode for address resolution. Mixing
+  `--record` with snapshot/config/selection options is a usage error.
 
-Address resolution uses the snapshot's stored scoped identities and captured
-`display_number` (never title or number-as-identity): a malformed address is a
-usage error (64), zero matches is `unresolvable_issue_address` (66), and more
-than one match (duplicate display numbers or the same repository name across
-hosts) is `ambiguous_issue_address` (66).
+Address resolution resolves `OWNER/NAME` through the source adapter (see
+Repository resolution) and then matches the resolved scoped identity plus the
+captured `display_number` (never title or number-as-identity): a malformed
+address is a usage error (64), an unresolvable designator or zero matches is
+`unresolvable_issue_address` (66), and more than one match (duplicate display
+numbers or an ambiguous designator) is `ambiguous_issue_address` (66).
 
 Stdout document (`dan.cli-explain/v1`):
 
@@ -106,6 +119,40 @@ Stdout document (`dan.cli-explain/v1`):
   "evaluation": { "...": "same wire shape as record evaluations[]" }
 }
 ```
+
+### Repository resolution (`--repo`, `--repo-map`, `OWNER/NAME#N`)
+
+The frozen GitHub observation contract stores **opaque repository ids** in
+`dan.snapshot/v1` scope and issue identities (`docs/github-observation-v1.md`),
+never `OWNER/NAME`. The CLI therefore resolves `OWNER/NAME` designators
+through the source adapter:
+
+- With `--repo-map PATH`, the map is the authoritative resolution table. It
+  is a bounded (64 KiB, 64 entries) strict-JSON object binding each
+  `OWNER/NAME` designator to a scoped repository identity:
+
+  ```json
+  {
+    "acme/widgets": { "host": "github.com", "repository": "R_kgDO_abc" }
+  }
+  ```
+
+  Every value must satisfy `dan.snapshot/v1#/$defs/repository` and the mapped
+  identity must belong to the snapshot scope; a designator absent from the
+  map or mapped outside the scope fails closed (`unresolvable_repo`, 66).
+  Malformed maps fail closed (`invalid_repo_map`, 66); unreadable maps fail
+  with `source_unavailable` (66).
+- Without `--repo-map`, a designator resolves only when a snapshot scope entry
+  stores exactly that designator string (synthetic/local snapshots). A
+  snapshot carrying opaque ids fails closed (`unresolvable_repo` /
+  `unresolvable_issue_address`, 66) — ids are never guessed.
+- A designator matching more than one scope entry (same repository name across
+  hosts without a map) fails closed (`ambiguous_repo` /
+  `ambiguous_issue_address`, 66).
+- For `select`, every `--repo` designator resolves and the resolved
+  `(host, repository)` set must equal the snapshot scope exactly; two
+  designators resolving to the same identity or a set mismatch is
+  `scope_mismatch` (66).
 
 ### `dan replay`
 
@@ -171,9 +218,9 @@ JSON document:
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | ok | success, including a valid-empty selection (zero candidates) |
-| 64 | usage | malformed argv/options, missing/unknown options, unexpected positional, unreadable config file, unsupported config extension, malformed `OWNER/NAME#N`, duplicate/over-limit/malformed `--repo`, invalid `--max-candidates`, unsupported `--format`, sidecar/input path conflict |
+| 64 | usage | malformed argv/options, invalid UTF-8 argv (`invalid_encoding`), missing/unknown options, unexpected positional, unreadable config file, unsupported config extension, malformed `OWNER/NAME#N`, duplicate/over-limit/malformed `--repo`, invalid `--max-candidates`, unsupported `--format`, sidecar/input path conflict (`sidecar_conflict`, canonical file identity) |
 | 65 | config | invalid `dan.config/v1` document, unknown profile, invalid `--filter`/`--priority` override, invalid effective policy/selection input, invalid custom-rule registration |
-| 66 | source | snapshot source unavailable/unreadable, snapshot over the byte bound, invalid `dan.snapshot/v1` document, incomplete observation coverage (`incomplete_observation`), `missing_sort_fact`, scope mismatch, ambiguous/unresolvable issue address |
+| 66 | source | snapshot source unavailable/unreadable, snapshot over the byte bound, invalid `dan.snapshot/v1` document, incomplete observation coverage (`incomplete_observation`), `missing_sort_fact`, unresolvable/ambiguous repository designator (`unresolvable_repo`, `ambiguous_repo`), invalid/unreadable/over-bound repository map (`invalid_repo_map`, `source_unavailable`, `input_too_large`), scope mismatch, ambiguous/unresolvable issue address |
 | 67 | record | unreadable/over-bound/malformed retained record, invalid `dan.selection-record/v1` document, missing retained snapshot payload for explain-from-record, replay input that cannot be decoded |
 | 69 | rule unknown | top-level selection failure from an UNKNOWN mandatory priority predicate (`mandatory_predicate_unknown`); UNKNOWN readiness/scope/dependency/availability outcomes are recorded unselected in a success record, never promoted |
 | 70 | internal | unexpected internal failure (no backtrace on stdout) |
@@ -191,8 +238,11 @@ document of the supported version.
 - config reads: `Policy::DataSource::MAX_SOURCE_BYTES` (262,144 bytes)
 - snapshot reads: `Dan::Adapters::SnapshotFile::MAX_SNAPSHOT_BYTES` (16 MiB)
 - record reads: `Dan::CLI::MAX_RECORD_BYTES` (64 MiB)
+- repository map reads: `Dan::Adapters::SnapshotFile::MAX_REPO_MAP_BYTES`
+  (64 KiB, 64 entries)
 - strict JSON parser: duplicate object keys rejected; depth and node bounds
-  enforced (snapshot 2,000,000 nodes, record 4,000,000 nodes)
+  enforced (snapshot 2,000,000 nodes, record 4,000,000 nodes, repository map
+  4,096 nodes)
 
 Over-bound reads fail closed with a classified diagnostic; nothing is
 truncated.

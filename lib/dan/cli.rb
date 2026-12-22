@@ -64,6 +64,16 @@ module Dan
     end
 
     def self.run(argv, stdout: $stdout, stderr: $stderr)
+      configure_output_stream(stdout)
+      configure_output_stream(stderr)
+      argv.each do |arg|
+        next unless arg.is_a?(String)
+        next if valid_utf8?(arg)
+
+        emit_error(stderr, "dan", EXIT_USAGE, "invalid_encoding",
+                   "dan: argument is not valid UTF-8")
+        return EXIT_USAGE
+      end
       command = argv.first
 
       case command
@@ -134,7 +144,8 @@ module Dan
       guard_sidecar_path!(opts.sidecar, opts) unless opts.sidecar.nil?
       config_data, config_decoded = load_config_file(opts.config)
       snapshot = load_snapshot_file(opts.snapshot)
-      check_snapshot_scope!(snapshot, opts.repos)
+      repo_map = load_repo_map(opts.repo_map)
+      check_snapshot_scope!(snapshot, opts.repos, repo_map)
       record = run_selection(
         snapshot: snapshot, config_data: config_data, config_decoded: config_decoded,
         profile: opts.profile, max_candidates: opts.max_candidates,
@@ -149,11 +160,12 @@ module Dan
 
     def self.explain_command(args, stdout)
       opts = Options.parse_explain(args)
+      repo_map = load_repo_map(opts.repo_map)
       if opts.record.nil?
         config_data, config_decoded = load_config_file(opts.config)
         snapshot = load_snapshot_file(opts.snapshot)
-        check_snapshot_scope!(snapshot, opts.repos)
-        ref = resolve_issue!(snapshot, opts.issue)
+        check_snapshot_scope!(snapshot, opts.repos, repo_map)
+        ref = resolve_issue!(snapshot, opts.issue, repo_map)
         record = run_selection(
           snapshot: snapshot, config_data: config_data, config_decoded: config_decoded,
           profile: opts.profile, max_candidates: opts.max_candidates,
@@ -167,7 +179,7 @@ module Dan
           fail!(EXIT_RECORD, "retained_snapshot_missing",
                 "explain from a record requires the retained snapshot payload")
         end
-        ref = resolve_issue!(snapshot, opts.issue)
+        ref = resolve_issue!(snapshot, opts.issue, repo_map)
         doc = explain_document(record, ref, "record")
       end
       stdout.puts Schema::CanonicalJson.emit(doc)
@@ -387,17 +399,48 @@ module Dan
 
     # ---- scope and address resolution -------------------------------------
 
-    def self.check_snapshot_scope!(snapshot, repos)
-      result = Adapters::SnapshotFile.check_scope(snapshot, repos)
+    def self.check_snapshot_scope!(snapshot, repos, repo_map)
+      result = Adapters::SnapshotFile.check_scope(snapshot, repos, repo_map: repo_map)
       return if result.ok?
 
-      fail!(EXIT_SOURCE, "scope_mismatch",
-            "snapshot scope does not match the authorized repositories",
-            detail: result.detail)
+      case result.failure_code
+      when "unresolvable_repo"
+        fail!(EXIT_SOURCE, "unresolvable_repo",
+              "authorized repository designator does not resolve in the snapshot",
+              detail: result.detail)
+      when "ambiguous_repo"
+        fail!(EXIT_SOURCE, "ambiguous_repo",
+              "authorized repository designator is ambiguous in the snapshot",
+              detail: result.detail)
+      else
+        fail!(EXIT_SOURCE, "scope_mismatch",
+              "snapshot scope does not match the authorized repositories",
+              detail: result.detail)
+      end
     end
 
-    def self.resolve_issue!(snapshot, address)
-      result = Adapters::SnapshotFile.resolve_issue(snapshot, address)
+    def self.load_repo_map(path)
+      return nil if path.nil?
+
+      result = Adapters::SnapshotFile.read_repo_map(path)
+      unless result.ok?
+        case result.failure_code
+        when "source_unavailable"
+          fail!(EXIT_SOURCE, "source_unavailable",
+                "cannot read repository map: " + result.detail.to_s, detail: result.detail)
+        when "input_too_large"
+          fail!(EXIT_SOURCE, "input_too_large",
+                "repository map exceeds the input byte bound", detail: result.detail)
+        else
+          fail!(EXIT_SOURCE, "invalid_repo_map",
+                "repository map is not valid", violations: result.detail)
+        end
+      end
+      result.value
+    end
+
+    def self.resolve_issue!(snapshot, address, repo_map)
+      result = Adapters::SnapshotFile.resolve_issue(snapshot, address, repo_map: repo_map)
       return result.value if result.ok?
 
       case result.failure_code
@@ -443,46 +486,128 @@ module Dan
       }
     end
 
+    SIDECAR_TEMP_ATTEMPTS = 16
+    SIDECAR_TEMP_FLAGS = File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW | File::BINARY
+
     def self.write_sidecar!(opts, text)
       path = opts.sidecar
-      tmp = path + ".tmp." + Process.pid.to_s
+      tmp = nil
+      io = nil
       begin
-        File.open(tmp, "wb") { |io| io.write(text) }
+        tmp, io = create_sidecar_temp(path)
+        io.write(text)
+        io.close
+        io = nil
         File.rename(tmp, path)
-      rescue SystemCallError, IOError => e
+        tmp = nil
+      rescue SystemCallError, IOError, EncodingError => e
         begin
-          File.delete(tmp) if File.exist?(tmp)
-        rescue SystemCallError
+          io.close if io && !io.closed?
+        rescue IOError, SystemCallError
           nil
+        end
+        if tmp
+          begin
+            File.delete(tmp)
+          rescue SystemCallError
+            nil
+          end
         end
         fail!(EXIT_IO, "sidecar_write_failed",
               "cannot write sidecar " + path + ": " + e.class.name, detail: path)
       end
     end
 
+    # Exclusive creation of a random temp name in the sidecar directory:
+    # a pre-existing file or attacker-planted symlink at the predictable
+    # legacy path (or any guessed name) is never truncated or followed.
+    def self.create_sidecar_temp(path, hex: nil)
+      require "securerandom"
+      dir = File.dirname(path)
+      base = File.basename(path)
+      token = hex || -> { SecureRandom.hex(8) }
+      attempts = 0
+      loop do
+        candidate = File.join(
+          dir, "." + base + ".tmp." + Process.pid.to_s + "." + token.call
+        )
+        begin
+          io = File.open(candidate, SIDECAR_TEMP_FLAGS, 0o600)
+          return [candidate, io]
+        rescue Errno::EEXIST
+          attempts += 1
+          raise if attempts >= SIDECAR_TEMP_ATTEMPTS
+        end
+      end
+    end
+
+    # Conflict detection compares canonical file identity, not lexical
+    # paths: a sidecar that resolves to the snapshot or config file
+    # through a symlinked file, symlinked directory or hard link is a
+    # usage error before any write.
     def self.guard_sidecar_path!(path, opts)
-      targets = [opts.snapshot, opts.config].compact
-      expanded = File.expand_path(path)
+      targets = [opts.snapshot, opts.config, opts.repo_map].compact
+      sidecar_canonical = canonical_path(path)
       targets.each do |target|
-        next unless File.expand_path(target) == expanded
+        conflict = canonical_path(target) == sidecar_canonical
+        conflict = same_file?(path, target) unless conflict
+        next unless conflict
 
         fail!(EXIT_USAGE, "sidecar_conflict",
               "sidecar path conflicts with an input path", detail: path)
       end
     end
 
+    def self.canonical_path(path)
+      expanded = File.expand_path(path)
+      begin
+        File.realpath(expanded)
+      rescue SystemCallError
+        begin
+          File.join(File.realpath(File.dirname(expanded)), File.basename(expanded))
+        rescue SystemCallError
+          expanded
+        end
+      end
+    end
+
+    def self.same_file?(a, b)
+      File.identical?(a, b)
+    rescue SystemCallError
+      false
+    end
+
     def self.emit_error(stderr, command, exit_code, code, message, detail: nil, violations: nil)
-      error = { "code" => code, "message" => message }
+      error = { "code" => json_safe(code), "message" => json_safe(message) }
       error["detail"] = json_safe(detail) unless detail.nil?
       unless violations.nil?
         error["violations"] = violations.map { |v| violation_h(v) }
       end
       stderr.puts Schema::CanonicalJson.emit(
         "schema" => DIAGNOSTIC_SCHEMA,
-        "command" => command,
+        "command" => json_safe(command),
         "exit_code" => exit_code,
         "error" => error
       )
+    end
+
+    def self.valid_utf8?(value)
+      return false unless value.is_a?(String) && value.encoding.ascii_compatible?
+
+      value.dup.force_encoding(Encoding::UTF_8).valid_encoding?
+    end
+
+    # Machine streams carry canonical UTF-8 JSON bytes regardless of the
+    # process default_external (for example -EUS-ASCII): otherwise a
+    # non-ASCII record or diagnostic would raise EncodingError on write.
+    def self.configure_output_stream(io)
+      if io.respond_to?(:set_encoding)
+        io.set_encoding(Encoding::UTF_8)
+      elsif io.respond_to?(:binmode)
+        io.binmode
+      end
+    rescue IOError, SystemCallError
+      nil
     end
 
     def self.violation_h(v)
@@ -499,7 +624,10 @@ module Dan
 
     def self.json_safe(value)
       case value
-      when String, Integer, true, false, nil
+      when String
+        utf8 = value.dup.force_encoding(Encoding::UTF_8)
+        utf8.valid_encoding? ? utf8 : utf8.scrub("\uFFFD")
+      when Integer, true, false, nil
         value
       when Float
         value.finite? ? value : nil
@@ -509,7 +637,11 @@ module Dan
         value.map { |item| json_safe(item) }
       when Hash
         out = {}
-        value.each { |key, item| out[key.to_s] = json_safe(item) }
+        value.each do |key, item|
+          safe_key = json_safe(key)
+          safe_key = safe_key.is_a?(String) ? safe_key : safe_key.class.name
+          out[safe_key] = json_safe(item)
+        end
         out
       else
         value.class.name
@@ -562,6 +694,8 @@ module Dan
           "duplicate option " + detail.to_s
         when :missing_required_option
           "missing required option " + detail.to_s
+        when :invalid_encoding
+          "argument is not valid UTF-8"
         else
           "usage error"
         end
