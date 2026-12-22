@@ -318,6 +318,18 @@ class TestGitHubSource < Minitest::Test
       assert_raises(ArgumentError) { Source.new(**base.merge(dependency_policy: policy)) }
     end
 
+    # INV-002 (shadow bc3f8af7): a DependencyPolicy instance with a
+    # malformed strategies member would pass the bare class check and
+    # raise NoMethodError inside observe — after network IO — so it must
+    # fail at construction like every other caller-contract violation.
+    [
+      Dan::Policy::DependencyPolicy.new(strategies: nil, completed_state_reasons: ["completed"]),
+      Dan::Policy::DependencyPolicy.new(strategies: [Object.new], completed_state_reasons: ["completed"]),
+      Dan::Policy::DependencyPolicy.new(strategies: ["github_native"], completed_state_reasons: ["completed"])
+    ].each do |policy|
+      assert_raises(ArgumentError) { Source.new(**base.merge(dependency_policy: policy)) }
+    end
+
     [0, -1, 100_001, "10"].each do |count|
       assert_raises(ArgumentError) { Source.new(**base.merge(max_requests: count)) }
     end
@@ -460,7 +472,17 @@ class TestGitHubSource < Minitest::Test
       # 7230) is malformed even where the part grammar's \s* would absorb
       # it — a stray VT between the URL and the parameter, for example.
       "<https://api.github.com/x>\x0b; rel=\"next\"" => "malformed_link",
-      "<https://api.github.com/x>\x0b; rel=\"next\",<https://api.github.com/y>; rel=\"last\"" => "malformed_link"
+      "<https://api.github.com/x>\x0b; rel=\"next\",<https://api.github.com/y>; rel=\"last\"" => "malformed_link",
+      # RFC 8288 defines rel as one or more relation types: an empty or
+      # whitespace-only value is malformed, not "a different rel".
+      "<https://api.github.com/x>; rel=\"\"" => "malformed_link",
+      "<https://api.github.com/x>; rel=\"   \"" => "malformed_link",
+      # A non-ASCII byte or a token outside the relation-type grammar
+      # (reg-name or absolute URI) is malformed too — otherwise
+      # "next\xC2\xA0" would end pagination without following the real
+      # next page.
+      "<https://api.github.com/x>; rel=\"next\xC2\xA0\"" => "malformed_link",
+      "<https://api.github.com/x>; rel=\"!!!\"" => "malformed_link"
     }
     link_cases.each do |header, detail|
       route_list = replace_route(
@@ -851,6 +873,102 @@ class TestGitHubSource < Minitest::Test
     assert result.ok?, "#{result.failure_code} #{result.detail}"
     assert_equal 1, @transport.count("GET", "#{REPO_DAN_URL}/issues/16")
     assert_equal 0, @transport.count("GET", "#{acme_url}/issues/16")
+  end
+
+  # INV-003 (shadow bc3f8af7): a secondary read must bind to the exact
+  # node_id the blocking observation carried — the same repository+number
+  # under a different opaque id is a different issue entirely.
+  def test_secondary_fetch_rejects_node_id_mismatch
+    dan_issue = synthetic_issue(node_id: "I_13", number: 13)
+    blocking_item = { "node_id" => "I_blocker", "number" => 17, "repository_url" => REPO_DAN_URL }
+    fetched17 = synthetic_issue(node_id: "I_different", number: 17)
+
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [dan_issue]),
+      *deps_routes("ttbc-dev/dan", 13, blocking: [blocking_item]),
+      *assoc_routes(issue_id: "I_13", number: 13, updated_at: dan_issue["updated_at"]),
+      { "method" => "GET", "url" => "#{REPO_DAN_URL}/issues/17",
+        "responses" => [ok_response(fetched17)] }
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "issue_identity_mismatch", result.detail
+  end
+
+  # INV-003 (shadow bc3f8af7): when the designator+number is already
+  # observed under a different node_id than the blocking list reported,
+  # that is upstream identity confusion — not a resolvable target.
+  def test_secondary_observed_node_id_mismatch_fails_closed
+    issue13 = synthetic_issue(node_id: "I_13", number: 13)
+    issue16 = synthetic_issue(node_id: "I_16", number: 16)
+    blocking_item = { "node_id" => "I_other", "number" => 16, "repository_url" => REPO_DAN_URL }
+
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [issue13, issue16]),
+      *deps_routes("ttbc-dev/dan", 13, blocking: [blocking_item]),
+      *deps_routes("ttbc-dev/dan", 16),
+      *assoc_routes(issue_id: "I_13", number: 13, updated_at: issue13["updated_at"]),
+      *assoc_routes(issue_id: "I_16", number: 16, updated_at: issue16["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "issue_identity_mismatch", result.detail
+    assert_equal 0, @transport.count("GET", "#{REPO_DAN_URL}/issues/16")
+  end
+
+  # INV-003 (shadow bc3f8af7): two native observations reporting
+  # different node_ids for the same designator+number are upstream
+  # identity confusion — rejected at record time.
+  def test_conflicting_native_observations_fail_closed
+    issue13 = synthetic_issue(node_id: "I_13", number: 13)
+    first = { "node_id" => "I_a", "number" => 17, "repository_url" => REPO_DAN_URL }
+    second = { "node_id" => "I_b", "number" => 17, "repository_url" => REPO_DAN_URL }
+
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [issue13]),
+      *deps_routes("ttbc-dev/dan", 13, blocking: [first, second]),
+      *assoc_routes(issue_id: "I_13", number: 13, updated_at: issue13["updated_at"])
+    ]
+    result = build_source(route_list, dependency_policy: native_policy).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "issue_identity_mismatch", result.detail
+    assert_equal 0, @transport.count("GET", "#{REPO_DAN_URL}/issues/17")
+  end
+
+  # INV-003 (pi R10): a textual edge token must not clobber the node_id
+  # expectation a blocking observation recorded — the fetched issue is
+  # still bound to that exact identity.
+  def test_edge_token_does_not_clobber_blocking_expectation
+    combined_policy = Dan::Policy::DependencyPolicy.new(
+      strategies: [
+        Dan::Policy::DependencyStrategy.new(type: :github_native, section: nil, absent: nil),
+        Dan::Policy::DependencyStrategy.new(type: :markdown_section, section: "Dependencies", absent: :unknown)
+      ],
+      completed_state_reasons: ["completed"]
+    )
+    issue13 = synthetic_issue(node_id: "I_13", number: 13,
+                              body: "## Dependencies\n\n- [ ] #17\n")
+    blocking_item = { "node_id" => "I_blocker", "number" => 17, "repository_url" => REPO_DAN_URL }
+    fetched17 = synthetic_issue(node_id: "I_wrong", number: 17)
+
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [issue13]),
+      *deps_routes("ttbc-dev/dan", 13, blocking: [blocking_item]),
+      *assoc_routes(issue_id: "I_13", number: 13, updated_at: issue13["updated_at"]),
+      { "method" => "GET", "url" => "#{REPO_DAN_URL}/issues/17",
+        "responses" => [ok_response(fetched17)] }
+    ]
+    result = build_source(route_list, dependency_policy: combined_policy).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "issue_identity_mismatch", result.detail
   end
 
   # INV-011 / INV-016: recorded native blocked_by secondary read fetches
@@ -1453,6 +1571,20 @@ class TestGitHubSource < Minitest::Test
       "/repos/ttbc-dev/dan/issues?state=all",
       [ok_response([fixture("rest-issue")], headers: {
         "link" => "<#{page2}>\t; rel=\"next\""
+      })]
+    )
+    result = build_source(route_list).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [12, 13], result.value.issues.map(&:display_number).sort
+
+    # An absolute-URI relation type is a valid (non-next) rel value:
+    # the grammar check rejects corruption, not legitimate extension
+    # relations.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => "<#{page2}>; rel=\"next\", <https://api.github.com/y>; rel=\"https://docs.example/rel\""
       })]
     )
     result = build_source(route_list).observe

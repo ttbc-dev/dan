@@ -204,10 +204,25 @@ module Dan
         end
 
         def validate_policy!(dependency_policy)
-          unless dependency_policy.instance_of?(Policy::DependencyPolicy)
-            raise ArgumentError, "dependency_policy must be a Policy::DependencyPolicy"
+          # The class check alone admits malformed instances (for
+          # example strategies: nil or entries without #type) that would
+          # raise NoMethodError inside observe — after network IO — in
+          # native_strategy?/Extract. Validate the shape the adapter
+          # consumes so a bad policy fails at construction, before IO.
+          well_formed = dependency_policy.instance_of?(Policy::DependencyPolicy) &&
+                        dependency_policy.strategies.is_a?(Array) &&
+                        dependency_policy.strategies.all? do |strategy|
+                          strategy.instance_of?(Policy::DependencyStrategy)
+                        end
+          unless well_formed
+            raise ArgumentError,
+                  "dependency_policy must be a Policy::DependencyPolicy " \
+                  "whose strategies are Policy::DependencyStrategy entries"
           end
-          dependency_policy
+          # Keep a frozen copy of strategies: the caller's array stays
+          # mutable, so post-construction mutation must not let a
+          # malformed policy reach observe either.
+          dependency_policy.with(strategies: dependency_policy.strategies.dup.freeze)
         end
 
         def validate_max_requests!(value)
@@ -271,6 +286,7 @@ module Dan
           @enriched = {}
           @native_refs = []
           @native_blocking_sources = []
+          @secondary_expected = {}
           @secondary_attempted = {}
         end
 
@@ -295,9 +311,10 @@ module Dan
             extraction = current.value
 
             targets = secondary_targets(extraction)
-            break if targets.empty?
+            return targets unless targets.ok?
+            break if targets.value.empty?
 
-            fetched = fetch_secondary(targets)
+            fetched = fetch_secondary(targets.value)
             return fetched unless fetched.ok?
           end
 
@@ -426,7 +443,7 @@ module Dan
           !node_id.nil? && node_id.start_with?(PR_NODE_PREFIX)
         end
 
-        def map_issue_payload(payload, entry, expected_number: nil)
+        def map_issue_payload(payload, entry, expected_number: nil, expected_node_id: nil)
           repo_url = Mapping.utf8_view(payload["repository_url"])
           expected_url = Source::API_BASE + "/repos/" + entry[:full_name]
           # Same identity rule as resolve_repositories: ASCII-only modulo
@@ -438,6 +455,14 @@ module Dan
           end
           unless expected_number.nil?
             unless payload["number"] == expected_number
+              return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
+            end
+          end
+          unless expected_node_id.nil?
+            # A secondary read must bind to the exact node_id the
+            # blocking observation carried: the same repository+number
+            # under a different opaque id is a different issue entirely.
+            unless Mapping.utf8_id(payload["node_id"]) == expected_node_id
               return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
             end
           end
@@ -783,12 +808,27 @@ module Dan
           )
           return blocked unless blocked.ok?
 
+          items = canonicalize_native_items(blocked.value)
           refs = Mapping.native_refs(
-            blocked_by: canonicalize_native_items(blocked.value), source: identity,
+            blocked_by: items, source: identity,
             scope_by_full_name: shadow_scope
           )
           return refs unless refs.ok?
           @native_refs.concat(refs.value)
+          # native_refs emits one ref per item in order; record the
+          # node_id each in-scope observation carried so a later
+          # secondary fetch binds to exactly that issue.
+          refs.value.each_with_index do |ref, index|
+            next unless @scope_by_full_name.key?(ref.repository)
+            unless items[index]["number"] == ref.number
+              return failure(Mapping::FAILURE_SOURCE, "malformed_dependency")
+            end
+
+            recorded = record_secondary_expected(
+              ref.repository, ref.number, items[index]["node_id"]
+            )
+            return recorded unless recorded.ok?
+          end
 
           blocking = paginated_array(
             base + "/dependencies/blocking?per_page=" + decimal(Source::PAGE_SIZE)
@@ -803,6 +843,44 @@ module Dan
           return reverse unless reverse.ok?
           @native_refs.concat(reverse.value["refs"])
           @native_blocking_sources.concat(reverse.value["sources"])
+          reverse.value["sources"].each do |blocking_source|
+            next unless @scope_by_full_name.key?(blocking_source["repository"])
+
+            recorded = record_secondary_expected(
+              blocking_source["repository"], blocking_source["number"], blocking_source["issue"]
+            )
+            return recorded unless recorded.ok?
+          end
+          success(nil)
+        end
+
+        # Remembers the opaque node_id a native dependency observation
+        # reported for an in-scope designator+number. A second
+        # observation reporting a different node_id — or an issue already
+        # observed under a different id — means upstream contradicted
+        # itself: identity confusion, not a resolvable target.
+        def record_secondary_expected(designator, number, node_id)
+          expected = Mapping.utf8_id(node_id)
+          # Both producers (native_refs/native_blocking_refs) validate
+          # node_id before emitting, so a missing id here is a malformed
+          # native observation — not a number-only binding to fall back
+          # to.
+          return failure(Mapping::FAILURE_SOURCE, "malformed_dependency") if expected.nil?
+
+          observed_key = @by_repo_number[[@scope_by_full_name[designator], number]]
+          unless observed_key.nil?
+            unless @observed[observed_key].facts["issue"] == expected
+              return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
+            end
+          end
+
+          key = [designator, number]
+          prior = @secondary_expected[key]
+          if prior.nil?
+            @secondary_expected[key] = expected
+          elsif prior != expected
+            return failure(Mapping::FAILURE_SOURCE, "issue_identity_mismatch")
+          end
           success(nil)
         end
 
@@ -983,6 +1061,10 @@ module Dan
           end
         end
 
+        # Returns Result of sorted [full_name, number, expected_node_id]
+        # rows. Blocking sources carry the node_id observed in the
+        # blocking list — the fetch must bind to exactly that issue —
+        # while textual edge tokens carry no node_id (nil).
         def secondary_targets(extraction)
           targets = {}
           @native_blocking_sources.each do |source|
@@ -995,12 +1077,16 @@ module Dan
 
             full_name = repo_ref
             repo_id = @scope_by_full_name[full_name]
+            # A conflicting node_id against an already-observed issue was
+            # rejected at record time (record_secondary_expected).
             next if @by_repo_number.key?([repo_id, source["number"]])
 
             key = [full_name, source["number"]]
             next if @secondary_attempted[key]
 
-            targets[key] = true
+            # The recorded expectation is the normalized node_id; fall
+            # back to normalizing the raw field for belt-and-suspenders.
+            targets[key] = @secondary_expected[key] || Mapping.utf8_id(source["issue"])
           end
           extraction.edges.each do |edge|
             next unless edge.target.nil? && edge.target_ref.is_a?(String)
@@ -1027,14 +1113,19 @@ module Dan
               key = [full_name, token.number]
               next if @secondary_attempted[key]
 
-              targets[key] = true
+              # A textual reference carries no node_id itself; reuse the
+              # identity a native observation recorded, never clobbering
+              # one already set by a blocking source.
+              targets[key] = targets[key] || @secondary_expected[key]
             end
           end
-          targets.keys.sort_by { |full_name, number| [full_name.downcase, number] }
+          sorted = targets.keys.sort_by { |full_name, number| [full_name.downcase, number] }
+                          .map { |key| [*key, targets[key]] }
+          success(sorted)
         end
 
         def fetch_secondary(targets)
-          targets.each do |full_name, number|
+          targets.each do |full_name, number, expected_node_id|
             key = [full_name, number]
             next if @secondary_attempted[key]
             @secondary_attempted[key] = true
@@ -1054,7 +1145,9 @@ module Dan
             unless payload.is_a?(Hash)
               return failure(Mapping::FAILURE_SOURCE, "malformed_issue")
             end
-            mapped = map_issue_payload(payload, entry, expected_number: number)
+            mapped = map_issue_payload(
+              payload, entry, expected_number: number, expected_node_id: expected_node_id
+            )
             return mapped unless mapped.ok?
 
             added = add_observed(mapped.value, entry)

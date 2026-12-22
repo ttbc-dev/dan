@@ -22,7 +22,9 @@ module Dan
         LINK_SEPARATOR = /,\s*(?=<)/.freeze
         NEXT_REL = "next"
         CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/.freeze
-        private_constant :LINK_PART, :LINK_SEPARATOR, :NEXT_REL, :CONTROL_CHARS
+        REL_REG_NAME = /\A[A-Za-z0-9.-]+\z/.freeze
+        REL_URI = /\A[A-Za-z][A-Za-z0-9+.-]*:[^\s]+\z/.freeze
+        private_constant :LINK_PART, :LINK_SEPARATOR, :NEXT_REL, :CONTROL_CHARS, :REL_REG_NAME, :REL_URI
 
         module_function
 
@@ -65,11 +67,22 @@ module Dan
               return Mapping.failure("source_unavailable", "malformed_link")
             end
 
+            # RFC 8288 defines rel as one or more relation types — each
+            # a registered name (ALPHA/DIGIT/-/.) or an absolute URI in
+            # ASCII: an empty, whitespace-only or otherwise invalid value
+            # is malformed evidence, not "a different rel" that ends
+            # pagination (a non-ASCII byte like NBSP is already outside
+            # both grammars).
+            rels = rel_token.split(/\s+/)
+            malformed_rel = rels.empty? || rels.any? do |rel|
+              !rel.ascii_only? || !(REL_REG_NAME.match?(rel) || REL_URI.match?(rel))
+            end
+            return Mapping.failure("source_unavailable", "malformed_link") if malformed_rel
+
             # RFC 8288 section 3.3: registered relation types compare
             # case-insensitively, so rel="Next"/"NEXT" must follow the
             # next page too — case-sensitive matching would silently
             # truncate the backlog.
-            rels = rel_token.split(/\s+/)
             next_urls << matched[1] if rels.any? { |rel| rel.downcase == NEXT_REL }
           end
           return Mapping.failure("source_unavailable", "malformed_link") if next_urls.length > 1
