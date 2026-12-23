@@ -67,9 +67,16 @@ response. A nonzero exit is a transport failure, not a wire failure.
   mismatch, invalid profile/config, invalid task defaults are
   `invalid_request`; no guessed or widened policy exists).
 - `--snapshot` is read with `Dan::Adapters::SnapshotFile.read` (16 MiB /
-  2,000,000-node bounds). Read/parse/schema/loader failure is
-  `source_unavailable`. The snapshot scope must equal the request's
+  2,000,000-node bounds, `require_regular: true`). Read/parse/schema/loader
+  failure is `source_unavailable`. The snapshot scope must equal the request's
   `repositories` set exactly; a mismatch is `source_unavailable`.
+- Both `--policy` and `--snapshot` inputs must resolve to regular files (a
+  symlink resolving to a regular file is accepted). The path is stat-checked
+  as a regular file before open, opened non-blocking, and the opened descriptor
+  is re-verified as regular before the bounded read, so FIFO, socket, device,
+  directory or unattended-stream paths fail closed as `invalid_request`
+  (`--policy`) or `source_unavailable` (`--snapshot`) without blocking before
+  any deadline check.
 - Request `excluded_sources` (up to the pinned protocol bound of 4096
   unique scoped identities) become caller exclusion `IssueRef`s and can
   only block; they are passed to the shared `Selection::Service.run` with
@@ -97,7 +104,9 @@ waiting for the sidecar directory advisory lock (non-blocking lock attempts
 are retried only until the deadline, with each retry sleep clamped to the
 remaining budget). After the install lock is released, the success path
 performs a final deadline check before discarding the prior-evidence backup
-and before emitting the response. The
+and before emitting the response. Policy and snapshot reads are regular-file
+verified and non-blocking so a special-file path cannot stall the invocation
+before a deadline check runs. The
 same monotonic deadline is nested into `Dan::Adapters::RuleHost` so every
 custom-rule process exchange is clamped by `min(per_rule_limit, remaining
 invocation budget)` and the rule process group is terminated on expiry.
@@ -152,7 +161,12 @@ evidence.
 
 Concurrent invocations share no writable state except an explicitly
 caller-provided sidecar path; random exclusive temp names prevent interleaved
-partial evidence. The final install and deadline rollback are serialized
+partial evidence. Hidden temp and backup sibling basenames truncate the
+destination basename prefix on a UTF-8 character boundary so the leading dot,
+the role infix and the 32-hex random suffix stay within the common 255-byte
+NAME_MAX; a valid destination whose basename is near that limit still
+installs, cleans up its backup and rolls back on deadline expiry. The final
+install and deadline rollback are serialized
 with an advisory lock on the sidecar directory; install lock acquisition is
 retried without blocking past the invocation deadline, and a rollback that
 re-acquires the lock after the install lock was released waits at most a

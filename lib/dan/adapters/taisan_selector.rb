@@ -29,6 +29,10 @@ module Dan
       SIDECAR_TEMP_ATTEMPTS = 16
       SIDECAR_LOCK_POLL_SECONDS = 0.01
       SIDECAR_ROLLBACK_LOCK_ATTEMPTS = 8
+      SIDECAR_NAME_MAX_BYTES = 255
+      SIDECAR_TEMP_INFIX = ".tmp."
+      SIDECAR_BACKUP_INFIX = ".bak."
+      SIDECAR_RANDOM_BYTES = 16
       SIDECAR_TEMP_FLAGS = File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW | File::BINARY
       CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/.freeze
       ARGV_OPTIONS = %w[--policy --snapshot --sidecar].freeze
@@ -172,7 +176,9 @@ module Dan
             return failure_or_deadline(hint, resolution.failure_code, deadline, clock)
           end
 
-          snap_result = Dan::Adapters::SnapshotFile.read(options.snapshot)
+          snap_result = Dan::Adapters::SnapshotFile.read(
+            options.snapshot, require_regular: true
+          )
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless snap_result.ok?
             return failure_or_deadline(hint, "source_unavailable", deadline, clock)
@@ -330,16 +336,13 @@ module Dan
       end
 
       def read_file_bytes(path, max_bytes)
-        data =
-          begin
-            File.open(path, "rb") { |io| io.read(max_bytes + 1) }
-          rescue SystemCallError, IOError
-            return nil
-          end
+        data = Dan::Adapters::SnapshotFile.read_regular_bytes(path, max_bytes)
         data = "".b if data.nil?
         return nil if data.bytesize > max_bytes
 
         data
+      rescue SystemCallError, IOError
+        nil
       end
 
       # Installs the sidecar atomically and returns SidecarInstall (the
@@ -538,11 +541,9 @@ module Dan
 
       def create_sidecar_temp(path)
         require "securerandom"
-        dir = File.dirname(path)
-        base = File.basename(path)
         attempts = 0
         loop do
-          candidate = File.join(dir, "." + base + ".tmp." + SecureRandom.hex(16))
+          candidate = sidecar_sibling_path(path, SIDECAR_TEMP_INFIX)
           begin
             io = File.open(candidate, SIDECAR_TEMP_FLAGS, 0o600)
             return [candidate, io]
@@ -551,6 +552,21 @@ module Dan
             raise if attempts >= SIDECAR_TEMP_ATTEMPTS
           end
         end
+      end
+
+      # Hidden sibling path in the destination directory whose basename
+      # stays within the common 255-byte NAME_MAX: the destination basename
+      # prefix is truncated on a UTF-8 character boundary when needed while
+      # the dot prefix, role infix and random hex keep siblings recognizable
+      # and unique.
+      def sidecar_sibling_path(path, infix)
+        dir = File.dirname(path)
+        base = File.basename(path)
+        suffix = infix + SecureRandom.hex(SIDECAR_RANDOM_BYTES)
+        budget = SIDECAR_NAME_MAX_BYTES - 1 - suffix.bytesize
+        prefix = base.byteslice(0, budget) || ""
+        prefix = prefix.scrub("") unless prefix.valid_encoding?
+        File.join(dir, "." + prefix + suffix)
       end
 
       # Preserves pre-existing sidecar evidence without replacing the path:
@@ -567,11 +583,9 @@ module Dan
         raise Errno::EINVAL, path unless stat.file? || stat.symlink?
 
         require "securerandom"
-        dir = File.dirname(path)
-        base = File.basename(path)
         attempts = 0
         loop do
-          candidate = File.join(dir, "." + base + ".bak." + SecureRandom.hex(16))
+          candidate = sidecar_sibling_path(path, SIDECAR_BACKUP_INFIX)
           begin
             if stat.symlink?
               File.symlink(File.readlink(path), candidate)

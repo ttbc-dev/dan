@@ -9,6 +9,7 @@ require "fileutils"
 require "digest"
 require "stringio"
 require "socket"
+require "timeout"
 
 # Subprocess contract tests for the bounded Taisan selector executable
 # (docs/taisan-selector-v1.md): stdin framing, request failure taxonomy,
@@ -48,6 +49,33 @@ class TestTaisanSelector < Minitest::Test
     args = argv || ["--policy", policy, "--snapshot", snapshot]
     args += ["--sidecar", sidecar] unless sidecar.nil?
     Open3.capture3(RbConfig.ruby, EXE, *args, stdin_data: bytes)
+  end
+
+
+  def run_selector_with_timeout(bytes, argv:, timeout:)
+    stdout = stderr = status = nil
+    Open3.popen3(RbConfig.ruby, EXE, *argv) do |stdin, out, err, thr|
+      stdin.write(bytes)
+      stdin.close
+      begin
+        Timeout.timeout(timeout) do
+          stdout = out.read
+          stderr = err.read
+          status = thr.value
+        end
+      rescue Timeout::Error
+        begin
+          Process.kill("KILL", thr.pid)
+        rescue SystemCallError
+          nil
+        end
+        flunk "selector blocked on input: #{argv.inspect}"
+      ensure
+        out.close unless out.closed?
+        err.close unless err.closed?
+      end
+    end
+    [stdout, stderr, status]
   end
 
   def assert_wire(stdout, stderr, status, expected_status, code: nil, request_id: :unset)
@@ -705,6 +733,9 @@ class TestTaisanSelector < Minitest::Test
       # Response bytes exceed 4,194,304; the clock expires in the member
       # limit failure path, which must report deadline_exceeded.
       snapshot_path, oversize_request = oversize_inputs(dir)
+      # Reuse the test's request deadline so the fake wall clock keeps the
+      # derived monotonic deadline at exactly 5 s regardless of elapsed time.
+      oversize_request["deadline_unix_ms"] = request["deadline_unix_ms"]
       response_options = Dan::Adapters::TaisanSelector::Options.new(
         policy: POLICY, snapshot: snapshot_path, sidecar: nil
       )
@@ -1254,6 +1285,92 @@ class TestTaisanSelector < Minitest::Test
       assert_equal "internal_error", parsed["error"]["code"]
       refute File.exist?(sidecar)
       assert_empty Dir.children(dir)
+    end
+  end
+
+  # INV-024: non-regular policy/snapshot paths (FIFO, symlink to FIFO,
+  # directory) fail closed without blocking before any deadline check,
+  # while symlinks to regular files remain valid inputs.
+  def test_special_file_policy_and_snapshot_inputs_fail_without_blocking
+    Dir.mktmpdir("dan-selector-special-input") do |dir|
+      policy_fifo = File.join(dir, "policy.fifo")
+      snapshot_fifo = File.join(dir, "snapshot.fifo")
+      File.mkfifo(policy_fifo)
+      File.mkfifo(snapshot_fifo)
+      policy_link = File.join(dir, "policy-link.fifo")
+      snapshot_link = File.join(dir, "snapshot-link.fifo")
+      File.symlink(policy_fifo, policy_link)
+      File.symlink(snapshot_fifo, snapshot_link)
+
+      cases = [
+        [["--policy", policy_fifo, "--snapshot", SNAPSHOT], "invalid_request"],
+        [["--policy", policy_link, "--snapshot", SNAPSHOT], "invalid_request"],
+        [["--policy", POLICY, "--snapshot", snapshot_fifo], "source_unavailable"],
+        [["--policy", POLICY, "--snapshot", snapshot_link], "source_unavailable"],
+        [["--policy", POLICY, "--snapshot", dir], "source_unavailable"]
+      ]
+      cases.each do |argv, code|
+        stdout, stderr, status = run_selector_with_timeout(
+          request_bytes, argv: argv, timeout: 10
+        )
+        assert_wire(stdout, stderr, status, "error", code: code, request_id: "req-001")
+      end
+
+      policy_link_ok = File.join(dir, "policy-link.json")
+      snapshot_link_ok = File.join(dir, "snapshot-link.json")
+      File.symlink(POLICY, policy_link_ok)
+      File.symlink(SNAPSHOT, snapshot_link_ok)
+      stdout, stderr, status = run_selector(
+        request_bytes, policy: policy_link_ok, snapshot: snapshot_link_ok
+      )
+      assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+    end
+  end
+
+  # INV-025: a valid sidecar basename near the 255-byte NAME_MAX still
+  # installs, cleans up backups and rolls back on deadline expiry because
+  # sibling temp/backup names truncate the destination basename prefix.
+  def test_sidecar_temp_and_backup_names_fit_near_name_max_basename
+    Dir.mktmpdir("dan-selector-sidecar-name-max") do |dir|
+      long_name = "a" * 250 + ".json"
+      assert_equal 255, long_name.bytesize
+      sidecar = File.join(dir, long_name)
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options,
+        clock: FixedClock.new(wall_ms: request["deadline_unix_ms"] - 5_000, monotonic: 0.0)
+      )
+      parsed = JSON.parse(text)
+      assert_equal "ok", parsed["status"]
+      assert_equal [long_name], Dir.children(dir)
+      record_doc = JSON.parse(File.read(sidecar))
+      assert_equal "dan.selection-record/v1", record_doc["schema"]
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-name-max-rollback") do |dir|
+      long_name = "b" * 250 + ".json"
+      sidecar = File.join(dir, long_name)
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = ExpireAfterContentChangeClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        prior_content: "prior evidence\n"
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal "prior evidence\n", File.read(sidecar)
+      assert_equal [long_name], Dir.children(dir)
     end
   end
 
