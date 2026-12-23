@@ -60,6 +60,7 @@ module Dan
           stdout.write(text)
           stdout.flush if stdout.respond_to?(:flush)
         rescue IOError, SystemCallError
+          write_response_error(stderr)
           return 74
         end
         0
@@ -154,15 +155,16 @@ module Dan
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
 
           policy_read = read_policy(options.policy, deadline, clock)
+          return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless policy_read.failure.nil?
             return Dan::Taisan::Selector.failure_text(hint, policy_read.failure)
           end
           registry = policy_read.value
           resolution = Dan::Taisan::Wire.resolve_policy(request: request, registry: registry)
+          return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless resolution.failure_code.nil?
             return Dan::Taisan::Selector.failure_text(hint, resolution.failure_code)
           end
-          return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
 
           snap_result = Dan::Adapters::SnapshotFile.read(options.snapshot)
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
@@ -230,10 +232,14 @@ module Dan
             if sidecar_text.bytesize > MAX_SIDECAR_BYTES
               return failure(hint, "internal_error")
             end
+            return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
             unless write_sidecar(options.sidecar, sidecar_text)
               return failure(hint, "internal_error")
             end
-            return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
+            if deadline.expired?(clock)
+              remove_sidecar(options.sidecar)
+              return failure(hint, "deadline_exceeded")
+            end
           end
 
           text
@@ -367,6 +373,12 @@ module Dan
         false
       end
 
+      def remove_sidecar(path)
+        File.unlink(path)
+      rescue SystemCallError
+        nil
+      end
+
       def write_argv_error(stderr)
         stderr.write("dan-selector: invalid arguments\n")
         stderr.flush if stderr.respond_to?(:flush)
@@ -376,6 +388,13 @@ module Dan
 
       def write_read_error(stderr)
         stderr.write("dan-selector: request read failed\n")
+        stderr.flush if stderr.respond_to?(:flush)
+      rescue IOError, SystemCallError
+        nil
+      end
+
+      def write_response_error(stderr)
+        stderr.write("dan-selector: response write failed\n")
         stderr.flush if stderr.respond_to?(:flush)
       rescue IOError, SystemCallError
         nil

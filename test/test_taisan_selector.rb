@@ -7,6 +7,7 @@ require "json"
 require "tmpdir"
 require "fileutils"
 require "digest"
+require "stringio"
 
 # Subprocess contract tests for the bounded Taisan selector executable
 # (docs/taisan-selector-v1.md): stdin framing, request failure taxonomy,
@@ -486,6 +487,164 @@ class TestTaisanSelector < Minitest::Test
       assert_equal 64, status.exitstatus
       assert_equal "", stdout
       assert_equal "dan-selector: invalid arguments\n", stderr
+    end
+  end
+
+  # INV-011: a stdout write/flush transport failure exits 74 with one
+  # fixed bounded ASCII stderr diagnostic and never a wire response.
+  def test_stdout_transport_failure_emits_fixed_stderr_diagnostic
+    request = base_request
+    clock = FixedClock.new(
+      wall_ms: request["deadline_unix_ms"] - 60_000, monotonic: 0.0
+    )
+    argv = ["--policy", POLICY, "--snapshot", SNAPSHOT]
+    %i[write flush].each do |failure|
+      stdout = FailingStdout.new(failure)
+      stderr = StringIO.new
+      status = Dan::Adapters::TaisanSelector.run(
+        argv: argv,
+        stdin: ByteInput.new(request_bytes(request)),
+        stdout: stdout,
+        stderr: stderr,
+        clock: clock
+      )
+      assert_equal 74, status, "stdout #{failure} failure must exit 74"
+      assert_equal "dan-selector: response write failed\n", stderr.string
+      assert_operator stderr.string.bytesize, :<=, Dan::Taisan::Selector::MAX_STDERR_BYTES
+      assert_equal "", stdout.written if failure == :write
+    end
+  end
+
+  # INV-012: deadline expiry during policy read/resolve is reported as
+  # deadline_exceeded even when the same stage also observes an invalid
+  # registry, parse failure or unresolved revision.
+  def test_policy_stage_deadline_expiry_precedes_policy_failures
+    request = base_request("policy_revision" => 8)
+    deadline = request["deadline_unix_ms"]
+    resolution_clock = AdvanceOnReadClock.new(deadline - 450, 100)
+    options = Dan::Adapters::TaisanSelector::Options.new(
+      policy: POLICY, snapshot: SNAPSHOT, sidecar: nil
+    )
+    text = Dan::Adapters::TaisanSelector.handle(
+      request_bytes: request_bytes(request), options: options, clock: resolution_clock
+    )
+    parsed = JSON.parse(text)
+    assert_equal "error", parsed["status"]
+    assert_equal "deadline_exceeded", parsed["error"]["code"]
+    assert_equal "req-001", parsed["request_id"]
+
+    Dir.mktmpdir("dan-selector-policy-clock") do |dir|
+      malformed = File.join(dir, "malformed-policy.json")
+      File.write(malformed, "{bad")
+      parse_clock = AdvanceOnReadClock.new(deadline - 350, 100)
+      parse_options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: malformed, snapshot: SNAPSHOT, sidecar: nil
+      )
+      parse_text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(base_request), options: parse_options,
+        clock: parse_clock
+      )
+      parse_doc = JSON.parse(parse_text)
+      assert_equal "error", parse_doc["status"]
+      assert_equal "deadline_exceeded", parse_doc["error"]["code"]
+      assert_equal "req-001", parse_doc["request_id"]
+    end
+  end
+
+  # INV-013: a deadline that expires after the sidecar install still
+  # yields deadline_exceeded and leaves no success sidecar or temp file.
+  def test_deadline_expiry_after_sidecar_install_removes_sidecar
+    Dir.mktmpdir("dan-selector-sidecar-deadline") do |dir|
+      sidecar = File.join(dir, "record.json")
+      request = base_request
+      clock = SidecarAwareClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        before_expiry: 0.0,
+        after_expiry: 6.0
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "error", parsed["status"]
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal "req-001", parsed["request_id"]
+      refute File.exist?(sidecar)
+      assert_empty Dir.children(dir)
+    end
+  end
+
+  class FixedClock
+    def initialize(wall_ms:, monotonic:)
+      @wall_ms = wall_ms
+      @monotonic = monotonic
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      @monotonic
+    end
+  end
+
+  class SidecarAwareClock
+    def initialize(wall_ms:, sidecar_path:, before_expiry:, after_expiry:)
+      @wall_ms = wall_ms
+      @sidecar_path = sidecar_path
+      @before_expiry = before_expiry
+      @after_expiry = after_expiry
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      File.exist?(@sidecar_path) ? @after_expiry : @before_expiry
+    end
+  end
+
+  class ByteInput
+    def initialize(bytes)
+      @bytes = bytes.b
+    end
+
+    def binmode
+      self
+    end
+
+    def read(_limit = nil)
+      data = @bytes
+      @bytes = "".b
+      data
+    end
+  end
+
+  class FailingStdout
+    attr_reader :written
+
+    def initialize(failure)
+      @failure = failure
+      @written = +""
+    end
+
+    def write(data)
+      raise IOError, "broken pipe" if @failure == :write
+
+      @written << data
+      data.bytesize
+    end
+
+    def flush
+      raise IOError, "broken pipe" if @failure == :flush
+
+      self
     end
   end
 

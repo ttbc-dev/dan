@@ -42,7 +42,7 @@ The first failure in this order produces one `status: "error"` response:
 | Order | Condition | Failure code |
 | --- | --- | --- |
 | 1 | stdin bytes > 1,048,576 | `input_limit` (`request_id: null`) |
-| 2 | empty, invalid UTF-8, BOM, duplicate object keys, trailing content, multiple JSON values, non-object root, exceeds 16 JSON containers | `invalid_request` |
+| 2 | empty, invalid UTF-8, BOM, duplicate object keys, trailing content, multiple JSON values, non-object root | `invalid_request` |
 | 3 | `protocol_version != "1"` | `unsupported_version` |
 | 4 | `capabilities != ["grouped_sources_v1"]` | `unsupported_capability` |
 | 5 | fails the pinned `#/$defs/request` schema | `invalid_request` |
