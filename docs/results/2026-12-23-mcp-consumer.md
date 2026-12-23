@@ -39,7 +39,10 @@ slice. No `lib/dan` file requires ruby-mcp; only `exe/dan-mcp` does.
 - Date: 2026-12-23.
 - Local host: macOS arm64 (`Darwin 25.6.0 arm64`, macOS 26.7.1), 8 GB RAM.
 - Dan source: worktree branch `issue-22-agent` at `ffc2ce6` plus this PR's
-  working tree.
+  commits through `f4a4dd6` (the working tree adds docs only). All recorded
+  evidence legs (full suites, no-ruby-mcp leg, syntax check, SDK smoke,
+  clean-runtime session, Spinel compile attempts) were re-generated at head
+  `f4a4dd6`; see the shadow review follow-up sections.
 - ruby-mcp pin: `aa67105321418a8180ac6aa0b7017a6b92cb3c18`; local checkout
   extracted read-only from git to `$HOME/.local/src/ruby-mcp-aa67105` (lib
   supplied as `RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib`).
@@ -102,10 +105,10 @@ $HOME/.local/spinel-master-22e95820/bin/spinel exe/dan-mcp -I lib -I $MCPLIB \
 | Check | Expected | Actual | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | Syntax check all shipped Ruby files | all `ruby -c` clean | all clean | PASS | [syntax-check.log](2026-12-23-mcp-consumer/syntax-check.log) |
-| Full suite on CRuby 4.0.10 with pinned ruby-mcp | 0 failures/errors | 583 runs, 9278 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-full-tests.log) |
-| Full suite on CRuby 3.4.13 with pinned ruby-mcp | 0 failures/errors | 583 runs, 9278 assertions, 0 failures, 0 errors | PASS | [cruby-3.4.13-full-tests.log](2026-12-23-mcp-consumer/cruby-3.4.13-full-tests.log) |
-| Full suite on CRuby 4.0.10 frozen-string-literal oracle | 0 failures/errors | 583 runs, 9278 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-frozen-oracle-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-frozen-oracle-full-tests.log) |
-| MCP adapter + stdio tests without ruby-mcp on load path | pure adapter tests pass; stdio integration skips | 14 runs, 149 assertions, 0 failures, 4 skips | PASS (integration NOT RUN) | [tests-without-ruby-mcp-lib.log](2026-12-23-mcp-consumer/tests-without-ruby-mcp-lib.log) |
+| Full suite on CRuby 4.0.10 with pinned ruby-mcp | 0 failures/errors | 586 runs, 9342 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-full-tests.log) |
+| Full suite on CRuby 3.4.13 with pinned ruby-mcp | 0 failures/errors | 586 runs, 9342 assertions, 0 failures, 0 errors | PASS | [cruby-3.4.13-full-tests.log](2026-12-23-mcp-consumer/cruby-3.4.13-full-tests.log) |
+| Full suite on CRuby 4.0.10 frozen-string-literal oracle | 0 failures/errors | 586 runs, 9342 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-frozen-oracle-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-frozen-oracle-full-tests.log) |
+| MCP adapter + stdio tests without ruby-mcp on load path | pure adapter tests pass; stdio integration skips | 17 runs, 208 assertions, 0 failures, 4 skips | PASS (integration NOT RUN) | [tests-without-ruby-mcp-lib.log](2026-12-23-mcp-consumer/tests-without-ruby-mcp-lib.log) |
 | MCP stdio lifecycle/list/call/errors, fixture session, unknown tool/method, duplicate init, malformed JSON, ping, clean EOF | 2025-11-25, clean stdout only, exit 0, stderr empty | all assertions pass in `test/test_mcp_stdio.rb` (4 tests) as part of the 4.0.10/3.4.13/oracle suites | PASS | tests in suite logs |
 | Non-UTF-8 process default external encoding (`RUBYOPT=-EUS-ASCII` and `LANG=C/LC_ALL=C`) with non-ASCII snapshot/config | full JSON-RPC record delivered, stdout valid UTF-8 JSON, exit 0, stderr empty | all assertions pass in `test/test_mcp_stdio.rb::test_stdio_non_utf8_external_encoding_delivers_full_record`; `exe/dan-mcp` configures stdout UTF-8 before serving | PASS | tests in suite logs |
 | Official SDK client interop, CRuby 4.0.10 | initialize/list/call/explain/validate/error/secret-redaction checks all true, SDK pin match | all true; `status: PASS` | PASS | [sdk-smoke-cruby-4.0.10.json](2026-12-23-mcp-consumer/sdk-smoke-cruby-4.0.10.json) |
@@ -171,9 +174,9 @@ were closed with regression coverage before PR creation:
   requested defense-in-depth `Dan::CLI.configure_output_stream($stdout)` before
   `serve_stdio` and the regression test
   `test_stdio_non_utf8_external_encoding_delivers_full_record` (non-ASCII
-  snapshot/config under both encodings). Re-ran the full suites at that point:
-  579 runs, 9209 assertions, 0 failures/errors/skips on CRuby 4.0.10, 3.4.13 and
-  the 4.0.10 frozen oracle.
+  snapshot/config under both encodings). Re-ran the full suites at head
+  `13bc060`: 579 runs, 9209 assertions, 0 failures/errors/skips on CRuby 4.0.10,
+  3.4.13 and the 4.0.10 frozen oracle.
 - **FIND-002 (low, packaging reference integrity):** `docs/mcp-v1.md` links the
   machine-readable pin `docs/pins/ruby-mcp.json`, so `dan.gemspec` now ships
   `docs/pins/*.json`; `test_pin_record_matches_adapter_contract` asserts the
@@ -214,7 +217,42 @@ findings; all four were closed with regression coverage:
   unset/empty skips. Regression test:
   `test_stdio_integration_rejects_invalid_ruby_mcp_lib_env`.
 
-After these fixes the full suites pass with 583 runs, 9278 assertions, 0
+At head `1d30875a8bcb` the full suites passed with 583 runs, 9278 assertions, 0
 failures/errors/skips on CRuby 4.0.10, CRuby 3.4.13 and the 4.0.10 frozen-string
-oracle; without `RUBY_MCP_LIB` the adapter+stdio tests run 14 tests (10 pass, 4
+oracle; without `RUBY_MCP_LIB` the adapter+stdio tests ran 14 tests (10 pass, 4
 explicit stdio skips) with 149 assertions and 0 failures.
+
+## Shadow review follow-up (round 2)
+
+Shadow review verdict `1883901dfbdb` on head `1d30875a8bcb` returned two
+security findings; both were closed with regression coverage in `f4a4dd6`:
+
+- **FIND-007 (security, malformed repositories fail-open):**
+  `append_repositories_option` silently returned for any non-Array
+  `repositories` value, so a direct `MCP.invoke`/`ToolHandler#call` call
+  bypassing ruby-mcp schema validation ran selection with the unrestricted
+  snapshot scope. Non-Array values and non-String elements now raise
+  `UsageError(:invalid_repo)` (exit 64); docs/mcp-v1.md records the rule.
+  Regression test: `test_repositories_malformed_types_fail_closed`.
+- **FIND-008 (security, error envelope echo):** `error_document` sanitized
+  `detail` only for `invalid_config` and never `message`, while
+  `check_protocol!` embedded the document-supplied schema value in both.
+  `check_protocol!` now keeps the value only in the machine-readable `detail`
+  (frozen CLI contract unchanged), and MCP `detail` is sanitized to bounded
+  scalars for every error code; docs/mcp-v1.md states the bounded-scalar rule.
+  Regression tests: `test_protocol_errors_do_not_echo_file_content`,
+  `test_selection_input_errors_do_not_echo_config_values`, and the message
+  no-echo assertions in `test_incompatible_protocol_is_distinct`.
+
+After these fixes the full suites pass with 586 runs, 9342 assertions, 0
+failures/errors/skips on CRuby 4.0.10, CRuby 3.4.13 and the 4.0.10 frozen-string
+oracle; without `RUBY_MCP_LIB` the adapter+stdio tests run 17 tests (13 pass, 4
+explicit stdio skips) with 208 assertions and 0 failures. All recorded evidence
+legs were re-generated at head `f4a4dd6`: the three full-suite logs and the
+no-ruby-mcp log were re-recorded with the counts above; the syntax check, SDK
+smoke on both CRuby legs and clean-runtime fixture session reproduced
+byte-identical outputs; the two Spinel compile attempts still fail with 81
+(`355f03cb`; mostly ruby-mcp M2 / Spinel builtin refusals plus Dan
+`Psych`/`RuleHost` refusals) and 2 (`22e95820`; both in existing Dan core
+paths) refusals. Earlier-head counts above are kept as historical records; the
+corresponding log files were replaced at head `f4a4dd6`.
