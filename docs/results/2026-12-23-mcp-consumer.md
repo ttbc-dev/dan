@@ -1,0 +1,154 @@
+# Result: M5 optional ruby-mcp consumer adapter and interoperability (issue #22)
+
+Status: **PASS on every executed CRuby leg; native Spinel compilation
+COMPILE-FAIL; Linux x86-64 local legs NOT RUN.** The issue's Verification
+section marks official-SDK interop and CRuby/pinned-Spinel artifact-bound
+clean-runtime smoke on both target platforms as optional and not a v0.1 release
+blocker. No native artifact was produced; no artifact-bound clean-runtime PASS
+is claimed. Mandatory v0.1 CLI/Taisan surfaces remain unchanged and all existing
+tests pass.
+
+Issue: #22 — M5: Add optional ruby-mcp consumer adapter and cross-runtime
+interoperability. Contract: [docs/mcp-v1.md](../mcp-v1.md), pin
+[docs/pins/ruby-mcp.json](../pins/ruby-mcp.json).
+
+## External gate verified before implementation
+
+Verified on GitHub on 2026-12-23 (read-only issue/milestone queries):
+
+| Gate | Observed | Evidence |
+| --- | --- | --- |
+| ruby-mcp #31 (CRuby 3.4+/4.0.10 migration) | CLOSED, closed_at 2026-12-16T20:59:59Z | pin file `gate.ruby_migration_issue` |
+| ruby-mcp M1 — Protocol Core (milestone #2) | 9 closed / 0 open issues | pin file `gate.m1_milestone` |
+| ruby-mcp M2 — Stdio Tool Server (milestone #3) | 9 closed / 0 open issues | pin file `gate.m2_milestone` |
+| ruby-mcp M2-H gate #47 | CLOSED, closed_at 2026-12-21T20:16:35Z | pin file `gate.m2_gate_issue` |
+| Pinned ruby-mcp source | commit `aa67105321418a8180ac6aa0b7017a6b92cb3c18` (`RubyMCP::VERSION == "0.0.0"`) | `docs/pins/ruby-mcp.json` |
+
+The API consumed was inspected from that exact commit:
+`RubyMCP::Server.new(server_info:, instructions:)`, `#register(declaration,
+handler)`, `#seal`, `#serve_stdio(input:, output:)`, handler `#call(arguments)`,
+protocol revision `2025-11-25`, tool-name alphabet `[A-Za-z0-9_.-]` (1–128),
+and the bounded JSON Schema subset documented in ruby-mcp
+`docs/protocol-core.md` §8. ruby-mcp has no released gem at this commit and its
+public API stays provisional until ruby-mcp M4 (#68); Dan pins the commit, loads
+it from the checkout's `lib` directory, and does not vendor or copy the M0 echo
+slice. No `lib/dan` file requires ruby-mcp; only `exe/dan-mcp` does.
+
+## Reproduction
+
+- Date: 2026-12-23.
+- Local host: macOS arm64 (`Darwin 25.6.0 arm64`, macOS 26.7.1), 8 GB RAM.
+- Dan source: worktree branch `issue-22-agent` at `ffc2ce6` plus this PR's
+  working tree.
+- ruby-mcp pin: `aa67105321418a8180ac6aa0b7017a6b92cb3c18`; local checkout
+  extracted read-only from git to `$HOME/.local/src/ruby-mcp-aa67105` (lib
+  supplied as `RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib`).
+- Official Ruby SDK reference client pin:
+  `modelcontextprotocol/ruby-sdk` `87cb94cc67996bfe15186984e58a128848b20f11`
+  (`mcp` 1.13.1, harness-only) at `$HOME/.local/src/ruby-sdk`,
+  with harness gem `json_schemer` 2.5.0.
+- CRuby toolchains (from `toolchain.json`):
+  `ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]` and
+  `ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]`;
+  oracle = 4.0.10 with `--enable-frozen-string-literal`.
+- Spinel binaries tested for the optional native compile:
+  - Dan toolchain pin `2026.11.29` / `355f03cb`:
+    `$HOME/.local/spinel-2026.11.29/bin/spinel`, version
+    `spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]`,
+    sha256 `884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c`.
+  - ruby-mcp M2 pin `22e95820`:
+    `$HOME/.local/spinel-master-22e95820/bin/spinel`, version
+    `spinel unreleased (22e95820) [apple clang 21.0.0 (cc)]`,
+    sha256 `0be86c3ac1f719f941fcbafe3465c2a911301c72084d62d2755140d13c9490fa`.
+
+Exact commands:
+
+```sh
+R4=$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby
+R34=$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby
+MCPLIB=$HOME/.local/src/ruby-mcp-aa67105/lib
+SDKLIB=$HOME/.local/src/ruby-sdk/lib
+
+# Required CRuby 4.0.10 / 3.4.13 full suites (syntax + tests) with pinned ruby-mcp
+RUBY_MCP_LIB=$MCPLIB $R4 -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+RUBY_MCP_LIB=$MCPLIB $R34 -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+
+# Separate semantic oracle leg
+RUBYOPT=--enable-frozen-string-literal RUBY_MCP_LIB=$MCPLIB $R4 -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+
+# Optional MCP integration without the library available (CI-style skip)
+$R4 -Ilib -Itest -e 'require "test_mcp_adapter"; require "test_mcp_stdio"'
+
+# Official SDK real-client smoke
+$R4  -I $SDKLIB experiments/mcp/sdk_client_smoke.rb --ruby-mcp-lib $MCPLIB
+$R34 -I $SDKLIB experiments/mcp/sdk_client_smoke.rb --ruby-mcp-lib $MCPLIB
+
+# Clean-runtime CRuby smoke (no RubyGems, inherited env cleared, fixture session)
+env -i RUBYLIB=$MCPLIB GITHUB_TOKEN=DAN_SECRET_MARKER \
+  $R4 --disable-gems exe/dan-mcp < test/fixtures/mcp/session.jsonl
+
+# Optional native compile attempts
+$HOME/.local/spinel-2026.11.29/bin/spinel exe/dan-mcp -I lib -I $MCPLIB \
+  -o .tmp/mcp/dan-mcp-355f03cb
+$HOME/.local/spinel-master-22e95820/bin/spinel exe/dan-mcp -I lib -I $MCPLIB \
+  -o .tmp/mcp/dan-mcp-22e95820
+```
+
+## Observations
+
+| Check | Expected | Actual | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| Syntax check all shipped Ruby files | all `ruby -c` clean | all clean | PASS | [syntax-check.log](2026-12-23-mcp-consumer/syntax-check.log) |
+| Full suite on CRuby 4.0.10 with pinned ruby-mcp | 0 failures/errors | 578 runs, 9169 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-full-tests.log) |
+| Full suite on CRuby 3.4.13 with pinned ruby-mcp | 0 failures/errors | 578 runs, 9169 assertions, 0 failures, 0 errors | PASS | [cruby-3.4.13-full-tests.log](2026-12-23-mcp-consumer/cruby-3.4.13-full-tests.log) |
+| Full suite on CRuby 4.0.10 frozen-string-literal oracle | 0 failures/errors | 578 runs, 9169 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-frozen-oracle-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-frozen-oracle-full-tests.log) |
+| MCP adapter + stdio tests without ruby-mcp on load path | pure adapter tests pass; stdio integration skips | 9 runs, 90 assertions, 0 failures, 3 skips | PASS (integration NOT RUN) | [tests-without-ruby-mcp-lib.log](2026-12-23-mcp-consumer/tests-without-ruby-mcp-lib.log) |
+| MCP stdio lifecycle/list/call/errors, fixture session, unknown tool/method, duplicate init, malformed JSON, ping, clean EOF | 2025-11-25, clean stdout only, exit 0, stderr empty | all assertions pass in `test/test_mcp_stdio.rb` (3 tests) as part of the 4.0.10/3.4.13/oracle suites | PASS | tests in suite logs |
+| Official SDK client interop, CRuby 4.0.10 | initialize/list/call/explain/validate/error/secret-redaction checks all true, SDK pin match | all true; `status: PASS` | PASS | [sdk-smoke-cruby-4.0.10.json](2026-12-23-mcp-consumer/sdk-smoke-cruby-4.0.10.json) |
+| Official SDK client interop, CRuby 3.4.13 | same checks | all true; `status: PASS` | PASS | [sdk-smoke-cruby-3.4.13.json](2026-12-23-mcp-consumer/sdk-smoke-cruby-3.4.13.json) |
+| Clean-runtime CRuby 4.0.10 (`env -i`, `--disable-gems`) running fixture session | 6 valid JSON-RPC lines, stderr empty, no secret marker | 6 JSON lines valid, stderr 0 bytes, secret marker hits 0, exit 0 | PASS | [clean-runtime-cruby-4.0.10.jsonl](2026-12-23-mcp-consumer/clean-runtime-cruby-4.0.10.jsonl), [stderr](2026-12-23-mcp-consumer/clean-runtime-cruby-4.0.10.stderr) |
+| Native compile with pinned Spinel `355f03cb` (Dan pin) | artifact + native smoke | COMPILE-FAIL, 81 refusals (ruby-mcp M2 `equal?`/`instance_method` calls unsupported on this older pin, plus Dan `Psych.parse_stream` and `RuleHost` collaborator calls) | COMPILE-FAIL | [spinel-355f03cb-compile.log](2026-12-23-mcp-consumer/spinel-355f03cb-compile.log) |
+| Native compile with pinned Spinel `22e95820` (ruby-mcp M2 pin) | artifact + native smoke | COMPILE-FAIL, 2 refusals in existing Dan core (`lib/dan/policy/data_source.rb:45` `Psych.parse_stream`, `lib/dan/adapters/rule_host.rb:350` `Process.spawn` via injected collaborator) | COMPILE-FAIL | [spinel-22e95820-compile.log](2026-12-23-mcp-consumer/spinel-22e95820-compile.log) |
+| Linux x86-64 local CRuby/native legs | clean-runtime smoke on both targets | not executed on this macOS host | NOT RUN | — |
+| Native artifact-bound clean-runtime smoke on macOS arm64 and Linux x86-64 | SHA256-bound artifact serving fixture session | no artifact produced by the compile attempts above | NOT RUN | — |
+
+No native artifact hash is reported because neither compile produced a binary.
+The two refusals on `22e95820` are in Dan's existing YAML/rule-host native IO
+paths, not in `lib/dan/adapters/mcp.rb`; full native compilation is gated by
+M4 #20. This optional result is recorded honestly and is not promoted to PASS.
+
+## Contract/behavior coverage summary
+
+- **Tools:** exactly `dan.select`, `dan.explain`, `dan.validate_config` are
+  advertised and registered through `RubyMCP::Server#register`; input schemas
+  stay inside the ruby-mcp bounded subset.
+- **Same Core:** `dan.select` reuses frozen `CLI::Options`, config/snapshot/
+  repo-map loaders, scope checks and `Selection::Service`; its record digest
+  equals an equivalent `Selection::Service.run` with the same derived
+  `snapshot_ref`/`retain_snapshot: false`. `dan.explain` snapshot mode returns
+  the same selection digest as `dan.select` for the same invocation.
+- **Redaction:** default `dan.select` has `snapshot.payload: null` and a non-null
+  `snapshot.ref`; `include_snapshot: true` is the only opt-in retaining the raw
+  payload. `validate_config` never echoes config contents. Marker credentials
+  supplied via `GITHUB_TOKEN`/`GH_TOKEN` never appear in results or errors.
+- **Fail-closed errors:** schema-invalid arguments are rejected by ruby-mcp
+  before handler invocation as in-band `isError` with no handler side effect;
+  unknown tools return JSON-RPC `-32602`; unknown methods `-32601`; duplicate
+  initialize `-32600`; malformed JSON `-32700`; invalid config/snapshot/record,
+  conflicting explain modes, duplicate repositories and unsupported extensions
+  return `dan.mcp-error/v1` with the frozen CLI code/exit code; unexpected
+  internal failures are sanitized to `internal_error` (exit 70) with no
+  exception detail leaking.
+- **Independence:** `require "dan"` loads no ruby-mcp feature and does not load
+  `Dan::Adapters::MCP`; CLI works with `--disable-gems` and no ruby-mcp on load
+  path; `exe/dan-mcp` without ruby-mcp exits 1 with empty stdout and a stderr
+  message naming the optional dependency. All existing CLI/Taisan/selection
+  tests pass on both CRuby series and the oracle leg.
+- **Public docs/fixtures:** [docs/mcp-v1.md](../mcp-v1.md),
+  [test/fixtures/mcp/session.jsonl](../../test/fixtures/mcp/session.jsonl),
+  [test/test_mcp_adapter.rb](../../test/test_mcp_adapter.rb),
+  [test/test_mcp_stdio.rb](../../test/test_mcp_stdio.rb) and
+  [experiments/mcp/sdk_client_smoke.rb](../../experiments/mcp/sdk_client_smoke.rb).

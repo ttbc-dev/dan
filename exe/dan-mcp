@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+begin
+  require "ruby_mcp"
+rescue LoadError => e
+  warn "dan-mcp: optional dependency ruby-mcp is not available: " + e.message
+  warn "dan-mcp: check out the pinned ruby-mcp revision and add its lib directory to RUBYLIB"
+  exit 1
+end
+
+require_relative "../lib/dan"
+require_relative "../lib/dan/adapters/mcp"
+
+server = Dan::Adapters::MCP.build_server
+exit(server.serve_stdio)

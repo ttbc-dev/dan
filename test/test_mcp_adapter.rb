@@ -1,0 +1,283 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "dan/adapters/mcp"
+require "open3"
+require "rbconfig"
+require "json"
+require "tmpdir"
+
+# Pure adapter tests for the optional ruby-mcp consumer adapter (issue #22).
+# These tests exercise Dan's tool declarations and dispatch directly without
+# loading ruby-mcp; the real ruby-mcp stdio transport/lifecycle integration is
+# covered by test/test_mcp_stdio.rb when the pinned library is on RUBY_MCP_LIB.
+class TestMcpAdapter < Minitest::Test
+  SELECTION_FIXTURES = File.expand_path("fixtures/selection", __dir__)
+  CONFIG_FIXTURES = File.expand_path("fixtures/config", __dir__)
+  REPO_ROOT = File.expand_path("..", __dir__)
+  CLI_EXE = File.join(REPO_ROOT, "exe/dan")
+  MCP_EXE = File.join(REPO_ROOT, "exe/dan-mcp")
+
+  def selection_fixture(name)
+    File.join(SELECTION_FIXTURES, name)
+  end
+
+  def invoke(name, arguments)
+    Dan::Adapters::MCP.invoke(name, arguments)
+  end
+
+  def document(result)
+    result["structuredContent"]
+  end
+
+  def text_document(result)
+    JSON.parse(result["content"][0]["text"])
+  end
+
+  def test_select_matches_selection_service_and_is_read_only
+    Dir.mktmpdir("dan-mcp-select") do |dir|
+      snapshot_path = File.join(dir, "snapshot.json")
+      config_path = File.join(dir, "config.json")
+      File.write(snapshot_path, File.read(selection_fixture("backlog.json")))
+      File.write(config_path, File.read(selection_fixture("config.json")))
+      before = Dir.children(dir).sort
+
+      result = invoke("dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => config_path,
+        "profile" => "milestone",
+        "max_candidates" => 2
+      })
+
+      refute result["isError"]
+      doc = document(result)
+      assert_equal doc, text_document(result)
+      assert_equal "dan.selection-record/v1", doc["schema"]
+      assert_nil doc["snapshot"]["payload"]
+      assert_equal "sha256:" + doc["snapshot"]["digest"], doc["snapshot"]["ref"]
+      assert_equal before, Dir.children(dir).sort, "MCP tool must not write sidecars or temp files"
+
+      snapshot = Dan::Adapters::SnapshotFile.read(snapshot_path).value
+      config = JSON.parse(File.read(config_path))
+      expected = Dan::Selection::Service.run(
+        snapshot: snapshot, config: config, profile: "milestone",
+        max_candidates: 2, snapshot_ref: "sha256:" + snapshot.digest,
+        retain_snapshot: false
+      )
+      assert_nil expected.failure
+      assert_equal expected.record.digest, doc["digest"]
+      assert_equal expected.record.to_h, doc
+      assert_equal %w[I_crit I_feat], doc["candidates"].map { |c| c["issue"] }
+
+      decoded = Dan::Domain::Loader.record(doc)
+      assert_equal doc["digest"], decoded.digest
+    end
+  end
+
+  def test_select_omits_snapshot_payload_and_secrets_by_default
+    Dir.mktmpdir("dan-mcp-redaction") do |dir|
+      marker = "PRIVATE_SNAPSHOT_MARKER_9f1c4b"
+      snapshot_doc = JSON.parse(File.read(selection_fixture("backlog.json")))
+      snapshot_doc["issues"][0]["body"] = snapshot_doc["issues"][0]["body"] + "\n" + marker
+      snapshot_path = File.join(dir, "snapshot.json")
+      config_path = File.join(dir, "config.json")
+      File.write(snapshot_path, JSON.generate(snapshot_doc))
+      File.write(config_path, File.read(selection_fixture("config.json")))
+
+      secret = "DAN_SECRET_ENV_MARKER_a71d3e"
+      old_token = ENV["GITHUB_TOKEN"]
+      ENV["GITHUB_TOKEN"] = secret
+      begin
+        default_result = invoke("dan.select", {
+          "snapshot_path" => snapshot_path,
+          "config_path" => config_path,
+          "profile" => "milestone"
+        })
+        refute default_result["isError"]
+        default_doc = document(default_result)
+        assert_nil default_doc["snapshot"]["payload"]
+        refute_nil default_doc["snapshot"]["ref"]
+        serialized = JSON.generate(default_result)
+        refute_includes serialized, marker
+        refute_includes serialized, secret
+
+        included = invoke("dan.select", {
+          "snapshot_path" => snapshot_path,
+          "config_path" => config_path,
+          "profile" => "milestone",
+          "include_snapshot" => true
+        })
+        refute included["isError"]
+        included_doc = document(included)
+        refute_nil included_doc["snapshot"]["payload"]
+        assert_includes JSON.generate(included_doc), marker
+        refute_includes JSON.generate(included), secret
+
+        explicit = invoke("dan.select", {
+          "snapshot_path" => snapshot_path,
+          "config_path" => config_path,
+          "profile" => "milestone",
+          "snapshot_ref" => "retained-ref-1"
+        })
+        refute explicit["isError"]
+        assert_equal "retained-ref-1", document(explicit)["snapshot"]["ref"]
+        assert_nil document(explicit)["snapshot"]["payload"]
+      ensure
+        if old_token.nil?
+          ENV.delete("GITHUB_TOKEN")
+        else
+          ENV["GITHUB_TOKEN"] = old_token
+        end
+      end
+    end
+  end
+
+  def test_explain_and_validate_contracts
+    snapshot_path = selection_fixture("backlog.json")
+    config_path = selection_fixture("config.json")
+    select_result = invoke("dan.select", {
+      "snapshot_path" => snapshot_path,
+      "config_path" => config_path,
+      "profile" => "milestone"
+    })
+    refute select_result["isError"]
+    select_doc = document(select_result)
+
+    explain_result = invoke("dan.explain", {
+      "issue" => "acme/widgets#101",
+      "snapshot_path" => snapshot_path,
+      "config_path" => config_path,
+      "profile" => "milestone"
+    })
+    refute explain_result["isError"]
+    explain_doc = document(explain_result)
+    assert_equal "dan.cli-explain/v1", explain_doc["schema"]
+    assert_equal "snapshot", explain_doc["mode"]
+    assert_equal select_doc["digest"], explain_doc["selection_digest"]
+    assert_equal "sha256:" + select_doc["snapshot"]["digest"], explain_doc["snapshot"]["ref"]
+    assert_equal true, explain_doc["selected"]
+    assert_equal 1, explain_doc["rank"]
+    assert_equal 101, explain_doc["issue"]["display_number"]
+
+    Dir.mktmpdir("dan-mcp-explain") do |dir|
+      full_record_path = File.join(dir, "full-record.json")
+      full_result = invoke("dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => config_path,
+        "profile" => "milestone",
+        "include_snapshot" => true
+      })
+      File.write(full_record_path, JSON.generate(document(full_result)))
+      record_explain = invoke("dan.explain", {
+        "issue" => "acme/widgets#101",
+        "record_path" => full_record_path
+      })
+      refute record_explain["isError"]
+      assert_equal "record", document(record_explain)["mode"]
+      assert_equal select_doc["digest"], document(record_explain)["selection_digest"]
+
+      ref_path = File.join(dir, "ref-only-record.json")
+      File.write(ref_path, JSON.generate(select_doc))
+      missing_payload = invoke("dan.explain", {
+        "issue" => "acme/widgets#101",
+        "record_path" => ref_path
+      })
+      assert missing_payload["isError"]
+      error_doc = document(missing_payload)
+      assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, error_doc["schema"]
+      assert_equal Dan::CLI::EXIT_RECORD, error_doc["exit_code"]
+      assert_equal "retained_snapshot_missing", error_doc["error"]["code"]
+    end
+
+    valid_result = invoke("dan.validate_config", {
+      "config_path" => File.join(CONFIG_FIXTURES, "valid-minimal.json")
+    })
+    refute valid_result["isError"]
+    valid_doc = document(valid_result)
+    assert_equal "dan.cli-validate-config/v1", valid_doc["schema"]
+    assert_equal true, valid_doc["valid"]
+    assert_equal File.join(CONFIG_FIXTURES, "valid-minimal.json"), valid_doc["path"]
+
+    invalid_result = invoke("dan.validate_config", {
+      "config_path" => File.join(CONFIG_FIXTURES, "invalid", "empty-rules.json")
+    })
+    assert invalid_result["isError"]
+    invalid_doc = document(invalid_result)
+    assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, invalid_doc["schema"]
+    assert_equal Dan::CLI::EXIT_CONFIG, invalid_doc["exit_code"]
+    assert_equal "invalid_config", invalid_doc["error"]["code"]
+    refute_empty invalid_doc["error"]["violations"]
+  end
+
+  def test_internal_errors_are_sanitized
+    result = invoke("dan.select", {
+      "snapshot_path" => selection_fixture("backlog.json"),
+      "config_path" => selection_fixture("config.json"),
+      "repositories" => [1]
+    })
+    assert result["isError"]
+    doc = document(result)
+    assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, doc["schema"]
+    assert_equal Dan::CLI::EXIT_INTERNAL, doc["exit_code"]
+    assert_equal "internal_error", doc["error"]["code"]
+    assert_equal "internal error", doc["error"]["message"]
+    serialized = JSON.generate(result)
+    refute_includes serialized, "TypeError"
+    refute_includes serialized, "no implicit conversion"
+  end
+
+  def test_dan_and_cli_remain_independent_without_ruby_mcp
+    stdout, stderr, status = Open3.capture3(
+      { "RUBYLIB" => nil }, RbConfig.ruby, CLI_EXE, "version"
+    )
+    assert status.success?, stderr
+    assert_equal "dan #{Dan::VERSION}", stdout.strip
+
+    script = <<~RUBY
+      $LOAD_PATH.unshift #{File.join(REPO_ROOT, "lib").dump}
+      require "dan"
+      foreign = $LOADED_FEATURES.select { |f| f.include?("ruby_mcp") }
+      missing_adapter = !Dan.const_defined?(:Adapters) || !Dan::Adapters.const_defined?(:MCP)
+      exit(foreign.empty? && missing_adapter ? 0 : 1)
+    RUBY
+    _out, err, status = Open3.capture3(
+      { "RUBYLIB" => nil }, RbConfig.ruby, "--disable-gems", "-e", script
+    )
+    assert status.success?, "require 'dan' must not load ruby-mcp or the MCP adapter:\n#{err}"
+
+    Dir.mktmpdir("dan-mcp-absent") do |dir|
+      out, err, status = Open3.capture3(
+        { "RUBYLIB" => dir }, RbConfig.ruby, "--disable-gems", MCP_EXE
+      )
+      assert_equal 1, status.exitstatus
+      assert_equal "", out
+      assert_includes err, "ruby-mcp"
+    end
+  end
+
+  def test_pin_record_matches_adapter_contract
+    pin_path = File.join(REPO_ROOT, "docs/pins/ruby-mcp.json")
+    pin = JSON.parse(File.read(pin_path))
+    assert_equal "dan.ruby-mcp-pin/v1", pin["schema"]
+    assert_equal "https://github.com/ttbc-dev/ruby-mcp", pin["repository"]
+    assert_match(/\A[0-9a-f]{40}\z/, pin["commit"])
+    assert_equal "2025-11-25", pin["protocol_revision"]
+    assert_equal Dan::Adapters::MCP::TOOLS.map { |tool| tool["name"] }, pin["tool_names"]
+    assert_equal "closed", pin.dig("gate", "ruby_migration_issue", "state")
+    assert_equal "closed", pin.dig("gate", "m2_gate_issue", "state")
+    assert_equal 0, pin.dig("gate", "m1_milestone", "open_issues")
+    assert_equal 0, pin.dig("gate", "m2_milestone", "open_issues")
+
+    doc_path = File.join(REPO_ROOT, "docs/mcp-v1.md")
+    assert File.file?(doc_path), "docs/mcp-v1.md is missing"
+    doc = File.read(doc_path)
+    Dan::Adapters::MCP::TOOLS.each do |tool|
+      assert_includes doc, tool["name"]
+    end
+    assert_includes File.read(File.join(REPO_ROOT, "README.md")), "docs/mcp-v1.md"
+
+    names = Dan::Adapters::MCP::TOOLS.map { |tool| tool["metadata"]["name"] }
+    assert_equal %w[dan.select dan.explain dan.validate_config], names
+    assert_equal names.uniq, names
+  end
+end
