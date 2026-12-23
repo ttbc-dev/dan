@@ -54,11 +54,16 @@ network access, reads no credentials, and does not touch MCP.
 **Native compilation via Spinel is pinned but not yet verified** — the scaffold
 makes no native-support claim; unrun checks are recorded as NOT RUN, never PASS.
 
+The optional ruby-mcp MCP consumer pin is recorded separately in
+[docs/pins/ruby-mcp.json](docs/pins/ruby-mcp.json); the MCP adapter remains
+optional and does not make ruby-mcp a Dan runtime dependency.
+
 ## Layout
 
 ```text
 exe/dan            CLI executable entry point
 exe/dan-selector   bounded Taisan selector executable (docs/taisan-selector-v1.md)
+exe/dan-mcp        optional ruby-mcp stdio MCP entry point (docs/mcp-v1.md)
 lib/dan.rb         Core entry point (requires every module below)
 lib/dan/
   domain.rb        IssueRef, Issue, Snapshot, DependencyEdge, decisions
@@ -69,7 +74,8 @@ lib/dan/
   availability.rb  closed/in-flight/caller exclusion checks
   priority.rb      ordered rules, stable sort
   selection.rb     immutable pipeline and records
-  adapters.rb      github source, taisan selector, optional mcp
+  adapters.rb      github source, snapshot file, custom-rule host, optional mcp
+  adapters/mcp.rb  optional ruby-mcp consumer adapter (not loaded by require "dan")
   cli.rb           command dispatch and rendering
   cli/options.rb   pure frozen CLI argv grammar (docs/cli-v1.md)
   taisan/          Taisan protocol v1 wire mapping and selector semantics
@@ -131,6 +137,23 @@ ruby exe/dan validate-config --config docs/dan.config.example.yaml
 | 74 | sidecar IO failure |
 | 76 | incompatible protocol / schema version |
 | 77 | replay digest mismatch |
+
+## Optional MCP interface (ruby-mcp)
+
+The optional read-only MCP stdio entry point is `exe/dan-mcp`; its tool
+contract, input schemas, error doc and redaction defaults are frozen in
+[docs/mcp-v1.md](docs/mcp-v1.md). It exposes `dan.select`, `dan.explain` and
+`dan.validate_config` over the same Core and works only when the pinned
+`ruby-mcp` library is on the load path (see `docs/pins/ruby-mcp.json`):
+
+```bash
+RUBYLIB=/path/to/ruby-mcp/lib ruby exe/dan-mcp
+```
+
+Loading `lib/dan`, the CLI and the Taisan selector never require ruby-mcp.
+Default `dan.select` output omits the raw snapshot payload (`snapshot.payload`
+is `null` with a derived `snapshot_ref`); `include_snapshot: true` is the
+explicit opt-in, and credentials/environment variables are never echoed.
 
 ## License
 

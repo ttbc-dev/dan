@@ -13,9 +13,9 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = [">= 3.4", "< 4.1"]
 
-  spec.files = Dir["lib/**/*.rb", "exe/*", "docs/**/*.md", "schemas/**/*.json", "README.md", "LICENSE", "toolchain.json"]
+  spec.files = Dir["lib/**/*.rb", "exe/*", "docs/**/*.md", "docs/pins/*.json", "schemas/**/*.json", "README.md", "LICENSE", "toolchain.json"]
   spec.bindir = "exe"
-  spec.executables = ["dan", "dan-selector"]
+  spec.executables = ["dan", "dan-selector", "dan-mcp"]
   spec.require_paths = ["lib"]
 
   spec.add_development_dependency "minitest", ">= 5.0"

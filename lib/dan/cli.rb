@@ -224,7 +224,8 @@ module Dan
 
     def self.run_selection(snapshot:, config_data:, config_decoded:, profile:,
                            max_candidates:, filter:, priority:,
-                           snapshot_ref: nil, policy_revision: nil)
+                           snapshot_ref: nil, policy_revision: nil,
+                           retain_snapshot: true)
       filter_arg = parse_override(filter, "filter")
       priority_arg = parse_override(priority, "priority")
       host = build_rule_host(config_decoded)
@@ -234,7 +235,8 @@ module Dan
             snapshot: snapshot, config: config_data,
             max_candidates: max_candidates.nil? ? Options::DEFAULT_MAX_CANDIDATES : max_candidates,
             profile: profile, filter: filter_arg, priority: priority_arg,
-            rule_host: host, snapshot_ref: snapshot_ref, policy_revision: policy_revision
+            rule_host: host, snapshot_ref: snapshot_ref, policy_revision: policy_revision,
+            retain_snapshot: retain_snapshot
           )
         rescue Schema::Error => e
           fail!(EXIT_CONFIG, "invalid_selection_input",
@@ -402,8 +404,11 @@ module Dan
     def self.check_protocol!(data, expected, label)
       return unless data.is_a?(Hash) && data["schema"].is_a?(String) && data["schema"] != expected
 
+      # The document-supplied schema value stays in the machine-readable
+      # detail only; the message carries the caller-supplied path and a
+      # stable phrase so file content is never echoed back.
       fail!(EXIT_PROTOCOL, "incompatible_protocol",
-            label + " declares unsupported schema " + data["schema"],
+            label + " declares unsupported schema",
             detail: data["schema"])
     end
 
