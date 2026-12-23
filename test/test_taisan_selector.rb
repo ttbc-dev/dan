@@ -8,6 +8,7 @@ require "tmpdir"
 require "fileutils"
 require "digest"
 require "stringio"
+require "socket"
 
 # Subprocess contract tests for the bounded Taisan selector executable
 # (docs/taisan-selector-v1.md): stdin framing, request failure taxonomy,
@@ -582,7 +583,7 @@ class TestTaisanSelector < Minitest::Test
         policy: malformed, snapshot: SNAPSHOT, sidecar: nil
       )
       parse_text = Dan::Adapters::TaisanSelector.handle(
-        request_bytes: request_bytes(base_request), options: parse_options,
+        request_bytes: request_bytes(request), options: parse_options,
         clock: parse_clock
       )
       parse_doc = JSON.parse(parse_text)
@@ -990,6 +991,272 @@ class TestTaisanSelector < Minitest::Test
     end
   end
 
+  # INV-019: the success path performs a final deadline check after the
+  # sidecar install lock is released; expiry there rolls the install back
+  # (restoring prior evidence or removing the installed sidecar) and
+  # returns deadline_exceeded instead of success.
+  def test_sidecar_final_deadline_check_after_lock_release_rolls_back
+    Dir.mktmpdir("dan-selector-sidecar-final-check-prior") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 15
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "error", parsed["status"]
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal 15, clock.calls,
+                   "deadline must expire at the final post-install check"
+      assert_equal "prior evidence\n", File.read(sidecar)
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-final-check-empty") do |dir|
+      sidecar = File.join(dir, "record.json")
+      request = base_request
+      clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 15
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal 15, clock.calls,
+                   "deadline must expire at the final post-install check"
+      refute File.exist?(sidecar)
+      assert_empty Dir.children(dir)
+    end
+  end
+
+  # INV-020: waiting for the sidecar directory lock sleeps only for the
+  # remaining deadline budget, never a fixed poll interval past it.
+  def test_sidecar_lock_wait_sleep_is_clamped_to_remaining_budget
+    Dir.mktmpdir("dan-selector-sidecar-lock-clamp") do |dir|
+      sidecar = File.join(dir, "record.json")
+      holder = File.open(dir, File::RDONLY)
+      selector = Dan::Adapters::TaisanSelector
+      sleeps = []
+      selector.define_singleton_method(:sleep) do |seconds|
+        sleeps << seconds
+        0
+      end
+      begin
+        assert holder.flock(File::LOCK_EX | File::LOCK_NB)
+        request = base_request
+        # Calls 1-12 are the pre-sidecar deadline checks; call 13 leaves
+        # 3 ms of budget and call 14 observes the exhausted budget.
+        clock = SequenceClock.new(
+          wall_ms: request["deadline_unix_ms"] - 5_000,
+          values: [0.0] * 12 + [4.997, 5.001]
+        )
+        options = Dan::Adapters::TaisanSelector::Options.new(
+          policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+        )
+        text = selector.handle(
+          request_bytes: request_bytes(request), options: options, clock: clock
+        )
+        parsed = JSON.parse(text)
+        assert_equal "deadline_exceeded", parsed["error"]["code"]
+        assert_equal 1, sleeps.length
+        assert_in_delta 0.003, sleeps.first, 0.0005
+        assert_operator sleeps.first, :<, selector::SIDECAR_LOCK_POLL_SECONDS
+        refute File.exist?(sidecar)
+        assert_empty Dir.children(dir)
+      ensure
+        selector.singleton_class.send(:remove_method, :sleep)
+        holder.flock(File::LOCK_UN) rescue nil
+        holder.close rescue nil
+      end
+    end
+  end
+
+  # INV-021: a non-regular, non-symlink sidecar destination fails closed
+  # as internal_error before install and is left untouched.
+  def test_sidecar_special_file_destination_fails_closed_without_destroying_it
+    request = base_request
+    clock = FixedClock.new(
+      wall_ms: request["deadline_unix_ms"] - 5_000, monotonic: 0.0
+    )
+
+    Dir.mktmpdir("dan-selector-sidecar-fifo") do |dir|
+      fifo = File.join(dir, "fifo.json")
+      File.mkfifo(fifo)
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: fifo
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      assert_equal "internal_error", JSON.parse(text)["error"]["code"]
+      assert_equal "fifo", File.lstat(fifo).ftype, "FIFO destination must be left untouched"
+      assert_equal ["fifo.json"], Dir.children(dir)
+    end
+
+    Dir.mktmpdir("ds", "/tmp") do |dir|
+      socket_path = File.join(dir, "socket.json")
+      server = UNIXServer.new(socket_path)
+      begin
+        options = Dan::Adapters::TaisanSelector::Options.new(
+          policy: POLICY, snapshot: SNAPSHOT, sidecar: socket_path
+        )
+        text = Dan::Adapters::TaisanSelector.handle(
+          request_bytes: request_bytes(request), options: options, clock: clock
+        )
+        assert_equal "internal_error", JSON.parse(text)["error"]["code"]
+        assert_equal "socket", File.lstat(socket_path).ftype,
+                     "socket destination must be left untouched"
+        assert_equal ["socket.json"], Dir.children(dir)
+      ensure
+        server.close rescue nil
+      end
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-dir") do |dir|
+      destination = File.join(dir, "dir.json")
+      Dir.mkdir(destination)
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: destination
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      assert_equal "internal_error", JSON.parse(text)["error"]["code"]
+      assert File.directory?(destination), "directory destination must be left untouched"
+      assert_equal ["dir.json"], Dir.children(dir)
+    end
+  end
+
+  # INV-022: a prior-evidence backup cleanup failure after install does
+  # not report success; the install is rolled back and prior evidence is
+  # restored.
+  def test_sidecar_backup_cleanup_failure_does_not_report_success
+    Dir.mktmpdir("dan-selector-sidecar-cleanup") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      original_unlink = File.method(:unlink)
+      File.singleton_class.send(:remove_method, :unlink)
+      failures = 0
+      File.define_singleton_method(:unlink) do |path|
+        if path.to_s.include?(".bak.")
+          failures += 1
+          raise Errno::EACCES, path
+        end
+        original_unlink.call(path)
+      end
+      begin
+        options = Dan::Adapters::TaisanSelector::Options.new(
+          policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+        )
+        text = Dan::Adapters::TaisanSelector.handle(
+          request_bytes: request_bytes(request), options: options,
+          clock: FixedClock.new(wall_ms: request["deadline_unix_ms"] - 5_000, monotonic: 0.0)
+        )
+      ensure
+        File.singleton_class.send(:remove_method, :unlink)
+        File.define_singleton_method(:unlink, original_unlink)
+      end
+      parsed = JSON.parse(text)
+      assert_equal "error", parsed["status"]
+      assert_equal "internal_error", parsed["error"]["code"]
+      assert_equal 1, failures
+      assert_equal "prior evidence\n", File.read(sidecar)
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+  end
+
+  # INV-018, INV-020: a post-install rollback whose advisory lock is held
+  # elsewhere gives up after a bounded rollback wait instead of hanging,
+  # returns the failure response and preserves the prior-evidence backup.
+  def test_sidecar_rollback_lock_contention_is_bounded
+    Dir.mktmpdir("dan-selector-sidecar-rollback-lock") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = HoldLockAtFinalCheckClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        expire_on_call: 15,
+        dir: dir
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      begin
+        text = Dan::Adapters::TaisanSelector.handle(
+          request_bytes: request_bytes(request), options: options, clock: clock
+        )
+      ensure
+        clock.release
+      end
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      parsed = JSON.parse(text)
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal 15, clock.calls
+      assert_operator elapsed, :<, 2.0,
+                      "rollback lock wait must be bounded, not blocking"
+      names = Dir.children(dir)
+      backup_name = names.find { |name| name.start_with?(".record.json.bak.") }
+      refute_nil backup_name, "lock contention must preserve the prior-evidence backup"
+      assert_equal "prior evidence\n", File.read(File.join(dir, backup_name))
+      assert_equal ["record.json", backup_name].sort, names.sort
+    end
+  end
+
+  # INV-013, INV-019: an unexpected (non-IO) exception in the final
+  # post-install deadline check still rolls back the installed sidecar and
+  # preserves prior evidence.
+  def test_sidecar_final_check_clock_failure_rolls_back_installed_sidecar
+    Dir.mktmpdir("dan-selector-sidecar-final-clock-prior") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = RaiseOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, raise_on_call: 15
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "error", parsed["status"]
+      assert_equal "internal_error", parsed["error"]["code"]
+      assert_equal "prior evidence\n", File.read(sidecar)
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-final-clock-empty") do |dir|
+      sidecar = File.join(dir, "record.json")
+      request = base_request
+      clock = RaiseOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, raise_on_call: 15
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "internal_error", parsed["error"]["code"]
+      refute File.exist?(sidecar)
+      assert_empty Dir.children(dir)
+    end
+  end
+
   def oversize_inputs(dir)
     issues = (1..18).map do |index|
       issue_id = "I_oversize_" + index.to_s
@@ -1022,6 +1289,89 @@ class TestTaisanSelector < Minitest::Test
       "task_constraints" => constraints
     )
     [snapshot_path, request]
+  end
+
+  class RaiseOnCallClock
+    attr_reader :calls
+
+    def initialize(wall_ms:, raise_on_call:)
+      @wall_ms = wall_ms
+      @raise_on_call = raise_on_call
+      @calls = 0
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      @calls += 1
+      raise "injected clock failure" if @calls >= @raise_on_call
+
+      0.0
+    end
+  end
+
+  class HoldLockAtFinalCheckClock
+    attr_reader :calls
+
+    def initialize(wall_ms:, expire_on_call:, dir:)
+      @wall_ms = wall_ms
+      @expire_on_call = expire_on_call
+      @dir = dir
+      @calls = 0
+      @holder = nil
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      @calls += 1
+      return 0.0 if @calls < @expire_on_call
+
+      if @holder.nil?
+        @holder = File.open(@dir, File::RDONLY)
+        @holder.flock(File::LOCK_EX | File::LOCK_NB)
+      end
+      10.0
+    end
+
+    def release
+      return if @holder.nil?
+
+      begin
+        @holder.flock(File::LOCK_UN)
+      rescue IOError, SystemCallError
+        nil
+      end
+      begin
+        @holder.close unless @holder.closed?
+      rescue IOError, SystemCallError
+        nil
+      end
+    end
+  end
+
+  class SequenceClock
+    attr_reader :calls
+
+    def initialize(wall_ms:, values:)
+      @wall_ms = wall_ms
+      @values = values
+      @calls = 0
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      value = @values[@calls] || @values.last
+      @calls += 1
+      value
+    end
   end
 
   class FixedClock

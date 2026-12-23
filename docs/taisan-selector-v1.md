@@ -94,7 +94,10 @@ The monotonic deadline is checked before and after the policy read/resolve,
 after the snapshot read, before and after `Selection::Service.run`, around
 proposal mapping, after response framing, around the sidecar write and while
 waiting for the sidecar directory advisory lock (non-blocking lock attempts
-are retried only until the deadline). The
+are retried only until the deadline, with each retry sleep clamped to the
+remaining budget). After the install lock is released, the success path
+performs a final deadline check before discarding the prior-evidence backup
+and before emitting the response. The
 same monotonic deadline is nested into `Dan::Adapters::RuleHost` so every
 custom-rule process exchange is clamped by `min(per_rule_limit, remaining
 invocation budget)` and the rule process group is terminated on expiry.
@@ -150,23 +153,39 @@ evidence.
 Concurrent invocations share no writable state except an explicitly
 caller-provided sidecar path; random exclusive temp names prevent interleaved
 partial evidence. The final install and deadline rollback are serialized
-with an advisory lock on the sidecar directory; lock acquisition is retried
-without blocking past the invocation deadline. A deadline rollback restores
+with an advisory lock on the sidecar directory; install lock acquisition is
+retried without blocking past the invocation deadline, and a rollback that
+re-acquires the lock after the install lock was released waits at most a
+fixed short rollback budget (a fixed number of non-blocking retries at the
+poll interval; the invocation deadline may already have expired), so
+rollback never blocks indefinitely. A
+deadline rollback restores
 prior evidence (or removes the newly installed file) only when the path still
 refers to the inode this invocation installed; it never unlinks another
 invocation's or a pre-existing sidecar by path name, and pre-existing
 evidence is preserved across a failed post-install deadline check. If the
-rollback cannot restore because of an IO error or because another writer
-already replaced the destination, the backup hardlink is retained as the
+rollback cannot restore because of an IO error, because another writer
+already replaced the destination, or because the rollback lock could not be
+acquired within that fixed budget, the backup hardlink is retained as the
 recoverable copy of prior evidence (and the leftover installed sidecar in the
-no-prior-evidence IO-error case is documented above). Preserving pre-existing
+no-prior-evidence case is documented above). Preserving pre-existing
 sidecar evidence uses a hard link (or a copied symlink for a symlink destination) in
 the sidecar directory; on a filesystem without hard-link support, overwriting
 an existing sidecar fails closed as `internal_error` rather than risking
-unrecoverable prior evidence. The advisory lock serializes cooperating selector
-invocations, but the inode check and rollback rename/unlink (and the backup
-lstat/link step) are not atomic against a non-cooperating external writer, so
-a narrow check-then-act window remains for external replacements.
+unrecoverable prior evidence. A directory or any other non-regular,
+non-symlink destination (FIFO, socket, device node) fails closed as
+`internal_error` before install and is left untouched. A prior-evidence backup
+cleanup failure after install also rolls the install back instead of reporting
+success and yields `internal_error` (or `deadline_exceeded` when the deadline
+expired); temp-file cleanup on an already-failing invocation is best-effort and
+the failure response stays authoritative. The advisory lock serializes
+cooperating selector invocations, but the inode check and rollback
+rename/unlink (and the backup lstat/link step) are not atomic against a
+non-cooperating external writer, so a narrow check-then-act window remains for
+external replacements. Because the prior-evidence backup must stay
+recoverable until the final deadline check, that check precedes the single
+backup unlink; an expiry observed only after that unlink does not change the
+success response.
 
 ## Failure code summary
 

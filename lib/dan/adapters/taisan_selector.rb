@@ -28,6 +28,7 @@ module Dan
       MAX_ARGV_TOTAL_BYTES = 16_384
       SIDECAR_TEMP_ATTEMPTS = 16
       SIDECAR_LOCK_POLL_SECONDS = 0.01
+      SIDECAR_ROLLBACK_LOCK_ATTEMPTS = 8
       SIDECAR_TEMP_FLAGS = File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW | File::BINARY
       CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/.freeze
       ARGV_OPTIONS = %w[--policy --snapshot --sidecar].freeze
@@ -35,6 +36,7 @@ module Dan
 
       Options = Data.define(:policy, :snapshot, :sidecar)
       PolicyRead = Data.define(:value, :failure)
+      SidecarInstall = Data.define(:backup, :installed_identity)
 
       module_function
 
@@ -241,7 +243,14 @@ module Dan
               return failure_or_deadline(hint, "internal_error", deadline, clock)
             end
             return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
-            case write_sidecar(options.sidecar, sidecar_text, deadline, clock)
+            install = write_sidecar(options.sidecar, sidecar_text, deadline, clock)
+            case install
+            when :deadline
+              return failure(hint, "deadline_exceeded")
+            when :failed
+              return failure_or_deadline(hint, "internal_error", deadline, clock)
+            end
+            case settle_sidecar(options.sidecar, install, deadline, clock)
             when :ok
               nil
             when :deadline
@@ -333,19 +342,21 @@ module Dan
         data
       end
 
-      # Installs the sidecar atomically and returns :ok, :deadline or
-      # :failed. The final deadline checks and install/rollback run under
-      # an advisory lock on the sidecar directory so concurrent selector
-      # invocations sharing a sidecar path cannot interleave an install
-      # with another invocation's rollback. A rollback restores prior
-      # evidence (or removes the newly installed file) only when the path
-      # still refers to this invocation's installed inode, so it never
-      # deletes another invocation's or a pre-existing file by name.
+      # Installs the sidecar atomically and returns SidecarInstall (the
+      # installed sidecar whose prior-evidence backup is retained until the
+      # final deadline check and cleanup), :deadline or :failed. The install
+      # and in-lock rollback run under an advisory lock on the sidecar
+      # directory so concurrent selector invocations sharing a sidecar path
+      # cannot interleave an install with another invocation's rollback. A
+      # rollback restores prior evidence (or removes the newly installed
+      # file) only when the path still refers to this invocation's installed
+      # inode, so it never deletes another invocation's or a pre-existing
+      # file by name.
       def write_sidecar(path, bytes, deadline, clock)
         tmp = nil
         io = nil
         backup = nil
-        backup_preserved = false
+        keep_backup = false
         installed_identity = nil
         installed = false
         result = :failed
@@ -355,53 +366,42 @@ module Dan
           io.close
           io = nil
           lock_status = with_sidecar_lock(path, deadline, clock) do
-            begin
+            if deadline.expired?(clock)
+              result = :deadline
+            else
+              backup = create_sidecar_backup(path)
+              stat = File.stat(tmp)
+              installed_identity = [stat.dev, stat.ino]
+              File.rename(tmp, path)
+              tmp = nil
+              installed = true
               if deadline.expired?(clock)
+                backup = rollback_installed(path, backup, installed_identity)
+                keep_backup = !backup.nil?
+                installed = false
                 result = :deadline
               else
-                backup = create_sidecar_backup(path)
-                stat = File.stat(tmp)
-                installed_identity = [stat.dev, stat.ino]
-                File.rename(tmp, path)
-                tmp = nil
-                installed = true
-                if deadline.expired?(clock)
-                  rollback = rollback_sidecar(path, backup, installed_identity)
-                  if rollback_preserved?(rollback)
-                    backup_preserved = true
-                  else
-                    backup = nil
-                  end
-                  installed = false
-                  result = :deadline
-                else
-                  discard_sidecar_file(backup)
-                  backup = nil
-                  installed = false
-                  result = :ok
-                end
+                keep_backup = true
+                result = SidecarInstall.new(
+                  backup: backup, installed_identity: installed_identity
+                )
               end
-            rescue StandardError
-              # Any exception after install (including an injected clock
-              # error) must roll back while the directory lock is held.
-              if installed
-                begin
-                  rollback = rollback_sidecar(path, backup, installed_identity)
-                  if rollback_preserved?(rollback)
-                    backup_preserved = true
-                  else
-                    backup = nil
-                  end
-                rescue StandardError
-                  backup_preserved = !backup.nil?
-                end
-                installed = false
-              end
-              raise
             end
           end
           result = :deadline if lock_status == :deadline
         rescue StandardError
+          # Any exception after install (including an injected clock error)
+          # must roll back; locked_rollback_installed re-acquires the
+          # directory lock because the install lock was already released.
+          if installed
+            begin
+              backup = locked_rollback_installed(path, backup, installed_identity)
+            rescue StandardError
+              nil
+            end
+            keep_backup = !backup.nil?
+            installed = false
+          end
           result = :failed
         ensure
           begin
@@ -410,9 +410,97 @@ module Dan
             nil
           end
           discard_sidecar_file(tmp)
-          discard_sidecar_file(backup) unless backup_preserved
+          discard_sidecar_file(backup) unless keep_backup
         end
         result
+      end
+
+      # Finalizes an installed sidecar after the install lock was released:
+      # runs the last monotonic deadline check before discarding the
+      # prior-evidence backup. An expired deadline rolls the install back
+      # (restoring prior evidence or removing this invocation's inode) and
+      # returns :deadline; a backup cleanup failure also rolls back and
+      # returns :failed instead of reporting success.
+      def settle_sidecar(path, install, deadline, clock)
+        if deadline.expired?(clock)
+          locked_rollback_installed(path, install.backup, install.installed_identity)
+          return :deadline
+        end
+        return :ok if discard_sidecar_file(install.backup)
+
+        locked_rollback_installed(path, install.backup, install.installed_identity)
+        deadline.expired?(clock) ? :deadline : :failed
+      rescue StandardError
+        # Any unexpected failure after install (including an injected clock
+        # error in the final deadline check) must still attempt rollback so
+        # no installed sidecar or prior-evidence backup is silently left.
+        begin
+          locked_rollback_installed(path, install.backup, install.installed_identity)
+        rescue StandardError
+          nil
+        end
+        :failed
+      end
+
+      # Rolls back the installed sidecar while the caller already holds the
+      # sidecar directory lock and returns the backup path to retain for
+      # recovery, or nil when the backup was consumed or never existed.
+      def rollback_installed(path, backup, installed_identity)
+        outcome = rollback_sidecar(path, backup, installed_identity)
+        rollback_preserved?(outcome) ? backup : nil
+      end
+
+      # Rolls back the installed sidecar under the sidecar directory
+      # advisory lock. A rollback of an already-installed sidecar must not
+      # be skipped because the deadline expired, so the lock wait is bounded
+      # by the fixed rollback budget instead. Returns the backup path to
+      # retain for recovery when the lock could not be acquired within that
+      # budget (the caller's backup is preserved untouched).
+      def locked_rollback_installed(path, backup, installed_identity)
+        outcome = nil
+        acquired = with_sidecar_dir_lock(path) do
+          outcome = rollback_installed(path, backup, installed_identity)
+        end
+        acquired ? outcome : backup
+      end
+
+      # Acquires the sidecar directory advisory lock for an in-lock
+      # rollback of an installed sidecar. The invocation deadline may
+      # already have expired, so non-blocking retries are bounded by a
+      # fixed short rollback budget (a fixed number of retries with the
+      # same poll interval): a rollback must never block indefinitely on a
+      # lock holder. Returns false when the lock could not be acquired
+      # within that budget.
+      def with_sidecar_dir_lock(path)
+        handle = File.open(File.dirname(path), File::RDONLY)
+        locked = false
+        begin
+          locked = handle.flock(File::LOCK_EX | File::LOCK_NB)
+          unless locked
+            attempts = 0
+            until locked || attempts >= SIDECAR_ROLLBACK_LOCK_ATTEMPTS
+              attempts += 1
+              sleep(SIDECAR_LOCK_POLL_SECONDS)
+              locked = handle.flock(File::LOCK_EX | File::LOCK_NB)
+            end
+            return false unless locked
+          end
+          yield
+          true
+        ensure
+          if locked
+            begin
+              handle.flock(File::LOCK_UN)
+            rescue IOError, SystemCallError
+              nil
+            end
+          end
+          begin
+            handle.close unless handle.closed?
+          rescue IOError, SystemCallError
+            nil
+          end
+        end
       end
 
       # Acquires the sidecar-directory advisory lock without blocking past
@@ -425,8 +513,9 @@ module Dan
         begin
           locked = handle.flock(File::LOCK_EX | File::LOCK_NB)
           until locked
-            return :deadline if deadline.expired?(clock)
-            sleep(SIDECAR_LOCK_POLL_SECONDS)
+            remaining = deadline.monotonic_deadline - clock.monotonic
+            return :deadline if remaining <= 0
+            sleep([SIDECAR_LOCK_POLL_SECONDS, remaining].min)
             locked = handle.flock(File::LOCK_EX | File::LOCK_NB)
           end
           yield
@@ -466,7 +555,8 @@ module Dan
 
       # Preserves pre-existing sidecar evidence without replacing the path:
       # a hard link for regular files, a matching symlink for symlinks.
-      # Directories and other non-file destinations fail before install.
+      # Directories and other non-regular destinations (FIFO, socket, device)
+      # fail before install so they are never replaced or unlinked.
       def create_sidecar_backup(path)
         stat =
           begin
@@ -474,7 +564,7 @@ module Dan
           rescue Errno::ENOENT
             return nil
           end
-        raise Errno::EISDIR, path if stat.directory?
+        raise Errno::EINVAL, path unless stat.file? || stat.symlink?
 
         require "securerandom"
         dir = File.dirname(path)
@@ -527,13 +617,20 @@ module Dan
         rollback == :failed_preserved || rollback == :not_ours_preserved
       end
 
+      # Best-effort unlink used for temp cleanup on failure paths and for
+      # backup cleanup on the success path; returns true when the file is
+      # gone (or there was nothing to remove) and false when an unlink error
+      # left it behind.
       def discard_sidecar_file(path)
-        return if path.nil?
+        return true if path.nil?
 
         begin
           File.unlink(path)
+          true
+        rescue Errno::ENOENT
+          true
         rescue SystemCallError
-          nil
+          false
         end
       end
 
