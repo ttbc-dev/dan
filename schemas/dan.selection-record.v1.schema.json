@@ -87,9 +87,9 @@
       "type": "array",
       "items": { "$ref": "dan.snapshot/v1#/$defs/issueRef" },
       "minItems": 0,
-      "maxItems": 1024,
+      "maxItems": 4096,
       "uniqueItems": true,
-      "description": "Caller-supplied exclusions (Taisan excluded_sources) retained for replay: scoped issue identity plus optional display_number used for protocol matching (spec section 8)."
+      "description": "Caller-supplied exclusions (Taisan excluded_sources) retained for replay: scoped issue identity plus optional display_number used for protocol matching (spec section 8). The bound matches the pinned Taisan protocol request bound of 4096 excluded_sources."
     },
     "strategies": {
       "type": "array",

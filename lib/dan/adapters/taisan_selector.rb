@@ -27,6 +27,7 @@ module Dan
       MAX_ARGV_ELEMENT_BYTES = 4_096
       MAX_ARGV_TOTAL_BYTES = 16_384
       SIDECAR_TEMP_ATTEMPTS = 16
+      SIDECAR_LOCK_POLL_SECONDS = 0.01
       SIDECAR_TEMP_FLAGS = File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW | File::BINARY
       CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/.freeze
       ARGV_OPTIONS = %w[--policy --snapshot --sidecar].freeze
@@ -141,6 +142,7 @@ module Dan
       # internal_error failure response.
       def handle(request_bytes:, options:, clock:)
         hint = nil
+        deadline = nil
         begin
           parsed = Dan::Taisan::Selector.parse_request(request_bytes)
           hint = parsed.request_id_hint
@@ -159,30 +161,30 @@ module Dan
           policy_read = read_policy(options.policy, deadline, clock)
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless policy_read.failure.nil?
-            return Dan::Taisan::Selector.failure_text(hint, policy_read.failure)
+            return failure_or_deadline(hint, policy_read.failure, deadline, clock)
           end
           registry = policy_read.value
           resolution = Dan::Taisan::Wire.resolve_policy(request: request, registry: registry)
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless resolution.failure_code.nil?
-            return Dan::Taisan::Selector.failure_text(hint, resolution.failure_code)
+            return failure_or_deadline(hint, resolution.failure_code, deadline, clock)
           end
 
           snap_result = Dan::Adapters::SnapshotFile.read(options.snapshot)
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless snap_result.ok?
-            return failure(hint, "source_unavailable")
+            return failure_or_deadline(hint, "source_unavailable", deadline, clock)
           end
           snapshot = snap_result.value
           unless Dan::Taisan::Selector.scope_matches?(snapshot, request)
-            return failure(hint, "source_unavailable")
+            return failure_or_deadline(hint, "source_unavailable", deadline, clock)
           end
 
           exclusions = Dan::Taisan::Selector.exclusions_for(request)
           config = resolution.policy["config"]
           rule_host = build_rule_host(config, deadline)
           if rule_host == :invalid_rules
-            return failure(hint, "invalid_request")
+            return failure_or_deadline(hint, "invalid_request", deadline, clock)
           end
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
 
@@ -199,11 +201,13 @@ module Dan
                 policy_revision: Dan::Taisan::Selector.revision_text(request["policy_revision"])
               )
             rescue Schema::Error, ArgumentError
-              return failure(hint, "invalid_request")
+              return failure_or_deadline(hint, "invalid_request", deadline, clock)
             end
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless result.failure.nil?
-            return failure(hint, selection_failure_code(result.failure.reason_code))
+            return failure_or_deadline(
+              hint, selection_failure_code(result.failure.reason_code), deadline, clock
+            )
           end
 
           record = result.record
@@ -212,46 +216,64 @@ module Dan
           )
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
           unless built.failure_code.nil?
-            return failure(hint, built.failure_code)
+            return failure_or_deadline(hint, built.failure_code, deadline, clock)
           end
 
           response =
             begin
               Dan::Taisan::Wire.success_response(request: request, candidates: built.candidates)
             rescue ArgumentError
-              return failure(hint, "internal_error")
+              return failure_or_deadline(hint, "internal_error", deadline, clock)
             end
-          return failure(hint, "internal_error") unless Dan::Taisan::Selector.valid_response?(response)
+          unless Dan::Taisan::Selector.valid_response?(response)
+            return failure_or_deadline(hint, "internal_error", deadline, clock)
+          end
 
           text = Dan::Taisan::Selector.encode_response(response)
           if text.bytesize > Dan::Taisan::Selector::MAX_RESPONSE_BYTES
-            return failure(hint, "member_limit")
+            return failure_or_deadline(hint, "member_limit", deadline, clock)
           end
           return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
 
           unless options.sidecar.nil?
             sidecar_text = Dan::Taisan::Selector.encode_response(record.to_h)
             if sidecar_text.bytesize > MAX_SIDECAR_BYTES
-              return failure(hint, "internal_error")
+              return failure_or_deadline(hint, "internal_error", deadline, clock)
             end
             return failure(hint, "deadline_exceeded") if deadline.expired?(clock)
-            unless write_sidecar(options.sidecar, sidecar_text)
-              return failure(hint, "internal_error")
-            end
-            if deadline.expired?(clock)
-              remove_sidecar(options.sidecar)
+            case write_sidecar(options.sidecar, sidecar_text, deadline, clock)
+            when :ok
+              nil
+            when :deadline
               return failure(hint, "deadline_exceeded")
+            else
+              return failure_or_deadline(hint, "internal_error", deadline, clock)
             end
           end
 
           text
         rescue StandardError
+          begin
+            return failure(hint, "deadline_exceeded") if !deadline.nil? && deadline.expired?(clock)
+          rescue StandardError
+            nil
+          end
           Dan::Taisan::Selector.failure_text(hint, "internal_error")
         end
       end
 
       def failure(hint, code)
         Dan::Taisan::Selector.failure_text(hint, code)
+      end
+
+      # Reaching the monotonic deadline at any stage takes precedence over
+      # every other failure code the same stage may have produced.
+      def failure_or_deadline(hint, code, deadline, clock)
+        if deadline.expired?(clock)
+          failure(hint, "deadline_exceeded")
+        else
+          failure(hint, code)
+        end
       end
 
       def selection_failure_code(reason_code)
@@ -311,31 +333,117 @@ module Dan
         data
       end
 
-      def write_sidecar(path, bytes)
+      # Installs the sidecar atomically and returns :ok, :deadline or
+      # :failed. The final deadline checks and install/rollback run under
+      # an advisory lock on the sidecar directory so concurrent selector
+      # invocations sharing a sidecar path cannot interleave an install
+      # with another invocation's rollback. A rollback restores prior
+      # evidence (or removes the newly installed file) only when the path
+      # still refers to this invocation's installed inode, so it never
+      # deletes another invocation's or a pre-existing file by name.
+      def write_sidecar(path, bytes, deadline, clock)
         tmp = nil
         io = nil
+        backup = nil
+        backup_preserved = false
+        installed_identity = nil
+        installed = false
+        result = :failed
         begin
           tmp, io = create_sidecar_temp(path)
           io.write(bytes)
           io.close
           io = nil
-          File.rename(tmp, path)
-          tmp = nil
-          true
-        rescue SystemCallError, IOError, EncodingError
+          lock_status = with_sidecar_lock(path, deadline, clock) do
+            begin
+              if deadline.expired?(clock)
+                result = :deadline
+              else
+                backup = create_sidecar_backup(path)
+                stat = File.stat(tmp)
+                installed_identity = [stat.dev, stat.ino]
+                File.rename(tmp, path)
+                tmp = nil
+                installed = true
+                if deadline.expired?(clock)
+                  rollback = rollback_sidecar(path, backup, installed_identity)
+                  if rollback_preserved?(rollback)
+                    backup_preserved = true
+                  else
+                    backup = nil
+                  end
+                  installed = false
+                  result = :deadline
+                else
+                  discard_sidecar_file(backup)
+                  backup = nil
+                  installed = false
+                  result = :ok
+                end
+              end
+            rescue StandardError
+              # Any exception after install (including an injected clock
+              # error) must roll back while the directory lock is held.
+              if installed
+                begin
+                  rollback = rollback_sidecar(path, backup, installed_identity)
+                  if rollback_preserved?(rollback)
+                    backup_preserved = true
+                  else
+                    backup = nil
+                  end
+                rescue StandardError
+                  backup_preserved = !backup.nil?
+                end
+                installed = false
+              end
+              raise
+            end
+          end
+          result = :deadline if lock_status == :deadline
+        rescue StandardError
+          result = :failed
+        ensure
           begin
             io.close if !io.nil? && !io.closed?
           rescue IOError, SystemCallError
             nil
           end
-          if tmp
+          discard_sidecar_file(tmp)
+          discard_sidecar_file(backup) unless backup_preserved
+        end
+        result
+      end
+
+      # Acquires the sidecar-directory advisory lock without blocking past
+      # the invocation deadline. Returns :deadline when the deadline
+      # expires while waiting; otherwise yields under the lock and returns
+      # :ok (the yielded block's own return value is not used).
+      def with_sidecar_lock(path, deadline, clock)
+        handle = File.open(File.dirname(path), File::RDONLY)
+        locked = false
+        begin
+          locked = handle.flock(File::LOCK_EX | File::LOCK_NB)
+          until locked
+            return :deadline if deadline.expired?(clock)
+            sleep(SIDECAR_LOCK_POLL_SECONDS)
+            locked = handle.flock(File::LOCK_EX | File::LOCK_NB)
+          end
+          yield
+          :ok
+        ensure
+          if locked
             begin
-              File.delete(tmp)
-            rescue SystemCallError
+              handle.flock(File::LOCK_UN)
+            rescue IOError, SystemCallError
               nil
             end
           end
-          false
+          begin
+            handle.close unless handle.closed?
+          rescue IOError, SystemCallError
+            nil
+          end
         end
       end
 
@@ -356,6 +464,79 @@ module Dan
         end
       end
 
+      # Preserves pre-existing sidecar evidence without replacing the path:
+      # a hard link for regular files, a matching symlink for symlinks.
+      # Directories and other non-file destinations fail before install.
+      def create_sidecar_backup(path)
+        stat =
+          begin
+            File.lstat(path)
+          rescue Errno::ENOENT
+            return nil
+          end
+        raise Errno::EISDIR, path if stat.directory?
+
+        require "securerandom"
+        dir = File.dirname(path)
+        base = File.basename(path)
+        attempts = 0
+        loop do
+          candidate = File.join(dir, "." + base + ".bak." + SecureRandom.hex(16))
+          begin
+            if stat.symlink?
+              File.symlink(File.readlink(path), candidate)
+            else
+              File.link(path, candidate)
+            end
+            return candidate
+          rescue Errno::EEXIST
+            attempts += 1
+            raise if attempts >= SIDECAR_TEMP_ATTEMPTS
+          end
+        end
+      end
+
+      # Returns :restored when the destination was rolled back,
+      # :not_ours / :not_ours_preserved when another file replaced the
+      # installed inode (left untouched; backup preserved when present),
+      # :failed_preserved when an IO error left the backup in place as the
+      # only recoverable copy of prior evidence, or :failed when there was
+      # no backup to preserve.
+      def rollback_sidecar(path, backup, installed_identity)
+        current =
+          begin
+            File.lstat(path)
+          rescue SystemCallError
+            nil
+          end
+        unless !current.nil? && current.dev == installed_identity[0] &&
+               current.ino == installed_identity[1]
+          return backup.nil? ? :not_ours : :not_ours_preserved
+        end
+        if backup.nil?
+          File.unlink(path)
+        else
+          File.rename(backup, path)
+        end
+        :restored
+      rescue SystemCallError, IOError
+        backup.nil? ? :failed : :failed_preserved
+      end
+
+      def rollback_preserved?(rollback)
+        rollback == :failed_preserved || rollback == :not_ours_preserved
+      end
+
+      def discard_sidecar_file(path)
+        return if path.nil?
+
+        begin
+          File.unlink(path)
+        rescue SystemCallError
+          nil
+        end
+      end
+
       def canonical_path(path)
         expanded = File.expand_path(path)
         begin
@@ -373,12 +554,6 @@ module Dan
         File.identical?(a, b)
       rescue SystemCallError
         false
-      end
-
-      def remove_sidecar(path)
-        File.unlink(path)
-      rescue SystemCallError
-        nil
       end
 
       def write_argv_error(stderr)

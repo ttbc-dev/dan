@@ -70,11 +70,13 @@ response. A nonzero exit is a transport failure, not a wire failure.
   2,000,000-node bounds). Read/parse/schema/loader failure is
   `source_unavailable`. The snapshot scope must equal the request's
   `repositories` set exactly; a mismatch is `source_unavailable`.
-- Request `excluded_sources` become caller exclusion `IssueRef`s and can
+- Request `excluded_sources` (up to the pinned protocol bound of 4096
+  unique scoped identities) become caller exclusion `IssueRef`s and can
   only block; they are passed to the shared `Selection::Service.run` with
   the registry's validated config, resolved profile, `max_candidates` and
   the request's deadlined rule host. The Core pipeline is never
-  reimplemented in this executable.
+  reimplemented in this executable, and the retained
+  `dan.selection-record/v1` exclusions bound matches the same 4096 limit.
 - Candidate construction uses the frozen `Wire.propose` mapping only, in Dan
   rank order, one source per proposal (singletons). Any candidate mapping
   failure fails the **whole** invocation; no earlier valid candidate is
@@ -90,14 +92,18 @@ and yields `invalid_request`.
 
 The monotonic deadline is checked before and after the policy read/resolve,
 after the snapshot read, before and after `Selection::Service.run`, around
-proposal mapping, after response framing and around the sidecar write. The
+proposal mapping, after response framing, around the sidecar write and while
+waiting for the sidecar directory advisory lock (non-blocking lock attempts
+are retried only until the deadline). The
 same monotonic deadline is nested into `Dan::Adapters::RuleHost` so every
 custom-rule process exchange is clamped by `min(per_rule_limit, remaining
 invocation budget)` and the rule process group is terminated on expiry.
 Reaching the deadline at any stage yields one `deadline_exceeded` failure
-response; no truncated observation, partial candidate list or success
-response is ever emitted. The launcher's own monotonic timer remains the
-outer enforcement point.
+response, taking precedence over any other failure code the same stage
+also produces (invalid policy/registry, invalid rule host, selection
+error, response/sidecar bound or sidecar write failure); no truncated
+observation, partial candidate list or success response is ever emitted.
+The launcher's own monotonic timer remains the outer enforcement point.
 
 ## Response validation and bounds
 
@@ -134,11 +140,33 @@ one `internal_error` failure response with no success output. Sidecar bytes
 are bounded to 64 MiB. The record's stored semantic digest verifies the
 evidence; its operational envelope records the request id only. The wire
 response never carries selection-record evidence or unsupported fields, and
-a failed invocation writes no success sidecar.
+a failed invocation writes no success sidecar — except when a post-install
+rollback itself fails with an IO error (or another writer has already
+replaced the destination): the invocation still returns its failure code and
+preserves the backup hardlink for recovery, and consumers must treat the
+failure response as authoritative rather than a leftover sidecar as success
+evidence.
 
 Concurrent invocations share no writable state except an explicitly
 caller-provided sidecar path; random exclusive temp names prevent interleaved
-partial evidence.
+partial evidence. The final install and deadline rollback are serialized
+with an advisory lock on the sidecar directory; lock acquisition is retried
+without blocking past the invocation deadline. A deadline rollback restores
+prior evidence (or removes the newly installed file) only when the path still
+refers to the inode this invocation installed; it never unlinks another
+invocation's or a pre-existing sidecar by path name, and pre-existing
+evidence is preserved across a failed post-install deadline check. If the
+rollback cannot restore because of an IO error or because another writer
+already replaced the destination, the backup hardlink is retained as the
+recoverable copy of prior evidence (and the leftover installed sidecar in the
+no-prior-evidence IO-error case is documented above). Preserving pre-existing
+sidecar evidence uses a hard link (or a copied symlink for a symlink destination) in
+the sidecar directory; on a filesystem without hard-link support, overwriting
+an existing sidecar fails closed as `internal_error` rather than risking
+unrecoverable prior evidence. The advisory lock serializes cooperating selector
+invocations, but the inode check and rollback rename/unlink (and the backup
+lstat/link step) are not atomic against a non-cooperating external writer, so
+a narrow check-then-act window remains for external replacements.
 
 ## Failure code summary
 
@@ -149,7 +177,7 @@ partial evidence.
 | `input_limit` | serialized request > 1,048,576 bytes or normative request string/count bounds exceeded |
 | `member_limit` | a complete candidate cannot fit wire member bounds, or the whole response would exceed 4,194,304 bytes |
 | `source_unavailable` | policy resolved but required snapshot facts cannot be read/validated, snapshot scope differs from the request, or the selection cannot establish required source facts (incomplete observation/missing sort or mandatory-predicate fact) |
-| `deadline_exceeded` | deadline already expired or reached at any budgeted stage, including nested custom-rule exchange |
+| `deadline_exceeded` | deadline already expired or reached at any budgeted stage, including nested custom-rule exchange and sidecar directory lock wait |
 | `internal_error` | content-digest/source-binding contradiction, response validation failure, sidecar write failure, or any other unexpected selector failure |
 
 `authentication_failed` remains part of the protocol vocabulary but is not

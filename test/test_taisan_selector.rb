@@ -294,6 +294,7 @@ class TestTaisanSelector < Minitest::Test
     refute doc.key?("candidates")
 
     Dir.mktmpdir("dan-selector-hang") do |dir|
+      marker = File.join(dir, "rule-started")
       registry = fixture(POLICY)
       registry["config"]["repository_policy"]["readiness"] = {
         "rules" => [
@@ -304,7 +305,9 @@ class TestTaisanSelector < Minitest::Test
       registry["config"]["repository_policy"]["custom_rules"] = [
         {
           "id" => "custom/hang", "version" => 1,
-          "argv" => [RbConfig.ruby, File.join(CUSTOM_RULES, "hang_rule.rb")],
+          "argv" => [
+            RbConfig.ruby, File.join(CUSTOM_RULES, "marker_hang_rule.rb"), marker
+          ],
           "env_allowlist" => [], "inputs" => [],
           "limits" => {
             "max_request_bytes" => 65_536, "max_response_bytes" => 65_536,
@@ -313,7 +316,11 @@ class TestTaisanSelector < Minitest::Test
         }
       ]
       policy_path = write_json(dir, "hang-policy.json", registry)
-      request = base_request("deadline_unix_ms" => now_ms + 400)
+      # The deadline must be long enough for the selector and rule
+      # subprocess startup, and the marker proves the custom rule was
+      # actually spawned (a request that expired before spawn never
+      # writes it) before RuleHost cancelled it at the invocation deadline.
+      request = base_request("deadline_unix_ms" => now_ms + 2_000)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       stdout, stderr, status = run_selector(request_bytes(request), policy: policy_path)
       elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
@@ -321,6 +328,8 @@ class TestTaisanSelector < Minitest::Test
       hang_doc = assert_wire(stdout, stderr, status, "error",
                              code: "deadline_exceeded", request_id: "req-001")
       refute hang_doc.key?("candidates")
+      assert File.exist?(marker), "custom rule must start before the deadline expires"
+      assert_equal "started\n", File.read(marker)
       assert_operator elapsed, :<, 5.0
     end
 
@@ -610,6 +619,411 @@ class TestTaisanSelector < Minitest::Test
     end
   end
 
+  # INV-016: the full pinned Taisan excluded_sources bound (up to 4096)
+  # is accepted and retained in the selection record instead of being
+  # rejected by the record schema's former 1024-item cap.
+  def test_protocol_exclusion_bound_up_to_4096_is_accepted
+    [1025, 4096].each do |count|
+      Dir.mktmpdir("dan-selector-exclusions") do |dir|
+        sidecar = File.join(dir, "record.json")
+        request = base_request("deadline_unix_ms" => now_ms + 280_000)
+        request["excluded_sources"] = (1..count).map do |index|
+          {
+            "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+            "issue" => "I_excluded_" + index.to_s,
+            "display_number" => nil
+          }
+        end
+        stdout, stderr, status = run_selector(request_bytes(request), sidecar: sidecar)
+        assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+        record_doc = JSON.parse(File.read(sidecar))
+        assert_equal count, record_doc["exclusions"].length
+      end
+    end
+
+    Dir.mktmpdir("dan-selector-exclusions-over") do |dir|
+      request = base_request("deadline_unix_ms" => now_ms + 280_000)
+      request["excluded_sources"] = (1..4097).map do |index|
+        {
+          "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+          "issue" => "I_excluded_" + index.to_s,
+          "display_number" => nil
+        }
+      end
+      assert_wire(*run_selector(request_bytes(request)), "error",
+                  code: "invalid_request", request_id: "req-001")
+    end
+  end
+
+  # INV-017: reaching the monotonic deadline takes precedence over every
+  # other failure code on the same stage (selection schema error, response
+  # member limit, sidecar write failure). Each subcase first establishes
+  # the non-deadline failure baseline with a non-expiring clock, then
+  # shows the same input reports deadline_exceeded when the clock expires
+  # in that failure path.
+  def test_deadline_expiry_precedes_later_stage_failures
+    Dir.mktmpdir("dan-selector-deadline-precedence") do |dir|
+      request = base_request
+
+      # Service.run raises Schema::Error because the effective policy
+      # exceeds the record's 16 KiB boundedJson bound; the clock expires
+      # in the rescue path, which must report deadline_exceeded.
+      registry = fixture(POLICY)
+      rules = (1..64).map do |index|
+        {
+          "type" => "builtin/required_section", "version" => 1,
+          "params" => { "section" => ("s" * 1_000) + index.to_s },
+          "when" => nil
+        }
+      end
+      registry["config"]["repository_policy"]["readiness"] = {
+        "rules" => rules, "allow_empty" => false
+      }
+      oversized_policy = write_json(dir, "oversized-effective-policy.json", registry)
+      service_options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: oversized_policy, snapshot: SNAPSHOT, sidecar: nil
+      )
+      baseline_clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 9_999
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: service_options,
+        clock: baseline_clock
+      )
+      assert_equal "invalid_request", JSON.parse(text)["error"]["code"]
+      service_clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 9
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: service_options,
+        clock: service_clock
+      )
+      assert_equal "deadline_exceeded", JSON.parse(text)["error"]["code"]
+      assert_equal 9, service_clock.calls, "deadline must expire in the Service.run rescue check"
+
+      # Response bytes exceed 4,194,304; the clock expires in the member
+      # limit failure path, which must report deadline_exceeded.
+      snapshot_path, oversize_request = oversize_inputs(dir)
+      response_options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: snapshot_path, sidecar: nil
+      )
+      baseline_clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 9_999
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(oversize_request), options: response_options,
+        clock: baseline_clock
+      )
+      assert_equal "member_limit", JSON.parse(text)["error"]["code"]
+      response_clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 11
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(oversize_request), options: response_options,
+        clock: response_clock
+      )
+      assert_equal "deadline_exceeded", JSON.parse(text)["error"]["code"]
+      assert_equal 11, response_clock.calls, "deadline must expire in the member_limit failure check"
+
+      # Sidecar write fails (missing parent directory); the clock expires
+      # in that failure path, which must report deadline_exceeded.
+      missing = File.join(dir, "missing", "record.json")
+      sidecar_options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: missing
+      )
+      baseline_clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 9_999
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: sidecar_options,
+        clock: baseline_clock
+      )
+      assert_equal "internal_error", JSON.parse(text)["error"]["code"]
+      sidecar_clock = ExpireOnCallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 13
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: sidecar_options,
+        clock: sidecar_clock
+      )
+      assert_equal "deadline_exceeded", JSON.parse(text)["error"]["code"]
+      assert_equal 13, sidecar_clock.calls, "deadline must expire in the sidecar write failure check"
+      refute File.exist?(missing)
+    end
+  end
+
+  # INV-013, INV-018: an unexpected (non-IO) exception after sidecar install
+  # still rolls back under the sidecar lock, leaving no success sidecar and
+  # preserving pre-existing evidence (or removing only the new file).
+  def test_sidecar_rollback_handles_unexpected_post_install_clock_error
+    Dir.mktmpdir("dan-selector-sidecar-clock-error-prior") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = RaiseAfterContentChangeClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        prior_content: "prior evidence\n"
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "error", parsed["status"]
+      assert_equal "internal_error", parsed["error"]["code"]
+      assert_equal "prior evidence\n", File.read(sidecar)
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-clock-error-empty") do |dir|
+      sidecar = File.join(dir, "record.json")
+      request = base_request
+      clock = RaiseAfterContentChangeClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        prior_content: nil
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "error", parsed["status"]
+      assert_equal "internal_error", parsed["error"]["code"]
+      refute File.exist?(sidecar)
+      assert_empty Dir.children(dir)
+    end
+  end
+
+  # INV-018: post-install deadline rollback never unlinks another
+  # invocation's sidecar or pre-existing evidence by path name; it only
+  # rolls back the inode this invocation installed.
+  def test_deadline_sidecar_rollback_preserves_other_and_prior_evidence
+    Dir.mktmpdir("dan-selector-sidecar-other") do |dir|
+      sidecar = File.join(dir, "record.json")
+      request = base_request
+      clock = ReplaceAfterInstallClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        replacement: "other invocation sidecar\n"
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal "other invocation sidecar\n", File.read(sidecar)
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-prior") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = ExpireAfterContentChangeClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        prior_content: "prior evidence\n"
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal "prior evidence\n", File.read(sidecar)
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+
+    Dir.mktmpdir("dan-selector-sidecar-other-prior") do |dir|
+      sidecar = File.join(dir, "record.json")
+      File.write(sidecar, "prior evidence\n")
+      request = base_request
+      clock = ReplaceAfterContentChangeClock.new(
+        wall_ms: request["deadline_unix_ms"] - 5_000,
+        sidecar_path: sidecar,
+        prior_content: "prior evidence\n",
+        replacement: "other invocation sidecar\n"
+      )
+      options = Dan::Adapters::TaisanSelector::Options.new(
+        policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+      )
+      text = Dan::Adapters::TaisanSelector.handle(
+        request_bytes: request_bytes(request), options: options, clock: clock
+      )
+      parsed = JSON.parse(text)
+      assert_equal "deadline_exceeded", parsed["error"]["code"]
+      assert_equal "other invocation sidecar\n", File.read(sidecar)
+      names = Dir.children(dir)
+      backup_name = names.find { |name| name.start_with?(".record.json.bak.") }
+      refute_nil backup_name, "replaced destination must not discard prior evidence backup"
+      assert_equal "prior evidence\n", File.read(File.join(dir, backup_name))
+      assert_equal ["record.json", backup_name].sort, names.sort
+    end
+  end
+
+  # INV-010, INV-018: two concurrent invocations sharing the same
+  # caller-provided sidecar path serialize install/rollback and leave one
+  # complete record with no temp or backup files behind.
+  def test_concurrent_invocations_on_shared_sidecar_path_leave_intact_evidence
+    Dir.mktmpdir("dan-selector-shared-sidecar") do |dir|
+      sidecar = File.join(dir, "record.json")
+      results = 2.times.map do
+        Thread.new { run_selector(request_bytes, sidecar: sidecar) }
+      end.map(&:value)
+
+      results.each do |(stdout, stderr, status)|
+        assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+      end
+      raw = File.read(sidecar)
+      assert_equal 1, raw.count("\n")
+      record_doc = JSON.parse(raw)
+      record = Dan::Domain::Loader.record(record_doc)
+      assert_equal record.digest, record_doc["digest"]
+      assert_equal ["record.json"], Dir.children(dir)
+    end
+  end
+
+  # INV-018: when rollback cannot restore/unlink because of an IO error,
+  # the backup hardlink is preserved as the only recoverable copy of
+  # prior evidence instead of being discarded.
+  def test_sidecar_rollback_preserves_backup_when_restore_fails
+    Dir.mktmpdir("dan-selector-sidecar-rollback-fail") do |dir|
+      begin
+        sidecar = File.join(dir, "record.json")
+        File.write(sidecar, "prior evidence\n")
+        request = base_request
+        clock = LockDirectoryAfterContentChangeClock.new(
+          wall_ms: request["deadline_unix_ms"] - 5_000,
+          sidecar_path: sidecar,
+          prior_content: "prior evidence\n",
+          dir: dir
+        )
+        options = Dan::Adapters::TaisanSelector::Options.new(
+          policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+        )
+        text = Dan::Adapters::TaisanSelector.handle(
+          request_bytes: request_bytes(request), options: options, clock: clock
+        )
+        parsed = JSON.parse(text)
+        assert_equal "deadline_exceeded", parsed["error"]["code"]
+        names = Dir.children(dir)
+        backup_name = names.find { |name| name.start_with?(".record.json.bak.") }
+        refute_nil backup_name, "rollback IO failure must preserve the backup copy"
+        assert_equal "prior evidence\n", File.read(File.join(dir, backup_name))
+        refute_equal "prior evidence\n", File.read(sidecar)
+        assert_equal ["record.json", backup_name].sort, names.sort
+      ensure
+        File.chmod(0o755, dir)
+      end
+    end
+  end
+
+  # INV-013: when a post-install rollback fails with an IO error and there
+  # was no prior evidence, the installed sidecar necessarily remains; the
+  # invocation still reports the failure and documents the leftover.
+  def test_sidecar_rollback_failure_without_prior_evidence_leaves_installed_sidecar
+    Dir.mktmpdir("dan-selector-sidecar-rollback-leftover") do |dir|
+      begin
+        sidecar = File.join(dir, "record.json")
+        request = base_request
+        clock = LockDirectoryAfterContentChangeClock.new(
+          wall_ms: request["deadline_unix_ms"] - 5_000,
+          sidecar_path: sidecar,
+          prior_content: nil,
+          dir: dir
+        )
+        options = Dan::Adapters::TaisanSelector::Options.new(
+          policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+        )
+        text = Dan::Adapters::TaisanSelector.handle(
+          request_bytes: request_bytes(request), options: options, clock: clock
+        )
+        parsed = JSON.parse(text)
+        assert_equal "deadline_exceeded", parsed["error"]["code"]
+        assert File.exist?(sidecar), "unremovable installed sidecar remains on rollback IO failure"
+        assert_equal ["record.json"], Dir.children(dir)
+      ensure
+        File.chmod(0o755, dir)
+      end
+    end
+  end
+
+  # INV-004: waiting for the sidecar directory lock is bounded by the
+  # invocation deadline; an expired wait returns deadline_exceeded without
+  # installing the sidecar.
+  def test_sidecar_lock_wait_is_bounded_by_deadline
+    Dir.mktmpdir("dan-selector-sidecar-lock-wait") do |dir|
+      sidecar = File.join(dir, "record.json")
+      holder = File.open(dir, File::RDONLY)
+      begin
+        assert holder.flock(File::LOCK_EX | File::LOCK_NB)
+        request = base_request
+        clock = ExpireOnCallClock.new(
+          wall_ms: request["deadline_unix_ms"] - 5_000, expire_on_call: 13
+        )
+        options = Dan::Adapters::TaisanSelector::Options.new(
+          policy: POLICY, snapshot: SNAPSHOT, sidecar: sidecar
+        )
+        text = Dan::Adapters::TaisanSelector.handle(
+          request_bytes: request_bytes(request), options: options, clock: clock
+        )
+        parsed = JSON.parse(text)
+        assert_equal "deadline_exceeded", parsed["error"]["code"]
+        assert_equal 13, clock.calls, "deadline must expire while waiting for the sidecar lock"
+        refute File.exist?(sidecar)
+        assert_empty Dir.children(dir)
+      ensure
+        holder.flock(File::LOCK_UN) rescue nil
+        holder.close rescue nil
+      end
+    end
+  end
+
+  def oversize_inputs(dir)
+    issues = (1..18).map do |index|
+      issue_id = "I_oversize_" + index.to_s
+      title = "Oversize candidate " + index.to_s
+      body = "body"
+      {
+        "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+        "issue" => issue_id,
+        "display_number" => index,
+        "revision" => "rev-" + index.to_s,
+        "content_digest" => Dan::Taisan::Wire.issue_content_digest(title, body),
+        "title" => title, "body" => body, "labels" => [], "milestone" => nil,
+        "state" => "open", "state_reason" => nil,
+        "created_at" => "2026-12-01T00:00:00Z",
+        "updated_at" => "2026-12-01T00:00:00Z",
+        "in_flight" => []
+      }
+    end
+    snapshot = fixture(SNAPSHOT)
+    snapshot["issues"] = issues
+    snapshot_path = write_json(dir, "oversize-snapshot.json", snapshot)
+    constraints = (1..60).map do |index|
+      prefix = "constraint-"
+      suffix = "-" + index.to_s
+      prefix + ("x" * (4_096 - prefix.bytesize - suffix.bytesize)) + suffix
+    end
+    request = base_request(
+      "excluded_sources" => [],
+      "max_candidates" => 32,
+      "task_constraints" => constraints
+    )
+    [snapshot_path, request]
+  end
+
   class FixedClock
     def initialize(wall_ms:, monotonic:)
       @wall_ms = wall_ms
@@ -694,6 +1108,128 @@ class TestTaisanSelector < Minitest::Test
     def monotonic
       @monotonic_ms += @step_ms
       @monotonic_ms / 1000.0
+    end
+  end
+
+  class ExpireOnCallClock
+    attr_reader :calls
+
+    def initialize(wall_ms:, expire_on_call:)
+      @wall_ms = wall_ms
+      @expire_on_call = expire_on_call
+      @calls = 0
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      @calls += 1
+      @calls >= @expire_on_call ? 10.0 : 0.0
+    end
+  end
+
+  class ReplaceAfterInstallClock
+    def initialize(wall_ms:, sidecar_path:, replacement:)
+      @wall_ms = wall_ms
+      @sidecar_path = sidecar_path
+      @replacement = replacement
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      return 0.0 unless File.exist?(@sidecar_path)
+
+      replacement = @sidecar_path + ".other"
+      File.write(replacement, @replacement)
+      File.rename(replacement, @sidecar_path)
+      10.0
+    end
+  end
+
+  class ExpireAfterContentChangeClock
+    def initialize(wall_ms:, sidecar_path:, prior_content:)
+      @wall_ms = wall_ms
+      @sidecar_path = sidecar_path
+      @prior_content = prior_content
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      return 0.0 unless File.exist?(@sidecar_path)
+      return 0.0 if File.read(@sidecar_path) == @prior_content
+
+      10.0
+    end
+  end
+
+  class ReplaceAfterContentChangeClock
+    def initialize(wall_ms:, sidecar_path:, prior_content:, replacement:)
+      @wall_ms = wall_ms
+      @sidecar_path = sidecar_path
+      @prior_content = prior_content
+      @replacement = replacement
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      return 0.0 unless File.exist?(@sidecar_path)
+      return 0.0 if !@prior_content.nil? && File.read(@sidecar_path) == @prior_content
+
+      replacement = @sidecar_path + ".other"
+      File.write(replacement, @replacement)
+      File.rename(replacement, @sidecar_path)
+      10.0
+    end
+  end
+
+  class LockDirectoryAfterContentChangeClock
+    def initialize(wall_ms:, sidecar_path:, prior_content:, dir:)
+      @wall_ms = wall_ms
+      @sidecar_path = sidecar_path
+      @prior_content = prior_content
+      @dir = dir
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      return 0.0 unless File.exist?(@sidecar_path)
+      return 0.0 if File.read(@sidecar_path) == @prior_content
+
+      File.chmod(0o555, @dir)
+      10.0
+    end
+  end
+
+  class RaiseAfterContentChangeClock
+    def initialize(wall_ms:, sidecar_path:, prior_content:)
+      @wall_ms = wall_ms
+      @sidecar_path = sidecar_path
+      @prior_content = prior_content
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      return 0.0 unless File.exist?(@sidecar_path)
+      return 0.0 if !@prior_content.nil? && File.read(@sidecar_path) == @prior_content
+
+      raise "injected clock failure"
     end
   end
 end

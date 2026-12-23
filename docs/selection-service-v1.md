@@ -24,7 +24,8 @@ Inputs:
 - `profile`, `filter`, `priority` — the invocation's profile name and
   whole-field overrides resolved by `Policy::Resolver` (origins recorded).
 - `exclusions` — caller-supplied `Domain::IssueRef` values (Taisan
-  `excluded_sources`); must be unique by scoped identity and inside the
+  `excluded_sources`, up to the protocol's 4096 bound retained by the
+  record schema); must be unique by scoped identity and inside the
   snapshot scope (else `Schema::Error`), canonically sorted in the record.
 - `max_candidates` — Integer 1..32.
 - `rule_host` — external custom-rule host (`#observe(request)`); `nil` makes
