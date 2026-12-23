@@ -1,14 +1,14 @@
-Run options: --seed 9809
+Run options: --seed 31726
 
 # Running:
 
-...................................................................................................................................................................................................................................................................................................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-22-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+...................................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-22-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
 /Users/shin/.herdr/worktrees/dan/issue-22-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
 /Users/shin/.herdr/worktrees/dan/issue-22-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
 /Users/shin/.herdr/worktrees/dan/issue-22-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
 /Users/shin/.herdr/worktrees/dan/issue-22-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-.............................................................................................................................................
+..............................................................................................................................................................................................................................................................................................................................................................................................................
 
-Finished in 73.518156s, 7.8620 runs/s, 124.7175 assertions/s.
+Finished in 150.662306s, 3.8430 runs/s, 61.1235 assertions/s.
 
-578 runs, 9169 assertions, 0 failures, 0 errors, 0 skips
+579 runs, 9209 assertions, 0 failures, 0 errors, 0 skips

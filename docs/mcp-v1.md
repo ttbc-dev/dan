@@ -42,8 +42,11 @@ CLI option grammar/loaders and the same `Dan::Selection::Service` pipeline.
   and the standard JSON-RPC/envelope errors are provided by the pinned
   `RubyMCP::Server`. Capabilities are exactly `{"tools":{}}`.
 - stdout carries only complete MCP JSON-RPC messages followed by one LF. Dan
-  writes no diagnostics to stdout.
-- Notifications and inbound response-shaped frames are silent. Clean EOF exits 0.
+  writes no diagnostics to stdout and configures the stdout stream as UTF-8
+  before serving (the same explicit defense as the CLI, verified under
+  `-EUS-ASCII`/`LANG=C` with non-ASCII snapshot/config data).
+- Notifications and inbound response-shaped frames are silent. Clean EOF exits
+  0 and fatal read/write failure exits 1 (`RubyMCP::Server#serve_stdio`).
 - Schema-invalid tool arguments and tool execution/validation failures are
   in-band `isError: true` results (ruby-mcp M1-H policy D-7/D-11). Unknown tool
   names are JSON-RPC `-32602`, unknown methods `-32601`, duplicate initialize

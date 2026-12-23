@@ -102,11 +102,12 @@ $HOME/.local/spinel-master-22e95820/bin/spinel exe/dan-mcp -I lib -I $MCPLIB \
 | Check | Expected | Actual | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | Syntax check all shipped Ruby files | all `ruby -c` clean | all clean | PASS | [syntax-check.log](2026-12-23-mcp-consumer/syntax-check.log) |
-| Full suite on CRuby 4.0.10 with pinned ruby-mcp | 0 failures/errors | 578 runs, 9169 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-full-tests.log) |
-| Full suite on CRuby 3.4.13 with pinned ruby-mcp | 0 failures/errors | 578 runs, 9169 assertions, 0 failures, 0 errors | PASS | [cruby-3.4.13-full-tests.log](2026-12-23-mcp-consumer/cruby-3.4.13-full-tests.log) |
-| Full suite on CRuby 4.0.10 frozen-string-literal oracle | 0 failures/errors | 578 runs, 9169 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-frozen-oracle-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-frozen-oracle-full-tests.log) |
-| MCP adapter + stdio tests without ruby-mcp on load path | pure adapter tests pass; stdio integration skips | 9 runs, 90 assertions, 0 failures, 3 skips | PASS (integration NOT RUN) | [tests-without-ruby-mcp-lib.log](2026-12-23-mcp-consumer/tests-without-ruby-mcp-lib.log) |
-| MCP stdio lifecycle/list/call/errors, fixture session, unknown tool/method, duplicate init, malformed JSON, ping, clean EOF | 2025-11-25, clean stdout only, exit 0, stderr empty | all assertions pass in `test/test_mcp_stdio.rb` (3 tests) as part of the 4.0.10/3.4.13/oracle suites | PASS | tests in suite logs |
+| Full suite on CRuby 4.0.10 with pinned ruby-mcp | 0 failures/errors | 579 runs, 9209 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-full-tests.log) |
+| Full suite on CRuby 3.4.13 with pinned ruby-mcp | 0 failures/errors | 579 runs, 9209 assertions, 0 failures, 0 errors | PASS | [cruby-3.4.13-full-tests.log](2026-12-23-mcp-consumer/cruby-3.4.13-full-tests.log) |
+| Full suite on CRuby 4.0.10 frozen-string-literal oracle | 0 failures/errors | 579 runs, 9209 assertions, 0 failures, 0 errors | PASS | [cruby-4.0.10-frozen-oracle-full-tests.log](2026-12-23-mcp-consumer/cruby-4.0.10-frozen-oracle-full-tests.log) |
+| MCP adapter + stdio tests without ruby-mcp on load path | pure adapter tests pass; stdio integration skips | 10 runs, 92 assertions, 0 failures, 4 skips | PASS (integration NOT RUN) | [tests-without-ruby-mcp-lib.log](2026-12-23-mcp-consumer/tests-without-ruby-mcp-lib.log) |
+| MCP stdio lifecycle/list/call/errors, fixture session, unknown tool/method, duplicate init, malformed JSON, ping, clean EOF | 2025-11-25, clean stdout only, exit 0, stderr empty | all assertions pass in `test/test_mcp_stdio.rb` (4 tests) as part of the 4.0.10/3.4.13/oracle suites | PASS | tests in suite logs |
+| Non-UTF-8 process default external encoding (`RUBYOPT=-EUS-ASCII` and `LANG=C/LC_ALL=C`) with non-ASCII snapshot/config | full JSON-RPC record delivered, stdout valid UTF-8 JSON, exit 0, stderr empty | all assertions pass in `test/test_mcp_stdio.rb::test_stdio_non_utf8_external_encoding_delivers_full_record`; `exe/dan-mcp` configures stdout UTF-8 before serving | PASS | tests in suite logs |
 | Official SDK client interop, CRuby 4.0.10 | initialize/list/call/explain/validate/error/secret-redaction checks all true, SDK pin match | all true; `status: PASS` | PASS | [sdk-smoke-cruby-4.0.10.json](2026-12-23-mcp-consumer/sdk-smoke-cruby-4.0.10.json) |
 | Official SDK client interop, CRuby 3.4.13 | same checks | all true; `status: PASS` | PASS | [sdk-smoke-cruby-3.4.13.json](2026-12-23-mcp-consumer/sdk-smoke-cruby-3.4.13.json) |
 | Clean-runtime CRuby 4.0.10 (`env -i`, `--disable-gems`) running fixture session | 6 valid JSON-RPC lines, stderr empty, no secret marker | 6 JSON lines valid, stderr 0 bytes, secret marker hits 0, exit 0 | PASS | [clean-runtime-cruby-4.0.10.jsonl](2026-12-23-mcp-consumer/clean-runtime-cruby-4.0.10.jsonl), [stderr](2026-12-23-mcp-consumer/clean-runtime-cruby-4.0.10.stderr) |
@@ -152,3 +153,30 @@ M4 #20. This optional result is recorded honestly and is not promoted to PASS.
   [test/test_mcp_adapter.rb](../../test/test_mcp_adapter.rb),
   [test/test_mcp_stdio.rb](../../test/test_mcp_stdio.rb) and
   [experiments/mcp/sdk_client_smoke.rb](../../experiments/mcp/sdk_client_smoke.rb).
+
+## Independent manifest review follow-up
+
+`pi` packet-only manifest review at head `13bc060` returned two findings; both
+were closed with regression coverage before PR creation:
+
+- **FIND-001 (medium, output encoding defense asymmetry):** the reviewer asked
+  for an explicit non-UTF-8 external-encoding stdio test and/or stdout encoding
+  configuration in `exe/dan-mcp`. Confirmed the failure scenario did not
+  reproduce on CRuby 3.4.13/4.0.10 (`$stdout.write` delivered valid UTF-8 bytes
+  for non-ASCII records under `-EUS-ASCII` and `LANG=C`), then added the
+  requested defense-in-depth `Dan::CLI.configure_output_stream($stdout)` before
+  `serve_stdio` and the regression test
+  `test_stdio_non_utf8_external_encoding_delivers_full_record` (non-ASCII
+  snapshot/config under both encodings). Re-ran the full suites: 579 runs, 9209
+  assertions, 0 failures/errors/skips on CRuby 4.0.10, 3.4.13 and the 4.0.10
+  frozen oracle.
+- **FIND-002 (low, packaging reference integrity):** `docs/mcp-v1.md` links the
+  machine-readable pin `docs/pins/ruby-mcp.json`, so `dan.gemspec` now ships
+  `docs/pins/*.json`; `test_pin_record_matches_adapter_contract` asserts the
+  gemspec includes it.
+- **要文脈 resolved:** pinned ruby-mcp `Transport::Stdio#write_message` writes
+  the validated UTF-8 message bytes to the output stream and `Server#serve_stdio`
+  returns Integer 0 on clean EOF / 1 on fatal I/O (recorded in the pin file);
+  CI does not set `RUBY_MCP_LIB`, so MCP stdio integration skips there by design;
+  `Selection::Service.run`'s `retain_snapshot:` already exists on `origin/main`
+  and was not changed in this PR.

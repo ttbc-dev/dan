@@ -12,7 +12,7 @@
     "constructor": "Server.new(server_info:, instructions:)",
     "register": "Server#register(declaration, handler)",
     "seal": "Server#seal",
-    "serve": "Server#serve_stdio(input: $stdin, output: $stdout)",
+    "serve": "Server#serve_stdio(input: $stdin, output: $stdout) returning Integer 0 on clean EOF and 1 on fatal read/write failure",
     "handler": "#call(arguments) returning a CallToolResult-shaped Hash",
     "tool_name_pattern": "1-128 characters of [A-Za-z0-9_.-]",
     "schema_subset": "bounded JSON Schema 2020-12 subset: type, properties, required, additionalProperties, items (single), enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems; annotations title/description/default; no $ref, pattern, oneOf/anyOf/allOf"

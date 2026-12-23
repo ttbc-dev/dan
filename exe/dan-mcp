@@ -12,5 +12,6 @@ end
 require_relative "../lib/dan"
 require_relative "../lib/dan/adapters/mcp"
 
+Dan::CLI.configure_output_stream($stdout)
 server = Dan::Adapters::MCP.build_server
 exit(server.serve_stdio)

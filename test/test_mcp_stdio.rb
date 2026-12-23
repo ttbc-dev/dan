@@ -346,6 +346,62 @@ class TestMcpStdio < Minitest::Test
   end
 
 
+
+  def test_stdio_non_utf8_external_encoding_delivers_full_record
+    Dir.mktmpdir("dan-mcp-encoding") do |dir|
+      snapshot_doc = JSON.parse(File.read(selection_fixture("backlog.json")))
+      section = "受け入れ条件"
+      snapshot_doc["issues"][0]["body"] = "## Objective\n\n日本語の本文です。\n\n## " + section + "\n\n- [x] 完了"
+      config_doc = JSON.parse(File.read(selection_fixture("config.json")))
+      config_doc["repository_policy"]["readiness"]["rules"] = [{
+        "type" => "builtin/required_section",
+        "version" => 1,
+        "params" => { "section" => section },
+        "when" => nil
+      }]
+      snapshot_path = File.join(dir, "snapshot.json")
+      config_path = File.join(dir, "config.json")
+      File.write(snapshot_path, JSON.generate(snapshot_doc))
+      File.write(config_path, JSON.generate(config_doc))
+
+      lines = []
+      lines << request(1, "initialize", {
+        "protocolVersion" => "2025-11-25",
+        "capabilities" => {},
+        "clientInfo" => { "name" => "dan-mcp-test", "version" => "1" }
+      })
+      lines << notification("notifications/initialized")
+      lines << call_tool(2, "dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => config_path,
+        "profile" => "milestone",
+        "max_candidates" => 2
+      })
+
+      [
+        { "RUBYOPT" => "-EUS-ASCII" },
+        { "LANG" => "C", "LC_ALL" => "C" }
+      ].each do |env_case|
+        stdout, stderr, status = run_stdio(lines, env_case)
+        assert_equal 0, status.exitstatus, "case #{env_case.inspect}: #{stderr}"
+        assert_equal "", stderr
+        stdout = stdout.dup.force_encoding(Encoding::UTF_8)
+        assert stdout.valid_encoding?
+        assert_includes stdout, section
+        by_id, without_id = index_responses(parse_responses(stdout))
+        assert_empty without_id
+        result = by_id[2]["result"]
+        refute result["isError"]
+        doc = result["structuredContent"]
+        assert_equal "dan.selection-record/v1", doc["schema"]
+        assert_includes JSON.generate(doc), section
+        decoded = Dan::Domain::Loader.record(doc)
+        assert_equal doc["digest"], decoded.digest
+        assert_equal %w[I_crit], doc["candidates"].map { |c| c["issue"] }
+      end
+    end
+  end
+
   def test_fixture_session_is_public_contract_example
     fixture = File.join(REPO_ROOT, "test/fixtures/mcp/session.jsonl")
     lines = File.readlines(fixture, chomp: true).reject(&:empty?)
