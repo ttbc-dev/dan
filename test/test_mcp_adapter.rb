@@ -251,6 +251,94 @@ class TestMcpAdapter < Minitest::Test
     assert_equal 1, explain_schema["minItems"]
   end
 
+  # INV-001: malformed `repositories` types must fail closed at the adapter
+  # boundary. A direct invoke bypasses ruby-mcp inputSchema validation, so a
+  # non-Array value (or a non-String element) must never be silently dropped,
+  # which would widen selection scope to the unrestricted snapshot scope.
+  def test_repositories_malformed_types_fail_closed
+    snapshot_path = selection_fixture("backlog.json")
+    config_path = selection_fixture("config.json")
+
+    malformed = {
+      "top-level string" => "acme/widgets",
+      "top-level integer" => 7,
+      "top-level object" => { "0" => "acme/widgets" },
+      "nil element" => ["acme/widgets", nil],
+      "integer element" => ["acme/widgets", 7],
+      "empty string element" => [""]
+    }
+
+    malformed.each do |label, repositories|
+      select = invoke("dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => config_path,
+        "repositories" => repositories
+      })
+      assert select["isError"], "malformed repositories (#{label}) must not silently widen scope"
+      doc = document(select)
+      assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, doc["schema"]
+      assert_equal Dan::CLI::EXIT_USAGE, doc["exit_code"]
+      assert_equal "invalid_repo", doc["error"]["code"]
+      refute doc["error"]["code"] == "ok"
+      refute_includes JSON.generate(select), '"issues"',
+                     "malformed repositories (#{label}) must not produce a selection record"
+    end
+  end
+
+  # INV-002: MCP error envelopes never echo file-derived content. The
+  # document-supplied schema string must not appear in `message` (CLI embeds
+  # the value only in `detail`) nor in `detail` (sanitized to bounded scalars
+  # for every error code, not only invalid_config).
+  def test_protocol_errors_do_not_echo_file_content
+    marker = "DAN_SCHEMA_MARKER_3e7d1c"
+    Dir.mktmpdir("dan-mcp-protocol") do |dir|
+      config_path = File.join(dir, "config-v99.json")
+      File.write(config_path, JSON.generate({ "schema" => marker }))
+
+      validate = invoke("dan.validate_config", { "config_path" => config_path })
+      assert validate["isError"]
+      doc = document(validate)
+      assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, doc["schema"]
+      assert_equal "incompatible_protocol", doc["error"]["code"]
+      assert_equal Dan::CLI::EXIT_PROTOCOL, doc["exit_code"]
+      refute_includes JSON.generate(validate), marker,
+                      "validate_config must not echo the config-supplied schema value"
+
+      v2_snapshot = File.join(dir, "snapshot-v99.json")
+      File.write(v2_snapshot, JSON.generate({ "schema" => marker }))
+      select = invoke("dan.select", {
+        "snapshot_path" => v2_snapshot,
+        "config_path" => selection_fixture("config.json")
+      })
+      assert select["isError"]
+      doc = document(select)
+      assert_equal "incompatible_protocol", doc["error"]["code"]
+      assert_nil doc["error"]["detail"], "snapshot-supplied schema value must not appear in MCP detail"
+      refute_includes JSON.generate(select), marker,
+                      "select must not echo the snapshot-supplied schema value"
+    end
+  end
+
+  # INV-002 (characterization): selection-input error paths use stable
+  # phrases (Service ArgumentError messages are static; Schema::Error
+  # violations drop config-derived detail), so config-supplied values such
+  # as an unknown profile name never reach the MCP message or detail.
+  def test_selection_input_errors_do_not_echo_config_values
+    marker = "DAN_PROFILE_MARKER_91b3f2"
+    select = invoke("dan.select", {
+      "snapshot_path" => selection_fixture("backlog.json"),
+      "config_path" => selection_fixture("config.json"),
+      "profile" => marker
+    })
+    assert select["isError"]
+    doc = document(select)
+    assert_equal "invalid_selection_input", doc["error"]["code"]
+    assert_equal "selection input is not valid", doc["error"]["message"]
+    assert_nil doc["error"]["detail"]
+    refute_includes JSON.generate(select), marker,
+                    "selection input errors must not echo config-supplied values"
+  end
+
   def test_invalid_config_error_does_not_echo_config_values
     marker = "DAN_CONFIG_SECRET_MARKER_7c2e"
     base = JSON.parse(File.read(File.join(CONFIG_FIXTURES, "valid-minimal.json")))
@@ -397,9 +485,8 @@ class TestMcpAdapter < Minitest::Test
 
   def test_internal_errors_are_sanitized
     result = invoke("dan.select", {
-      "snapshot_path" => selection_fixture("backlog.json"),
-      "config_path" => selection_fixture("config.json"),
-      "repositories" => [1]
+      "snapshot_path" => { "path" => selection_fixture("backlog.json") },
+      "config_path" => selection_fixture("config.json")
     })
     assert result["isError"]
     doc = document(result)

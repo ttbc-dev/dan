@@ -722,6 +722,8 @@ class TestCliSelection < Minitest::Test
     assert_equal "", out
     doc = assert_diagnostic(err, "incompatible_protocol", 76)
     assert_equal "dan.snapshot/v2", doc["error"]["detail"]
+    refute_includes doc["error"]["message"], "dan.snapshot/v2",
+                    "diagnostic message must not echo the document-supplied schema value"
 
     with_tmpdir do |dir|
       config_v2 = File.join(dir, "config-v2.json")
@@ -731,7 +733,10 @@ class TestCliSelection < Minitest::Test
       )
       assert_equal 76, status.exitstatus
       assert_equal "", out
-      assert_diagnostic(err, "incompatible_protocol", 76)
+      config_doc = assert_diagnostic(err, "incompatible_protocol", 76)
+      assert_equal "dan.config/v2", config_doc["error"]["detail"]
+      refute_includes config_doc["error"]["message"], "dan.config/v2",
+                      "diagnostic message must not echo the config-supplied schema value"
     end
 
     out, err, status = run_cli("replay", "--record", cli_fixture("record-v2.json"))

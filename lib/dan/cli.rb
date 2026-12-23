@@ -404,8 +404,11 @@ module Dan
     def self.check_protocol!(data, expected, label)
       return unless data.is_a?(Hash) && data["schema"].is_a?(String) && data["schema"] != expected
 
+      # The document-supplied schema value stays in the machine-readable
+      # detail only; the message carries the caller-supplied path and a
+      # stable phrase so file content is never echoed back.
       fail!(EXIT_PROTOCOL, "incompatible_protocol",
-            label + " declares unsupported schema " + data["schema"],
+            label + " declares unsupported schema",
             detail: data["schema"])
     end
 

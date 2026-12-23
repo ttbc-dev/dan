@@ -74,7 +74,7 @@ and `dan.config/v1`.
 | `snapshot_path` | string | yes | retained `dan.snapshot/v1` JSON file (bounded existing `SnapshotFile` read) |
 | `config_path` | string | yes | `dan.config/v1` `.json`, `.yaml` or `.yml` file |
 | `profile` | string | no | named selection profile |
-| `repositories` | string[] | no | 1–64 unique `OWNER/NAME` designators (an explicit empty array is rejected fail-closed); resolved scope must equal snapshot scope |
+| `repositories` | string[] | no | 1–64 unique `OWNER/NAME` designators (an explicit empty array, a non-array value or a non-string element is rejected fail-closed); resolved scope must equal snapshot scope |
 | `repo_map_path` | string | no | explicit JSON repository map |
 | `max_candidates` | integer | no | 1–32, default 32 |
 | `filter` | object | no | whole-field Filter override, validated by `dan.config/v1#/$defs/condition` |
@@ -172,7 +172,9 @@ object in `structuredContent`:
 
 `code` and `exit_code` reuse the frozen CLI taxonomy (64 usage, 65 config,
 66 source, 67 record, 69 rule unknown, 70 internal, 74 IO, 76 protocol, 77 replay
-mismatch). `detail` and `violations` are present only when applicable.
+mismatch). `detail` and `violations` are present only when applicable. `detail`
+carries only bounded scalar values (integers/booleans); configuration, snapshot
+and record content never appears in `message` or `detail`.
 Unexpected internal failures are sanitized to `code: "internal_error"`,
 `exit_code: 70`, message `"internal error"` with no exception class, message,
 backtrace or secret. Schema-invalid `arguments` are rejected by ruby-mcp before

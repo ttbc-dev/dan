@@ -291,11 +291,22 @@ module Dan
 
       def append_repositories_option(argv, args)
         values = args["repositories"]
-        return unless values.is_a?(Array)
+        return if values.nil?
 
+        # Fail closed on malformed types: a silently-dropped restriction
+        # would widen selection scope to the whole snapshot. ruby-mcp
+        # inputSchema validation normally rejects these before the handler
+        # runs; this boundary holds for direct invoke/ToolHandler calls.
+        unless values.is_a?(Array)
+          raise Dan::CLI::Options::UsageError.new(:invalid_repo, values.class.name)
+        end
         raise Dan::CLI::Options::UsageError.new(:invalid_repo, "[]") if values.empty?
 
         values.each do |value|
+          unless value.is_a?(String)
+            raise Dan::CLI::Options::UsageError.new(:invalid_repo, value.class.name)
+          end
+
           argv << ("--repo=" + value)
         end
       end
@@ -337,7 +348,12 @@ module Dan
           "code" => safe_code,
           "message" => Dan::CLI.json_safe(message)
         }
-        safe_detail = safe_code == "invalid_config" ? safe_config_detail(detail) : detail
+        # File-derived text (config/snapshot/record schema strings, loader
+        # detail values) must never escape the envelope. Detail is retained
+        # only when it is a bounded scalar for every error code; message
+        # text is frozen at the CLI sources to stable phrases plus
+        # caller-supplied paths.
+        safe_detail = safe_config_detail(detail)
         error["detail"] = Dan::CLI.json_safe(safe_detail) unless safe_detail.nil?
         unless violations.nil?
           error["violations"] = violations.map { |v| sanitized_violation_h(v) }
@@ -349,9 +365,10 @@ module Dan
         }
       end
 
-      # Invalid-configuration diagnostics must not echo configuration
-      # content. Only the top-level scalar bound (never loader text) is
-      # retained for invalid_config detail.
+      # Invalid-configuration diagnostics and every other error code must
+      # not echo configuration or snapshot/record content. Only the
+      # top-level scalar bound (never loader or document text) is retained
+      # as detail.
       def safe_config_detail(detail)
         return detail if detail.is_a?(Integer) || detail == true || detail == false
 
