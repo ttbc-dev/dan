@@ -1,0 +1,508 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "open3"
+require "rbconfig"
+require "json"
+require "tmpdir"
+require "fileutils"
+require "digest"
+
+# Subprocess contract tests for the bounded Taisan selector executable
+# (docs/taisan-selector-v1.md): stdin framing, request failure taxonomy,
+# policy revision resolution, monotonic deadline, golden singleton
+# mapping, response bounds, sidecar evidence and stdout hygiene.
+class TestTaisanSelector < Minitest::Test
+  ROOT = File.expand_path("..", __dir__)
+  EXE = File.join(ROOT, "exe", "dan-selector")
+  FIXTURES = File.expand_path("fixtures/taisan", __dir__)
+  CUSTOM_RULES = File.expand_path("fixtures/custom_rules", __dir__)
+  POLICY = File.join(FIXTURES, "policy-revision.json")
+  SNAPSHOT = File.join(FIXTURES, "snapshot.json")
+  REQUEST = File.join(FIXTURES, "request.json")
+  SUCCESS = File.join(FIXTURES, "success-response.json")
+  EMPTY = File.join(FIXTURES, "empty-response.json")
+
+  def fixture(path)
+    JSON.parse(File.read(path))
+  end
+
+  def now_ms
+    (Time.now.to_r * 1000).floor
+  end
+
+  def base_request(overrides = {})
+    request = fixture(REQUEST)
+    request["deadline_unix_ms"] = now_ms + 60_000
+    overrides.each { |key, value| request[key] = value }
+    request
+  end
+
+  def request_bytes(request = base_request)
+    JSON.generate(request)
+  end
+
+  def run_selector(bytes, policy: POLICY, snapshot: SNAPSHOT, sidecar: nil, argv: nil)
+    args = argv || ["--policy", policy, "--snapshot", snapshot]
+    args += ["--sidecar", sidecar] unless sidecar.nil?
+    Open3.capture3(RbConfig.ruby, EXE, *args, stdin_data: bytes)
+  end
+
+  def assert_wire(stdout, stderr, status, expected_status, code: nil, request_id: :unset)
+    assert_equal 0, status.exitstatus, "wire responses must exit 0 (stderr=#{stderr})"
+    assert_equal "", stderr
+    assert_equal 1, stdout.count("\n"), "stdout must be one canonical JSON line"
+    doc = JSON.parse(stdout)
+    violations = Dan::Schema.check("taisan.selector-protocol/v1", doc)
+    assert_empty violations.map(&:code), "response must satisfy the pinned Taisan schema"
+    assert_equal expected_status, doc["status"]
+    if code
+      assert_equal code, doc["error"]["code"]
+      message = doc["error"]["message"]
+      assert_operator message.bytesize, :>=, 1
+      assert_operator message.bytesize, :<=, 256
+      refute_match(/[\u0000-\u001f\u007f-\u009f]/, message)
+    end
+    unless request_id == :unset
+      if request_id.nil?
+        assert_nil doc["request_id"]
+      else
+        assert_equal request_id, doc["request_id"]
+      end
+    end
+    doc
+  end
+
+  def write_json(dir, name, doc)
+    path = File.join(dir, name)
+    File.write(path, JSON.generate(doc))
+    path
+  end
+
+  # INV-005, INV-006: golden singleton mapping matches the frozen
+  # success fixture exactly (fields, key, provenance, order), and a valid
+  # empty selection is distinct from failure.
+  def test_golden_singleton_mapping_matches_wire_fixture
+    stdout, stderr, status = run_selector(request_bytes)
+    doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+    assert_equal fixture(SUCCESS), doc
+    assert_equal Dan::Schema::CanonicalJson.emit(fixture(SUCCESS)) + "\n", stdout
+
+    candidate = doc["candidates"].first
+    assert_equal 1, candidate["sources"].length
+    assert_equal "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145",
+                 Dan::Taisan::Wire.proposal_key(
+                   selector: candidate["selector"],
+                   selector_version: candidate["selector_version"],
+                   policy_revision: candidate["policy_revision"],
+                   sources: candidate["sources"], task: candidate["task"],
+                   required_permissions: candidate["required_permissions"]
+                 )
+    assert_equal ["Do not change public interfaces.", "Run the full test suite."],
+                 candidate["task"]["constraints"]
+    assert_equal ["bundle", "exec", "rake"], candidate["task"]["verification_argv"]
+    assert_equal ["read_repository", "workspace_write"], candidate["required_permissions"]
+    assert_equal({ "snapshot_cursor" => nil, "fetched_unix_seconds" => 1_797_638_400 },
+                 candidate["provenance"])
+
+    request = base_request
+    request["excluded_sources"] << {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+      "issue" => "I_kwDO_issue1",
+      "display_number" => 11
+    }
+    empty_out, empty_err, empty_status = run_selector(request_bytes(request))
+    empty = assert_wire(empty_out, empty_err, empty_status, "ok", request_id: "req-001")
+    assert_equal fixture(EMPTY), empty
+  end
+
+  # INV-008: full evidence only in the caller-configured sidecar; stdout
+  # stays clean and contains no selection-record fields.
+  def test_sidecar_holds_evidence_and_stdout_is_hygienic
+    Dir.mktmpdir("dan-selector-sidecar") do |dir|
+      sidecar = File.join(dir, "record.json")
+      stdout, stderr, status = run_selector(request_bytes, sidecar: sidecar)
+      doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+      refute doc.key?("record")
+      refute doc.key?("evaluations")
+      refute doc["candidates"].first.key?("evaluations")
+
+      raw = File.read(sidecar)
+      assert_equal 1, raw.count("\n")
+      record_doc = JSON.parse(raw)
+      assert_equal "dan.selection-record/v1", record_doc["schema"]
+      record = Dan::Domain::Loader.record(record_doc)
+      assert_equal record.digest, record_doc["digest"]
+      assert_equal ["req-001"], record.operational.request_ids
+      assert_equal "7", record.policy.revision
+      assert_equal ["I_kwDO_issue1"], record.candidates.map { |c| c.issue.identity.issue }
+      assert_equal 2, record.evaluations.length
+      assert_equal 0o600, File.stat(sidecar).mode & 0o777
+
+      missing = File.join(dir, "missing", "record.json")
+      fail_out, fail_err, fail_status = run_selector(request_bytes, sidecar: missing)
+      failed = assert_wire(fail_out, fail_err, fail_status, "error",
+                           code: "internal_error", request_id: "req-001")
+      refute failed.key?("candidates")
+      refute File.exist?(missing)
+    end
+  end
+
+  # INV-001: every malformed/oversize request boundary yields one bounded
+  # schema-valid failure response, never a crash or partial success.
+  def test_malformed_request_boundaries_return_bounded_failures
+    valid = request_bytes
+    depth = "[" * 17 + "]" * 17
+    deeply_nested = '{"protocol_version":"1","capabilities":["grouped_sources_v1"],"x":' + depth + "}"
+
+    cases = [
+      ["empty", "", "invalid_request"],
+      ["bad json", "{bad", "invalid_request"],
+      ["duplicate key", '{"protocol_version":"1","protocol_version":"2"}', "invalid_request"],
+      ["bom", "\uFEFF" + valid, "invalid_request"],
+      ["trailing content", valid + " trailing", "invalid_request"],
+      ["two values", valid + valid, "invalid_request"],
+      ["invalid utf8", "{\xff}".dup.force_encoding(Encoding::BINARY), "invalid_request"],
+      ["non-object root", "[]", "invalid_request"],
+      ["depth over 16", deeply_nested, "invalid_request"],
+      ["oversize", " " * (Dan::Taisan::Selector::MAX_REQUEST_BYTES + 1), "input_limit"]
+    ]
+
+    refute Dan::Taisan::Selector.container_depth_exceeded?(JSON.parse("[" * 16 + "]" * 16))
+    assert Dan::Taisan::Selector.container_depth_exceeded?(JSON.parse("[" * 17 + "]" * 17))
+
+    cases.each do |label, bytes, expected_code|
+      stdout, stderr, status = run_selector(bytes)
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: expected_code, request_id: nil)
+      refute doc.key?("candidates"), "#{label} must not carry candidates"
+      assert_operator stdout.bytesize, :<=, Dan::Taisan::Selector::MAX_RESPONSE_BYTES
+    end
+  end
+
+  # INV-002: version/capability precede schema; byte bounds, exclusion
+  # scope/uniqueness and protocol deadline bounds fail closed.
+  def test_request_semantics_and_byte_bounds_fail_closed
+    request = base_request("protocol_version" => "2")
+    doc = assert_wire(*run_selector(request_bytes(request)), "error",
+                     code: "unsupported_version", request_id: "req-001")
+    assert_equal "The selector protocol version is not supported.", doc["error"]["message"]
+
+    request = base_request("capabilities" => ["grouped_sources_v1", "other"])
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "unsupported_capability", request_id: "req-001")
+
+    request = base_request
+    request.delete("capabilities")
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "unsupported_capability", request_id: "req-001")
+
+    request = base_request("unknown_field" => true)
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "invalid_request", request_id: "req-001")
+
+    request = base_request("max_candidates" => 1.0)
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "invalid_request", request_id: "req-001")
+
+    request = base_request("request_id" => "あ" * 200)
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "input_limit", request_id: nil)
+
+    request = base_request("task_constraints" => ["あ" * 1_500])
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "input_limit", request_id: "req-001")
+
+    request = base_request
+    request["excluded_sources"].first["repository"]["repository"] = "other-repo"
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "invalid_request", request_id: "req-001")
+
+    request = base_request
+    request["excluded_sources"] << request["excluded_sources"].first.merge("display_number" => 99)
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "invalid_request", request_id: "req-001")
+
+    request = base_request("deadline_unix_ms" => now_ms + 600_000)
+    assert_wire(*run_selector(request_bytes(request)), "error",
+                code: "invalid_request", request_id: "req-001")
+  end
+
+  # INV-003: policy_revision resolves exact-match from the configured
+  # registry only; unknown revision, invalid registry/config/profile and
+  # oversized defaults fail closed.
+  def test_policy_revision_resolution_is_fail_closed
+    Dir.mktmpdir("dan-selector-policy") do |dir|
+      request = base_request("policy_revision" => 8)
+      assert_wire(*run_selector(request_bytes(request)), "error",
+                  code: "invalid_request", request_id: "req-001")
+
+      missing = File.join(dir, "missing.json")
+      assert_wire(*run_selector(request_bytes, policy: missing), "error",
+                  code: "invalid_request", request_id: "req-001")
+
+      bad_json = File.join(dir, "bad.json")
+      File.write(bad_json, "{bad")
+      assert_wire(*run_selector(request_bytes, policy: bad_json), "error",
+                  code: "invalid_request", request_id: "req-001")
+
+      registry = fixture(POLICY)
+      registry.delete("task_defaults")
+      schema_bad = write_json(dir, "schema-bad.json", registry)
+      assert_wire(*run_selector(request_bytes, policy: schema_bad), "error",
+                  code: "invalid_request", request_id: "req-001")
+
+      selector_bad = fixture(POLICY).merge("selector" => "other")
+      assert_wire(*run_selector(request_bytes, policy: write_json(dir, "selector-bad.json", selector_bad)),
+                  "error", code: "invalid_request", request_id: "req-001")
+
+      version_bad = fixture(POLICY).merge("selector_version" => 2)
+      assert_wire(*run_selector(request_bytes, policy: write_json(dir, "version-bad.json", version_bad)),
+                  "error", code: "invalid_request", request_id: "req-001")
+
+      profile_bad = fixture(POLICY).merge("profile" => "missing")
+      assert_wire(*run_selector(request_bytes, policy: write_json(dir, "profile-bad.json", profile_bad)),
+                  "error", code: "invalid_request", request_id: "req-001")
+
+      config_bad = fixture(POLICY)
+      config_bad["config"] = { "schema" => "dan.config/v1" }
+      assert_wire(*run_selector(request_bytes, policy: write_json(dir, "config-bad.json", config_bad)),
+                  "error", code: "invalid_request", request_id: "req-001")
+
+      defaults_bad = fixture(POLICY)
+      defaults_bad["task_defaults"]["constraints"] = [""]
+      assert_wire(*run_selector(request_bytes, policy: write_json(dir, "defaults-bad.json", defaults_bad)),
+                  "error", code: "invalid_request", request_id: "req-001")
+
+      defaults_overflow = fixture(POLICY)
+      defaults_overflow["task_defaults"]["constraints"] =
+        (1..64).map { |i| "default constraint " + i.to_s }
+      overflow_path = write_json(dir, "defaults-overflow.json", defaults_overflow)
+      assert_wire(*run_selector(request_bytes, policy: overflow_path), "error",
+                  code: "member_limit", request_id: "req-001")
+    end
+  end
+
+  # INV-004: deadline already reached or reached during staged work
+  # (including a hanging custom rule) is a wire deadline_exceeded error,
+  # never a partial success.
+  def test_deadline_exceeded_is_wire_error
+    expired = base_request("deadline_unix_ms" => now_ms - 1)
+    doc = assert_wire(*run_selector(request_bytes(expired)), "error",
+                     code: "deadline_exceeded", request_id: "req-001")
+    refute doc.key?("candidates")
+
+    Dir.mktmpdir("dan-selector-hang") do |dir|
+      registry = fixture(POLICY)
+      registry["config"]["repository_policy"]["readiness"] = {
+        "rules" => [
+          { "type" => "custom/hang", "version" => 1, "params" => {}, "when" => nil }
+        ],
+        "allow_empty" => false
+      }
+      registry["config"]["repository_policy"]["custom_rules"] = [
+        {
+          "id" => "custom/hang", "version" => 1,
+          "argv" => [RbConfig.ruby, File.join(CUSTOM_RULES, "hang_rule.rb")],
+          "env_allowlist" => [], "inputs" => [],
+          "limits" => {
+            "max_request_bytes" => 65_536, "max_response_bytes" => 65_536,
+            "max_wall_ms" => 30_000, "max_stderr_bytes" => 8192
+          }
+        }
+      ]
+      policy_path = write_json(dir, "hang-policy.json", registry)
+      request = base_request("deadline_unix_ms" => now_ms + 400)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      stdout, stderr, status = run_selector(request_bytes(request), policy: policy_path)
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+      hang_doc = assert_wire(stdout, stderr, status, "error",
+                             code: "deadline_exceeded", request_id: "req-001")
+      refute hang_doc.key?("candidates")
+      assert_operator elapsed, :<, 5.0
+    end
+
+    timed_request = base_request
+    advancing = AdvanceOnReadClock.new(timed_request["deadline_unix_ms"] - 1000, 400)
+    options = Dan::Adapters::TaisanSelector::Options.new(
+      policy: POLICY, snapshot: SNAPSHOT, sidecar: nil
+    )
+    text = Dan::Adapters::TaisanSelector.handle(
+      request_bytes: request_bytes(timed_request), options: options, clock: advancing
+    )
+    parsed = JSON.parse(text)
+    assert_equal "error", parsed["status"]
+    assert_equal "deadline_exceeded", parsed["error"]["code"]
+    assert_equal "req-001", parsed["request_id"]
+  end
+
+  # INV-007: a later failing candidate or an over-bound response rejects
+  # the complete invocation with zero partial candidates.
+  def test_no_partial_response_on_candidate_or_response_failure
+    Dir.mktmpdir("dan-selector-partial") do |dir|
+      snapshot = fixture(SNAPSHOT)
+      snapshot["issues"][1]["content_digest"] = "f" * 64
+      snapshot_path = write_json(dir, "mismatch-snapshot.json", snapshot)
+      sidecar = File.join(dir, "partial.json")
+      request = base_request
+      request["excluded_sources"] = []
+      stdout, stderr, status = run_selector(
+        request_bytes(request), snapshot: snapshot_path, sidecar: sidecar
+      )
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: "internal_error", request_id: "req-001")
+      refute doc.key?("candidates")
+      refute File.exist?(sidecar)
+    end
+
+    Dir.mktmpdir("dan-selector-oversize") do |dir|
+      issues = (1..18).map do |index|
+        issue_id = "I_oversize_" + index.to_s
+        title = "Oversize candidate " + index.to_s
+        body = "body"
+        {
+          "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+          "issue" => issue_id,
+          "display_number" => index,
+          "revision" => "rev-" + index.to_s,
+          "content_digest" => Dan::Taisan::Wire.issue_content_digest(title, body),
+          "title" => title, "body" => body, "labels" => [], "milestone" => nil,
+          "state" => "open", "state_reason" => nil,
+          "created_at" => "2026-12-01T00:00:00Z",
+          "updated_at" => "2026-12-01T00:00:00Z",
+          "in_flight" => []
+        }
+      end
+      snapshot = fixture(SNAPSHOT)
+      snapshot["issues"] = issues
+      snapshot_path = write_json(dir, "oversize-snapshot.json", snapshot)
+
+      constraints = (1..60).map do |index|
+        prefix = "constraint-"
+        suffix = "-" + index.to_s
+        prefix + ("x" * (4_096 - prefix.bytesize - suffix.bytesize)) + suffix
+      end
+      request = base_request(
+        "excluded_sources" => [],
+        "max_candidates" => 32,
+        "task_constraints" => constraints
+      )
+      sidecar = File.join(dir, "oversize.json")
+      stdout, stderr, status = run_selector(
+        request_bytes(request), snapshot: snapshot_path, sidecar: sidecar
+      )
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: "member_limit", request_id: "req-001")
+      refute doc.key?("candidates")
+      assert_operator stdout.bytesize, :<, 1_024
+      refute File.exist?(sidecar)
+    end
+  end
+
+  # INV-009: unreadable/malformed source or policy never leaks paths,
+  # exception text, source content or secrets; fixed bounded messages only.
+  def test_failure_responses_are_redacted_and_schema_valid
+    Dir.mktmpdir("dan-selector-redaction") do |dir|
+      missing_snapshot = File.join(dir, "secret-missing-snapshot.json")
+      stdout, stderr, status = run_selector(request_bytes, snapshot: missing_snapshot)
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: "source_unavailable", request_id: "req-001")
+      assert_equal "Required source facts could not be collected.", doc["error"]["message"]
+      refute_includes stdout, "secret-missing-snapshot"
+      refute_includes stderr, "secret-missing-snapshot"
+
+      malformed = File.join(dir, "malformed-snapshot.json")
+      File.write(malformed, '{"SECRET_VALUE":')
+      stdout, stderr, status = run_selector(request_bytes, snapshot: malformed)
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: "source_unavailable", request_id: "req-001")
+      refute_includes stdout + stderr, "SECRET_VALUE"
+      refute_includes stdout + stderr, malformed
+
+      wrong_scope = fixture(SNAPSHOT)
+      wrong_scope["scope"] = [{ "host" => "github.com", "repository" => "other-repo" }]
+      wrong_scope["issues"] = []
+      wrong_scope_path = write_json(dir, "wrong-scope.json", wrong_scope)
+      assert_wire(*run_selector(request_bytes, snapshot: wrong_scope_path), "error",
+                  code: "source_unavailable", request_id: "req-001")
+
+      missing_policy = File.join(dir, "secret-missing-policy.json")
+      stdout, stderr, status = run_selector(request_bytes, policy: missing_policy)
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: "invalid_request", request_id: "req-001")
+      assert_equal "The selector request or its policy revision is invalid.", doc["error"]["message"]
+      refute_includes stdout + stderr, "secret-missing-policy"
+    end
+  end
+
+  # INV-010: concurrent invocations keep sidecar evidence atomic and
+  # leave no temporary files behind.
+  def test_concurrent_invocations_keep_sidecar_evidence_intact
+    Dir.mktmpdir("dan-selector-concurrent") do |dir|
+      sidecars = [File.join(dir, "a.json"), File.join(dir, "b.json")]
+      results = sidecars.map do |sidecar|
+        Thread.new { run_selector(request_bytes, sidecar: sidecar) }
+      end.map(&:value)
+
+      digests = results.each_with_index.map do |(stdout, stderr, status), index|
+        assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+        record_doc = JSON.parse(File.read(sidecars[index]))
+        record = Dan::Domain::Loader.record(record_doc)
+        assert_equal record.digest, record_doc["digest"]
+        record.digest
+      end
+      assert_equal 1, digests.uniq.length
+      assert_empty Dir.children(dir).reject { |name| %w[a.json b.json].include?(name) }
+    end
+  end
+
+  # Argv grammar failures are transport/config errors (exit 64, empty
+  # stdout), not wire failure responses.
+  def test_argv_errors_exit_64_without_wire_output
+    cases = [
+      [],
+      ["--policy", POLICY],
+      ["--snapshot", SNAPSHOT],
+      ["--policy", POLICY, "--snapshot", SNAPSHOT, "--unknown", "x"],
+      ["--policy", POLICY, "--policy", POLICY, "--snapshot", SNAPSHOT],
+      ["--policy", POLICY, "--snapshot", SNAPSHOT, "positional"],
+      ["--policy", POLICY, "--snapshot", SNAPSHOT, "--sidecar", SNAPSHOT]
+    ]
+    cases.each do |argv|
+      stdout, stderr, status = run_selector(request_bytes, argv: argv)
+      assert_equal 64, status.exitstatus, "argv #{argv.inspect} must exit 64"
+      assert_equal "", stdout
+      assert_equal "dan-selector: invalid arguments\n", stderr
+    end
+
+    Dir.mktmpdir("dan-selector-hardlink") do |dir|
+      link = File.join(dir, "snapshot-hardlink.json")
+      File.link(SNAPSHOT, link)
+      stdout, stderr, status = run_selector(
+        request_bytes,
+        argv: ["--policy", POLICY, "--snapshot", SNAPSHOT, "--sidecar", link]
+      )
+      assert_equal 64, status.exitstatus
+      assert_equal "", stdout
+      assert_equal "dan-selector: invalid arguments\n", stderr
+    end
+  end
+
+  class AdvanceOnReadClock
+    def initialize(wall_ms, step_ms)
+      @wall_ms = wall_ms
+      @step_ms = step_ms
+      @monotonic_ms = 0
+    end
+
+    def wall_ms
+      @wall_ms
+    end
+
+    def monotonic
+      @monotonic_ms += @step_ms
+      @monotonic_ms / 1000.0
+    end
+  end
+end

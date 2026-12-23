@@ -1,0 +1,167 @@
+# Taisan Selector Executable v1
+
+Status: **Frozen for v0.1 by the issue #18 PR** (technical-spec section 10,
+D-08). This document fixes the bounded direct-argv selector executable that
+speaks Taisan Selector Protocol v1. The wire mapping and golden vectors are
+frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
+normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`.
+Live Taisan launcher/admission integration is issue #19.
+
+## Entry point and configured argv
+
+```text
+exe/dan-selector --policy PATH --snapshot PATH [--sidecar PATH]
+```
+
+- The executable is launched through a direct argv vector (no shell). `ARGV`
+  is bounded to 1–64 nonempty strings, 4,096 bytes each and 16,384 bytes
+  total, valid UTF-8 with no Unicode control characters U+0000–U+001F or
+  U+007F–U+009F.
+- `--policy PATH` (required) is one `dan.selector-policy/v1` registry
+  document. `--snapshot PATH` (required) is one read-only
+  `dan.snapshot/v1` observation file from the configured source adapter.
+  `--sidecar PATH` (optional) is the caller-configured evidence path.
+- Options accept `--name value` and `--name=value`. Unknown options,
+  duplicates, missing values, positional arguments, an empty value, and a
+  sidecar path resolving to the policy or snapshot path are argv errors:
+  **exit 64**, empty stdout, one fixed bounded stderr diagnostic. Argv errors
+  are not wire responses.
+- The launcher supplies no snapshot inside the request. The selector reads
+  only the caller-configured policy/snapshot files and never scans other
+  repositories. Source scope is exactly the request's `repositories` set.
+- There is no network write, tracker write, execution authority, daemon
+  state or implicit credential read. Taisan retains freshness, dedup,
+  concurrency and execution authorization.
+
+## Request framing and validation
+
+stdin is read through EOF with a hard bound of **1,048,576 bytes** (the
+protocol's serialized request bound, including leading/trailing whitespace).
+The first failure in this order produces one `status: "error"` response:
+
+| Order | Condition | Failure code |
+| --- | --- | --- |
+| 1 | stdin bytes > 1,048,576 | `input_limit` (`request_id: null`) |
+| 2 | empty, invalid UTF-8, BOM, duplicate object keys, trailing content, multiple JSON values, non-object root, exceeds 16 JSON containers | `invalid_request` |
+| 3 | `protocol_version != "1"` | `unsupported_version` |
+| 4 | `capabilities != ["grouped_sources_v1"]` | `unsupported_capability` |
+| 5 | fails the pinned `#/$defs/request` schema | `invalid_request` |
+| 6 | fails normative UTF-8 byte bounds (ids/task strings/argv total/permissions) | `input_limit` |
+| 7 | nesting depth over 16 containers, exclusions outside `repositories`, or duplicate exclusion scoped identities even with differing display metadata | `invalid_request` |
+
+JSON numbers for integer fields must use integer notation; fraction/exponent
+notation fails the schema. A failure response echoes `request_id` only when
+it is a safe bounded wire id (valid UTF-8, 1–512 bytes, no control
+characters); otherwise `request_id` is `null`.
+
+A **recognized wire response always exits 0**, including every failure
+response. A nonzero exit is a transport failure, not a wire failure.
+
+## Policy resolution and source observation
+
+- `--policy` is read through EOF bounded to 1,048,576 bytes and parsed with
+  the strict duplicate-key-rejecting JSON parser. Unreadable, oversize or
+  malformed registry documents are `invalid_request`; `Wire.resolve_policy`
+  resolves `policy_revision` exact-match only (selector/version/revision
+  mismatch, invalid profile/config, invalid task defaults are
+  `invalid_request`; no guessed or widened policy exists).
+- `--snapshot` is read with `Dan::Adapters::SnapshotFile.read` (16 MiB /
+  2,000,000-node bounds). Read/parse/schema/loader failure is
+  `source_unavailable`. The snapshot scope must equal the request's
+  `repositories` set exactly; a mismatch is `source_unavailable`.
+- Request `excluded_sources` become caller exclusion `IssueRef`s and can
+  only block; they are passed to the shared `Selection::Service.run` with
+  the registry's validated config, resolved profile, `max_candidates` and
+  the request's deadlined rule host. The Core pipeline is never
+  reimplemented in this executable.
+- Candidate construction uses the frozen `Wire.propose` mapping only, in Dan
+  rank order, one source per proposal (singletons). Any candidate mapping
+  failure fails the **whole** invocation; no earlier valid candidate is
+  emitted.
+
+## Deadline ownership
+
+`deadline_unix_ms` is converted once into an absolute monotonic deadline
+(`clock.monotonic + (deadline_unix_ms - wall_ms) / 1000`). A deadline at or
+before the adapter's wall clock yields `deadline_exceeded`; a deadline more
+than 300,000 ms ahead of the adapter's wall clock violates the protocol bound
+and yields `invalid_request`.
+
+The monotonic deadline is checked before and after the policy read/resolve,
+after the snapshot read, before and after `Selection::Service.run`, around
+proposal mapping, after response framing and around the sidecar write. The
+same monotonic deadline is nested into `Dan::Adapters::RuleHost` so every
+custom-rule process exchange is clamped by `min(per_rule_limit, remaining
+invocation budget)` and the rule process group is terminated on expiry.
+Reaching the deadline at any stage yields one `deadline_exceeded` failure
+response; no truncated observation, partial candidate list or success
+response is ever emitted. The launcher's own monotonic timer remains the
+outer enforcement point.
+
+## Response validation and bounds
+
+- Every success response is built with `Wire.success_response` and validated
+  against the pinned Taisan schema (`taisan.selector-protocol/v1`) plus the
+  16-container nesting bound before emission. Serialized stdout bytes must
+  not exceed **4,194,304 bytes**; exceeding that fails the whole invocation
+  with `member_limit`, never truncation.
+- Request-bound fields keep the frozen provenance mapping: exact echo of
+  `request_id`, `selector`, `selector_version`, `policy_revision`;
+  sorted-distinct constraints equal to request ∪ registry defaults;
+  verification argv equal to the request order; sorted-distinct permissions
+  equal to the request permission set; source binding with required
+  nullable `display_number`, exact revision and `s1-issue-v1` content
+  digest; provenance cursor `null` and pure-calendar
+  `fetched_unix_seconds`. The proposal-v1 key is computed by `Wire` exactly
+  as the launcher recomputes it.
+- stdout carries exactly one canonical UTF-8 JSON response followed by one
+  newline, and nothing else. stderr stays empty on every wire response (argv
+  and transport errors use one fixed bounded ASCII diagnostic). Failure
+  codes use the pinned vocabulary and fixed redacted messages (≤256 bytes):
+  no paths, exception text, source bodies, credentials or raw child output
+  reach either stream.
+
+## Evidence sidecar
+
+The complete `dan.selection-record/v1` record is written only to
+`--sidecar PATH` (when configured), as canonical JSON plus one newline, on
+successful selection (including an empty valid selection). It is written
+atomically: a random exclusive temp file in the target directory
+(`O_CREAT|O_EXCL|O_NOFOLLOW`, mode 0600) is written and renamed over the
+destination; failure cleans up the temp file and turns the invocation into
+one `internal_error` failure response with no success output. Sidecar bytes
+are bounded to 64 MiB. The record's stored semantic digest verifies the
+evidence; its operational envelope records the request id only. The wire
+response never carries selection-record evidence or unsupported fields, and
+a failed invocation writes no success sidecar.
+
+Concurrent invocations share no writable state except an explicitly
+caller-provided sidecar path; random exclusive temp names prevent interleaved
+partial evidence.
+
+## Failure code summary
+
+| Wire code | Produced when |
+| --- | --- |
+| `unsupported_version` / `unsupported_capability` | request protocol header differs from v1 / exact capability set |
+| `invalid_request` | malformed framing, schema/byte/cross-field rejection, unresolved or invalid policy registry/config/profile, deadline outside protocol window, invalid selection input |
+| `input_limit` | serialized request > 1,048,576 bytes or normative request string/count bounds exceeded |
+| `member_limit` | a complete candidate cannot fit wire member bounds, or the whole response would exceed 4,194,304 bytes |
+| `source_unavailable` | policy resolved but required snapshot facts cannot be read/validated, snapshot scope differs from the request, or the selection cannot establish required source facts (incomplete observation/missing sort or mandatory-predicate fact) |
+| `deadline_exceeded` | deadline already expired or reached at any budgeted stage, including nested custom-rule exchange |
+| `internal_error` | content-digest/source-binding contradiction, response validation failure, sidecar write failure, or any other unexpected selector failure |
+
+`authentication_failed` remains part of the protocol vocabulary but is not
+produced by the configured snapshot-file source; a future explicit live
+source adapter maps its auth failures to that code.
+
+## NOT RUN
+
+- Actual Taisan launcher spawn/admission E2E and monotonic launcher timeout
+  are issue #19: **NOT RUN** here.
+- Native/Spinel artifact build and clean-runtime parity are issue #20:
+  **NOT RUN** here.
+- Live GitHub source-read authentication/pagination through the selector is
+  not exercised here; this executable's source adapter is the configured
+  `dan.snapshot/v1` observation file (the GitHub observation adapter is
+  verified separately in `docs/github-source-adapter-v1.md`).

@@ -57,7 +57,8 @@ makes no native-support claim; unrun checks are recorded as NOT RUN, never PASS.
 ## Layout
 
 ```text
-exe/dan            executable entry point
+exe/dan            CLI executable entry point
+exe/dan-selector   bounded Taisan selector executable (docs/taisan-selector-v1.md)
 lib/dan.rb         Core entry point (requires every module below)
 lib/dan/
   domain.rb        IssueRef, Issue, Snapshot, DependencyEdge, decisions
@@ -71,6 +72,8 @@ lib/dan/
   adapters.rb      github source, taisan selector, optional mcp
   cli.rb           command dispatch and rendering
   cli/options.rb   pure frozen CLI argv grammar (docs/cli-v1.md)
+  taisan/          Taisan protocol v1 wire mapping and selector semantics
+  adapters/taisan_selector.rb  bounded selector executable boundary
 test/              minitest suite + fixtures
 toolchain.json     machine-readable toolchain manifest
 ```
@@ -91,6 +94,21 @@ GitHub-hosted runners — the runner is selected from repository visibility.
 ## CLI
 
 Frozen grammar, JSON stream contract and exit taxonomy: [docs/cli-v1.md](docs/cli-v1.md).
+
+## Taisan selector executable
+
+The bounded Taisan Selector Protocol v1 entry point is `exe/dan-selector`:
+
+```bash
+ruby exe/dan-selector --policy POLICY.json --snapshot SNAPSHOT.json \
+  --sidecar RECORD.json < request.json
+```
+
+It reads one bounded JSON request through EOF, resolves `policy_revision`
+through the configured `dan.selector-policy/v1` registry, runs the shared
+selection Core within the monotonic request deadline, emits one pinned-schema
+style response on stdout and retains the full selection record only in the
+caller-configured sidecar. Contract: [docs/taisan-selector-v1.md](docs/taisan-selector-v1.md).
 
 ```bash
 ruby exe/dan select --snapshot test/fixtures/selection/backlog.json \
