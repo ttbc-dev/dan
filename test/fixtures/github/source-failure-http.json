@@ -1,0 +1,144 @@
+{
+ "description": "Recorded HTTP failure taxonomy responses (401/404 bodies from rest-errors.json; 403/410/422/429/5xx/redirect/transport cases from the pinned OpenAPI/rate-limit contract).",
+ "cases": {
+  "401": {
+   "status": 401,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Bad credentials",
+    "documentation_url": "https://docs.github.com/rest",
+    "status": "401"
+   }
+  },
+  "403_forbidden": {
+   "status": 403,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Forbidden"
+   }
+  },
+  "403_rate_limited": {
+   "status": 403,
+   "headers": {
+    "content-type": "application/json",
+    "retry-after": "2",
+    "x-ratelimit-remaining": "0",
+    "x-ratelimit-reset": "1797856885"
+   },
+   "body": {
+    "message": "API rate limit exceeded"
+   }
+  },
+  "404": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Not Found",
+    "documentation_url": "https://docs.github.com/rest/issues/issues#get-an-issue",
+    "status": "404"
+   }
+  },
+  "410": {
+   "status": 410,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Gone"
+   }
+  },
+  "301": {
+   "status": 301,
+   "headers": {
+    "content-type": "application/json",
+    "location": "https://api.github.com/repos/ttbc-dev/dan"
+   },
+   "body": {
+    "message": "Moved Permanently"
+   }
+  },
+  "422": {
+   "status": 422,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Validation Failed"
+   }
+  },
+  "429": {
+   "status": 429,
+   "headers": {
+    "content-type": "application/json",
+    "retry-after": "3"
+   },
+   "body": {
+    "message": "secondary rate limit"
+   }
+  },
+  "500": {
+   "status": 500,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Internal Server Error"
+   }
+  },
+  "502": {
+   "status": 502,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Bad Gateway"
+   }
+  },
+  "503": {
+   "status": 503,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Service Unavailable"
+   }
+  },
+  "504": {
+   "status": 504,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "message": "Gateway Timeout"
+   }
+  },
+  "transport_error": {
+   "transport_error": "transport_error"
+  },
+  "tls_error": {
+   "failure": {
+    "code": "source_unavailable",
+    "detail": "tls_error"
+   }
+  },
+  "response_too_large": {
+   "failure": {
+    "code": "source_unavailable",
+    "detail": "response_too_large"
+   }
+  },
+  "malformed_json": {
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "raw_body": "{not json"
+  }
+ }
+}

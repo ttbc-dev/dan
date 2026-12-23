@@ -167,6 +167,189 @@ class TestGitHubMapping < Minitest::Test
     assert leap.ok?, "2024-02-29 is a real date"
   end
 
+  # INV-002 / INV-005 (shadow f8a933eb): wire strings tagged with a
+  # non-ASCII-compatible encoding (UTF-16LE) or carrying invalid UTF-8
+  # bytes fail closed with the grammar's fixed failure detail instead of
+  # raising Encoding::CompatibilityError or an invalid-byte ArgumentError;
+  # accepted values are emitted as normalized UTF-8 strings.
+  def test_foreign_tagged_wire_strings_fail_closed
+    base = fixture("rest-issue")
+    utf16 = "x".encode(Encoding::UTF_16LE)
+    bad_binary = ("x" + 0xFF.chr).b
+
+    # The id and text-fact grammars.
+    {
+      "node_id" => "missing_identity",
+      "title" => "title_unrepresentable",
+      "body" => "body_unrepresentable",
+      "updated_at" => "malformed_timestamp",
+      "state" => "unknown_state",
+      "state_reason" => "malformed_state_reason"
+    }.each do |key, detail|
+      [utf16, bad_binary].each do |tagged|
+        result = Mapping.issue_facts(base.merge(key => tagged), repository: REPO_DAN)
+        refute result.ok?, "#{key} #{tagged.encoding}"
+        assert_equal detail, result.detail, "#{key} #{tagged.encoding}"
+      end
+    end
+    assert_equal "labels_unrepresentable",
+                 Mapping.issue_facts(base.merge("labels" => [{ "name" => utf16 }]),
+                                     repository: REPO_DAN).detail
+    assert_equal "milestone_unrepresentable",
+                 Mapping.issue_facts(base.merge("milestone" => { "title" => utf16 }),
+                                     repository: REPO_DAN).detail
+
+    # A binary-tagged ASCII id is accepted and emitted normalized UTF-8.
+    ok = Mapping.issue_facts(base.merge("node_id" => "I_binary".b), repository: REPO_DAN)
+    assert ok.ok?
+    assert_equal "I_binary", ok.value["issue"]
+    assert_equal Encoding::UTF_8, ok.value["issue"].encoding
+
+    # A binary-tagged accepted enum value is emitted normalized UTF-8 too —
+    # the original wire string must not cross the mapping boundary.
+    ok = Mapping.issue_facts(base.merge("state" => "closed".b), repository: REPO_DAN)
+    assert ok.ok?
+    assert_equal "closed", ok.value["state"]
+    assert_equal Encoding::UTF_8, ok.value["state"].encoding
+
+    # valid_id? never raises on a foreign tag.
+    refute Mapping.valid_id?(utf16)
+    refute Mapping.valid_id?(bad_binary)
+    assert Mapping.valid_id?("ok".b)
+
+    # Caller-supplied in_flight facts: ids are normalized before the
+    # duplicate check and before emission, so refs equal modulo encoding
+    # tag are duplicates and accepted facts carry only UTF-8 strings.
+    dup = Mapping.issue_facts(
+      base, repository: REPO_DAN,
+      in_flight: [
+        { "kind" => "pull_request", "ref" => "PR_é", "state" => "open" },
+        { "kind" => "pull_request", "ref" => "PR_é".b, "state" => "open" }
+      ]
+    )
+    refute dup.ok?
+    assert_equal "in_flight_invalid", dup.detail
+
+    accepted = Mapping.issue_facts(
+      base, repository: REPO_DAN,
+      in_flight: [{ "kind" => "pull_request".b, "ref" => "PR_2".b, "state" => "open".b }]
+    )
+    assert accepted.ok?
+    fact = accepted.value["in_flight"].first
+    assert_equal({ "kind" => "pull_request", "ref" => "PR_2", "state" => "open" }, fact)
+    assert_equal Encoding::UTF_8, fact["kind"].encoding
+    assert_equal Encoding::UTF_8, fact["ref"].encoding
+    assert_equal Encoding::UTF_8, fact["state"].encoding
+
+    # repository_url extraction used by the native dependency reads.
+    utf16_url = "https://api.github.com/repos/ttbc-dev/dan".encode(Encoding::UTF_16LE)
+    assert_nil Mapping.repository_full_name(utf16_url)
+    assert_nil Mapping.repository_full_name(bad_binary)
+    assert_equal REPO_DAN_FULL_NAME,
+                 Mapping.repository_full_name("https://api.github.com/repos/ttbc-dev/dan".b)
+
+    # Native dependency item node ids.
+    source = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: "I_src")
+    item = { "node_id" => utf16, "number" => 1,
+             "repository_url" => "https://api.github.com/repos/ttbc-dev/dan" }
+    refs = Mapping.native_refs(
+      blocked_by: [item], source: source,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert_equal "malformed_dependency", refs.detail
+    blocking = Mapping.native_blocking_refs(
+      blocking: [item], target: source, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert_equal "malformed_dependency", blocking.detail
+
+    # A foreign-tagged caller-contract argument fails closed too.
+    bad_target = Mapping.native_blocking_refs(
+      blocking: [], target: source, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME.encode(Encoding::UTF_16LE),
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert_equal "malformed_target", bad_target.detail
+
+    # Association node refs.
+    assoc = Mapping.in_flight_facts(closing: [{ "id" => utf16 }])
+    refute assoc.ok?
+    assert_equal "malformed_association", assoc.detail
+  end
+
+  # INV-001 (shadow 2637ef4f): identity strings crossing the mapping
+  # boundary are emitted only in their normalized UTF-8 form — a
+  # binary-tagged host, source identity or scope repo id must not carry
+  # its foreign tag into emitted facts, and a scope value outside the id
+  # grammar fails malformed_scope instead of emitting a malformed
+  # identity.
+  def test_identities_crossing_the_boundary_are_normalized_utf8
+    tagged_repo = Dan::Domain::RepositoryRef.new(host: "github.com".b,
+                                               repository: REPO_DAN.repository)
+    facts = Mapping.issue_facts(fixture("rest-issue"), repository: tagged_repo)
+    assert facts.ok?
+    assert_equal "github.com", facts.value["repository"]["host"]
+    assert_equal Encoding::UTF_8, facts.value["repository"]["host"].encoding
+
+    tagged_source = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(
+        host: "github.com".b, repository: REPO_DAN.repository.b
+      ),
+      issue: "I_src".b
+    )
+    item = { "node_id" => "I_1", "number" => 1,
+             "repository_url" => "https://api.github.com/repos/ttbc-dev/dan" }
+    refs = Mapping.native_refs(
+      blocked_by: [item], source: tagged_source,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository.b }
+    )
+    assert refs.ok?
+    ref = refs.value.first
+    assert_equal Encoding::UTF_8, ref.source.repository.repository.encoding
+    assert_equal Encoding::UTF_8, ref.source.issue.encoding
+    assert_equal Encoding::UTF_8, ref.repository.encoding
+
+    tagged_target = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(
+        host: "github.com".b, repository: REPO_DAN.repository.b
+      ),
+      issue: "I_tgt".b
+    )
+    blocking = Mapping.native_blocking_refs(
+      blocking: [item], target: tagged_target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository.b }
+    )
+    assert blocking.ok?
+    assert_equal Encoding::UTF_8, blocking.value["refs"].first.repository.encoding
+    assert_equal Encoding::UTF_8, blocking.value["sources"].first["repository"].encoding
+
+    # A scope entry outside the id grammar is a caller-contract
+    # violation — it must not emit a malformed repository id.
+    [123, "", ("x" + 0xFF.chr).b].each do |bad|
+      assert_equal "malformed_scope",
+                   Mapping.native_refs(blocked_by: [], source: tagged_source,
+                                       scope_by_full_name: { REPO_DAN_FULL_NAME => bad }).detail
+      assert_equal "malformed_scope",
+                   Mapping.native_blocking_refs(blocking: [], target: tagged_target,
+                                                target_number: 16, target_full_name: REPO_DAN_FULL_NAME,
+                                                scope_by_full_name: { REPO_DAN_FULL_NAME => bad }).detail
+    end
+
+    # Two authorized names equal modulo ASCII case resolve the same
+    # item to different ids — ambiguous, so fail malformed_scope instead
+    # of silently keeping the later entry.
+    colliding = { "a/B" => "R_1", "A/b" => "R_2" }
+    assert_equal "malformed_scope",
+                 Mapping.native_refs(blocked_by: [], source: tagged_source,
+                                     scope_by_full_name: colliding).detail
+    assert_equal "malformed_scope",
+                 Mapping.native_blocking_refs(blocking: [], target: tagged_target,
+                                              target_number: 16, target_full_name: "a/b",
+                                              scope_by_full_name: colliding).detail
+  end
+
   # INV-002: GitHub returns body null for an observed empty body, so null
   # maps to "" (digest over title + LF), while absent fields stay nil
   # (unobserved) and are never coerced to false or [].
@@ -621,6 +804,115 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "malformed_dependency",
                  Mapping.native_refs(blocked_by: [over_bound], source: source,
                                      scope_by_full_name: scope_by_full_name).detail
+  end
+
+  # INV-002 (shadow a2d6500): a blocked_by item carrying a PR node id is
+  # not an issue dependency and fails closed instead of resolving by
+  # repository/number.
+  def test_native_refs_rejects_pull_request_node_id
+    source_issue = mapped_issue("rest-issue-16")
+    source = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: source_issue["issue"])
+    item = {
+      "node_id" => "PR_kwDOWRKngM8AAAABYn35SA", "number" => 12,
+      "repository_url" => "https://api.github.com/repos/ttbc-dev/dan"
+    }
+    result = Mapping.native_refs(
+      blocked_by: [item], source: source,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_dependency", result.detail
+  end
+
+  # INV-016: reverse blocking items map to NativeRefs whose source is the
+  # blocking issue and whose target token names the observed issue; the
+  # authorized scope match is case-insensitive and out-of-scope items are
+  # omitted while in-scope source descriptors retain the display number.
+  def test_native_blocking_refs_reverse_edges_and_scope
+    target_issue = mapped_issue("rest-issue-16")
+    target = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: target_issue["issue"])
+    blocking = [
+      { "node_id" => "I_12", "number" => 12,
+        "repository_url" => "https://api.github.com/repos/TTBC-DEV/DAN" },
+      { "node_id" => "I_cli", "number" => 15366,
+        "repository_url" => "https://api.github.com/repos/cli/cli" }
+    ]
+    result = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository }
+    )
+    assert result.ok?
+    value = result.value
+    assert_equal 1, value["refs"].length
+    ref = value["refs"].first
+    assert_equal "I_12", ref.source.issue
+    assert_equal REPO_DAN.repository, ref.source.repository.repository
+    assert_equal "github.com", ref.host
+    assert_equal REPO_DAN.repository, ref.repository
+    assert_equal 16, ref.number
+    assert_equal "ttbc-dev/dan#16", ref.raw
+    assert_equal [{ "repository" => REPO_DAN.repository, "issue" => "I_12", "number" => 12 }],
+                 value["sources"]
+
+    bad_target = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME, scope_by_full_name: {}
+    )
+    refute bad_target.ok?
+    assert_equal "malformed_target", bad_target.detail
+    # Caller-contract violations classify as invalid_request, matching the
+    # adapter failure taxonomy (docs/github-source-adapter-v1.md).
+    assert_equal "invalid_request", bad_target.failure_code
+
+    bad_scope = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME, scope_by_full_name: "scope"
+    )
+    refute bad_scope.ok?
+    assert_equal "invalid_request", bad_scope.failure_code
+    assert_equal "malformed_scope", bad_scope.detail
+  end
+
+  # INV-001 (shadow 088c48df): scope keys and target_full_name must be
+  # ASCII before folding — unrestricted downcase folds Unicode
+  # lookalikes (Kelvin sign U+212A -> 'k') onto an authorized ASCII key
+  # and would let a fold lookalike claim an authorized identity.
+  def test_native_blocking_refs_rejects_case_fold_lookalikes
+    target_issue = mapped_issue("rest-issue-16")
+    target = Dan::Domain::IssueIdentity.new(repository: REPO_DAN, issue: target_issue["issue"])
+    blocking = [
+      { "node_id" => "I_12", "number" => 12,
+        "repository_url" => "https://api.github.com/repos/ttbc-dev/dan" }
+    ]
+
+    # "ttbc-dev/dan\k" folds to the authorized "ttbc-dev/dank" key
+    # under unrestricted downcase; without the ascii_only? guard the
+    # lookalike resolves the scope entry and the call succeeds.
+    lookalike_target = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: "ttbc-dev/dan\u212A",
+      scope_by_full_name: { "ttbc-dev/dank" => REPO_DAN.repository }
+    )
+    refute lookalike_target.ok?
+    assert_equal "malformed_target", lookalike_target.detail
+
+    lookalike_scope = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: "ttbc-dev/dank",
+      scope_by_full_name: { "ttbc-dev/dan\u212A" => REPO_DAN.repository }
+    )
+    refute lookalike_scope.ok?
+    assert_equal "malformed_scope", lookalike_scope.detail
+
+    # A legitimate case variant still resolves modulo ASCII case.
+    variant = Mapping.native_blocking_refs(
+      blocking: blocking, target: target, target_number: 16,
+      target_full_name: "TTBC-DEV/DANK",
+      scope_by_full_name: { "ttbc-dev/dank" => REPO_DAN.repository }
+    )
+    assert variant.ok?
   end
 
   # INV-007: native and Markdown reconciliation from recorded payloads —

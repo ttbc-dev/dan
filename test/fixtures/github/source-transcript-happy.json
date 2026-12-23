@@ -1,0 +1,328 @@
+{
+ "description": "Recorded-payload HTTP transcript: authorized ttbc-dev/dan observation with PR #35 in the issue list (skipped), issue #13 and #12 facts, empty native dependencies, and closing-linked PR #40 on #12.",
+ "routes": [
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "R_kgDOWRKngA",
+      "full_name": "ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues?state=all&per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": [
+      {
+       "id": 7090735067,
+       "node_id": "I_kwDOWRKngM8AAAABpqQH2w",
+       "number": 13,
+       "title": "M2: Verify GitHub dependency and active-work coverage against real APIs",
+       "body": "## Goal\n\nEstablish actual read-only API endpoints/permissions/pagination for native dependencies, completion reasons, revisions and associated active PRs. Capture sanitized response fixtures, repository-boundary rules and a field-to-fact coverage table. Define which association states can be proved and when observation must fail or remain Unknown; avoid heuristic claims of completeness.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) \u00a7\u00a74,8; D-05/06/07; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #8 \u2014 Implement dependency extraction contracts and Markdown strategy\n- [ ] #10 \u2014 Implement availability and scoped caller exclusions\n\n## Acceptance Criteria\n\n- [ ] Document executable API examples and verified mappings; native and Markdown reconciliation has fixtures. Required read failures cannot look like empty facts. Unsupported coverage has explicit fail-closed behavior, not a silent fallback.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nRead-only live checks on authorized test repositories plus recorded pagination/error/association fixtures. No tracker mutation.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-17T23:42:03Z",
+       "updated_at": "2026-12-18T15:27:17Z",
+       "closed_at": null,
+       "labels": [
+        {
+         "name": "enhancement"
+        },
+        {
+         "name": "priority:P1"
+        }
+       ],
+       "milestone": {
+        "title": "M2 \u2014 Live GitHub and CLI"
+       },
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      },
+      {
+       "id": 7090734810,
+       "node_id": "I_kwDOWRKngM8AAAABpqQG2g",
+       "number": 12,
+       "title": "M1: Compose pure selection pipeline, SelectionRecord and replay",
+       "body": "## Goal\n\nCompose one SelectionService/Core over snapshot, effective policy, exclusions and registered results. Emit all per-stage outcomes, selected/unselected reasons, rule inputs/results, graph, rank and limits. Implement canonical UTF-8 JSON/digests with sorted keys/deterministic arrays, retained snapshot/effective policy and operational metadata separation; replay reuses retained external-rule results by default.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) \u00a7\u00a72,6,9; D-07/09; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #7 \u2014 Implement initial built-in readiness rules\n- [ ] #9 \u2014 Implement deterministic dependency graph resolution\n- [ ] #10 \u2014 Implement availability and scoped caller exclusions\n- [ ] #11 \u2014 Implement first-match priority and deterministic ranking\n\n## Acceptance Criteria\n\n- [ ] Identical semantic inputs yield identical semantic bytes/digest; timestamps/request timing/English diagnostics are excluded. No network/process/env/clock reads in Core. Invalid input is distinct from valid empty. Re-running external code is explicitly a new evaluation.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nEnd-to-end fixture scenarios covering product success criteria; permutation invariance, metadata-only changes, input immutability and retained-snapshot replay.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-17T23:42:02Z",
+       "updated_at": "2026-12-21T09:10:58Z",
+       "closed_at": null,
+       "labels": [
+        {
+         "name": "enhancement"
+        },
+        {
+         "name": "priority:P0"
+        },
+        {
+         "name": "ruby"
+        }
+       ],
+       "milestone": {
+        "title": "M1 \u2014 Deterministic selection Core"
+       },
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      },
+      {
+       "id": 7150781073,
+       "node_id": "PR_kwDOWRKngM8AAAABYn35SA",
+       "number": 35,
+       "title": "M1: Implement availability and scoped caller exclusions (#10)",
+       "body": "Closes #10\n\n## Changes\n\nImplements availability and scoped caller exclusions, freezing the contract as v0.1 (technical spec \u00a76, \u00a78, \u00a710).\n\n- **Contract doc** `docs/availability-v1.md`: public surface, exclusion matching, in-flight facts, issue state, aggregate fold and canonical reason order, input type contracts, independence.\n- **`lib/dan/availability/evaluate.rb`**: pure `Dan::Availability.evaluate(issue, coverage:, exclusions:, policy:)`.\n  - A caller exclusion BLOCKS when it matches the scoped opaque identity, or when a non-null `display_number` matches within the same scoped repository. Numbers from other repositories never collide, and null numbers never match by number.\n  - in-flight: `open`/`draft` \u2192 BLOCKED, `closed`/`merged` \u2192 no blocker, `nil`/unknown state \u2192 UNKNOWN, unobserved `in_flight` \u2192 UNKNOWN, non-complete `coverage.in_flight` \u2192 UNKNOWN.\n  - issue state: missing \u2192 UNKNOWN, outside `selectable_states` (default `[:open]`) \u2192 BLOCKED.\n  - A definite BLOCKED outranks UNKNOWN. Every independent reason is kept, in a fixed canonical order. Results match the `Selection::Record.availability_aggregate` frozen in #3 (the parity test covers every fixture).\n  - `Availability.exclusion_match` is the single source of truth, so evaluation and the parity tests (and the future pipeline) use the same matching logic.\n- **fixtures**: 18 cases \u2014 identity/number exclusions, cross-repo non-collision, active/closed/merged PRs, unknown/unobserved in-flight, incomplete coverage, closed/missing state, duplicate blockers.\n\n## Invariants (plan-invariants)\n\n| ID | Invariant | Status |\n|----|-----------|--------|\n| INV-001 | Pure (no network/process/env/clock/fs, no Taisan execution store access) | verified |\n| INV-002 | A caller exclusion blocks on scoped identity or a non-null number in the same repo; cross-repo numbers do not collide | verified |\n| INV-003 | in-flight active/unknown/unobserved/incomplete coverage is handled fail-closed | verified |\n| INV-004 | issue state must be selectable (missing UNKNOWN, non-selectable BLOCKED) | verified |\n| INV-005 | BLOCKED > UNKNOWN fold, all reasons preserved in canonical order, matches the record fold | verified |\n| INV-006 | Independent of other gates such as priority (not part of its inputs) | verified |\n| INV-007 | Inputs are neither mutated nor frozen | verified |\n| INV-008 | Deterministic evaluation independent of input order | verified |\n\n## Verification\n\n| Command | Toolchain | Result |\n|---------|-----------|--------|\n| `bundle exec rake` | CRuby 4.0.10 (dev pin) | PASS \u2014 252 runs, 4105 assertions, 0 failures, 0 errors, 0 skips |\n| `RUBYOPT=\"--enable-frozen-string-literal\" bundle exec rake` | CRuby 3.4.13 (frozen oracle leg) | PASS \u2014 252 runs, 4105 assertions, 0 failures, 0 errors, 0 skips |\n\nManifest cross-check review (pi, separate process) performed: 4 findings (all low / needs context) closed by extracting a single matching helper, adding unit tests, and documenting the type contracts in the doc (findings ledger is agent-side).\n\n## Open items\n\n- Wiring the availability reason vocabulary into the SelectionRecord availability reasons belongs to the pipeline composition issue (https://github.com/ttbc-dev/dan/issues/12). This PR freezes the strings.\n- Snapshot-wide issues coverage is not consulted (a missing state on the issue itself yields UNKNOWN). This is the same boundary as the frozen record fold and is documented in the doc.\n\n## Review findings left open\n\n- None (all external review findings are fixed / documented).\n<!-- codesmith:footer -->\n---\n<a href=\"https://dashboardbackend.blacksmith.sh/track/run-proof?expires=1800430677&installation_model_id=455767&pr_number=35&ref=codesmith_pr_footer&repository=ttbc-dev%2Fdan&return_to=https%3A%2F%2Fgithub.com%2Fttbc-dev%2Fdan%2Fpull%2F35&variant=show_it_working&signature=redacted\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://pr-comments-assets.blacksmith.sh/codesmith/proof-show-it-working-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://pr-comments-assets.blacksmith.sh/codesmith/proof-show-it-working-v2-light.svg\"><img alt=\"Show it working\" src=\"https://pr-comments-assets.blacksmith.sh/codesmith/proof-show-it-working-v2-dark-3x.png\" width=\"140\" height=\"28\"></picture></a>\n<sup><a href=\"https://app.blacksmith.sh/ttbc-dev/codesmith/dan/pr/35?autoLogin=true&ref=codesmith_pr_footer\">Open in [code]smith</a> \u00b7 Need help on this PR? Tag <code>@codesmith</code> with what you need.</sup>\n\n<!-- codesmith:autofix:disabled -->\n<!-- /codesmith:footer -->\n",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-21T07:37:54Z",
+       "updated_at": "2026-12-21T09:27:01Z",
+       "closed_at": null,
+       "labels": [],
+       "milestone": null,
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": null,
+       "pull_request": {
+        "url": "https://api.github.com/repos/ttbc-dev/dan/pulls/35",
+        "html_url": "https://github.com/ttbc-dev/dan/pull/35",
+        "merged_at": null
+       },
+       "draft": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/13/dependencies/blocked_by?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/13/dependencies/blocking?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/12/dependencies/blocked_by?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/12/dependencies/blocking?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_kwDOWRKngM8AAAABpqQH2w",
+         "number": 13,
+         "updatedAt": "2026-12-18T15:27:17Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 13
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_kwDOWRKngM8AAAABpqQH2w",
+         "number": 13,
+         "updatedAt": "2026-12-18T15:27:17Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 13
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_kwDOWRKngM8AAAABpqQG2g",
+         "number": 12,
+         "updatedAt": "2026-12-21T09:10:58Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "id": "PR_kwDOWRKngM8AAAABYpI_yg",
+            "number": 40,
+            "state": "OPEN",
+            "isDraft": false,
+            "merged": false
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 12
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_kwDOWRKngM8AAAABpqQG2g",
+         "number": 12,
+         "updatedAt": "2026-12-21T09:10:58Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 12
+    }
+   }
+  }
+ ]
+}

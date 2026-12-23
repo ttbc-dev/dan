@@ -1,0 +1,502 @@
+{
+ "description": "Native secondary target read fixture: recorded #16 payload; blocked_by lists in-scope #12 and #23 (fetched via secondary GETs) and out-of-scope cli/cli#15366 (never fetched, retained as unresolved target_ref).",
+ "routes": [
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "R_kgDOWRKngA",
+      "full_name": "ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues?state=all&per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": [
+      {
+       "id": 7090735845,
+       "node_id": "I_kwDOWRKngM8AAAABpqQK5Q",
+       "number": 16,
+       "title": "M2: Implement CLI selection, explanation, replay and validation",
+       "body": "## Goal\n\nFreeze command grammar/exit codes for select, explain, replay and validate-config. Support profile and whole-field overrides, repeated repositories within 1\u201364 scope, strict JSON stdout/stderr diagnostics, evidence retention and optional sidecar. Resolve OWNER/NAME#N through authorized source identities; retained snapshot explanation uses captured identity/number.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) \u00a7\u00a79\u201310; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #12 \u2014 Compose pure selection pipeline, SelectionRecord and replay\n- [ ] #14 \u2014 Implement read-only GitHub snapshot observation\n- [ ] #15 \u2014 Implement bounded external custom-rule host adapter\n\n## Acceptance Criteria\n\n- [ ] All commands use same Core. Valid-empty success differs from invalid config/source failure/rule Unknown/protocol errors under documented taxonomy; Unknown cannot authorize candidates. Replay performs no refresh or external-rule rerun. Sidecar write failures have explicit behavior.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nSubprocess CLI golden tests for stdout/exit codes, scope bounds/ambiguous issue addressing, profiles producing distinct order and offline replay.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-17T23:42:06Z",
+       "updated_at": "2026-12-18T15:27:09Z",
+       "closed_at": null,
+       "labels": [
+        {
+         "name": "enhancement"
+        },
+        {
+         "name": "ruby"
+        },
+        {
+         "name": "priority:P1"
+        }
+       ],
+       "milestone": {
+        "title": "M2 \u2014 Live GitHub and CLI"
+       },
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/16/dependencies/blocked_by?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": [
+      {
+       "id": 7090734810,
+       "node_id": "I_sec12",
+       "number": 12,
+       "title": "M1: Compose pure selection pipeline, SelectionRecord and replay",
+       "body": "## Goal\n\nCompose one SelectionService/Core over snapshot, effective policy, exclusions and registered results. Emit all per-stage outcomes, selected/unselected reasons, rule inputs/results, graph, rank and limits. Implement canonical UTF-8 JSON/digests with sorted keys/deterministic arrays, retained snapshot/effective policy and operational metadata separation; replay reuses retained external-rule results by default.\n\n## Design basis\n\n[Technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) \u00a7\u00a72,6,9; D-07/09; [Product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). Baseline: merged PR #1. Resolve remaining contract details in this issue's PR with fixtures; do not treat draft examples as frozen APIs.\n\n## Dependencies\n\n- [ ] #7 \u2014 Implement initial built-in readiness rules\n- [ ] #9 \u2014 Implement deterministic dependency graph resolution\n- [ ] #10 \u2014 Implement availability and scoped caller exclusions\n- [ ] #11 \u2014 Implement first-match priority and deterministic ranking\n\n## Acceptance Criteria\n\n- [ ] Identical semantic inputs yield identical semantic bytes/digest; timestamps/request timing/English diagnostics are excluded. No network/process/env/clock reads in Core. Invalid input is distinct from valid empty. Re-running external code is explicitly a new evaluation.\n- [ ] Implementation and public contracts/examples are reviewed together; retain all relevant fail-closed semantics from the specification.\n\n## Verification\n\nEnd-to-end fixture scenarios covering product success criteria; permutation invariance, metadata-only changes, input immutability and retained-snapshot replay.\n\nRecord reproducible commands, exact revisions/toolchain and observed results in the PR. Native/integration gates also require OS/arch, logs, artifact hashes and independent review state. An unrun check is NOT RUN.\n\n## Scope boundaries\n\nSingle-issue, deterministic, read-only work selection. No execution management, grouping, implicit LLM fallback or custom DSL. Only explicit adapters perform IO; all interfaces share Core.",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-17T23:42:02Z",
+       "updated_at": "2026-12-21T09:10:58Z",
+       "closed_at": null,
+       "labels": [
+        {
+         "name": "enhancement"
+        },
+        {
+         "name": "priority:P0"
+        },
+        {
+         "name": "ruby"
+        }
+       ],
+       "milestone": {
+        "title": "M1 \u2014 Deterministic selection Core"
+       },
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      },
+      {
+       "id": 7090742664,
+       "node_id": "I_sec23",
+       "number": 23,
+       "title": "Dan v0.1 implementation roadmap and release gates",
+       "body": "## Goal\n\nTrack implementation of the merged [technical specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/technical-spec-v0.1.md) and [product specification](https://github.com/ttbc-dev/dan/blob/4edbea26a140b51d04893882328696f3c8c3d654/docs/dan-v0.1-product-spec.md). This is an index, not an implementation work item.\n\n## Start here\n\n1. Start #2 (project/toolchain/CI).\n2. After #2, run #3 (schemas) and #5 (Dan-specific native API evidence) independently. #5 does not block pure Core work.\n3. After #3, work can split into #4 (policy), #8 (dependency extraction), and #10 (availability). #4 unlocks #6/#11 and early Taisan contract work #17. #13 can start after #8/#10 without waiting for full Core.\n4. Compose Core in #12, live observation/custom processes in #14/#15, then expose CLI #16 and selector #18. Prove actual launcher behavior #19 and full native release matrix #20 before release closure #21.\n\nMilestones group deliverables; they are not blanket sequential barriers. Each implementation issue lists its own prerequisites. No due dates are invented. Native probes should start early; unverified IO/process capabilities are not assumed. Core development does not wait for ruby-mcp. MCP #22 waits for verified ruby-mcp M1\u2013M2 APIs and is optional for v0.1.\n\n## Milestone checklist\n\n### [M0 \u2014 Architecture, schemas and toolchain](https://github.com/ttbc-dev/dan/milestone/1)\n\n- [ ] #2 \u2014 Bootstrap Ruby project, toolchain manifest and CI\n- [ ] #3 \u2014 Freeze versioned domain, snapshot, rule and record schemas\n- [ ] #4 \u2014 Implement strict configuration, typed predicates and profile resolution\n- [ ] #5 \u2014 Validate Dan-specific native APIs and choose adapter boundaries\n\n### [M1 \u2014 Deterministic selection Core](https://github.com/ttbc-dev/dan/milestone/2)\n\n- [ ] #6 \u2014 Implement eligibility and mandatory readiness aggregation\n- [ ] #7 \u2014 Implement initial built-in readiness rules\n- [ ] #8 \u2014 Implement dependency extraction contracts and Markdown strategy\n- [ ] #9 \u2014 Implement deterministic dependency graph resolution\n- [ ] #10 \u2014 Implement availability and scoped caller exclusions\n- [ ] #11 \u2014 Implement first-match priority and deterministic ranking\n- [ ] #12 \u2014 Compose pure selection pipeline, SelectionRecord and replay\n\n### [M2 \u2014 Live GitHub and CLI](https://github.com/ttbc-dev/dan/milestone/3)\n\n- [ ] #13 \u2014 Verify GitHub dependency and active-work coverage against real APIs\n- [ ] #14 \u2014 Implement read-only GitHub snapshot observation\n- [ ] #15 \u2014 Implement bounded external custom-rule host adapter\n- [ ] #16 \u2014 Implement CLI selection, explanation, replay and validation\n\n### [M3 \u2014 Taisan selector integration](https://github.com/ttbc-dev/dan/milestone/4)\n\n- [ ] #17 \u2014 Freeze Taisan wire mapping and semantic golden vectors\n- [ ] #18 \u2014 Implement bounded Taisan selector executable\n- [ ] #19 \u2014 Verify actual Taisan launcher and admission integration\n\n### [M4 \u2014 v0.1 native release](https://github.com/ttbc-dev/dan/milestone/5)\n\n- [ ] #20 \u2014 Build native artifacts and verify full runtime parity on both targets\n- [ ] #21 \u2014 Complete v0.1 examples, independent evidence review and release checklist\n\n### [M5 \u2014 Optional MCP consumer interface](https://github.com/ttbc-dev/dan/milestone/6)\n\n- [ ] #22 \u2014 Add optional ruby-mcp consumer adapter and cross-runtime interoperability\n\n## Dependency map\n\n| Issue | Prerequisites |\n|---|---|\n| #2 | None |\n| #3 | #2 |\n| #4 | #3 |\n| #5 | #2 |\n| #6 | #4 |\n| #7 | #6 |\n| #8 | #3 |\n| #9 | #8 |\n| #10 | #3 |\n| #11 | #4, #3 |\n| #12 | #7, #9, #10, #11 |\n| #13 | #8, #10 |\n| #14 | #4, #13, #5 |\n| #15 | #6, #5 |\n| #16 | #12, #14, #15 |\n| #17 | #3, #4 |\n| #18 | #16, #17 |\n| #19 | #18 |\n| #20 | #5, #16, #19 |\n| #21 | #20 |\n| #22 | #12, #5 |\n\n## Design-decision coverage\n\n| Decision | Implementation / closure evidence |\n|---|---|\n| D-01 Ruby/Spinel | #2, #5, #20 |\n| D-02 optional MCP | #22 (outside mandatory release) |\n| D-03 bounded custom process | #5, #6, #15, #20 |\n| D-04 strict YAML/predicates | #4, #5, #20 |\n| D-05 dependency sources | #8, #13, #14 |\n| D-06 completion semantics | #9, #13 |\n| D-07 completeness/UNKNOWN | #3, #6, #9, #10, #12, #14 |\n| D-08 Taisan contract | #17, #18, #19 |\n| D-09 canonical evidence/replay | #3, #12, #20 |\n| D-10 deterministic ordering | #11, #12, #20 |\n\n## Release acceptance\n\n- [ ] Mandatory milestones M0\u2013M4 complete; all Product \u00a712 success criteria have linked evidence in #21.\n- [ ] Per gate record command, exact revisions/pins, OS/arch, vectors, observed result, log, artifact hash and independent review state. NOT RUN never means PASS.\n- [ ] CLI/Taisan/custom-rule mandatory paths work without LLMs; one pure Core, read-only tracker access, single-issue proposals and no promotion of Unknown.\n\nClose this tracker when mandatory v0.1 acceptance is complete; optional #22 remains independently tracked if deferred.",
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-17T23:42:37Z",
+       "updated_at": "2026-12-18T15:26:08Z",
+       "closed_at": null,
+       "labels": [
+        {
+         "name": "tracking"
+        }
+       ],
+       "milestone": null,
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      },
+      {
+       "id": 7042425855,
+       "node_id": "I_kwDODKw3uc8AAAABo8Lj_w",
+       "number": 15366,
+       "title": "__probe__",
+       "body": null,
+       "state": "closed",
+       "state_reason": "completed",
+       "created_at": "2026-12-16T02:49:13Z",
+       "updated_at": "2026-12-16T02:54:46Z",
+       "closed_at": "2026-12-16T02:50:13Z",
+       "labels": [
+        {
+         "name": "suspected-spam"
+        }
+       ],
+       "milestone": null,
+       "repository_url": "https://api.github.com/repos/cli/cli",
+       "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/16/dependencies/blocking?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/12",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "I_sec12",
+      "number": 12,
+      "title": "Synthetic issue 12",
+      "body": "## Goal\n\nSynthetic target.\n",
+      "labels": [],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-18T15:27:10Z",
+      "updated_at": "2026-12-18T15:27:10Z",
+      "repository_url": "https://api.github.com/repos/ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/23",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "I_sec23",
+      "number": 23,
+      "title": "Synthetic issue 23",
+      "body": "## Goal\n\nSynthetic target.\n",
+      "labels": [],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-18T15:27:11Z",
+      "updated_at": "2026-12-18T15:27:11Z",
+      "repository_url": "https://api.github.com/repos/ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/12/dependencies/blocked_by?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/12/dependencies/blocking?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/23/dependencies/blocked_by?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/23/dependencies/blocking?per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": []
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_kwDOWRKngM8AAAABpqQK5Q",
+         "number": 16,
+         "updatedAt": "2026-12-18T15:27:09Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 16
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_kwDOWRKngM8AAAABpqQK5Q",
+         "number": 16,
+         "updatedAt": "2026-12-18T15:27:09Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 16
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec12",
+         "number": 12,
+         "updatedAt": "2026-12-18T15:27:10Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 12
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec12",
+         "number": 12,
+         "updatedAt": "2026-12-18T15:27:10Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 12
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec23",
+         "number": 23,
+         "updatedAt": "2026-12-18T15:27:11Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 23
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec23",
+         "number": 23,
+         "updatedAt": "2026-12-18T15:27:11Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 23
+    }
+   }
+  }
+ ]
+}

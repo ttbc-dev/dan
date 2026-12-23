@@ -1,0 +1,221 @@
+{
+ "description": "Secondary target read fixture: the issue list returns only #16; its Markdown Dependencies section references in-scope #12 (fetched via GET /issues/12) and out-of-scope cli/cli#15366 (never fetched).",
+ "routes": [
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "R_kgDOWRKngA",
+      "full_name": "ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues?state=all&per_page=100",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": [
+      {
+       "node_id": "I_sec16",
+       "number": 16,
+       "title": "Synthetic issue 16",
+       "body": "## Goal\n\nSynthetic.\n\n## Dependencies\n\n- [ ] #12 \u2014 in scope target\n- [ ] cli/cli#15366 \u2014 out of scope target\n",
+       "labels": [],
+       "milestone": null,
+       "state": "open",
+       "state_reason": null,
+       "created_at": "2026-12-18T15:27:09Z",
+       "updated_at": "2026-12-18T15:27:09Z",
+       "repository_url": "https://api.github.com/repos/ttbc-dev/dan"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://api.github.com/repos/ttbc-dev/dan/issues/12",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "node_id": "I_sec12",
+      "number": 12,
+      "title": "Synthetic issue 12",
+      "body": "## Goal\n\nSynthetic target.\n",
+      "labels": [],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-18T15:27:10Z",
+      "updated_at": "2026-12-18T15:27:10Z",
+      "repository_url": "https://api.github.com/repos/ttbc-dev/dan"
+     }
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec16",
+         "number": 16,
+         "updatedAt": "2026-12-18T15:27:09Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 16
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec16",
+         "number": 16,
+         "updatedAt": "2026-12-18T15:27:09Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 16
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec12",
+         "number": 12,
+         "updatedAt": "2026-12-18T15:27:10Z",
+         "closedByPullRequestsReferences": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "closedByPullRequestsReferences",
+    "variables": {
+     "number": 12
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/graphql",
+   "responses": [
+    {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "data": {
+       "repository": {
+        "id": "R_kgDOWRKngA",
+        "issue": {
+         "id": "I_sec12",
+         "number": 12,
+         "updatedAt": "2026-12-18T15:27:10Z",
+         "timelineItems": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "match": {
+    "query_includes": "timelineItems",
+    "variables": {
+     "number": 12
+    }
+   }
+  }
+ ]
+}

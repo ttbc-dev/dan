@@ -100,14 +100,18 @@ module Dan
         def issue_facts(payload, repository:, in_flight: nil)
           return failure(FAILURE_SOURCE, "payload_not_object") unless payload.is_a?(Hash)
           return failure(FAILURE_INVALID, "not_an_issue") if payload.key?("pull_request")
-          unless repository.is_a?(Domain::RepositoryRef) && repository.host == HOST &&
-                 valid_id?(repository.repository)
+          repo_id = repository.is_a?(Domain::RepositoryRef) ? utf8_id(repository.repository) : nil
+          # The host comparison is byte equality, so a binary-tagged
+          # ASCII-only host ("github.com".b) passes — fine as long as the
+          # emitted fact carries the canonical UTF-8 literal, not the
+          # caller's tagged string.
+          unless repository.is_a?(Domain::RepositoryRef) && repository.host == HOST && repo_id
             return failure(FAILURE_INVALID, "repository_outside_scope")
           end
 
-          node_id = payload["node_id"]
+          node_id = utf8_id(payload["node_id"])
           number = payload["number"]
-          return failure(FAILURE_SOURCE, "missing_identity") unless valid_id?(node_id)
+          return failure(FAILURE_SOURCE, "missing_identity") unless node_id
 
           # A PR node id (`PR_...`) is a pull request even when the
           # `pull_request` marker key is absent — rejected as not-an-issue
@@ -130,20 +134,35 @@ module Dan
             return failure(FAILURE_INVALID, "in_flight_invalid") unless in_flight.is_a?(Array)
             return failure(FAILURE_INVALID, "in_flight_above_bound") if in_flight.size > IN_FLIGHT_MAX
 
+            # Normalize before deduplicating and emitting: keying the raw
+            # strings would let two refs equal modulo encoding tag slip
+            # past the duplicate check (String#eql? is tag-sensitive),
+            # and emitting the originals would let a foreign-tagged id
+            # cross the boundary unnormalized.
             refs = {}
+            normalized = []
             in_flight.each do |fact|
-              valid = fact.is_a?(Hash) && fact.size == 3 &&
-                      fact.key?("kind") && fact.key?("ref") && fact.key?("state") &&
-                      valid_id?(fact["kind"]) && valid_id?(fact["ref"]) &&
-                      (fact["state"].nil? || valid_id?(fact["state"]))
-              return failure(FAILURE_INVALID, "in_flight_invalid") unless valid
-              return failure(FAILURE_INVALID, "in_flight_invalid") if refs[fact["ref"]]
+              shaped = fact.is_a?(Hash) && fact.size == 3 &&
+                       fact.key?("kind") && fact.key?("ref") && fact.key?("state")
+              kind = shaped && utf8_id(fact["kind"])
+              ref = shaped && utf8_id(fact["ref"])
+              raw_state = shaped ? fact["state"] : nil
+              state = raw_state.nil? ? nil : utf8_id(raw_state)
+              return failure(FAILURE_INVALID, "in_flight_invalid") unless
+                kind && ref && (raw_state.nil? || state)
+              return failure(FAILURE_INVALID, "in_flight_invalid") if refs[ref]
 
-              refs[fact["ref"]] = true
+              refs[ref] = true
+              normalized << { "kind" => kind, "ref" => ref, "state" => state }
             end
+            in_flight = normalized
           end
 
           title = payload.key?("title") ? payload["title"] : nil
+          if title.is_a?(String)
+            title = utf8_view(title)
+            return failure(FAILURE_SOURCE, "title_unrepresentable") if title.nil?
+          end
           unless title.nil? || (title.is_a?(String) && title.length <= TITLE_MAX_CHARS && !TEXT_CONTROL.match?(title))
             return failure(FAILURE_SOURCE, "title_unrepresentable")
           end
@@ -172,7 +191,7 @@ module Dan
           digest = content_digest(title, body)
 
           success(
-            "repository" => { "host" => repository.host, "repository" => repository.repository },
+            "repository" => { "host" => HOST, "repository" => repo_id },
             "issue" => node_id,
             "display_number" => number,
             "revision" => updated_at,
@@ -206,9 +225,10 @@ module Dan
         # and REST (open/closed, draft, merged/merged_at) shapes.
         def pull_request_state(state, draft: false, merged: false)
           return "merged" if merged == true
-          return nil unless state.is_a?(String)
+          utf8 = utf8_view(state)
+          return nil if utf8.nil?
 
-          case state
+          case utf8
           when "OPEN", "open" then draft == true ? "draft" : "open"
           when "CLOSED", "closed" then "closed"
           when "MERGED", "merged" then "merged"
@@ -320,34 +340,144 @@ module Dan
           # same fail-closed boundary issue_facts applies to its
           # repository argument — so a foreign-host or malformed source is
           # never silently emitted as a GitHub-native dependency edge.
-          unless source.is_a?(Domain::IssueIdentity) &&
-                 source.repository.is_a?(Domain::RepositoryRef) &&
-                 source.repository.host == HOST &&
-                 valid_id?(source.repository.repository) &&
-                 valid_id?(source.issue)
+          source_repo = source.is_a?(Domain::IssueIdentity) &&
+                        source.repository.is_a?(Domain::RepositoryRef) &&
+                        source.repository.host == HOST &&
+                        utf8_id(source.repository.repository)
+          source_issue = source.is_a?(Domain::IssueIdentity) && utf8_id(source.issue)
+          unless source_repo && source_issue
             return failure(FAILURE_INVALID, "malformed_source")
           end
           return failure(FAILURE_INVALID, "malformed_scope") unless scope_by_full_name.is_a?(Hash)
+
+          # The emitted identity carries normalized UTF-8 copies, not the
+          # caller's original strings — the same boundary issue_facts
+          # applies. The authorized scope is keyed by canonical
+          # owner/name and folded the same way native_blocking_refs does
+          # (repository names are case-insensitive; both sides ASCII
+          # before folding so Unicode lookalikes cannot claim an
+          # authorized identity).
+          normalized_source = Domain::IssueIdentity.new(
+            repository: Domain::RepositoryRef.new(host: HOST, repository: source_repo),
+            issue: source_issue
+          )
+          scope = {}
+          scope_by_full_name.each do |name, repo_id|
+            view = utf8_view(name)
+            rid = utf8_id(repo_id)
+            return failure(FAILURE_INVALID, "malformed_scope") unless view && view.ascii_only? && rid
+            # Two authorized names equal modulo ASCII case would resolve
+            # the same item to different ids — ambiguous scope, not a
+            # resolvable map.
+            return failure(FAILURE_INVALID, "malformed_scope") if scope.key?(view.downcase)
+
+            scope[view.downcase] = rid
+          end
 
           refs = blocked_by.map do |item|
             return failure(FAILURE_SOURCE, "malformed_dependency") unless item.is_a?(Hash)
 
             number = item["number"]
             full_name = repository_full_name(item["repository_url"])
-            unless valid_id?(item["node_id"]) && number.is_a?(Integer) && number >= 1 &&
+            node_id = utf8_id(item["node_id"])
+            unless node_id && !node_id.start_with?("PR_") &&
+                   number.is_a?(Integer) && number >= 1 &&
                    number <= NUMBER_MAX && full_name
               return failure(FAILURE_SOURCE, "malformed_dependency")
             end
 
+            repo_id = full_name.ascii_only? ? scope[full_name.downcase] : nil
             Dependency::Extract::NativeRef.new(
-              source: source,
+              source: normalized_source,
               host: HOST,
-              repository: scope_by_full_name[full_name] || full_name,
+              repository: repo_id || full_name,
               number: number,
               raw: full_name + "#" + decimal(number)
             )
           end
           success(refs)
+        end
+
+        # Maps the items of a REST dependencies/blocking read for one
+        # observed target issue X into reverse NativeRef values: each item
+        # names an issue Y that is blocked by X, so the dependency edge is
+        # Y -> X. `target` is X's identity, `target_number` its display
+        # number, `target_full_name` the authorized full name of X's
+        # repository and `scope_by_full_name` the authorized
+        # "owner/repo" -> opaque repository id map.
+        #
+        # Items naming a repository outside the authorized scope are
+        # skipped (the foreign repository is never fetched or assigned an
+        # opaque identity). In-scope items yield a NativeRef whose source
+        # is the dependent issue identity; that source may be unobserved,
+        # in which case extraction retains source_not_observed evidence.
+        def native_blocking_refs(blocking:, target:, target_number:, target_full_name:, scope_by_full_name:)
+          return failure(FAILURE_SOURCE, "payload_not_array") unless blocking.is_a?(Array)
+          return failure(FAILURE_INVALID, "malformed_scope") unless scope_by_full_name.is_a?(Hash)
+
+          # GitHub repository names are case-insensitive; the authorized
+          # scope map is keyed by canonical owner/name. Normalizing the
+          # lookup keeps an in-scope item with a case-variant
+          # repository_url from being silently dropped as out-of-scope.
+          # Both sides must be ASCII before folding — the same rule
+          # resolve_repositories applies — because unrestricted downcase
+          # folds Unicode lookalikes (Kelvin sign U+212A -> 'k') onto the
+          # authorized ASCII key and would let a fold lookalike claim an
+          # authorized identity.
+          scope = {}
+          scope_by_full_name.each do |full_name, repo_id|
+            view = utf8_view(full_name)
+            rid = utf8_id(repo_id)
+            return failure(FAILURE_INVALID, "malformed_scope") unless view && view.ascii_only? && rid
+            return failure(FAILURE_INVALID, "malformed_scope") if scope.key?(view.downcase)
+
+            scope[view.downcase] = rid
+          end
+          target_view = utf8_view(target_full_name)
+          target_key = target_view && target_view.ascii_only? && target_view.downcase
+          target_repo = target.is_a?(Domain::IssueIdentity) &&
+                        target.repository.is_a?(Domain::RepositoryRef) &&
+                        utf8_id(target.repository.repository)
+          target_issue = target.is_a?(Domain::IssueIdentity) && utf8_id(target.issue)
+          unless target_repo && target_issue &&
+                 target.repository.host == HOST &&
+                 target_number.is_a?(Integer) && target_number >= 1 &&
+                 target_number <= NUMBER_MAX &&
+                 target_key && scope[target_key] == target_repo
+            return failure(FAILURE_INVALID, "malformed_target")
+          end
+
+          raw = target_view + "#" + decimal(target_number)
+          refs = []
+          sources = []
+          blocking.each do |item|
+            return failure(FAILURE_SOURCE, "malformed_dependency") unless item.is_a?(Hash)
+
+            number = item["number"]
+            full_name = repository_full_name(item["repository_url"])
+            node_id = utf8_id(item["node_id"])
+            unless node_id && !node_id.start_with?("PR_") &&
+                   number.is_a?(Integer) && number >= 1 && number <= NUMBER_MAX &&
+                   full_name
+              return failure(FAILURE_SOURCE, "malformed_dependency")
+            end
+            repo_id = scope[full_name.downcase]
+            next if repo_id.nil?
+
+            source = Domain::IssueIdentity.new(
+              repository: Domain::RepositoryRef.new(host: HOST, repository: repo_id),
+              issue: node_id
+            )
+            refs << Dependency::Extract::NativeRef.new(
+              source: source,
+              host: HOST,
+              repository: target_repo,
+              number: target_number,
+              raw: raw
+            )
+            sources << { "repository" => repo_id, "issue" => node_id, "number" => number }
+          end
+          success({ "refs" => refs, "sources" => sources })
         end
 
         def success(value)
@@ -359,14 +489,39 @@ module Dan
         end
 
         def valid_id?(value)
-          value.is_a?(String) && !value.empty? && value.bytesize <= ID_MAX_BYTES && !ID_CONTROL.match?(value)
+          !utf8_id(value).nil?
+        end
+
+        # Views a wire or caller string as UTF-8: the UTF-8-tagged view
+        # when the bytes are valid UTF-8, nil otherwise. Grammar checks
+        # run on this view so a binary-tagged or non-ASCII-compatible
+        # tagged string fails closed instead of raising
+        # Encoding::CompatibilityError (or an invalid-byte ArgumentError)
+        # on a UTF-8 regexp, split, fold or prefix operation.
+        def utf8_view(value)
+          return nil unless value.is_a?(String)
+
+          utf8 = value.dup.force_encoding(Encoding::UTF_8)
+          utf8.valid_encoding? ? utf8 : nil
+        end
+
+        # The id grammar's normalized form: the UTF-8 view of a valid id,
+        # or nil. Callers that emit the id downstream keep the returned
+        # view so only UTF-8-tagged ids leave the boundary.
+        def utf8_id(value)
+          utf8 = utf8_view(value)
+          return nil if utf8.nil? || utf8.empty? || utf8.bytesize > ID_MAX_BYTES ||
+                        ID_CONTROL.match?(utf8)
+
+          utf8
         end
 
         # Extracts "owner/repo" from a REST repository_url, or nil.
         def repository_full_name(url)
-          return nil unless url.is_a?(String)
+          utf8 = utf8_view(url)
+          return nil unless utf8
 
-          matched = REPOSITORY_URL.match(url)
+          matched = REPOSITORY_URL.match(utf8)
           matched && matched[1]
         end
 
@@ -377,7 +532,8 @@ module Dan
           # GitHub returns body null for an observed empty body; the key
           # being absent is an unobserved fact and stays nil.
           return "" if body.nil?
-          unless body.is_a?(String) && body.length <= BODY_MAX_CHARS && !TEXT_CONTROL.match?(body)
+          body = utf8_view(body)
+          unless body && body.length <= BODY_MAX_CHARS && !TEXT_CONTROL.match?(body)
             return failure(FAILURE_SOURCE, "body_unrepresentable")
           end
 
@@ -393,9 +549,8 @@ module Dan
           return failure(FAILURE_SOURCE, "labels_unrepresentable") if labels.length > LABELS_MAX
 
           labels.map do |entry|
-            name = entry.is_a?(Hash) ? entry["name"] : nil
-            unless name.is_a?(String) && !name.empty? && name.length <= LABEL_MAX_CHARS &&
-                   !ID_CONTROL.match?(name)
+            name = entry.is_a?(Hash) ? utf8_view(entry["name"]) : nil
+            unless name && !name.empty? && name.length <= LABEL_MAX_CHARS && !ID_CONTROL.match?(name)
               return failure(FAILURE_SOURCE, "labels_unrepresentable")
             end
 
@@ -410,8 +565,8 @@ module Dan
           return nil if milestone.nil?
           return failure(FAILURE_SOURCE, "milestone_unrepresentable") unless milestone.is_a?(Hash)
 
-          title = milestone["title"]
-          return failure(FAILURE_SOURCE, "milestone_unrepresentable") unless valid_id?(title)
+          title = utf8_id(milestone["title"])
+          return failure(FAILURE_SOURCE, "milestone_unrepresentable") unless title
 
           title
         end
@@ -422,8 +577,9 @@ module Dan
           state = payload["state"]
           return nil if state.nil?
 
-          case state
-          when "open", "closed" then return state
+          utf8 = utf8_view(state)
+          case utf8
+          when "open", "closed" then return utf8
           end
 
           failure(FAILURE_SOURCE, "unknown_state")
@@ -436,7 +592,8 @@ module Dan
           # The completion reason is retained verbatim: unknown values stay
           # unknown downstream and are never reinterpreted here.
           return nil if reason.nil?
-          return reason if valid_id?(reason)
+          utf8 = utf8_id(reason)
+          return utf8 if utf8
 
           failure(FAILURE_SOURCE, "malformed_state_reason")
         end
@@ -446,7 +603,8 @@ module Dan
 
           value = payload[key]
           return nil if value.nil?
-          return value if value.is_a?(String) && valid_date_time?(value)
+          utf8 = utf8_view(value)
+          return utf8 if utf8 && valid_date_time?(utf8)
 
           failure(FAILURE_SOURCE, "malformed_timestamp")
         end
@@ -504,8 +662,8 @@ module Dan
         # Maps one PR node (GraphQL: id/state/isDraft/merged; REST: node_id/
         # state/draft/pull_request.merged_at) into an InFlightFact hash.
         def association_entry(node)
-          ref = valid_id?(node["id"]) ? node["id"] : node["node_id"]
-          return failure(FAILURE_SOURCE, "malformed_association") unless valid_id?(ref)
+          ref = utf8_id(node["id"]) || utf8_id(node["node_id"])
+          return failure(FAILURE_SOURCE, "malformed_association") unless ref
 
           pull = node["pull_request"]
           merged = node["merged"] == true || (pull.is_a?(Hash) && !pull["merged_at"].nil?)
