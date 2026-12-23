@@ -74,7 +74,7 @@ and `dan.config/v1`.
 | `snapshot_path` | string | yes | retained `dan.snapshot/v1` JSON file (bounded existing `SnapshotFile` read) |
 | `config_path` | string | yes | `dan.config/v1` `.json`, `.yaml` or `.yml` file |
 | `profile` | string | no | named selection profile |
-| `repositories` | string[] | no | 1–64 unique `OWNER/NAME` designators (an explicit empty array, a non-array value or a non-string element is rejected fail-closed); resolved scope must equal snapshot scope |
+| `repositories` | string[] | no | 1–64 unique `OWNER/NAME` designators (an explicit null, an explicit empty array, a non-array value or a non-string element is rejected fail-closed); resolved scope must equal snapshot scope |
 | `repo_map_path` | string | no | explicit JSON repository map |
 | `max_candidates` | integer | no | 1–32, default 32 |
 | `filter` | object | no | whole-field Filter override, validated by `dan.config/v1#/$defs/condition` |

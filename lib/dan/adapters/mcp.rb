@@ -290,13 +290,15 @@ module Dan
       end
 
       def append_repositories_option(argv, args)
-        values = args["repositories"]
-        return if values.nil?
+        return unless args.key?("repositories")
 
+        values = args["repositories"]
         # Fail closed on malformed types: a silently-dropped restriction
-        # would widen selection scope to the whole snapshot. ruby-mcp
-        # inputSchema validation normally rejects these before the handler
-        # runs; this boundary holds for direct invoke/ToolHandler calls.
+        # would widen selection scope to the whole snapshot. An explicit
+        # null is a present key, not omission, and must be rejected too.
+        # ruby-mcp inputSchema validation normally rejects these before the
+        # handler runs; this boundary holds for direct invoke/ToolHandler
+        # calls.
         unless values.is_a?(Array)
           raise Dan::CLI::Options::UsageError.new(:invalid_repo, values.class.name)
         end

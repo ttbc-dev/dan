@@ -260,6 +260,7 @@ class TestMcpAdapter < Minitest::Test
     config_path = selection_fixture("config.json")
 
     malformed = {
+      "explicit null" => nil,
       "top-level string" => "acme/widgets",
       "top-level integer" => 7,
       "top-level object" => { "0" => "acme/widgets" },
@@ -282,6 +283,49 @@ class TestMcpAdapter < Minitest::Test
       refute doc["error"]["code"] == "ok"
       refute_includes JSON.generate(select), '"issues"',
                      "malformed repositories (#{label}) must not produce a selection record"
+    end
+  end
+
+  # INV-001: a present `repositories` key with explicit null must fail closed
+  # on every adapter entry point (direct ToolHandler#call and dan.explain
+  # record mode), not only through MCP.invoke/schema validation.
+  def test_repositories_explicit_null_fails_closed_on_all_entry_points
+    snapshot_path = selection_fixture("backlog.json")
+    config_path = selection_fixture("config.json")
+
+    handler = Dan::Adapters::MCP::ToolHandler.new("dan.select")
+    select = handler.call({
+      "snapshot_path" => snapshot_path,
+      "config_path" => config_path,
+      "repositories" => nil
+    })
+    assert select["isError"], "ToolHandler with explicit null repositories must fail closed"
+    select_doc = document(select)
+    assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, select_doc["schema"]
+    assert_equal Dan::CLI::EXIT_USAGE, select_doc["exit_code"]
+    assert_equal "invalid_repo", select_doc["error"]["code"]
+    refute_includes JSON.generate(select), '"issues"'
+
+    Dir.mktmpdir("dan-mcp-null-repos") do |dir|
+      full = invoke("dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => config_path,
+        "include_snapshot" => true
+      })
+      refute full["isError"]
+      record_path = File.join(dir, "record.json")
+      File.write(record_path, JSON.generate(document(full)))
+
+      explain = invoke("dan.explain", {
+        "issue" => "acme/widgets#101",
+        "record_path" => record_path,
+        "repositories" => nil
+      })
+      assert explain["isError"], "record mode with explicit null repositories must fail closed"
+      explain_doc = document(explain)
+      assert_equal Dan::CLI::EXIT_USAGE, explain_doc["exit_code"]
+      assert_equal "invalid_repo", explain_doc["error"]["code"]
+      refute_includes JSON.generate(explain), '"selection_digest"'
     end
   end
 
