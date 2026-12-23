@@ -32,6 +32,7 @@ module Dan
           "minLength" => 1,
           "maxLength" => 512
         },
+        "minItems" => 1,
         "maxItems" => 64
       }.freeze
       MAX_CANDIDATES_SCHEMA = {
@@ -292,6 +293,8 @@ module Dan
         values = args["repositories"]
         return unless values.is_a?(Array)
 
+        raise Dan::CLI::Options::UsageError.new(:invalid_repo, "[]") if values.empty?
+
         values.each do |value|
           argv << ("--repo=" + value)
         end
@@ -329,19 +332,81 @@ module Dan
       end
 
       def error_document(code, exit_code, message, detail: nil, violations: nil)
+        safe_code = Dan::CLI.json_safe(code)
         error = {
-          "code" => Dan::CLI.json_safe(code),
+          "code" => safe_code,
           "message" => Dan::CLI.json_safe(message)
         }
-        error["detail"] = Dan::CLI.json_safe(detail) unless detail.nil?
+        safe_detail = safe_code == "invalid_config" ? safe_config_detail(detail) : detail
+        error["detail"] = Dan::CLI.json_safe(safe_detail) unless safe_detail.nil?
         unless violations.nil?
-          error["violations"] = violations.map { |v| Dan::CLI.violation_h(v) }
+          error["violations"] = violations.map { |v| sanitized_violation_h(v) }
         end
         {
           "schema" => ERROR_SCHEMA,
           "exit_code" => exit_code,
           "error" => error
         }
+      end
+
+      # Invalid-configuration diagnostics must not echo configuration
+      # content. Only the top-level scalar bound (never loader text) is
+      # retained for invalid_config detail.
+      def safe_config_detail(detail)
+        return detail if detail.is_a?(Integer) || detail == true || detail == false
+
+        nil
+      end
+
+      # Schema violations carry loader/config-derived strings in path
+      # segments and detail values (unknown keys, duplicate mapping keys,
+      # rule types/ids). Keep only schema-vocabulary path segments and
+      # stable codes, dropping detail so no configuration text escapes.
+      def sanitized_violation_h(violation)
+        if violation.is_a?(Schema::Violation)
+          {
+            "path" => sanitized_violation_path(violation.path),
+            "code" => Dan::CLI.json_safe(violation.code),
+            "detail" => nil
+          }
+        else
+          { "path" => [], "code" => Dan::CLI.json_safe(violation), "detail" => nil }
+        end
+      end
+
+      def sanitized_violation_path(path)
+        segments = []
+        Array(path).each do |segment|
+          if segment.is_a?(Integer) || segment == "$"
+            segments << segment
+          elsif segment.is_a?(String) && schema_property_names.key?(segment)
+            segments << segment
+          else
+            break
+          end
+        end
+        segments
+      end
+
+      def schema_property_names
+        @schema_property_names ||= begin
+          names = {}
+          Dan::Schema::FILES.each_key do |schema_id|
+            collect_property_names(Dan::Schema.document(schema_id), names)
+          end
+          names.freeze
+        end
+      end
+
+      def collect_property_names(node, names)
+        case node
+        when Hash
+          properties = node["properties"]
+          properties.each_key { |key| names[key] = true } if properties.is_a?(Hash)
+          node.each_value { |value| collect_property_names(value, names) }
+        when Array
+          node.each { |value| collect_property_names(value, names) }
+        end
       end
     end
   end

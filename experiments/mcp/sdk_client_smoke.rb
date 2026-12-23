@@ -141,11 +141,13 @@ def main
       begin
         response = client.call_tool(name: "missing_tool", arguments: {})
         seen << response
+        error = response.is_a?(Hash) ? response["error"] : nil
         call_result = response.is_a?(Hash) ? response["result"] : nil
         checks["unknown_tool_fails"] =
-          response.is_a?(Hash) && (response["error"].is_a?(Hash) || (call_result.is_a?(Hash) && call_result["isError"] == true))
-      rescue StandardError
-        checks["unknown_tool_fails"] = true
+          (error.is_a?(Hash) && error["code"] == -32602) ||
+          (call_result.is_a?(Hash) && call_result["isError"] == true)
+      rescue MCP::Client::ServerError => e
+        checks["unknown_tool_fails"] = e.code == -32602
       end
 
       checks["no_secret_in_responses"] = !JSON.generate(seen).include?(secret)

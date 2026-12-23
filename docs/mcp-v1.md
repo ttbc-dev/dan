@@ -74,7 +74,7 @@ and `dan.config/v1`.
 | `snapshot_path` | string | yes | retained `dan.snapshot/v1` JSON file (bounded existing `SnapshotFile` read) |
 | `config_path` | string | yes | `dan.config/v1` `.json`, `.yaml` or `.yml` file |
 | `profile` | string | no | named selection profile |
-| `repositories` | string[] | no | 1–64 unique `OWNER/NAME` designators; resolved scope must equal snapshot scope |
+| `repositories` | string[] | no | 1–64 unique `OWNER/NAME` designators (an explicit empty array is rejected fail-closed); resolved scope must equal snapshot scope |
 | `repo_map_path` | string | no | explicit JSON repository map |
 | `max_candidates` | integer | no | 1–32, default 32 |
 | `filter` | object | no | whole-field Filter override, validated by `dan.config/v1#/$defs/condition` |
@@ -143,7 +143,11 @@ contents):
 
 Invalid configuration returns the error document with `code: "invalid_config"`,
 `exit_code: 65` and the bounded schema/loader violations; it never echoes the
-configuration body or credentials.
+configuration body or credentials. Error `violations` carry only schema-derived
+path segments and stable `code` values: loader/schema `detail` values (which
+may contain configuration-supplied text such as a rule type, rule id,
+duplicate mapping key or unknown key) are omitted, and any non-schema path
+segment truncates the path at that point.
 
 ## Error document
 
@@ -210,7 +214,8 @@ Run the integration leg locally with the pinned library:
 RUBY_MCP_LIB=/path/to/ruby-mcp/lib ruby -Ilib -Itest test/test_mcp_stdio.rb
 ```
 
-If `RUBY_MCP_LIB` is absent the integration tests skip explicitly (NOT RUN in
-that environment); the pure adapter/contract tests still run. This optional
-adapter is not a v0.1 release blocker, and unrun platform/runtime legs are
-recorded as NOT RUN, never PASS.
+If `RUBY_MCP_LIB` is absent or empty the integration tests skip explicitly
+(NOT RUN in that environment); if it is set but does not contain `ruby_mcp.rb`
+the suite fails explicitly instead of skipping. The pure adapter/contract tests
+still run without ruby-mcp. This optional adapter is not a v0.1 release blocker,
+and unrun platform/runtime legs are recorded as NOT RUN, never PASS.

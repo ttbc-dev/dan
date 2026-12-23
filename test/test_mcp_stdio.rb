@@ -21,9 +21,10 @@ class TestMcpStdio < Minitest::Test
   def ruby_mcp_lib
     lib = ENV["RUBY_MCP_LIB"]
     return nil if lib.nil? || lib.empty?
-    return nil unless File.file?(File.join(lib, "ruby_mcp.rb"))
+    return lib if File.file?(File.join(lib, "ruby_mcp.rb"))
 
-    lib
+    raise "RUBY_MCP_LIB=#{lib.inspect} does not contain ruby_mcp.rb; " \
+          "unset it to skip the MCP stdio integration tests"
   end
 
   def setup
@@ -280,6 +281,16 @@ class TestMcpStdio < Minitest::Test
         "config_path" => valid_config,
         "repositories" => ["acme/widgets", "acme/widgets"]
       })
+      lines << call_tool(22, "dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => valid_config,
+        "repositories" => []
+      })
+      lines << call_tool(23, "dan.explain", {
+        "issue" => "acme/widgets#101",
+        "record_path" => ref_record_path,
+        "repositories" => []
+      })
 
       stdout, stderr, status = run_stdio(lines)
       assert_equal 0, status.exitstatus, stderr
@@ -289,9 +300,9 @@ class TestMcpStdio < Minitest::Test
 
       by_id, without_id = index_responses(parse_responses(stdout))
       assert_empty without_id
-      assert_equal [1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].sort, by_id.keys.sort
+      assert_equal [1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].sort, by_id.keys.sort
 
-      [10, 11, 12, 13].each do |id|
+      [10, 11, 12, 13, 22, 23].each do |id|
         result = by_id[id]["result"]
         assert_equal true, result["isError"], "schema-invalid call #{id} must be in-band isError"
         assert includes_validation_message?(result["content"][0]["text"]),

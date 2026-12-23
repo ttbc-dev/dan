@@ -209,6 +209,192 @@ class TestMcpAdapter < Minitest::Test
     refute_empty invalid_doc["error"]["violations"]
   end
 
+  def test_repositories_empty_array_is_rejected_fail_closed
+    snapshot_path = selection_fixture("backlog.json")
+    config_path = selection_fixture("config.json")
+
+    select = invoke("dan.select", {
+      "snapshot_path" => snapshot_path,
+      "config_path" => config_path,
+      "repositories" => []
+    })
+    assert select["isError"], "explicit empty repositories must not widen selection scope"
+    select_doc = document(select)
+    assert_equal Dan::Adapters::MCP::ERROR_SCHEMA, select_doc["schema"]
+    assert_equal Dan::CLI::EXIT_USAGE, select_doc["exit_code"]
+    assert_equal "invalid_repo", select_doc["error"]["code"]
+
+    Dir.mktmpdir("dan-mcp-empty-repos") do |dir|
+      full = invoke("dan.select", {
+        "snapshot_path" => snapshot_path,
+        "config_path" => config_path,
+        "include_snapshot" => true
+      })
+      refute full["isError"]
+      record_path = File.join(dir, "record.json")
+      File.write(record_path, JSON.generate(document(full)))
+
+      explain = invoke("dan.explain", {
+        "issue" => "acme/widgets#101",
+        "record_path" => record_path,
+        "repositories" => []
+      })
+      assert explain["isError"], "record mode with explicit empty repositories must fail closed"
+      explain_doc = document(explain)
+      assert_equal Dan::CLI::EXIT_USAGE, explain_doc["exit_code"]
+      refute_equal "ok", explain_doc["error"]["code"]
+    end
+
+    select_schema = Dan::Adapters::MCP::SELECT_METADATA["inputSchema"]["properties"]["repositories"]
+    explain_schema = Dan::Adapters::MCP::EXPLAIN_METADATA["inputSchema"]["properties"]["repositories"]
+    assert_equal 1, select_schema["minItems"]
+    assert_equal 1, explain_schema["minItems"]
+  end
+
+  def test_invalid_config_error_does_not_echo_config_values
+    marker = "DAN_CONFIG_SECRET_MARKER_7c2e"
+    base = JSON.parse(File.read(File.join(CONFIG_FIXTURES, "valid-minimal.json")))
+    full = JSON.parse(File.read(File.join(CONFIG_FIXTURES, "valid-full.json")))
+
+    cases = {
+      "unknown-builtin.json" => lambda do |_|
+        config = Marshal.load(Marshal.dump(base))
+        config["repository_policy"]["readiness"]["rules"] = [{
+          "type" => "builtin/" + marker,
+          "version" => 1,
+          "params" => {},
+          "when" => nil
+        }]
+        JSON.generate(config)
+      end,
+      "duplicate-custom.json" => lambda do |_|
+        config = Marshal.load(Marshal.dump(full))
+        config["repository_policy"]["custom_rules"] << config["repository_policy"]["custom_rules"].first.dup
+        config["repository_policy"]["custom_rules"][0]["id"] = "custom/" + marker
+        config["repository_policy"]["custom_rules"][1]["id"] = "custom/" + marker
+        JSON.generate(config)
+      end,
+      "duplicate-key.json" => lambda do |_|
+        "{\"#{marker}\": 1, \"#{marker}\": 2}"
+      end,
+      "unknown-key.json" => lambda do |_|
+        config = Marshal.load(Marshal.dump(base))
+        config[marker] = true
+        JSON.generate(config)
+      end,
+      "invalid-profile.json" => lambda do |_|
+        config = Marshal.load(Marshal.dump(base))
+        config["selection_profiles"][marker] = config["selection_profiles"].values.first
+        JSON.generate(config)
+      end
+    }
+
+    Dir.mktmpdir("dan-mcp-config-redaction") do |dir|
+      cases.each do |name, build|
+        path = File.join(dir, name)
+        File.write(path, build.call(nil))
+
+        result = invoke("dan.validate_config", { "config_path" => path })
+        assert result["isError"], "#{name} must be rejected"
+        doc = document(result)
+        assert_equal "invalid_config", doc["error"]["code"], name
+        assert_equal Dan::CLI::EXIT_CONFIG, doc["exit_code"], name
+        refute_empty doc["error"]["violations"], name
+        refute_includes JSON.generate(result), marker,
+                        "#{name}: invalid config response must not echo configuration content"
+      end
+
+      select_path = File.join(dir, "unknown-builtin.json")
+      select = invoke("dan.select", {
+        "snapshot_path" => selection_fixture("backlog.json"),
+        "config_path" => select_path
+      })
+      assert select["isError"]
+      assert_equal "invalid_config", document(select)["error"]["code"]
+      refute_includes JSON.generate(select), marker,
+                      "dan.select invalid_config must not echo configuration content"
+    end
+  end
+
+  def test_sdk_smoke_unknown_tool_does_not_swallow_timeout_or_transport_errors
+    timeout_result, = run_sdk_smoke_with_stub(:timeout)
+    refute_equal true, timeout_result.dig("checks", "unknown_tool_fails")
+    assert_equal false, timeout_result.dig("checks", "timeout")
+
+    transport_result, = run_sdk_smoke_with_stub(:transport)
+    refute_equal true, transport_result.dig("checks", "unknown_tool_fails")
+    assert transport_result["checks"].key?("exception"),
+           "transport failure must surface as an exception check, not a pass: #{transport_result.inspect}"
+
+    expected_result, = run_sdk_smoke_with_stub(:expected_error)
+    assert_equal true, expected_result.dig("checks", "unknown_tool_fails")
+  end
+
+  def test_stdio_integration_rejects_invalid_ruby_mcp_lib_env
+    Dir.mktmpdir("dan-mcp-invalid-lib") do |dir|
+      out, err, status = Open3.capture3(
+        { "RUBY_MCP_LIB" => dir },
+        RbConfig.ruby, "-Ilib", "-Itest", File.join(REPO_ROOT, "test/test_mcp_stdio.rb"),
+        chdir: REPO_ROOT
+      )
+      refute status.success?, "RUBY_MCP_LIB pointing at an invalid directory must fail, not skip"
+      assert_includes(out + err, "ruby_mcp.rb")
+    end
+  end
+
+  def run_sdk_smoke_with_stub(failure_mode)
+    Dir.mktmpdir("dan-mcp-sdk-stub") do |dir|
+      lib = File.join(dir, "lib")
+      Dir.mkdir(lib)
+      File.write(File.join(lib, "ruby_mcp.rb"), "# stub\n")
+      failure_body =
+        case failure_mode
+        when :timeout then 'raise Timeout::Error, "stubbed timeout"'
+        when :transport then 'raise IOError, "stubbed transport failure"'
+        when :expected_error then 'raise MCP::Client::ServerError.new("unknown tool", code: -32602)'
+        else "raise ArgumentError, \"unknown stub mode\""
+        end
+      File.write(File.join(lib, "mcp.rb"), <<~RUBY)
+        require "timeout"
+        module MCP
+          VERSION = "0.0.0"
+          class Client
+            class ServerError < StandardError
+              attr_reader :code
+              def initialize(message, code:)
+                super(message)
+                @code = code
+              end
+            end
+            class Stdio
+              def initialize(**); end
+              def close; end
+            end
+            def initialize(transport:); end
+            def connect(**); end
+            def connected?; true; end
+            def protocol_version; "2025-11-25"; end
+            def server_info; {}; end
+            def server_capabilities; {}; end
+            def tools; []; end
+            def call_tool(name:, arguments: nil)
+              if name == "missing_tool"
+                #{failure_body}
+              end
+              {}
+            end
+          end
+        end
+      RUBY
+      smoke = File.join(REPO_ROOT, "experiments/mcp/sdk_client_smoke.rb")
+      stdout, stderr, status = Open3.capture3(
+        RbConfig.ruby, "-I", lib, smoke, "--ruby-mcp-lib", lib
+      )
+      result = stdout.strip.empty? ? {} : JSON.parse(stdout)
+      [result, stderr, status]
+    end
+  end
+
   def test_internal_errors_are_sanitized
     result = invoke("dan.select", {
       "snapshot_path" => selection_fixture("backlog.json"),
