@@ -101,6 +101,10 @@ module Dan
           return failure(FAILURE_SOURCE, "payload_not_object") unless payload.is_a?(Hash)
           return failure(FAILURE_INVALID, "not_an_issue") if payload.key?("pull_request")
           repo_id = repository.is_a?(Domain::RepositoryRef) ? utf8_id(repository.repository) : nil
+          # The host comparison is byte equality, so a binary-tagged
+          # ASCII-only host ("github.com".b) passes — fine as long as the
+          # emitted fact carries the canonical UTF-8 literal, not the
+          # caller's tagged string.
           unless repository.is_a?(Domain::RepositoryRef) && repository.host == HOST && repo_id
             return failure(FAILURE_INVALID, "repository_outside_scope")
           end
@@ -187,7 +191,7 @@ module Dan
           digest = content_digest(title, body)
 
           success(
-            "repository" => { "host" => repository.host, "repository" => repo_id },
+            "repository" => { "host" => HOST, "repository" => repo_id },
             "issue" => node_id,
             "display_number" => number,
             "revision" => updated_at,
@@ -336,14 +340,39 @@ module Dan
           # same fail-closed boundary issue_facts applies to its
           # repository argument — so a foreign-host or malformed source is
           # never silently emitted as a GitHub-native dependency edge.
-          unless source.is_a?(Domain::IssueIdentity) &&
-                 source.repository.is_a?(Domain::RepositoryRef) &&
-                 source.repository.host == HOST &&
-                 valid_id?(source.repository.repository) &&
-                 valid_id?(source.issue)
+          source_repo = source.is_a?(Domain::IssueIdentity) &&
+                        source.repository.is_a?(Domain::RepositoryRef) &&
+                        source.repository.host == HOST &&
+                        utf8_id(source.repository.repository)
+          source_issue = source.is_a?(Domain::IssueIdentity) && utf8_id(source.issue)
+          unless source_repo && source_issue
             return failure(FAILURE_INVALID, "malformed_source")
           end
           return failure(FAILURE_INVALID, "malformed_scope") unless scope_by_full_name.is_a?(Hash)
+
+          # The emitted identity carries normalized UTF-8 copies, not the
+          # caller's original strings — the same boundary issue_facts
+          # applies. The authorized scope is keyed by canonical
+          # owner/name and folded the same way native_blocking_refs does
+          # (repository names are case-insensitive; both sides ASCII
+          # before folding so Unicode lookalikes cannot claim an
+          # authorized identity).
+          normalized_source = Domain::IssueIdentity.new(
+            repository: Domain::RepositoryRef.new(host: HOST, repository: source_repo),
+            issue: source_issue
+          )
+          scope = {}
+          scope_by_full_name.each do |name, repo_id|
+            view = utf8_view(name)
+            rid = utf8_id(repo_id)
+            return failure(FAILURE_INVALID, "malformed_scope") unless view && view.ascii_only? && rid
+            # Two authorized names equal modulo ASCII case would resolve
+            # the same item to different ids — ambiguous scope, not a
+            # resolvable map.
+            return failure(FAILURE_INVALID, "malformed_scope") if scope.key?(view.downcase)
+
+            scope[view.downcase] = rid
+          end
 
           refs = blocked_by.map do |item|
             return failure(FAILURE_SOURCE, "malformed_dependency") unless item.is_a?(Hash)
@@ -357,10 +386,11 @@ module Dan
               return failure(FAILURE_SOURCE, "malformed_dependency")
             end
 
+            repo_id = full_name.ascii_only? ? scope[full_name.downcase] : nil
             Dependency::Extract::NativeRef.new(
-              source: source,
+              source: normalized_source,
               host: HOST,
-              repository: scope_by_full_name[full_name] || full_name,
+              repository: repo_id || full_name,
               number: number,
               raw: full_name + "#" + decimal(number)
             )
@@ -397,20 +427,23 @@ module Dan
           scope = {}
           scope_by_full_name.each do |full_name, repo_id|
             view = utf8_view(full_name)
-            return failure(FAILURE_INVALID, "malformed_scope") unless view && view.ascii_only?
+            rid = utf8_id(repo_id)
+            return failure(FAILURE_INVALID, "malformed_scope") unless view && view.ascii_only? && rid
+            return failure(FAILURE_INVALID, "malformed_scope") if scope.key?(view.downcase)
 
-            scope[view.downcase] = repo_id
+            scope[view.downcase] = rid
           end
           target_view = utf8_view(target_full_name)
           target_key = target_view && target_view.ascii_only? && target_view.downcase
-          unless target.is_a?(Domain::IssueIdentity) &&
-                 target.repository.is_a?(Domain::RepositoryRef) &&
+          target_repo = target.is_a?(Domain::IssueIdentity) &&
+                        target.repository.is_a?(Domain::RepositoryRef) &&
+                        utf8_id(target.repository.repository)
+          target_issue = target.is_a?(Domain::IssueIdentity) && utf8_id(target.issue)
+          unless target_repo && target_issue &&
                  target.repository.host == HOST &&
-                 valid_id?(target.repository.repository) &&
-                 valid_id?(target.issue) &&
                  target_number.is_a?(Integer) && target_number >= 1 &&
                  target_number <= NUMBER_MAX &&
-                 target_key && scope[target_key] == target.repository.repository
+                 target_key && scope[target_key] == target_repo
             return failure(FAILURE_INVALID, "malformed_target")
           end
 
@@ -438,7 +471,7 @@ module Dan
             refs << Dependency::Extract::NativeRef.new(
               source: source,
               host: HOST,
-              repository: target.repository.repository,
+              repository: target_repo,
               number: target_number,
               raw: raw
             )

@@ -91,6 +91,21 @@ class TestGitHubSource < Minitest::Test
     end
   end
 
+  # A caller-supplied transport need not lowercase response header
+  # names — HTTP itself is case-insensitive, so an injected transport
+  # may return the original capitalization.
+  class VerbatimHeaderTransport < FakeTransport
+    private
+
+    def response_for(spec)
+      return Mapping.failure("source_unavailable", spec["transport_error"]) if spec.key?("transport_error")
+      return Mapping.failure(spec["failure"]["code"], spec["failure"]["detail"]) if spec.key?("failure")
+
+      body = spec.key?("raw_body") ? spec["raw_body"] : JSON.generate(spec["body"])
+      Mapping.success(Http::Response.new(status: spec["status"], headers: spec["headers"] || {}, body: body))
+    end
+  end
+
   class FakeClock
     attr_accessor :time
 
@@ -330,6 +345,28 @@ class TestGitHubSource < Minitest::Test
       assert_raises(ArgumentError) { Source.new(**base.merge(dependency_policy: policy)) }
     end
 
+    # INV-004 (shadow 2637ef4f): instance-shaped strategies whose fields
+    # violate the dan.config/v1 dependencyStrategy contract fail at
+    # construction too — a bad type would extract nothing silently, and
+    # a bad markdown_section would only fail after network IO.
+    strategy = Dan::Policy::DependencyStrategy
+    [
+      strategy.new(type: nil, section: nil, absent: nil),
+      strategy.new(type: :bogus, section: nil, absent: nil),
+      strategy.new(type: :github_native, section: "x", absent: nil),
+      strategy.new(type: :github_native, section: nil, absent: :empty),
+      strategy.new(type: :markdown_section, section: nil, absent: :empty),
+      strategy.new(type: :markdown_section, section: "x" * 1025, absent: :empty),
+      strategy.new(type: :markdown_section, section: "Dependencies", absent: nil),
+      strategy.new(type: :markdown_section, section: "Dependencies", absent: :bogus),
+      strategy.new(type: :markdown_section, section: "Dependencies", absent: "empty")
+    ].each do |malformed|
+      policy = Dan::Policy::DependencyPolicy.new(
+        strategies: [malformed], completed_state_reasons: ["completed"]
+      )
+      assert_raises(ArgumentError) { Source.new(**base.merge(dependency_policy: policy)) }
+    end
+
     [0, -1, 100_001, "10"].each do |count|
       assert_raises(ArgumentError) { Source.new(**base.merge(max_requests: count)) }
     end
@@ -482,7 +519,13 @@ class TestGitHubSource < Minitest::Test
       # "next\xC2\xA0" would end pagination without following the real
       # next page.
       "<https://api.github.com/x>; rel=\"next\xC2\xA0\"" => "malformed_link",
-      "<https://api.github.com/x>; rel=\"!!!\"" => "malformed_link"
+      "<https://api.github.com/x>; rel=\"!!!\"" => "malformed_link",
+      # A link-value requires a rel parameter, and every link-param must
+      # satisfy `name = value`: a missing rel or a bare/junk parameter
+      # is malformed evidence, not a valid last page.
+      "<https://api.github.com/x>; title=\"x\"" => "malformed_link",
+      "<https://api.github.com/x>; foo" => "malformed_link",
+      "<https://api.github.com/x>; rel=\"next\" garbage" => "malformed_link"
     }
     link_cases.each do |header, detail|
       route_list = replace_route(
@@ -1590,6 +1633,79 @@ class TestGitHubSource < Minitest::Test
     result = build_source(route_list).observe
     assert result.ok?, "#{result.failure_code} #{result.detail}"
     assert_equal [12, 13], result.value.issues.map(&:display_number).sort
+  end
+
+  # INV-002 (shadow 2637ef4f): RFC 8288 link-param permits BWS around
+  # `=` and additional parameters — a valid header in any of these
+  # forms must be followed, not failed as malformed_link.
+  def test_link_param_grammar_accepts_rfc8288_forms
+    page2 = "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1"
+    [
+      "<#{page2}> ; rel = \"next\"",
+      "<#{page2}>; rel=\"next\"; title=\"x\"",
+      "<#{page2}>; foo=bar; rel=\"next\"",
+      "<#{page2}>; REL=\"next\"",
+      "<#{page2}>; title=\"a;b\"; rel=\"next\"",
+      "<#{page2}>; rel=next;rel=\"last\"",
+      # A comma inside a quoted-string value does not split link-values.
+      "<#{page2}>; title=\"a, <b\"; rel=\"next\""
+    ].each do |header|
+      route_list = replace_route(
+        routes("source-pagination-rest"),
+        "/repos/ttbc-dev/dan/issues?state=all",
+        [ok_response([fixture("rest-issue")], headers: { "link" => header })]
+      )
+      result = build_source(route_list).observe
+      assert result.ok?, "#{header.inspect}: #{result.failure_code} #{result.detail}"
+      assert_equal [12, 13], result.value.issues.map(&:display_number).sort, header.inspect
+    end
+  end
+
+  # INV-003 (shadow 2637ef4f): an injected transport is a public
+  # constructor option returning HTTP headers under any capitalization —
+  # a `Link` header must still be followed instead of silently ending
+  # pagination on the first page.
+  def test_pagination_follows_mixed_case_response_headers
+    page2 = "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1"
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "Link" => "<#{page2}>; rel=\"next\"", "Content-Type" => "application/json"
+      })]
+    )
+    result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [12, 13], result.value.issues.map(&:display_number).sort
+    assert_equal 1, @transport.count("GET", page2)
+
+    # Case-variant duplicate names carry repeated field values, which
+    # combine on comma (RFC 9110 5.2) — folding must not lose the next
+    # link either side carried.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "Link" => "<#{page2}>; rel=\"next\"", "LINK" => "<https://api.github.com/y>; rel=\"last\""
+      })]
+    )
+    result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal 1, @transport.count("GET", page2)
+
+    # A header name outside the field-name grammar is corrupt evidence,
+    # not an absent header — it fails instead of truncating the read.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        ("Lin" + 0xC3.chr + "k").b => "<#{page2}>; rel=\"next\""
+      })]
+    )
+    result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_header", result.detail
   end
 
   # INV-002 (shadow acdd2c76): a repeated continuation token means upstream

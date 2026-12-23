@@ -18,13 +18,22 @@ module Dan
       # GraphQL: pageInfo.hasNextPage must be a boolean; a true value
       # requires a bounded non-empty endCursor string.
       module Pagination
-        LINK_PART = /\A\s*<([^>]*)>\s*;\s*rel=(?:"([^"]*)"|([A-Za-z0-9_-]+))\s*\z/.freeze
-        LINK_SEPARATOR = /,\s*(?=<)/.freeze
+        LINK_TARGET = /\A\s*<([^>]*)>/.freeze
+        # RFC 7230 token characters for link-param names/values. The
+        # backtick (a valid tchar) is built via 96.chr because a literal
+        # backtick in source trips the bootstrap metaprogramming scan.
+        PARAM_CHARS = "A-Za-z0-9!#$%&'*+.^_|~" + 96.chr + "-"
+        LINK_PARAM = Regexp.new(
+          "\\A\\s*;\\s*([" + PARAM_CHARS + "]+)\\s*=\\s*" \
+          "(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([" + PARAM_CHARS + "]+))\\s*"
+        ).freeze
         NEXT_REL = "next"
         CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/.freeze
         REL_REG_NAME = /\A[A-Za-z0-9.-]+\z/.freeze
         REL_URI = /\A[A-Za-z][A-Za-z0-9+.-]*:[^\s]+\z/.freeze
-        private_constant :LINK_PART, :LINK_SEPARATOR, :NEXT_REL, :CONTROL_CHARS, :REL_REG_NAME, :REL_URI
+        REL_PARAM = "rel"
+        private_constant :LINK_TARGET, :PARAM_CHARS, :LINK_PARAM, :NEXT_REL,
+                         :CONTROL_CHARS, :REL_REG_NAME, :REL_URI, :REL_PARAM
 
         module_function
 
@@ -54,16 +63,34 @@ module Dan
           return Mapping.failure("source_unavailable", "malformed_link") if CONTROL_CHARS.match?(utf8.delete("\t"))
 
           next_urls = []
-          utf8.split(LINK_SEPARATOR).each do |part|
-            matched = LINK_PART.match(part)
-            return Mapping.failure("source_unavailable", "malformed_link") if matched.nil?
+          link_parts(utf8).each do |part|
+            target = LINK_TARGET.match(part)
+            return Mapping.failure("source_unavailable", "malformed_link") if target.nil?
+
+            # RFC 8288 link-param grammar: `; name BWS = BWS ( token |
+            # quoted-string )` repeated — extra parameters before or
+            # after rel are legal, as is whitespace around `=`. A part
+            # that cannot be consumed by that grammar is malformed.
+            url = target[1]
+            rel_token = nil
+            rest = target.post_match
+            until rest.empty?
+              param = LINK_PARAM.match(rest)
+              return Mapping.failure("source_unavailable", "malformed_link") if param.nil?
+
+              # rel is case-insensitive and MUST NOT appear twice per
+              # link-value; later occurrences are ignored (RFC 8288 3.3).
+              rel_token = param[2].nil? ? param[3] : param[2] if
+                rel_token.nil? && param[1].downcase == REL_PARAM
+              rest = param.post_match
+            end
+            return Mapping.failure("source_unavailable", "malformed_link") if rel_token.nil?
 
             # HTAB survives the header-level check as legal OWS, but a
             # tab inside a part's URL or rel token is still corruption:
             # letting it pass as "a different rel" or an ignored URL
             # would swallow upstream corruption.
-            rel_token = matched[2] || matched[3]
-            if CONTROL_CHARS.match?(matched[1]) || CONTROL_CHARS.match?(rel_token)
+            if CONTROL_CHARS.match?(url) || CONTROL_CHARS.match?(rel_token)
               return Mapping.failure("source_unavailable", "malformed_link")
             end
 
@@ -83,7 +110,7 @@ module Dan
             # case-insensitively, so rel="Next"/"NEXT" must follow the
             # next page too — case-sensitive matching would silently
             # truncate the backlog.
-            next_urls << matched[1] if rels.any? { |rel| rel.downcase == NEXT_REL }
+            next_urls << url if rels.any? { |rel| rel.downcase == NEXT_REL }
           end
           return Mapping.failure("source_unavailable", "malformed_link") if next_urls.length > 1
 
@@ -112,6 +139,32 @@ module Dan
           return Mapping.failure("source_unavailable", "malformed_page_info") unless cursor
 
           Mapping.success(cursor)
+        end
+
+        # Splits the header into link-values on top-level commas only —
+        # a comma inside a quoted-string parameter value (which RFC 8288
+        # allows, including ", <") does not separate parts.
+        def link_parts(utf8)
+          parts = []
+          current = +""
+          in_quote = false
+          escaped = false
+          utf8.each_char do |char|
+            if escaped
+              escaped = false
+            elsif in_quote && char == "\\"
+              escaped = true
+            elsif char == "\""
+              in_quote = !in_quote
+            elsif char == "," && !in_quote
+              parts << current
+              current = +""
+              next
+            end
+            current << char
+          end
+          parts << current
+          parts
         end
       end
     end

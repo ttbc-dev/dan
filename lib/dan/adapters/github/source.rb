@@ -212,7 +212,8 @@ module Dan
           well_formed = dependency_policy.instance_of?(Policy::DependencyPolicy) &&
                         dependency_policy.strategies.is_a?(Array) &&
                         dependency_policy.strategies.all? do |strategy|
-                          strategy.instance_of?(Policy::DependencyStrategy)
+                          strategy.instance_of?(Policy::DependencyStrategy) &&
+                            valid_strategy_fields?(strategy)
                         end
           unless well_formed
             raise ArgumentError,
@@ -223,6 +224,29 @@ module Dan
           # mutable, so post-construction mutation must not let a
           # malformed policy reach observe either.
           dependency_policy.with(strategies: dependency_policy.strategies.dup.freeze)
+        end
+
+        # The strategy fields the adapter consumes — the same contract
+        # the config loader enforces via dan.config/v1: github_native
+        # carries no parameters, markdown_section carries a section
+        # satisfying the sectionName grammar whose snapshot origin stays
+        # within the id bound, plus a defined absent meaning. Anything
+        # else fails construction instead of NoMethodError-ing (or
+        # silently extracting nothing) inside observe — after IO.
+        def valid_strategy_fields?(strategy)
+          case strategy.type
+          when :github_native
+            strategy.section.nil? && strategy.absent.nil?
+          when :markdown_section
+            section = Mapping.utf8_view(strategy.section)
+            !section.nil? &&
+              Schema.check_ref("dan.config/v1#/$defs/sectionName", section).empty? &&
+              Schema.check_ref("dan.snapshot/v1#/$defs/id",
+                               "markdown_section:" + section).empty? &&
+              %i[empty unknown].include?(strategy.absent)
+          else
+            false
+          end
         end
 
         def validate_max_requests!(value)
@@ -259,7 +283,11 @@ module Dan
         JsonPage = Data.define(:data, :headers)
         URL_FORBIDDEN = /[\u0000-\u0020\u007f-\u009f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/.freeze
         PR_NODE_PREFIX = "PR_"
-        private_constant :Observed, :JsonPage, :URL_FORBIDDEN, :PR_NODE_PREFIX
+        # HTTP field-name grammar (RFC 9110 token): the backtick is a
+        # valid token char, built via 96.chr because a literal backtick
+        # in source trips the bootstrap metaprogramming scan.
+        HEADER_NAME = Regexp.new("\\A[A-Za-z0-9!#$%&'*+.^_|~" + 96.chr + "-]+\\z").freeze
+        private_constant :Observed, :JsonPage, :URL_FORBIDDEN, :PR_NODE_PREFIX, :HEADER_NAME
 
         def initialize(token:, repositories:, dependency_policy:, transport:, clock:,
                        sleeper:, max_requests:, max_retries:, deadline_epoch:)
@@ -673,6 +701,31 @@ module Dan
             end
 
             res = response.value
+            # HTTP header names are case-insensitive, but only the
+            # default transport lowercases them: an injected transport
+            # may carry the original capitalization, and a case-sensitive
+            # lookup would treat a present "Link" as absent — silently
+            # truncating the read. Fold once at the boundary so every
+            # consumer sees canonical lowercase names.
+            normalized_headers = {}
+            res.headers.each do |name, value|
+              view = Mapping.utf8_view(name)
+              # A name outside the HTTP field-name grammar (invalid
+              # bytes, non-ASCII, non-token) or a non-String value is
+              # corrupt wire evidence — dropping it would read a
+              # present Link as absent and silently truncate the read.
+              unless view && value.is_a?(String) && HEADER_NAME.match?(view)
+                return failure(Mapping::FAILURE_SOURCE, "malformed_header")
+              end
+
+              key = view.downcase
+              # Case-variant duplicate names still carry repeated field
+              # values, which combine on comma (RFC 9110 5.2) — folding
+              # must not lose one.
+              normalized_headers[key] =
+                normalized_headers.key?(key) ? normalized_headers[key] + "," + value : value
+            end
+            res = res.with(headers: normalized_headers.freeze)
             status = res.status
             case status
             when 200

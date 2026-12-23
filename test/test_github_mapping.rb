@@ -278,6 +278,78 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "malformed_association", assoc.detail
   end
 
+  # INV-001 (shadow 2637ef4f): identity strings crossing the mapping
+  # boundary are emitted only in their normalized UTF-8 form — a
+  # binary-tagged host, source identity or scope repo id must not carry
+  # its foreign tag into emitted facts, and a scope value outside the id
+  # grammar fails malformed_scope instead of emitting a malformed
+  # identity.
+  def test_identities_crossing_the_boundary_are_normalized_utf8
+    tagged_repo = Dan::Domain::RepositoryRef.new(host: "github.com".b,
+                                               repository: REPO_DAN.repository)
+    facts = Mapping.issue_facts(fixture("rest-issue"), repository: tagged_repo)
+    assert facts.ok?
+    assert_equal "github.com", facts.value["repository"]["host"]
+    assert_equal Encoding::UTF_8, facts.value["repository"]["host"].encoding
+
+    tagged_source = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(
+        host: "github.com".b, repository: REPO_DAN.repository.b
+      ),
+      issue: "I_src".b
+    )
+    item = { "node_id" => "I_1", "number" => 1,
+             "repository_url" => "https://api.github.com/repos/ttbc-dev/dan" }
+    refs = Mapping.native_refs(
+      blocked_by: [item], source: tagged_source,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository.b }
+    )
+    assert refs.ok?
+    ref = refs.value.first
+    assert_equal Encoding::UTF_8, ref.source.repository.repository.encoding
+    assert_equal Encoding::UTF_8, ref.source.issue.encoding
+    assert_equal Encoding::UTF_8, ref.repository.encoding
+
+    tagged_target = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(
+        host: "github.com".b, repository: REPO_DAN.repository.b
+      ),
+      issue: "I_tgt".b
+    )
+    blocking = Mapping.native_blocking_refs(
+      blocking: [item], target: tagged_target, target_number: 16,
+      target_full_name: REPO_DAN_FULL_NAME,
+      scope_by_full_name: { REPO_DAN_FULL_NAME => REPO_DAN.repository.b }
+    )
+    assert blocking.ok?
+    assert_equal Encoding::UTF_8, blocking.value["refs"].first.repository.encoding
+    assert_equal Encoding::UTF_8, blocking.value["sources"].first["repository"].encoding
+
+    # A scope entry outside the id grammar is a caller-contract
+    # violation — it must not emit a malformed repository id.
+    [123, "", ("x" + 0xFF.chr).b].each do |bad|
+      assert_equal "malformed_scope",
+                   Mapping.native_refs(blocked_by: [], source: tagged_source,
+                                       scope_by_full_name: { REPO_DAN_FULL_NAME => bad }).detail
+      assert_equal "malformed_scope",
+                   Mapping.native_blocking_refs(blocking: [], target: tagged_target,
+                                                target_number: 16, target_full_name: REPO_DAN_FULL_NAME,
+                                                scope_by_full_name: { REPO_DAN_FULL_NAME => bad }).detail
+    end
+
+    # Two authorized names equal modulo ASCII case resolve the same
+    # item to different ids — ambiguous, so fail malformed_scope instead
+    # of silently keeping the later entry.
+    colliding = { "a/B" => "R_1", "A/b" => "R_2" }
+    assert_equal "malformed_scope",
+                 Mapping.native_refs(blocked_by: [], source: tagged_source,
+                                     scope_by_full_name: colliding).detail
+    assert_equal "malformed_scope",
+                 Mapping.native_blocking_refs(blocking: [], target: tagged_target,
+                                              target_number: 16, target_full_name: "a/b",
+                                              scope_by_full_name: colliding).detail
+  end
+
   # INV-002: GitHub returns body null for an observed empty body, so null
   # maps to "" (digest over title + LF), while absent fields stay nil
   # (unobserved) and are never coerced to false or [].
