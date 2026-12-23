@@ -21,11 +21,12 @@ exe/dan-selector --policy PATH --snapshot PATH [--sidecar PATH]
   document. `--snapshot PATH` (required) is one read-only
   `dan.snapshot/v1` observation file from the configured source adapter.
   `--sidecar PATH` (optional) is the caller-configured evidence path.
-- Options accept `--name value` and `--name=value`. Unknown options,
-  duplicates, missing values, positional arguments, an empty value, and a
-  sidecar path resolving to the policy or snapshot path are argv errors:
-  **exit 64**, empty stdout, one fixed bounded stderr diagnostic. Argv errors
-  are not wire responses.
+- Options accept `--name value` and `--name=value`. A separate-token value
+  beginning with `--` is a missing value (use `--name=value` for such a
+  path). Unknown options, duplicates, missing values, positional arguments,
+  an empty value, and a sidecar path resolving to the policy or snapshot
+  path are argv errors: **exit 64**, empty stdout, one fixed bounded stderr
+  diagnostic. Argv errors are not wire responses.
 - The launcher supplies no snapshot inside the request. The selector reads
   only the caller-configured policy/snapshot files and never scans other
   repositories. Source scope is exactly the request's `repositories` set.

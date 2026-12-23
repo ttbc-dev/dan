@@ -490,6 +490,38 @@ class TestTaisanSelector < Minitest::Test
     end
   end
 
+  # INV-015: a separate-token value beginning with `--` is a missing
+  # value, never a swallowed option or path that reaches wire output;
+  # inline `--name=value` remains available for such paths.
+  def test_separate_option_value_does_not_swallow_following_option
+    cases = [
+      ["--policy", "--snapshot", "--snapshot", SNAPSHOT],
+      ["--policy", POLICY, "--snapshot", "--sidecar", SNAPSHOT]
+    ]
+    cases.each do |argv|
+      stdout, stderr, status = run_selector(request_bytes, argv: argv)
+      assert_equal 64, status.exitstatus, "argv #{argv.inspect} must exit 64"
+      assert_equal "", stdout
+      assert_equal "dan-selector: invalid arguments\n", stderr
+    end
+
+    assert_raises(ArgumentError) do
+      Dan::Adapters::TaisanSelector.parse_argv(
+        ["--policy", POLICY, "--snapshot", SNAPSHOT, "--sidecar", "--unknown"]
+      )
+    end
+
+    options = Dan::Adapters::TaisanSelector.parse_argv(
+      ["--policy=#{POLICY}", "--snapshot=#{SNAPSHOT}"]
+    )
+    assert_equal POLICY, options.policy
+    assert_equal SNAPSHOT, options.snapshot
+    stdout, stderr, status = run_selector(
+      request_bytes, argv: ["--policy=#{POLICY}", "--snapshot=#{SNAPSHOT}"]
+    )
+    assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+  end
+
   # INV-011: a stdout write/flush transport failure exits 74 with one
   # fixed bounded ASCII stderr diagnostic and never a wire response.
   def test_stdout_transport_failure_emits_fixed_stderr_diagnostic

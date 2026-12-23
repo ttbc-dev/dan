@@ -100,6 +100,8 @@ module Dan
             raise ArgumentError if index >= argv.length
 
             value = argv[index].dup.force_encoding(Encoding::UTF_8)
+            raise ArgumentError if value.start_with?("--")
+
             index += 1
           end
           raise ArgumentError if value.empty?
