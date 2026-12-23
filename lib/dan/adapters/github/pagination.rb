@@ -143,20 +143,33 @@ module Dan
 
         # Splits the header into link-values on top-level commas only —
         # a comma inside a quoted-string parameter value (which RFC 8288
-        # allows, including ", <") does not separate parts.
+        # allows, including ", <") or inside the angle-bracket
+        # URI-Reference (commas are legal RFC 3986 sub-delims there)
+        # does not separate parts. Inside <...> nothing but the closing
+        # bracket is special; an unclosed bracket leaves the part to the
+        # LINK_TARGET grammar, which fails closed.
         def link_parts(utf8)
           parts = []
           current = +""
           in_quote = false
+          in_angle = false
           escaped = false
           utf8.each_char do |char|
             if escaped
               escaped = false
-            elsif in_quote && char == "\\"
-              escaped = true
+            elsif in_quote
+              if char == "\\"
+                escaped = true
+              elsif char == "\""
+                in_quote = false
+              end
+            elsif in_angle
+              in_angle = false if char == ">"
             elsif char == "\""
-              in_quote = !in_quote
-            elsif char == "," && !in_quote
+              in_quote = true
+            elsif char == "<"
+              in_angle = true
+            elsif char == ","
               parts << current
               current = +""
               next

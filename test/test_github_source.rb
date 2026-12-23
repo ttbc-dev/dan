@@ -383,6 +383,60 @@ class TestGitHubSource < Minitest::Test
     assert_empty transport.requests
   end
 
+  # INV-004 (shadow 65f143aa): construction validates a UTF-8 view of
+  # the markdown section — it must also store that normalized frozen
+  # view, not the caller's foreign-tagged (or mutable) string, or the
+  # failure moves into extraction after network IO.
+  def test_policy_stores_normalized_frozen_utf8_strategies
+    strategy = Dan::Policy::DependencyStrategy
+    section = "Dependencies".dup.force_encoding(Encoding::UTF_16LE)
+    policy = Dan::Policy::DependencyPolicy.new(
+      strategies: [strategy.new(type: :markdown_section, section: section, absent: :empty)],
+      completed_state_reasons: ["completed"]
+    )
+    issue16 = synthetic_issue(node_id: "I_src16", number: 16, body: "## Dependencies\n\n- [ ] #12\n")
+    route_list = [
+      meta_route("ttbc-dev/dan"),
+      list_route("ttbc-dev/dan", [issue16]),
+      { "method" => "GET", "url" => "#{REPO_DAN_URL}/issues/12",
+        "responses" => [ok_response(synthetic_issue(node_id: "I_src12", number: 12))] },
+      *assoc_routes(issue_id: "I_src16", number: 16, updated_at: issue16["updated_at"]),
+      *assoc_routes(issue_id: "I_src12", number: 12, updated_at: "2026-12-18T15:27:09Z")
+    ]
+    source = build_source(route_list, dependency_policy: policy)
+    stored = source.instance_variable_get(:@dependency_policy).strategies.first
+    assert_equal Encoding::UTF_8, stored.section.encoding
+    assert_equal "Dependencies", stored.section
+    assert_predicate stored.section, :frozen?
+
+    # The normalized policy still drives extraction end-to-end.
+    result = source.observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+
+    # The caller's mutable section cannot change what observe consumes —
+    # the observation must still extract the Dependencies edge (16 -> 12),
+    # not silently extract nothing under the mutated section name
+    # (pi FIND-001, round 12).
+    mutable = +"Dependencies"
+    mutable_policy = Dan::Policy::DependencyPolicy.new(
+      strategies: [strategy.new(type: :markdown_section, section: mutable, absent: :empty)],
+      completed_state_reasons: ["completed"]
+    )
+    mutable_source = build_source(route_list, dependency_policy: mutable_policy)
+    mutable.replace("Other")
+    result = mutable_source.observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    snapshot = result.value
+    source_issue = snapshot.issues.find { |issue| issue.display_number == 16 }
+    target_issue = snapshot.issues.find { |issue| issue.display_number == 12 }
+    refute_nil source_issue
+    refute_nil target_issue
+    edge = snapshot.dependencies.find do |dependency|
+      dependency.source == source_issue.identity && dependency.target == target_issue.identity
+    end
+    refute_nil edge, "post-construction mutation must not change what observe consumes"
+  end
+
   # INV-014 / INV-015 / INV-003: a recorded happy transcript emits a
   # schema-valid complete snapshot with canonical facts, digest and
   # in-flight associations; PR payloads in the issue list are skipped.
@@ -1241,8 +1295,12 @@ class TestGitHubSource < Minitest::Test
   end
 
   # INV-001 (shadow 57208463): a Link header carrying non-ASCII bytes
-  # under a binary encoding tag fails closed as malformed_link instead of
-  # raising Encoding::CompatibilityError out of observe.
+  # under a binary encoding tag fails closed instead of raising
+  # Encoding::CompatibilityError out of observe. A value that cannot
+  # decode as UTF-8 is corrupt transport evidence caught at the header
+  # fold (malformed_header, like a bad name) before Link parsing; the
+  # Link-level malformed_link detail covers decodable but corrupt
+  # headers.
   def test_binary_link_header_fails_closed_without_exception
     binary_next = ("<https://api.github.com/repos/ttbc-dev/dan/issues?after=" + 0xFF.chr + ">; rel=\"next\"").b
     route_list = replace_route(
@@ -1252,7 +1310,7 @@ class TestGitHubSource < Minitest::Test
     result = build_source(route_list).observe
     refute result.ok?
     assert_equal "source_unavailable", result.failure_code
-    assert_equal "malformed_link", result.detail
+    assert_equal "malformed_header", result.detail
 
     # A binary-tagged but ASCII-only Link header still paginates.
     ascii_binary = "<https://api.github.com/repos/ttbc-dev/dan/issues/12>; rel=\"next\"".b
@@ -1661,6 +1719,61 @@ class TestGitHubSource < Minitest::Test
     end
   end
 
+  # INV-002 (shadow 65f143aa): a comma is a legal RFC 3986 sub-delim
+  # inside the angle-bracket URI-Reference — splitting on it turns a
+  # valid rel=next header into malformed_link and truncates the read.
+  def test_link_comma_inside_uri_reference_is_followed
+    comma_page2 = "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1,C2"
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => "<#{comma_page2}>; rel=\"next\""
+      })]
+    )
+    route_list << { "method" => "GET", "url" => comma_page2, "responses" => [ok_response(
+      [synthetic_issue(node_id: "I_page2", number: 31)]
+    )] }
+    route_list.concat(deps_routes("ttbc-dev/dan", 31))
+    route_list.concat(assoc_routes(issue_id: "I_page2", number: 31, updated_at: "2026-12-18T15:27:09Z"))
+    result = build_source(route_list).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [13, 31], result.value.issues.map(&:display_number).sort
+    assert_equal 1, @transport.count("GET", comma_page2)
+
+    # A comma inside <...> next to a quoted-string parameter carrying
+    # its own comma: the top-level split stays at the real separator.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => "<#{comma_page2}>; title=\"a, b\"; rel=\"next\""
+      })]
+    )
+    route_list << { "method" => "GET", "url" => comma_page2, "responses" => [ok_response(
+      [synthetic_issue(node_id: "I_page2", number: 31)]
+    )] }
+    route_list.concat(deps_routes("ttbc-dev/dan", 31))
+    route_list.concat(assoc_routes(issue_id: "I_page2", number: 31, updated_at: "2026-12-18T15:27:09Z"))
+    result = build_source(route_list).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [13, 31], result.value.issues.map(&:display_number).sort
+
+    # An unclosed angle bracket still fails closed rather than absorbing
+    # the rest of the header.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => "<#{comma_page2}; rel=\"next\""
+      })]
+    )
+    result = build_source(route_list).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_link", result.detail
+  end
+
   # INV-003 (shadow 2637ef4f): an injected transport is a public
   # constructor option returning HTTP headers under any capitalization —
   # a `Link` header must still be followed instead of silently ending
@@ -1700,6 +1813,57 @@ class TestGitHubSource < Minitest::Test
       "/repos/ttbc-dev/dan/issues?state=all",
       [ok_response([fixture("rest-issue")], headers: {
         ("Lin" + 0xC3.chr + "k").b => "<#{page2}>; rel=\"next\""
+      })]
+    )
+    result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe
+    refute result.ok?
+    assert_equal "source_unavailable", result.failure_code
+    assert_equal "malformed_header", result.detail
+  end
+
+  # INV-003 (shadow 65f143aa): header VALUES get the same UTF-8 view
+  # normalization as names — a foreign-tagged value from an injected
+  # transport must not raise Encoding::CompatibilityError when
+  # case-variant duplicates concatenate on comma, and invalid bytes are
+  # corrupt evidence that fails closed like a bad name.
+  def test_header_values_use_utf8_views
+    page2 = "https://api.github.com/repositories/1494394752/issues?state=all&per_page=100&after=CURSOR1"
+
+    # Valid ASCII bytes under a foreign tag normalize and still paginate.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "Link" => "<#{page2}>; rel=\"next\"",
+        "Content-Type" => "application/json".dup.force_encoding(Encoding::UTF_16LE)
+      })]
+    )
+    result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [12, 13], result.value.issues.map(&:display_number).sort
+
+    # Case-variant duplicates concatenate values under mismatched tags:
+    # normalization must happen before the comma-join, not after.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "Link" => "<#{page2}>; rel=\"next\"",
+        "LINK" => "<https://api.github.com/y>; rel=\"last\"".dup.force_encoding(Encoding::UTF_16LE)
+      })]
+    )
+    result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe
+    assert result.ok?, "#{result.failure_code} #{result.detail}"
+    assert_equal [12, 13], result.value.issues.map(&:display_number).sort
+    assert_equal 1, @transport.count("GET", page2)
+
+    # A value with invalid UTF-8 bytes is corrupt evidence, not a
+    # silently-dropped header.
+    route_list = replace_route(
+      routes("source-pagination-rest"),
+      "/repos/ttbc-dev/dan/issues?state=all",
+      [ok_response([fixture("rest-issue")], headers: {
+        "link" => ("<#{page2}>; rel=\"next\"" + 0xFF.chr).b
       })]
     )
     result = build_source(route_list, transport: VerbatimHeaderTransport.new(route_list)).observe

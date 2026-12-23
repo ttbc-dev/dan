@@ -220,10 +220,32 @@ module Dan
                   "dependency_policy must be a Policy::DependencyPolicy " \
                   "whose strategies are Policy::DependencyStrategy entries"
           end
-          # Keep a frozen copy of strategies: the caller's array stays
-          # mutable, so post-construction mutation must not let a
-          # malformed policy reach observe either.
-          dependency_policy.with(strategies: dependency_policy.strategies.dup.freeze)
+          # Keep a frozen copy of strategies whose consumed string
+          # fields are normalized frozen UTF-8 views: the caller's array
+          # and strings stay mutable, so post-construction mutation must
+          # not let a malformed policy reach observe either, and the
+          # section string construction validated must be the string
+          # extraction consumes (a foreign tag would move the failure
+          # after network IO).
+          dependency_policy.with(
+            strategies: dependency_policy.strategies.map { |strategy| normalize_strategy(strategy) }.freeze
+          )
+        end
+
+        # Returns the strategy with its consumed string fields replaced
+        # by frozen UTF-8 views. Only markdown_section carries one; a
+        # foreign encoding tag there is valid bytes but would fail (or
+        # raise) inside extraction instead of here, where the contract
+        # check already runs.
+        def normalize_strategy(strategy)
+          return strategy unless strategy.type == :markdown_section
+
+          section = +""
+          section << Mapping.utf8_view(strategy.section)
+          section.freeze
+          Policy::DependencyStrategy.new(
+            type: strategy.type, section: section, absent: strategy.absent
+          )
         end
 
         # The strategy fields the adapter consumes — the same contract
@@ -718,12 +740,19 @@ module Dan
                 return failure(Mapping::FAILURE_SOURCE, "malformed_header")
               end
 
+              # Values get the same normalization: a foreign encoding
+              # tag would raise Encoding::CompatibilityError when two
+              # case-variant duplicates concatenate below, and invalid
+              # bytes are corrupt evidence like a bad name.
+              value_view = Mapping.utf8_view(value)
+              return failure(Mapping::FAILURE_SOURCE, "malformed_header") if value_view.nil?
+
               key = view.downcase
               # Case-variant duplicate names still carry repeated field
               # values, which combine on comma (RFC 9110 5.2) — folding
               # must not lose one.
               normalized_headers[key] =
-                normalized_headers.key?(key) ? normalized_headers[key] + "," + value : value
+                normalized_headers.key?(key) ? normalized_headers[key] + "," + value_view : value_view
             end
             res = res.with(headers: normalized_headers.freeze)
             status = res.status
