@@ -1,0 +1,51 @@
+{
+  "schema": "dan.ruby-mcp-pin/v1",
+  "recorded_at": "2026-12-23",
+  "library": "ruby-mcp",
+  "repository": "https://github.com/ttbc-dev/ruby-mcp",
+  "commit": "aa67105321418a8180ac6aa0b7017a6b92cb3c18",
+  "version": "0.0.0",
+  "protocol_revision": "2025-11-25",
+  "distribution": "No released gem at the pinned commit; Dan treats ruby-mcp as an optional library loaded from its pinned lib directory (RUBYLIB or -I), never vendored or copied.",
+  "api_surface": {
+    "server_class": "RubyMCP::Server",
+    "constructor": "Server.new(server_info:, instructions:)",
+    "register": "Server#register(declaration, handler)",
+    "seal": "Server#seal",
+    "serve": "Server#serve_stdio(input: $stdin, output: $stdout) returning Integer 0 on clean EOF and 1 on fatal read/write failure",
+    "handler": "#call(arguments) returning a CallToolResult-shaped Hash",
+    "tool_name_pattern": "1-128 characters of [A-Za-z0-9_.-]",
+    "schema_subset": "bounded JSON Schema 2020-12 subset: type, properties, required, additionalProperties, items (single), enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems; annotations title/description/default; no $ref, pattern, oneOf/anyOf/allOf"
+  },
+  "tool_names": [
+    "dan.select",
+    "dan.explain",
+    "dan.validate_config"
+  ],
+  "gate": {
+    "verified_at": "2026-12-23",
+    "ruby_migration_issue": {
+      "number": 31,
+      "state": "closed",
+      "closed_at": "2026-12-16T20:59:59Z"
+    },
+    "m1_milestone": {
+      "number": 2,
+      "title": "M1 — Protocol Core",
+      "closed_issues": 9,
+      "open_issues": 0
+    },
+    "m2_milestone": {
+      "number": 3,
+      "title": "M2 — Stdio Tool Server",
+      "closed_issues": 9,
+      "open_issues": 0
+    },
+    "m2_gate_issue": {
+      "number": 47,
+      "state": "closed",
+      "closed_at": "2026-12-21T20:16:35Z"
+    },
+    "notes": "Verified on GitHub before implementation: ruby-mcp #31 closed; all M1 (9/9) and M2 (9/9) issues closed including M2-H #47. API inspected from commit aa67105 (origin/main on 2026-12-23). ruby-mcp's public consumer API remains provisional until M4 (#68); this pin records the exact verified surface Dan consumes."
+  }
+}

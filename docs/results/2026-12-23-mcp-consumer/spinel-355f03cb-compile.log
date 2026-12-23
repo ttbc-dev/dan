@@ -1,0 +1,263 @@
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:131: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:355: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:365: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:365: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:397: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:397: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:396: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:396: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:399: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:404: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:409: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:412: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:417: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:425: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/spinel-2026.11.29/lib/spinel/builtins/enumerable.rb:337: unsupported condition (non-bool): node 124861 (YieldNode)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:466: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/definition.rb:468: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:589: unsupported condition (non-bool): node 11357 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:643: unsupported condition (non-bool): node 11557 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:730: unsupported condition (non-bool): node 11929 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:837: unsupported condition (non-bool): node 12327 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:895: unsupported condition (non-bool): node 12594 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:997: unsupported condition (non-bool): node 13030 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1070: unsupported condition (non-bool): node 13310 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1135: unsupported condition (non-bool): node 13590 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1174: unsupported condition (non-bool): node 13774 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1219: unsupported condition (non-bool): node 13972 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1286: unsupported condition (non-bool): node 14302 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1359: unsupported condition (non-bool): node 14631 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1408: unsupported condition (non-bool): node 14838 (CallNode `string_equals?`) recv=-/ty-1 argc=2 arg0ty6
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1418: unsupported condition (non-bool): node 14879 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1477: unsupported condition (non-bool): node 15140 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1498: unsupported condition (non-bool): node 15238 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1541: unsupported condition (non-bool): node 15404 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1548: unsupported condition (non-bool): node 15436 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1554: unsupported condition (non-bool): node 15461 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1560: unsupported condition (non-bool): node 15486 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1566: unsupported condition (non-bool): node 15509 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1574: unsupported condition (non-bool): node 15547 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1588: unsupported condition (non-bool): node 15599 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1594: unsupported condition (non-bool): node 15620 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty29
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1600: unsupported condition (non-bool): node 15638 (CallNode `hash_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1690: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1696: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1700: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1704: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1709: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1709: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1713: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1718: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1720: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1728: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1730: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1734: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1738: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1742: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1746: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1751: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1759: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1766: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1770: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1792: unsupported call: node 16319 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1796: unsupported call: node 16330 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/payload.rb:1800: unsupported call: node 16341 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:183: unsupported call: node 19533 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:204: unsupported call: node 19609 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:239: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:239: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:238: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:238: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:241: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:246: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:255: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:262: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:266: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:274: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:275: unsupported condition (non-bool): node 19876 (CallNode `identity_hash?`) recv=-/ty-1 argc=1 arg0ty50
+spinel: /Users/shin/.local/spinel-2026.11.29/lib/spinel/builtins/enumerable.rb:337: unsupported condition (non-bool): node 124904 (YieldNode)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:391: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:393: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:446: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:469: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:471: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:471: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:473: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:475: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:477: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:479: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:479: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:488: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:489: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:497: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:499: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:499: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:501: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:503: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:505: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:507: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:507: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:517: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:519: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:557: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:557: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:561: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:562: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:570: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:571: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:579: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:580: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:588: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:589: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:597: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:600: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:604: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:605: unsupported condition (non-bool): node 21229 (CallNode `object_key?`) recv=-/ty-1 argc=2 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:616: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:619: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:636: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:639: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:658: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:660: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:665: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:690: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:691: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:692: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:693: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:694: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:695: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:696: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:696: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:697: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:698: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:698: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:700: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:700: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:708: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:708: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:712: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:713: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:718: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:719: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:729: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:730: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:734: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:757: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:761: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:765: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:772: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:778: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/schema/validator.rb:780: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:164: unsupported call: node 16538 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:209: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:215: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:224: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:232: unsupported call: node 16698 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:287: unsupported call: node 16835 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:313: unsupported call: node 16904 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:349: unsupported call: node 16999 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:374: unsupported call: node 17090 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:388: unsupported call: node 17153 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:400: unsupported call: node 17207 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:412: unsupported call: node 17267 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:459: unsupported call: node 17403 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:527: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:532: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:549: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:553: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:558: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:563: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:565: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:566: unsupported condition (non-bool): node 17732 (CallNode `call`) recv=CallNode/ty0 argc=0
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:582: unsupported call: node 17797 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:590: unsupported call: node 17834 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:621: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:623: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:642: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:651: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:653: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/protocol/boundary.rb:660: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:237: unsupported call: node 22236 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:295: unsupported call: node 22399 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:374: unsupported call: node 22580 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:410: unsupported call: node 22710 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:430: unsupported call: node 22777 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:454: unsupported call: node 22830 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:479: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:485: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:487: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:492: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:494: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:503: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:516: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:518: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:526: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:527: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:542: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:543: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:544: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:556: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/request_tracker.rb:558: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:146: unsupported call: node 1437 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:189: unsupported call: node 1523 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:221: unsupported call: node 1662 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:244: unsupported call: node 1722 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:274: unsupported call: node 1830 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:312: unsupported call: node 1921 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:347: unsupported call: node 2055 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:364: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:370: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:372: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:377: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:386: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:388: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:397: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/session/lifecycle.rb:399: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:156: unsupported call: node 2519 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:193: unsupported call: node 2664 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:230: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:245: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:248: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:287: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:291: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:293: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_registry.rb:297: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_dispatch.rb:23: unsupported call: node 3002 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_dispatch.rb:46: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_dispatch.rb:59: unsupported call: node 3079 (CallNode `equal?`) recv=ConstantReadNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/tool_dispatch.rb:96: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:105: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:120: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:142: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:158: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:183: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:189: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:244: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:246: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/transport/stdio.rb:254: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:100: unsupported call: node 3332 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:129: unsupported call: node 3448 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:155: unsupported call: node 3528 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:167: unsupported call: node 3559 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:179: unsupported call: node 3592 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty50
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:217: unsupported call: node 3749 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:232: unsupported call: node 3806 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:262: unsupported call: node 3884 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:303: unsupported call: node 3974 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:394: unsupported call: node 4209 (CallNode `equal?`) recv=ConstantPathNode/ty49 argc=1 arg0ty2
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:423: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:425: warning: BasicObject#equal? is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:433: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:435: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:439: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: /Users/shin/.local/src/ruby-mcp-aa67105/lib/ruby_mcp/server.rb:443: warning: Module#instance_method is not supported (raises NotImplementedError when reached)
+spinel: lib/dan/policy/data_source.rb:45: undefined method 'parse_stream' for a Class: no class in the program defines a class method 'parse_stream' (NoMethodError)
+spinel: lib/dan/policy/data_source.rb:91: warning: uninitialized constant Psych::Nodes::Scalar: defined nowhere in the program (raises NameError when reached)
+spinel: lib/dan/policy/data_source.rb:99: warning: uninitialized constant Psych::Nodes::Alias: defined nowhere in the program (raises NameError when reached)
+spinel: lib/dan/adapters/rule_host.rb:264: undefined method 'clock_gettime' for a Class: no class in the program defines a class method 'clock_gettime' (NoMethodError)
+spinel: lib/dan/adapters/rule_host.rb:350: undefined method 'spawn' for a Class: no class in the program defines a class method 'spawn' (NoMethodError)
+spinel: lib/dan/adapters/rule_host.rb:452: undefined method 'waitpid2' for a Class: no class in the program defines a class method 'waitpid2' (NoMethodError)
+spinel: lib/dan/adapters/rule_host.rb:489: undefined method 'kill' for a Class: no class in the program defines a class method 'kill' (NoMethodError)
+spinel: lib/dan/adapters/rule_host.rb:498: undefined method 'waitpid2' for a Class: no class in the program defines a class method 'waitpid2' (NoMethodError)
+spinel: lib/dan/adapters/rule_host.rb:519: undefined method 'kill' for a Class: no class in the program defines a class method 'kill' (NoMethodError)
+spinel: 81 refusals, nothing written

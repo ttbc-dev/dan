@@ -1,0 +1,5 @@
+spinel: lib/dan/policy/data_source.rb:45: undefined method 'parse_stream' for a Class: no class in the program defines a class method 'parse_stream' (NoMethodError)
+spinel: lib/dan/policy/data_source.rb:91: warning: uninitialized constant Psych::Nodes::Scalar: defined nowhere in the program (raises NameError when reached)
+spinel: lib/dan/policy/data_source.rb:99: warning: uninitialized constant Psych::Nodes::Alias: defined nowhere in the program (raises NameError when reached)
+spinel: lib/dan/adapters/rule_host.rb:350: undefined method 'spawn' for a Class: no class in the program defines a class method 'spawn' (NoMethodError)
+spinel: 2 refusals, nothing written
