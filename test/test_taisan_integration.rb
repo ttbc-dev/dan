@@ -9,8 +9,8 @@ require "fileutils"
 
 # Real Taisan launcher/admission integration tests (issue #19).
 #
-# These drive an actual `taisan` binary (the pinned selector-protocol
-# revision) launching the actual `exe/dan-selector` executable through its
+# These drive an actual `taisan` binary (built from the pinned Taisan commit
+# 482ce118 when the gate runs) launching the actual `exe/dan-selector` executable through its
 # bounded direct-argv exchange and admission path. They are an optional
 # integration leg: without `TAISAN_BIN` pointing at a built `taisan`
 # executable every test skips explicitly instead of claiming a pass.
@@ -19,7 +19,9 @@ require "fileutils"
 # the pinned Taisan commit 482ce118eccfb17b48d9b8c754fac2d00c8468f0) and the
 # `sqlite3` CLI used to inspect the recorded Work specs. See
 # docs/results/2026-12-24-taisan-selector-integration.md for the recorded run
-# at the earlier f09179d1 commit.
+# from the local-only f09179d1 commit/binary; that evidence is
+# upstream-unverifiable because f09179d1 is absent from ttbc-dev/taisan on
+# GitHub.
 class TestTaisanIntegration < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
   DAN_SELECTOR = File.join(ROOT, "exe", "dan-selector")

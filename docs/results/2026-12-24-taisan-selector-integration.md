@@ -2,9 +2,13 @@
 
 Status: **PASS on every executed integration scenario and every required
 locale/test leg; the optional integration leg is NOT RUN in CI because no
-`taisan` binary is installed there.** The launcher scenarios use the actual
-`taisan` binary at commit `f09179d1`; the expired-deadline scenario invokes
-the actual Dan executable directly without the launcher. The actual Dan
+`taisan` binary is installed there.** The launcher scenarios use an actual
+`taisan` binary built from a local-only Taisan commit `f09179d1`; that commit
+is absent from ttbc-dev/taisan on GitHub, so this live integration evidence is
+**upstream-unverifiable** and covers only the local source/binary identified
+under Reproduction, not the configured upstream pin. The expired-deadline
+scenario invokes the actual Dan executable directly without the launcher. The
+actual Dan
 selector executable (`exe/dan-selector`) is launched through Taisan for the
 valid mapping/re-observation, Dan failure-response and ownership-race
 scenarios. The malformed-response, wrong-proposal-key and
@@ -21,11 +25,15 @@ Contract: [docs/taisan-selector-v1.md](../taisan-selector-v1.md),
 
 - Date: 2026-12-24 (UTC).
 - Host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
-- Taisan source: commit `f09179d12465934d607729697f9f887f993aa52b`,
+- Taisan source: local-only commit `f09179d12465934d607729697f9f887f993aa52b`,
   built in a detached worktree at `/tmp/taisan-verify-f09179d1` with the
-  repository's pinned lockfile.
+  repository's pinned lockfile. This commit exists only in a local Taisan
+  mirror and is not present in ttbc-dev/taisan on GitHub (`gh api
+  repos/ttbc-dev/taisan/commits/f09179d1` returns 422), so this evidence is
+  upstream-unverifiable.
 - Taisan binary: `/tmp/taisan-verify-f09179d1/target/debug/taisan`, SHA-256
-  `a4fe4cc6177b543dadd50312bcd5dc5258106ad50027c8303732de81294e087b`.
+  `a4fe4cc6177b543dadd50312bcd5dc5258106ad50027c8303732de81294e087b` (the
+  actual binary that produced the integration logs).
 - Rust toolchain: `cargo 1.99.1 (5f94df478 2026-08-27)`,
   `rustc 1.99.1 (58cf8f9c3 2026-10-13)`.
 - Dan source: branch `issue-19-agent`, base `origin/main`
@@ -46,7 +54,8 @@ Exact commands (run from the Dan checkout root; full toolchain record:
 [`2026-12-24-taisan-selector-integration/toolchain.txt`](2026-12-24-taisan-selector-integration/toolchain.txt)):
 
 ```sh
-# Build the actual Taisan launcher at the pinned selector-protocol revision
+# Build the actual Taisan launcher from the local-only f09179d1 commit used
+# by the recorded integration run (not the pinned 482ce118 upstream commit)
 # in a temporary detached worktree without changing the Dan checkout cwd.
 (
   cd /tmp/taisan-verify-f09179d1
@@ -123,9 +132,17 @@ acceptance and not a duplicate Work.
 
 ## Pin refresh (issue #50)
 
-The earlier `f09179d1` pin was not a real commit on ttbc-dev/taisan
-(`gh api repos/ttbc-dev/taisan/commits/f09179d1` returned 422). On
-2026-12-24 the selector protocol pin was refreshed to real Taisan main
+The earlier `f09179d1` pin was a local-only commit in a Taisan mirror,
+not a commit published to ttbc-dev/taisan (`gh api
+repos/ttbc-dev/taisan/commits/f09179d1` returns 422). The live integration
+evidence above was produced from the local binary built at that commit
+(`/tmp/taisan-verify-f09179d1/target/debug/taisan`, SHA-256
+`a4fe4cc6177b543dadd50312bcd5dc5258106ad50027c8303732de81294e087b`, recorded
+in
+[`2026-12-24-taisan-selector-integration/toolchain.txt`](2026-12-24-taisan-selector-integration/toolchain.txt));
+it is therefore marked **upstream-unverifiable** and is not attributed as
+verified against an upstream Taisan commit. On 2026-12-24 the selector
+protocol pin was refreshed to real upstream Taisan main
 `482ce118eccfb17b48d9b8c754fac2d00c8468f0`, which defines the optional
 `additional_verification_argv` (#855) and `verification_writable_paths`
 (#672) request/task members and their mandatory echo rule:
@@ -172,12 +189,13 @@ Observed results:
 | Check | Expected | Actual | Result |
 | --- | --- | --- | --- |
 | Syntax check all shipped Ruby files | all `ruby -c` clean | all clean | PASS |
-| Full suite CRuby 4.0.10 | 0 failures/errors | 632 runs, 10464 assertions, 0 failures, 0 errors, 7 skips | PASS |
-| Full suite CRuby 3.4.13 | 0 failures/errors | 632 runs, 10464 assertions, 0 failures, 0 errors, 7 skips | PASS |
-| Oracle CRuby 4.0.10 frozen string literal | 0 failures/errors | 632 runs, 10464 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Full suite CRuby 4.0.10 | 0 failures/errors | 633 runs, 10505 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Full suite CRuby 3.4.13 | 0 failures/errors | 633 runs, 10505 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Oracle CRuby 4.0.10 frozen string literal | 0 failures/errors | 633 runs, 10505 assertions, 0 failures, 0 errors, 7 skips | PASS |
 | Optional-members wire/selector tests | golden optional fixture, echo, key vectors, byte bounds, grammar, validation-order precedence, bounded errors | all pass | PASS (inside full suites) |
 
 The 7 skips remain the optional live `test/test_taisan_integration.rb` leg
 (`TAISAN_BIN` unset). That live launcher/admission integration was not re-run
-against `482ce118`; the integration evidence above remains recorded at the
-earlier `f09179d1` commit.
+against `482ce118`; the earlier integration evidence remains
+upstream-unverifiable because it came from the local-only `f09179d1`
+commit/binary identified under Reproduction.

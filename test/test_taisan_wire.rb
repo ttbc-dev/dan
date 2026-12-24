@@ -74,6 +74,33 @@ class TestTaisanWire < Minitest::Test
     refute_nil Dan::Schema.document("taisan.selector-protocol/v1")
   end
 
+  # INV-011: recorded live integration evidence identifies its local-only
+  # commit/binary and is marked upstream-unverifiable, without claiming
+  # f09179d1 is an upstream commit or presenting it as verified against the pin.
+  def test_integration_provenance_docs_are_consistent
+    results = File.read(File.join(ROOT, "docs", "results",
+                                  "2026-12-24-taisan-selector-integration.md"))
+    selector = File.read(File.join(ROOT, "docs", "taisan-selector-v1.md"))
+    mapping = File.read(File.join(ROOT, "docs", "taisan-wire-mapping-v1.md"))
+    integration = File.read(File.join(ROOT, "test", "test_taisan_integration.rb"))
+    pin = JSON.parse(File.read(PIN_PATH))
+
+    [results, selector, mapping, integration].each do |doc|
+      assert_includes doc, "upstream-unverifiable"
+      refute_match(/not a real commit/, doc)
+      refute_includes doc, "pinned selector-protocol revision"
+      refute_match(/verified (?:at|against) [^.\n]*f09179d1/, doc)
+    end
+    assert_includes results, "local-only"
+    assert_includes results, "f09179d12465934d607729697f9f887f993aa52b"
+    assert_includes results,
+                    "a4fe4cc6177b543dadd50312bcd5dc5258106ad50027c8303732de81294e087b"
+    assert_includes results, "/tmp/taisan-verify-f09179d1"
+    assert(pin["unrun_gates"].any? do |gate|
+      gate.include?("upstream-unverifiable") && gate.include?("f09179d1")
+    end)
+  end
+
   # INV-001, INV-010: every wire fixture validates against the pinned
   # Taisan schema; no field outside the pinned schema is emitted.
   def test_fixtures_validate_against_pinned_taisan_schema

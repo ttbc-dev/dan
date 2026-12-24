@@ -7,8 +7,11 @@ frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
 normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`
 (Taisan main `482ce118`, including the optional
 `additional_verification_argv` and `verification_writable_paths` members).
-Live Taisan launcher/admission integration is verified in
-[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+Live Taisan launcher/admission integration evidence is recorded in
+[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
+it is upstream-unverifiable because that run used a local-only Taisan commit
+`f09179d1` absent from ttbc-dev/taisan on GitHub (see that results doc for the
+recorded source/binary).
 
 ## Entry point and configured argv
 
@@ -266,10 +269,13 @@ source adapter maps its auth failures to that code.
 - Actual Taisan launcher spawn/admission E2E, monotonic launcher timeout,
   whole-response rejection of malformed/wrong-key responses, adapter
   failure responses, expired deadline and ownership-race rejection are
-  verified at Taisan commit `f09179d1` in
-  [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md)
-  (recorded before the issue #50 pin refresh to `482ce118`; see the pin
-  refresh section in that results doc).
+  recorded in
+  [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+  That evidence is **upstream-unverifiable**: it was produced from a
+  local-only Taisan commit `f09179d1` and its recorded binary (local-only
+  commit absent from ttbc-dev/taisan on GitHub; source/binary identified in
+  that results doc), before the issue #50 pin refresh to `482ce118`, and
+  was not re-run against `482ce118`.
   The mapping/re-observation, Dan failure-response and ownership-race
   scenarios launch the actual Dan executable through Taisan; the expired
   deadline check invokes the actual Dan executable directly;
