@@ -3,6 +3,8 @@
 require_relative "test_helper"
 require "json"
 require "digest"
+require "open3"
+require "tmpdir"
 
 # INV-004/INV-005/INV-006/INV-007: the recorded native artifact release
 # evidence binds exact hashes, pins, OS/arch, commands, logs and honest
@@ -21,6 +23,44 @@ class TestNativeArtifactEvidence < Minitest::Test
     path = File.join(ROOT, relpath)
     assert File.file?(path), "missing evidence file: #{relpath}"
     File.readlines(path, chomp: true).reject(&:empty?)
+  end
+
+  def test_github_smoke_redacts_token_in_failure_detail
+    require File.expand_path("../experiments/native-artifacts/github_smoke_support.rb", __dir__)
+    token = "ghp_secret_marker_123"
+    detail = "transport failed with Authorization: Bearer #{token} and #{token}"
+    safe = NativeArtifactSmoke.sanitize_failure_detail(detail, token)
+    refute_includes safe, token
+    assert_includes safe, "[REDACTED]"
+    assert_equal "", NativeArtifactSmoke.sanitize_failure_detail(nil, token)
+  end
+
+  def test_run_matrix_rejects_unsafe_stage_and_outdir
+    script = File.expand_path("../experiments/native-artifacts/run_matrix.sh", __dir__)
+    [
+      ["--stage", "", "--outdir", "/tmp/dan-test-out"],
+      ["--stage", "/", "--outdir", "/tmp/dan-test-out"],
+      ["--stage", "/tmp/dan-test-stage", "--outdir", ""],
+      ["--stage", "/tmp/dan-test-stage", "--outdir", "/"],
+      ["--stage", "/tmp/dan-test-stage/..", "--outdir", "/tmp/dan-test-out"]
+    ].each do |extra_args|
+      _out, err, status = Open3.capture3(
+        script, "--leg", "unsafe", "--ruby", "/bin/true", *extra_args
+      )
+      assert_equal 64, status.exitstatus, "expected 64 for #{extra_args.inspect}: #{err}"
+    end
+  end
+
+  def test_compare_legs_fails_when_base_missing_or_empty
+    script = File.expand_path("../experiments/native-artifacts/compare_legs.sh", __dir__)
+    Dir.mktmpdir("dan-compare") do |dir|
+      _out, err, status = Open3.capture3(script, dir, "missing-base", "other")
+      refute status.success?, "missing base must fail: #{err}"
+      FileUtils.mkdir_p(File.join(dir, "empty-base"))
+      FileUtils.mkdir_p(File.join(dir, "other"))
+      _out, err, status = Open3.capture3(script, dir, "empty-base", "other")
+      refute status.success?, "empty base must fail: #{err}"
+    end
   end
 
   def test_native_artifact_evidence_records_hash_pins_and_honest_status

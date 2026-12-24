@@ -55,6 +55,25 @@ if [ -z "$RUBY" ] && [ -z "$NATIVE_DIR" ]; then
   echo "one of --ruby or --native-dir is required" >&2
   exit 64
 fi
+validate_scratch_dir() {
+  local label=$1 path=$2
+  case "$path" in
+    /tmp/?*|/private/tmp/?*) ;;
+    *) echo "$label must be a non-root path under /tmp (got '$path')" >&2; exit 64 ;;
+  esac
+  case "$path" in
+    */..|*/../*|*/.) echo "$label must not contain '..' or '.' path segments" >&2; exit 64 ;;
+  esac
+  case "$path" in
+    *//*|*/) echo "$label must not have empty or trailing separators" >&2; exit 64 ;;
+  esac
+}
+validate_scratch_dir --stage "$STAGE"
+validate_scratch_dir --outdir "$OUTDIR"
+if [ "$STAGE" = "$OUTDIR" ]; then
+  echo "--stage and --outdir must differ" >&2
+  exit 64
+fi
 
 MODE=cruby
 [ -n "$NATIVE_DIR" ] && MODE=native
@@ -64,9 +83,14 @@ if [ "$LEG" = oracle ]; then
 fi
 
 mkdir -p "$OUTDIR"
-rm -rf "$OUTDIR"/*
+find "$OUTDIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 mkdir -p "$STAGE"
-rm -rf "$STAGE"/*
+# Remove only the harness-owned staging entries (never a wildcard over an
+# unvalidated root); path safety was checked above before any deletion.
+rm -rf "$STAGE/fixtures" "$STAGE/docs" "$STAGE/rules"
+rm -f "$STAGE"/custom-echo.json "$STAGE"/custom-crash.json "$STAGE"/custom-malformed.json \
+      "$STAGE"/custom-hang.json "$STAGE"/custom-stubborn.json \
+      "$STAGE/record.json" "$STAGE/selector-sidecar.json"
 mkdir -p "$STAGE/fixtures/selection" "$STAGE/fixtures/taisan" "$STAGE/docs" "$STAGE/rules"
 cp "$REPO/test/fixtures/selection/backlog.json" "$STAGE/fixtures/selection/backlog.json"
 cp "$REPO/test/fixtures/selection/config.json" "$STAGE/fixtures/selection/config.json"
@@ -74,6 +98,9 @@ cp "$REPO/test/fixtures/taisan/policy-revision.json" "$STAGE/fixtures/taisan/pol
 cp "$REPO/test/fixtures/taisan/snapshot.json" "$STAGE/fixtures/taisan/snapshot.json"
 cp "$REPO/docs/dan.config.example.yaml" "$STAGE/docs/dan.config.example.yaml"
 cp "$REPO/test/fixtures/config/invalid/yaml-alias.yaml" "$STAGE/docs/invalid-alias.yaml"
+cp "$REPO/test/fixtures/config/invalid/dup-yaml-key.yaml" "$STAGE/docs/dup-yaml-key.yaml"
+cp "$REPO/test/fixtures/config/invalid/yaml-unsafe-tag.yaml" "$STAGE/docs/unsafe-tag.yaml"
+cp "$REPO/test/fixtures/config/invalid/dup-json-key.json" "$STAGE/docs/dup-json-key.json"
 
 python3 - "$REPO" "$STAGE" <<'PY'
 import json, os, sys, time
@@ -89,6 +116,18 @@ inv["policy_revision"] = 999
 inv["request_id"] = "req-invalid-policy"
 with open(os.path.join(stage, "fixtures/taisan/request-invalid-policy.json"), "w") as f:
     json.dump(inv, f, sort_keys=True, separators=(",", ":"))
+    f.write("\n")
+expired = json.loads(json.dumps(req))
+expired["deadline_unix_ms"] = 1
+expired["request_id"] = "req-expired-deadline"
+with open(os.path.join(stage, "fixtures/taisan/request-expired-deadline.json"), "w") as f:
+    json.dump(expired, f, sort_keys=True, separators=(",", ":"))
+    f.write("\n")
+beyond = json.loads(json.dumps(req))
+beyond["deadline_unix_ms"] = 4102444800000  # far beyond the 300_000 ms protocol bound
+beyond["request_id"] = "req-deadline-beyond-bound"
+with open(os.path.join(stage, "fixtures/taisan/request-deadline-beyond-bound.json"), "w") as f:
+    json.dump(beyond, f, sort_keys=True, separators=(",", ":"))
     f.write("\n")
 
 limits = {
@@ -281,6 +320,12 @@ run_capture validate-config 0 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dan.config.example.yaml"
 run_capture validate-invalid-alias 65 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/invalid-alias.yaml"
+run_capture validate-dup-yaml-key 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dup-yaml-key.yaml"
+run_capture validate-unsafe-tag 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/unsafe-tag.yaml"
+run_capture validate-dup-json-key 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dup-json-key.json"
 run_capture select 0 \
   "${DAN_CMD[@]}" select \
     --snapshot "$STAGE/fixtures/selection/backlog.json" \
@@ -338,6 +383,22 @@ if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-invalid-policy.stderr" ]; then
 else
   echo "PASS selector-invalid-policy (rc=$rc)" >> "$OUTDIR/leg.txt"
 fi
+
+for scenario in expired-deadline deadline-beyond-bound; do
+  "${SEL_CMD[@]}" \
+    --policy "$STAGE/fixtures/taisan/policy-revision.json" \
+    --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
+    < "$STAGE/fixtures/taisan/request-$scenario.json" \
+    > "$OUTDIR/selector-$scenario.stdout" 2> "$OUTDIR/selector-$scenario.stderr"
+  rc=$?
+  echo "$rc" > "$OUTDIR/selector-$scenario.rc"
+  if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-$scenario.stderr" ]; then
+    echo "FAIL selector-$scenario: rc=$rc" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  else
+    echo "PASS selector-$scenario (rc=$rc)" >> "$OUTDIR/leg.txt"
+  fi
+done
 
 # Validate custom-rule failure scenarios have no selected candidate and
 # identify the rule result as unknown (no promotion of Unknown to PASS).

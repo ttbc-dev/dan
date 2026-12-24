@@ -22,12 +22,15 @@ module Dan
     # Resolves the schema directory without relying on the process cwd.
     # A packaged native artifact ships `schemas/` next to (or one level up
     # from) the executable; source checkouts and test runners fall back to
-    # the repository's schemas directory. A candidate only counts when the
-    # complete frozen schema set is present, so a partial directory can
-    # never silently satisfy lookups.
+    # the repository's schemas directory. Only a program name carrying a
+    # directory component (an actual executable path) yields exe-relative
+    # candidates — bare `-e` or PATH-style `dan` names never expand to the
+    # cwd. A candidate only counts when the complete frozen schema set is
+    # present, so a partial directory can never silently satisfy lookups.
     def self.schema_root(program_name: $PROGRAM_NAME, source_dir: __dir__)
       candidates = []
-      if program_name.is_a?(String) && !program_name.empty?
+      if program_name.is_a?(String) && !program_name.empty? &&
+         program_name.include?(File::SEPARATOR)
         exe_dir = File.expand_path(File.dirname(program_name))
         candidates << File.join(exe_dir, "schemas")
         candidates << File.expand_path("../schemas", exe_dir)

@@ -189,4 +189,23 @@ class TestCli < Minitest::Test
                    )
     end
   end
+
+  # Bare program names (`-e`, PATH-style `dan`) must never expand into
+  # cwd-relative schema candidates, even when the cwd contains a complete
+  # attacker-supplied schemas/ set.
+  def test_schema_root_ignores_bare_program_name
+    repo_schemas = File.expand_path("../schemas", __dir__)
+    source_dir = File.expand_path("../lib/dan", __dir__)
+    Dir.mktmpdir("dan-schema-cwd") do |dir|
+      schemas = File.join(dir, "schemas")
+      FileUtils.mkdir_p(schemas)
+      Dir[File.join(repo_schemas, "*.json")].each do |src|
+        FileUtils.cp(src, File.join(schemas, File.basename(src)))
+      end
+      Dir.chdir(dir) do
+        assert_equal repo_schemas, Dan::Schema.schema_root(program_name: "-e", source_dir: source_dir)
+        assert_equal repo_schemas, Dan::Schema.schema_root(program_name: "dan", source_dir: source_dir)
+      end
+    end
+  end
 end

@@ -18,6 +18,7 @@
 $LOAD_PATH.unshift File.expand_path("../../lib", __dir__)
 require "dan"
 require "json"
+require_relative "github_smoke_support"
 
 repo = ARGV[0] || "ttbc-dev/dan"
 unless ARGV.length <= 1 &&
@@ -70,11 +71,12 @@ if result.ok?
   $stdout.write("\n")
   exit 0
 else
+  raw_detail = result.detail.to_s
   summary = {
     "status" => "failed",
     "failure_code" => result.failure_code,
-    "detail" => result.detail.to_s,
-    "token_leaked" => result.detail.to_s.include?(token)
+    "detail" => NativeArtifactSmoke.sanitize_failure_detail(raw_detail, token),
+    "token_leaked" => raw_detail.include?(token)
   }
   $stdout.write(JSON.generate(summary))
   $stdout.write("\n")
