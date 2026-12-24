@@ -530,6 +530,24 @@ class TestTaisanSelector < Minitest::Test
     assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
     assert_equal fixture(EMPTY), JSON.parse(stdout)
 
+    # Conflicting non-null display_number metadata for the same resolved
+    # internal identity is rejected fail-closed instead of dropping one
+    # number match.
+    conflicting = base_request
+    conflicting["excluded_sources"] = [
+      decimal_identity.merge("display_number" => 11),
+      {
+        "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+        "issue" => "I_kwDO_issue1",
+        "display_number" => 12
+      },
+      issue2_exclusion
+    ]
+    stdout, stderr, status = run_selector(request_bytes(conflicting))
+    doc = assert_wire(stdout, stderr, status, "error",
+                      code: "invalid_request", request_id: "req-001")
+    refute doc.key?("candidates")
+
     # A decimal exclusion that names no observed issue's Taisan identity is
     # retained verbatim and never blocks an unrelated issue.
     other_decimal = base_request

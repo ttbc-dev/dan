@@ -85,7 +85,10 @@ response. A nonzero exit is a transport failure, not a wire failure.
   decimal display number) is resolved to that issue's internal scoped
   identity before selection, preserving `display_number`; it blocks even
   when `display_number` is null, and the retained record stores the resolved
-  internal identity. They are passed to the shared `Selection::Service.run` with
+  internal identity. Entries resolving to the same internal scoped identity
+  are merged only when their `display_number` metadata is compatible; a
+  conflicting non-null `display_number` makes the request `invalid_request`.
+  They are passed to the shared `Selection::Service.run` with
   the registry's validated config, resolved profile, `max_candidates` and
   the request's deadlined rule host. The Core pipeline is never
   reimplemented in this executable, and the retained

@@ -471,7 +471,10 @@ class TestTaisanIntegration < Minitest::Test
           {
             "issue" => {
               "repository" => issue["repository"],
-              "issue" => issue["issue"],
+              # Taisan's GitHub source identity is the emitted decimal
+              # display_number (#51); the inner claim must name the same
+              # source identity the outer selector emits.
+              "issue" => issue["display_number"].to_s,
               "display_number" => issue["display_number"]
             },
             "state" => issue["state"],

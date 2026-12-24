@@ -167,9 +167,12 @@ while `sources[].issue.display_number` retains the integer metadata.
   naming the opaque snapshot identity still match by scoped identity, and
   entries with a non-null `display_number` still match by number within the
   same scoped repository; entries naming no observed issue are retained
-  verbatim. The retained `dan.selection-record/v1` exclusions therefore
-  carry the resolved internal scoped identities (record verification and
-  replay use the same identities).
+  verbatim. Entries resolving to the same internal scoped identity are
+  merged only when their `display_number` metadata is compatible; a
+  conflicting non-null `display_number` is rejected fail-closed as
+  `invalid_request`. The retained `dan.selection-record/v1` exclusions
+  therefore carry the resolved internal scoped identities (record
+  verification and replay use the same identities).
 
 **`s1-issue-v1` content digest** (`Wire.issue_content_digest(title, body)`):
 SHA-256 over the bytes `"s1-issue-v1:" + title + "\n" + body` — the same rule

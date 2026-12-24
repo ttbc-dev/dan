@@ -144,6 +144,11 @@ module Dan
       # identity; the entry's display_number metadata is preserved. An
       # entry that matches no observed issue is retained verbatim so an
       # opaque identity still matches a snapshot issue carrying it.
+      # Entries resolving to the same internal identity are merged only
+      # when their display_number metadata is compatible; conflicting
+      # non-null display numbers are kept as duplicate refs so the
+      # Selection::Service duplicate-identity check rejects the request
+      # fail-closed instead of silently dropping a number match.
       def exclusions_for(request, snapshot)
         unless request.is_a?(Hash) && snapshot.is_a?(Domain::Snapshot)
           raise ArgumentError, "request must be a Hash and snapshot a Domain::Snapshot"
@@ -163,6 +168,7 @@ module Dan
         end
 
         resolved = {}
+        conflicts = []
         request["excluded_sources"].each do |entry|
           repository = entry["repository"]
           host = repository["host"]
@@ -184,15 +190,19 @@ module Dan
             )
             existing = resolved[identity]
             display_number = entry["display_number"]
-            next unless existing.nil? ||
-                        (existing.display_number.nil? && !display_number.nil?)
-
-            resolved[identity] = Domain::IssueRef.new(
+            ref = Domain::IssueRef.new(
               identity: identity, display_number: display_number
             )
+            if existing.nil?
+              resolved[identity] = ref
+            elsif existing.display_number.nil?
+              resolved[identity] = ref unless display_number.nil?
+            elsif !display_number.nil? && existing.display_number != display_number
+              conflicts << ref
+            end
           end
         end
-        resolved.values.freeze
+        (resolved.values + conflicts).freeze
       end
 
       # Scope must match exactly: the configured source observation cannot
