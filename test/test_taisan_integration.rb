@@ -411,6 +411,7 @@ class TestTaisanIntegration < Minitest::Test
     workspace("incomplete") do |dir|
       snapshot_path = File.join(dir, "snapshot.json")
       snapshot = fixture(snapshot_path)
+      snapshot["complete"] = false
       snapshot["coverage"]["issues"] = "incomplete"
       File.write(snapshot_path, JSON.generate(snapshot))
       profile = write_profile(
