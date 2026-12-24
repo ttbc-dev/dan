@@ -190,9 +190,23 @@ class TestNativeArtifactEvidence < Minitest::Test
       # exact compiled content. A clean capture (dirty=0) must match HEAD and
       # a clean working tree exactly.
       recorded_commit = pin.fetch("source_commit")
-      ancestor = system("git", "-C", ROOT, "merge-base", "--is-ancestor", recorded_commit, "HEAD")
-      assert(ancestor || recorded_commit == computed[:commit],
-             "recorded source_commit must be HEAD or an ancestor of HEAD")
+      assert_match(/\A[0-9a-f]{40}\z/, recorded_commit)
+      # Shallow CI checkouts contain only the checked-out head commit, so the
+      # recorded commit object may be absent. When present, require it to be
+      # HEAD or an ancestor of HEAD; the manifest comparison above already
+      # binds the exact current source content in both cases.
+      object_present = system(
+        "git", "-C", ROOT, "cat-file", "-e", "#{recorded_commit}^{commit}",
+        out: File::NULL, err: File::NULL
+      )
+      if object_present
+        ancestor = system(
+          "git", "-C", ROOT, "merge-base", "--is-ancestor", recorded_commit, "HEAD",
+          out: File::NULL, err: File::NULL
+        )
+        assert(ancestor || recorded_commit == computed[:commit],
+               "recorded source_commit must be HEAD or an ancestor of HEAD")
+      end
 
       targets = pin.fetch("targets")
       targets.each do |target, entry|
