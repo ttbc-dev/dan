@@ -111,7 +111,8 @@ class TestTaisanIntegration < Minitest::Test
     path
   end
 
-  def selector_argv(dir, snapshot: SNAPSHOT, policy: POLICY, sidecar: nil)
+  def selector_argv(dir, snapshot: File.join(dir, "snapshot.json"),
+                    policy: File.join(dir, "policy-revision.json"), sidecar: nil)
     argv = [
       RbConfig.ruby, DAN_SELECTOR,
       "--policy", policy,
@@ -281,11 +282,16 @@ class TestTaisanIntegration < Minitest::Test
       assert_equal work_ids.sort, works(dir).map { |w| w["id"] }
       assert_equal first["sources"], specs(dir).to_h.fetch(work_ids.first)["sources"]
 
-      second_record = Dan::Domain::Loader.record(JSON.parse(File.read(sidecar)))
+      second_doc = JSON.parse(File.read(sidecar))
+      second_record = Dan::Domain::Loader.record(second_doc)
       assert_empty second_record.candidates
       assert_equal ["I_kwDO_issue1", "I_kwDO_issue2"],
                    second_record.exclusions.map { |ref| ref.identity.issue }.sort
       assert_equal "7", second_record.policy.revision
+      observed = second_doc.dig("snapshot", "payload", "issues")
+                            .find { |issue| issue["issue"] == "I_kwDO_issue1" }
+      assert_equal "rev-2001", observed["revision"],
+                   "second invocation must observe the changed-revision snapshot"
     end
   end
 
