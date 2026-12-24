@@ -7,7 +7,7 @@
   "status": "ok",
   "candidates": [
     {
-      "key": "8aa3297da9cfd076f7c2ab958c036e5159de04b3eb9e53aa56f03e86a19a7afa",
+      "key": "175e060222e3178a4e8710b7d760e155f80da62e4043017f2d6150b5f87318aa",
       "selector": "dan",
       "selector_version": 1,
       "policy_revision": 7,
@@ -18,7 +18,7 @@
               "host": "github.com",
               "repository": "opaque-repo-a"
             },
-            "issue": "I_kwDO_issue1",
+            "issue": "11",
             "display_number": 11
           },
           "revision": "rev-1001",

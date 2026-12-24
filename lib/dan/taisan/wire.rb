@@ -29,6 +29,7 @@ module Dan
       TASK_STRING_MAX_BYTES = 4_096
       ARGV_TOTAL_MAX_BYTES = 16_384
       PERMISSION_MAX_BYTES = 128
+      DISPLAY_NUMBER_MAX = 18_446_744_073_709_551_615
       WRITABLE_PATH_MAX_BYTES = 512
 
       FAILURE_CODES = %w[
@@ -121,11 +122,29 @@ module Dan
         request_permissions.map { |s| private_copy(s) }.uniq.sort.freeze
       end
 
+      # Taisan-facing source-binding issue identity: Taisan's GitHub adapter
+      # parses the source issue id as a positive decimal u64 (read_issue), so
+      # the wire carries the captured display_number in decimal while the
+      # snapshot keeps its opaque internal identity (for GitHub, the
+      # node_id). nil when no usable display number was observed.
+      def taisan_issue_identity(issue)
+        number = issue.display_number
+        return nil unless number.is_a?(Integer) &&
+                          number >= 1 && number <= DISPLAY_NUMBER_MAX
+
+        decimal_digits(number)
+      end
+
       # Singleton source record for one candidate issue: scoped identity
       # with required nullable display_number, exact revision and the
       # retained s1-issue-v1 content_digest.
       def sources_for(issue)
         raise ArgumentError, "issue must be a Domain::Issue" unless issue.is_a?(Domain::Issue)
+
+        identity = taisan_issue_identity(issue)
+        if identity.nil?
+          raise ArgumentError, "issue has no usable display number for a Taisan source identity"
+        end
 
         repository = issue.identity.repository
         [
@@ -135,7 +154,7 @@ module Dan
                 "host" => private_copy(repository.host),
                 "repository" => private_copy(repository.repository)
               },
-              "issue" => private_copy(issue.identity.issue),
+              "issue" => identity,
               "display_number" => issue.display_number
             },
             "revision" => private_copy(issue.revision),
@@ -281,6 +300,9 @@ module Dan
         if !issue.title.nil? && !issue.body.nil? &&
            issue_content_digest(issue.title, issue.body) != issue.content_digest
           return CandidateResult.new(candidate: nil, failure_code: "internal_error", detail: "content_digest_mismatch")
+        end
+        if taisan_issue_identity(issue).nil?
+          return CandidateResult.new(candidate: nil, failure_code: "internal_error", detail: "unusable_issue_identity")
         end
 
         defaults = resolution.policy["task_defaults"]["constraints"]

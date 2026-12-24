@@ -85,7 +85,15 @@ response. A nonzero exit is a transport failure, not a wire failure.
   any deadline check.
 - Request `excluded_sources` (up to the pinned protocol bound of 4096
   unique scoped identities) become caller exclusion `IssueRef`s and can
-  only block; they are passed to the shared `Selection::Service.run` with
+  only block. An entry whose `issue` equals the emitted Taisan identity of
+  an observed snapshot issue in the same scoped repository (the positive
+  decimal display number) is resolved to that issue's internal scoped
+  identity before selection, preserving `display_number`; it blocks even
+  when `display_number` is null, and the retained record stores the resolved
+  internal identity. Entries resolving to the same internal scoped identity
+  are merged only when their `display_number` metadata is compatible; a
+  conflicting non-null `display_number` makes the request `invalid_request`.
+  They are passed to the shared `Selection::Service.run` with
   the registry's validated config, resolved profile, `max_candidates` and
   the request's deadlined rule host. The Core pipeline is never
   reimplemented in this executable, and the retained
@@ -258,7 +266,7 @@ rejection paths. Without `TAISAN_BIN` the tests skip explicitly.
 | `member_limit` | a complete candidate cannot fit wire member bounds, or the whole response would exceed 4,194,304 bytes |
 | `source_unavailable` | policy resolved but required snapshot facts cannot be read/validated, snapshot scope differs from the request, or the selection cannot establish required source facts (incomplete observation/missing sort or mandatory-predicate fact) |
 | `deadline_exceeded` | deadline already expired or reached at any budgeted stage, including nested custom-rule exchange and sidecar directory lock wait |
-| `internal_error` | content-digest/source-binding contradiction, response validation failure, sidecar write failure, or any other unexpected selector failure |
+| `internal_error` | content-digest/source-binding contradiction, unusable Taisan issue identity (missing/out-of-range display number), response validation failure, sidecar write failure, or any other unexpected selector failure |
 
 `authentication_failed` remains part of the protocol vocabulary but is not
 produced by the configured snapshot-file source; a future explicit live

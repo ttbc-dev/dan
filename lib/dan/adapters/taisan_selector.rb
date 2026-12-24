@@ -188,7 +188,7 @@ module Dan
             return failure_or_deadline(hint, "source_unavailable", deadline, clock)
           end
 
-          exclusions = Dan::Taisan::Selector.exclusions_for(request)
+          exclusions = Dan::Taisan::Selector.exclusions_for(request, snapshot)
           config = resolution.policy["config"]
           rule_host = build_rule_host(config, deadline)
           if rule_host == :invalid_rules

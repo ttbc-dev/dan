@@ -106,7 +106,7 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 | --- | --- |
 | `request_id` | echoed exactly in success and failure responses; `null` in a failure only when the value is not a safe bounded wire id; `Wire.success_response` raises rather than emit an unsafe id (the adapter need not echo an unparseable or overlong request ID) |
 | `selector`, `selector_version`, `policy_revision` | echoed exactly on every candidate (already agreed with the registry) |
-| `sources` | adapter-observed facts: singleton `issue` with scoped identity and **required nullable `display_number`**, exact `revision`, and the retained `s1-issue-v1` `content_digest` |
+| `sources` | adapter-observed facts: singleton `issue` with scoped repository, the **Taisan-facing issue identity rule** below and **required nullable `display_number`**, exact `revision`, and the retained `s1-issue-v1` `content_digest` |
 | `task.intent` | deterministic derivation above |
 | `task.constraints` | sorted distinct by UTF-8 bytes of `request.task_constraints ∪ registry.task_defaults.constraints`; always includes every request constraint |
 | `task.verification_argv` | exact copy of the request's ordered argv |
@@ -153,6 +153,43 @@ pinned schema in the test suite.
 
 ## Source binding and digests
 
+**Issue identity rule (issue #51)**: Dan's snapshot identity for an issue is
+scoped and opaque — for the GitHub adapter `(github.com, repository node_id,
+issue node_id)` — and stays unchanged internally (selection records, evidence
+sidecars and request exclusion matching keep using it). Taisan's GitHub
+adapter resolves the source-binding issue id as a **positive decimal u64**
+(`workloop-github/src/gh_cli.rs::read_issue`) and refuses opaque node ids.
+Therefore every emitted Taisan source-binding `sources[].issue.issue` is the
+issue's captured `display_number` rendered as a decimal ASCII string with no
+leading zeros (for fixture issue #11 with node id `I_kwDO_issue1`: `"11"`),
+while `sources[].issue.display_number` retains the integer metadata.
+
+- **Fail closed**: if a selected issue has no usable display number (null,
+  non-integer, less than 1, or greater than the u64 maximum), `Wire.propose`
+  returns `internal_error` with bounded detail `unusable_issue_identity` and
+  emits no candidate; the selector reports one bounded failure response and
+  no partial candidates/sidecar. No identity is guessed from the opaque id.
+- **Proposal key**: `proposal_key` hashes the emitted source bindings, so it
+  uses the decimal identity and matches Taisan's `semantic_payload` over the
+  same emitted `sources` (proved by an independent semantic-payload
+  recomputation test naming issue #51). Changing the wire identity changes
+  the proposal key.
+- **Exclusions**: the selector resolves a Taisan `excluded_sources` entry
+  whose `issue` equals the emitted Taisan identity of an observed snapshot
+  issue in the same scoped repository (the positive decimal display number,
+  e.g. `"11"` for `I_kwDO_issue1`) to that issue's internal scoped identity
+  before selection, preserving the entry's `display_number`. Such an entry
+  blocks the issue regardless of `display_number` (including null). Entries
+  naming the opaque snapshot identity still match by scoped identity, and
+  entries with a non-null `display_number` still match by number within the
+  same scoped repository; entries naming no observed issue are retained
+  verbatim. Entries resolving to the same internal scoped identity are
+  merged only when their `display_number` metadata is compatible; a
+  conflicting non-null `display_number` is rejected fail-closed as
+  `invalid_request`. The retained `dan.selection-record/v1` exclusions
+  therefore carry the resolved internal scoped identities (record
+  verification and replay use the same identities).
+
 **`s1-issue-v1` content digest** (`Wire.issue_content_digest(title, body)`):
 SHA-256 over the bytes `"s1-issue-v1:" + title + "\n" + body` — the same rule
 as Taisan `workloop_core::issue_content_digest`. A candidate whose retained
@@ -172,7 +209,7 @@ semantic object:
   "selector_version": 1,
   "policy_revision": 7,
   "sources": [
-    { "host": "github.com", "repository": "opaque-repo-a", "issue": "I_kwDO_issue1",
+    { "host": "github.com", "repository": "opaque-repo-a", "issue": "11",
       "revision": "rev-1001", "content_digest": "ace9a8bd…" }
   ],
   "task": { "intent": "Add rate limiting",
@@ -199,10 +236,12 @@ test suite:
   (recomputed by `Wire.proposal_key`, proving algorithm parity with the
   Taisan implementation);
 - Dan singleton fixture key
-  `d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145`
-  (`test/fixtures/taisan/success-response.json`);
+  `a49da6a1b3afb4329ffc90ba2e6a92eb3b8aa247dda2d99e3125368e2d04bd5d`
+  (`test/fixtures/taisan/success-response.json`, whose snapshot issue has
+  opaque identity `I_kwDO_issue1` and display number `11`; the emitted
+  source identity is `"11"`);
 - Dan optional-member singleton fixture key
-  `8aa3297da9cfd076f7c2ab958c036e5159de04b3eb9e53aa56f03e86a19a7afa`
+  `175e060222e3178a4e8710b7d760e155f80da62e4043017f2d6150b5f87318aa`
   (`test/fixtures/taisan/success-response-optional.json`), plus golden
   vectors for each optional member alone and for empty declarations keeping
   the legacy key;
