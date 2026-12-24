@@ -270,4 +270,4 @@ raising.
 | `empty-response.json` | successful scan with no candidates (distinct from failure) |
 | `failure-response.json` | `invalid_request` failure echoing `request_id` |
 
-All four wire fixtures validate against the vendored pinned Taisan schema.
+All six wire fixtures validate against the vendored pinned Taisan schema.

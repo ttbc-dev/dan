@@ -256,7 +256,8 @@ class TestTaisanWire < Minitest::Test
       "verification_argv" => [],
       "additional_verification_argv" => [["bundle", "exec", "rake"]]
     )
-    refute wire.request_valid?(bad)
+    assert wire.request_valid?(bad)
+    refute wire.request_grammar_valid?(bad)
     assert_equal "invalid_request", wire.resolve_policy(request: bad, registry: registry).failure_code
     result = wire.propose(
       issue: snapshot.issues.first, request: bad, registry: registry, snapshot: snapshot
@@ -266,6 +267,7 @@ class TestTaisanWire < Minitest::Test
 
     ok = request.merge("verification_argv" => [], "additional_verification_argv" => [])
     assert wire.request_valid?(ok)
+    assert wire.request_grammar_valid?(ok)
     assert_nil wire.resolve_policy(request: ok, registry: registry).failure_code
   end
 
@@ -321,6 +323,7 @@ class TestTaisanWire < Minitest::Test
       "verification_writable_paths" => ["dist", "target", "build/out", ".next", "a/b/c-d_e"]
     )
     assert wire.request_valid?(good_request)
+    assert wire.request_grammar_valid?(good_request)
     good = wire.propose(
       issue: snap.issues.first, request: good_request, registry: registry, snapshot: snap
     )
@@ -334,7 +337,6 @@ class TestTaisanWire < Minitest::Test
     ]
     invalid_singles.each do |path|
       bad = request.merge("verification_writable_paths" => [path])
-      refute wire.request_valid?(bad), "path #{path.inspect} must be refused"
       assert_equal "invalid_request",
                    wire.resolve_policy(request: bad, registry: registry).failure_code,
                    "path #{path.inspect} must fail invalid_request"
@@ -348,7 +350,8 @@ class TestTaisanWire < Minitest::Test
     ]
     invalid_sets.each do |paths|
       bad = request.merge("verification_writable_paths" => paths)
-      refute wire.request_valid?(bad), "set #{paths.inspect} must be refused"
+      assert wire.request_valid?(bad), "set #{paths.inspect} is schema-valid"
+      refute wire.request_grammar_valid?(bad), "set #{paths.inspect} must be refused"
       assert_equal "invalid_request",
                    wire.resolve_policy(request: bad, registry: registry).failure_code
       result = wire.propose(
@@ -357,6 +360,31 @@ class TestTaisanWire < Minitest::Test
       assert_equal "invalid_request", result.failure_code
       assert_nil result.candidate
     end
+
+    # FIND-002: identical bytes under different encoding tags must not
+    # bypass duplicate detection and reach the emitted task duplicated.
+    binary_path = "é".dup.force_encoding(Encoding::ASCII_8BIT)
+    mixed = request.merge("verification_writable_paths" => ["é", binary_path])
+    assert wire.request_valid?(mixed)
+    refute wire.request_grammar_valid?(mixed)
+    assert_equal "invalid_request",
+                 wire.resolve_policy(request: mixed, registry: registry).failure_code
+  end
+
+  # FIND-001: the documented request-validation order puts normative
+  # byte bounds (input_limit) before cross-field/grammar checks
+  # (invalid_request), including when a single request violates both.
+  def test_grammar_violation_plus_byte_overflow_precedence
+    bad = request.merge(
+      "request_id" => "あ" * 200,
+      "verification_writable_paths" => ["../x"]
+    )
+    assert wire.request_valid?(bad), "schema maxLength is character-based"
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: bad, registry: registry).failure_code
+    parsed = Dan::Taisan::Selector.parse_request(JSON.generate(bad))
+    assert_equal "input_limit", parsed.failure_code
+    assert_nil parsed.request
   end
 
   # INV-009: optional-member task values are private copies; mutating

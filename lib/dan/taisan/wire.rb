@@ -222,6 +222,7 @@ module Dan
         unless request_within_byte_bounds?(request)
           return Resolution.new(policy: nil, failure_code: "input_limit")
         end
+        return invalid_resolution unless request_grammar_valid?(request)
 
         errors = Schema.check("dan.selector-policy/v1", registry)
         return invalid_resolution unless errors.empty?
@@ -396,7 +397,7 @@ module Dan
       end
 
       def request_valid?(request)
-        request_errors(request).empty? && request_grammar_valid?(request)
+        request_errors(request).empty?
       end
 
       # Cross-field and grammar rules the structural schema cannot express:
@@ -423,13 +424,16 @@ module Dan
         seen = []
         paths.each do |value|
           return false unless value.is_a?(String)
-          return false if writable_path_invalid?(value)
+
+          path = value.dup.force_encoding(Encoding::UTF_8)
+          return false unless path.valid_encoding?
+          return false if writable_path_invalid?(path)
           seen.each do |existing|
-            return false if existing == value
-            return false if value.start_with?(existing + "/") ||
-                            existing.start_with?(value + "/")
+            return false if existing == path
+            return false if path.start_with?(existing + "/") ||
+                            existing.start_with?(path + "/")
           end
-          seen << value
+          seen << path
         end
         true
       end

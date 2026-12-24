@@ -172,10 +172,10 @@ Observed results:
 | Check | Expected | Actual | Result |
 | --- | --- | --- | --- |
 | Syntax check all shipped Ruby files | all `ruby -c` clean | all clean | PASS |
-| Full suite CRuby 4.0.10 | 0 failures/errors | 631 runs, 10465 assertions, 0 failures, 0 errors, 7 skips | PASS |
-| Full suite CRuby 3.4.13 | 0 failures/errors | 631 runs, 10465 assertions, 0 failures, 0 errors, 7 skips | PASS |
-| Oracle CRuby 4.0.10 frozen string literal | 0 failures/errors | 631 runs, 10465 assertions, 0 failures, 0 errors, 7 skips | PASS |
-| Optional-members wire/selector tests | golden optional fixture, echo, key vectors, byte bounds, grammar, bounded errors | all pass | PASS (inside full suites) |
+| Full suite CRuby 4.0.10 | 0 failures/errors | 632 runs, 10464 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Full suite CRuby 3.4.13 | 0 failures/errors | 632 runs, 10464 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Oracle CRuby 4.0.10 frozen string literal | 0 failures/errors | 632 runs, 10464 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Optional-members wire/selector tests | golden optional fixture, echo, key vectors, byte bounds, grammar, validation-order precedence, bounded errors | all pass | PASS (inside full suites) |
 
 The 7 skips remain the optional live `test/test_taisan_integration.rb` leg
 (`TAISAN_BIN` unset). That live launcher/admission integration was not re-run
