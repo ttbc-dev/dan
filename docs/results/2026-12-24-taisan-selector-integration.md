@@ -30,7 +30,7 @@ Contract: [docs/taisan-selector-v1.md](../taisan-selector-v1.md),
   `rustc 1.99.1 (58cf8f9c3 2026-10-13)`.
 - Dan source: branch `issue-19-agent`, base `origin/main`
   `8a2d7adc0e19f26ef9c9891e409af499f882e5ce`, code/tests/docs commit
-  `2163682b2bfb2ebe960076239613628a259f0ccf` (this results record is the
+  `6587577bd21fdef1d98069130a287d92b3ce73fd` (this results record is the
   following commit).
 - CRuby toolchains: `ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM
   [arm64-darwin25]` and `ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM
