@@ -234,8 +234,11 @@ submit path. A malformed response, adapter failure response, expired
 deadline or ownership conflict admits zero Work. The launcher's deadline and
 process-group cleanup remain the outer bound; Dan's sidecar is written only
 on successful selection. The optional integration leg in
-`test/test_taisan_integration.rb` drives a real `taisan` binary against this
-executable when `TAISAN_BIN` is set; without it the tests skip explicitly.
+`test/test_taisan_integration.rb` drives a real `taisan` binary and launches
+this executable for the mapping, Dan failure and ownership scenarios when
+`TAISAN_BIN` is set; malformed-response, forged-key and launcher-timeout
+scenarios substitute adversarial selectors to exercise the launcher's
+rejection paths. Without `TAISAN_BIN` the tests skip explicitly.
 
 ## Failure code summary
 
@@ -260,6 +263,11 @@ source adapter maps its auth failures to that code.
   failure responses, expired deadline and ownership-race rejection are
   verified at Taisan commit `f09179d1` in
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+  The mapping/re-observation, Dan failure-response and ownership-race
+  scenarios launch the actual Dan executable through Taisan; the expired
+  deadline check invokes the actual Dan executable directly;
+  malformed-response, forged-key and timeout scenarios use adversarial
+  selector stubs under the real launcher.
   The optional integration leg runs only when `TAISAN_BIN` is set; CI has no
   `taisan` binary, so the CI leg is **NOT RUN** there and skips explicitly.
 - Native/Spinel artifact build and clean-runtime parity are issue #20:

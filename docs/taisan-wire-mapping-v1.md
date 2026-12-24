@@ -217,12 +217,17 @@ raising.
   selector derives its own intent from its own policy — Dan's values are
   not expected to match the reference selector's, only to satisfy the
   protocol.
-- **Live launcher behavior**: the actual Dan executable was spawned
-  through Taisan commit `f09179d1`'s launcher with the pinned request/response
-  mapping: valid singletons map to the expected sources, task fields and
-  preserved candidate order; malformed or wrong-key responses, adapter failure
-  responses, expired deadlines and ownership conflicts admit zero Work. The
-  recorded run is
+- **Live launcher behavior**: the actual Taisan launcher at commit
+  `f09179d1` was exercised with the pinned request/response mapping. The
+  actual Dan executable was launched through it for valid singleton
+  mapping/re-observation, Dan adapter failure responses and the ownership-race
+  response: valid singletons map to the expected sources, task fields and
+  preserved candidate order, while policy/staleness failures and ownership
+  conflicts admit zero Work. A direct invocation of the actual Dan executable
+  (without the launcher) verified bounded expired-deadline rejection.
+  Malformed JSON, a forged proposal key and launcher monotonic timeout were
+  exercised with small adversarial Ruby selector stubs under the same real
+  launcher, and each admitted zero Work. The recorded run is
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
   the optional `test/test_taisan_integration.rb` leg skips unless
   `TAISAN_BIN` is set, so CI does not execute a live launcher.
