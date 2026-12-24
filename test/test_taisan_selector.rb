@@ -146,6 +146,52 @@ class TestTaisanSelector < Minitest::Test
     assert_equal fixture(EMPTY), empty
   end
 
+  # INV-002, INV-003, INV-004, INV-006, INV-010: a request declaring the
+  # optional task members gets a schema-valid response echoing them
+  # verbatim with the golden key, while malformed/oversized declarations
+  # fail closed as bounded wire errors.
+  def test_optional_task_members_end_to_end_bounded_response
+    request = base_request(
+      "additional_verification_argv" => [["bundle", "exec", "rubocop"],
+                                         ["ruby", "-Ilib", "exe/dan"]],
+      "verification_writable_paths" => ["dist", "coverage"]
+    )
+    stdout, stderr, status = run_selector(request_bytes(request))
+    doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+    candidate = doc["candidates"].first
+    assert_equal [["bundle", "exec", "rubocop"], ["ruby", "-Ilib", "exe/dan"]],
+                 candidate["task"]["additional_verification_argv"]
+    assert_equal ["dist", "coverage"], candidate["task"]["verification_writable_paths"]
+    assert_equal "8aa3297da9cfd076f7c2ab958c036e5159de04b3eb9e53aa56f03e86a19a7afa",
+                 candidate["key"]
+    assert_equal candidate["key"],
+                 Dan::Taisan::Wire.proposal_key(
+                   selector: candidate["selector"],
+                   selector_version: candidate["selector_version"],
+                   policy_revision: candidate["policy_revision"],
+                   sources: candidate["sources"], task: candidate["task"],
+                   required_permissions: candidate["required_permissions"]
+                 )
+
+    bad_primary = base_request(
+      "verification_argv" => [],
+      "additional_verification_argv" => [["bundle", "exec", "rake"]]
+    )
+    bad_out, bad_err, bad_status = run_selector(request_bytes(bad_primary))
+    assert_wire(bad_out, bad_err, bad_status, "error",
+                code: "invalid_request", request_id: "req-001")
+
+    bad_path = base_request("verification_writable_paths" => ["../dist"])
+    path_out, path_err, path_status = run_selector(request_bytes(bad_path))
+    assert_wire(path_out, path_err, path_status, "error",
+                code: "invalid_request", request_id: "req-001")
+
+    over_path = base_request("verification_writable_paths" => ["あ" * 200])
+    over_out, over_err, over_status = run_selector(request_bytes(over_path))
+    assert_wire(over_out, over_err, over_status, "error",
+                code: "input_limit", request_id: "req-001")
+  end
+
   # INV-008: full evidence only in the caller-configured sidecar; stdout
   # stays clean and contains no selection-record fields.
   def test_sidecar_holds_evidence_and_stdout_is_hygienic
