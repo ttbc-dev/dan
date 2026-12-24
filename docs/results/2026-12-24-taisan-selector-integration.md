@@ -42,14 +42,17 @@ Contract: [docs/taisan-selector-v1.md](../taisan-selector-v1.md),
   lived in a fresh temporary directory, so no unrelated Work or production
   store was touched.
 
-Exact commands (full toolchain record:
+Exact commands (run from the Dan checkout root; full toolchain record:
 [`2026-12-24-taisan-selector-integration/toolchain.txt`](2026-12-24-taisan-selector-integration/toolchain.txt)):
 
 ```sh
 # Build the actual Taisan launcher at the pinned selector-protocol revision
-cd /tmp/taisan-verify-f09179d1
-cargo build --locked -p workloop-cli --bin taisan
-shasum -a 256 target/debug/taisan
+# in a temporary detached worktree without changing the Dan checkout cwd.
+(
+  cd /tmp/taisan-verify-f09179d1
+  cargo build --locked -p workloop-cli --bin taisan
+  shasum -a 256 target/debug/taisan
+)
 
 # Actual Taisan launcher/admission integration leg
 TAISAN_BIN=/tmp/taisan-verify-f09179d1/target/debug/taisan \
