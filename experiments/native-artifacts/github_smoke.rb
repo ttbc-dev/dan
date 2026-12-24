@@ -20,6 +20,11 @@ require "dan"
 require "json"
 require_relative "github_smoke_support"
 
+Dan::Schema.configure_executable(
+  program_name: $PROGRAM_NAME,
+  search_path: ENV.fetch("PATH", "")
+)
+
 repo = ARGV[0] || "ttbc-dev/dan"
 unless ARGV.length <= 1 &&
        repo.match?(%r{\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z})

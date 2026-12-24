@@ -3,4 +3,9 @@
 
 require_relative "../lib/dan"
 
+Dan::Schema.configure_executable(
+  program_name: $PROGRAM_NAME,
+  search_path: ENV.fetch("PATH", "")
+)
+
 exit Dan::CLI.run(ARGV)

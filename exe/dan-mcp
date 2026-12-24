@@ -12,6 +12,10 @@ end
 require_relative "../lib/dan"
 require_relative "../lib/dan/adapters/mcp"
 
+Dan::Schema.configure_executable(
+  program_name: $PROGRAM_NAME,
+  search_path: ENV.fetch("PATH", "")
+)
 Dan::CLI.configure_output_stream($stdout)
 server = Dan::Adapters::MCP.build_server
 exit(server.serve_stdio)

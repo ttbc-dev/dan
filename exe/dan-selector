@@ -3,6 +3,11 @@
 
 require_relative "../lib/dan"
 
+Dan::Schema.configure_executable(
+  program_name: $PROGRAM_NAME,
+  search_path: ENV.fetch("PATH", "")
+)
+
 # Wall and monotonic clock readings for the selector executable. The
 # process boundary owns these OS calls; the adapter library receives the
 # clock as an explicit collaborator for deterministic tests.

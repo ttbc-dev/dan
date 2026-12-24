@@ -555,7 +555,7 @@ module Dan
       # indicator (`:` followed by whitespace or EOL). URLs and other
       # non-indicator colons remain valid plain text.
       def validate_plain_scalar!(scalar)
-        if scalar.match?(/\A[@`]/) || scalar.match?(/\A[-?:](?:[ \t]|\z)/)
+        if scalar.match?(/\A[@\x60]/) || scalar.match?(/\A[-?:](?:[ \t]|\z)/)
           invalid_yaml!("invalid plain scalar indicator")
         end
         if scalar.match?(/:(?:[ \t]|\z)/)

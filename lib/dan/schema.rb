@@ -26,9 +26,17 @@ module Dan
     # therefore never expand into cwd-relative candidates. A candidate only
     # counts when the complete frozen schema set is present, so a partial
     # directory can never silently satisfy lookups.
-    def self.schema_root(program_name: $PROGRAM_NAME, source_dir: __dir__)
+    def self.configure_executable(program_name:, search_path:)
+      @configured_program_name = program_name
+      @configured_search_path = search_path
+    end
+
+    def self.schema_root(program_name: nil, source_dir: __dir__, search_path: nil)
+      program_name = @configured_program_name if program_name.nil?
+      program_name = $PROGRAM_NAME if program_name.nil?
+      search_path = @configured_search_path if search_path.nil?
       candidates = []
-      executable_paths(program_name).each do |exe_path|
+      executable_paths(program_name, search_path).each do |exe_path|
         resolved = begin
           File.realpath(exe_path)
         rescue SystemCallError
@@ -46,20 +54,20 @@ module Dan
       candidates.find { |dir| complete_schema_dir?(dir) } || candidates.last
     end
 
-    def self.executable_paths(program_name)
+    def self.executable_paths(program_name, search_path)
       return [] unless program_name.is_a?(String) && !program_name.empty?
 
-      if program_name.include?(File::SEPARATOR)
-        [program_name]
-      else
-        ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).each do |dir|
+      return [program_name] if program_name.include?(File::SEPARATOR)
+
+      if search_path.is_a?(String)
+        search_path.split(File::PATH_SEPARATOR).each do |dir|
           next unless dir.start_with?(File::SEPARATOR)
 
           candidate = File.join(dir, program_name)
           return [candidate] if File.file?(candidate) && File.executable?(candidate)
         end
-        []
       end
+      []
     end
     private_class_method :executable_paths
 

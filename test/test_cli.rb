@@ -232,12 +232,13 @@ class TestCli < Minitest::Test
       canonical_schemas = File.realpath(schemas)
       assert_equal canonical_schemas, Dan::Schema.schema_root(program_name: link, source_dir: source_dir)
 
-      old_path = ENV["PATH"]
+      assert_equal canonical_schemas,
+                   Dan::Schema.schema_root(program_name: "dan", source_dir: source_dir, search_path: bin)
+      Dan::Schema.configure_executable(program_name: "dan", search_path: bin)
       begin
-        ENV["PATH"] = [bin, old_path].compact.join(File::PATH_SEPARATOR)
-        assert_equal canonical_schemas, Dan::Schema.schema_root(program_name: "dan", source_dir: source_dir)
+        assert_equal canonical_schemas, Dan::Schema.schema_root(source_dir: source_dir)
       ensure
-        ENV["PATH"] = old_path
+        Dan::Schema.configure_executable(program_name: nil, search_path: nil)
       end
     end
   end
