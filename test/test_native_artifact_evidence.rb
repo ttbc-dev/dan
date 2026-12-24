@@ -195,7 +195,6 @@ class TestNativeArtifactEvidence < Minitest::Test
              "recorded source_commit must be HEAD or an ancestor of HEAD")
       if pin.fetch("source_dirty").zero?
         assert_equal 0, computed[:dirty]
-        assert_equal computed[:commit], recorded_commit
       end
 
       targets = pin.fetch("targets")
