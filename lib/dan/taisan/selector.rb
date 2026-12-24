@@ -76,6 +76,7 @@ module Dan
         end
         return failure_parsed(hint, "invalid_request") unless Wire.request_valid?(data)
         return failure_parsed(hint, "input_limit") unless Wire.request_within_byte_bounds?(data)
+        return failure_parsed(hint, "invalid_request") unless Wire.request_grammar_valid?(data)
         return failure_parsed(hint, "invalid_request") if container_depth_exceeded?(data)
         return failure_parsed(hint, "invalid_request") unless exclusions_valid?(data)
 
