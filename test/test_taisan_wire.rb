@@ -56,24 +56,30 @@ class TestTaisanWire < Minitest::Test
     )
   end
 
-  # INV-007: the vendored schema is the pinned Taisan file and is
-  # registered in Dan's schema registry.
+  # INV-001: the vendored schema is the pinned Taisan file and is
+  # registered in Dan's schema registry; the pin records a real Taisan
+  # commit (482ce118 on main) with both optional protocol members.
   def test_pin_and_vendored_schema_match
     pin = JSON.parse(File.read(PIN_PATH))
     pinned = pin["source"]["files"]["docs/selector-protocol.schema.json"]
     actual = Digest::SHA256.file(SCHEMA_PATH).hexdigest
 
     assert_equal pinned["sha256"], actual
+    assert_equal "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f", actual
+    assert_equal "22f1f924a98539fa87afc3b2031ef4321d37c690659042ed8bdad2706e4d1aa2",
+                 pin["source"]["files"]["docs/selector-protocol.md"]["sha256"]
     assert_equal "schemas/taisan.selector-protocol.v1.schema.json", pinned["vendored_as"]
-    assert_equal "f09179d12465934d607729697f9f887f993aa52b", pin["source"]["commit"]
+    assert_equal "482ce118eccfb17b48d9b8c754fac2d00c8468f0", pin["source"]["commit"]
+    assert_empty pin["mismatch_blockers"]
     refute_nil Dan::Schema.document("taisan.selector-protocol/v1")
   end
 
-  # INV-007, INV-009: every wire fixture validates against the pinned
+  # INV-001, INV-010: every wire fixture validates against the pinned
   # Taisan schema; no field outside the pinned schema is emitted.
   def test_fixtures_validate_against_pinned_taisan_schema
     validator = taisan_validator
-    %w[request.json success-response.json empty-response.json failure-response.json].each do |name|
+    %w[request.json success-response.json request-optional.json
+       success-response-optional.json empty-response.json failure-response.json].each do |name|
       errors = validator.errors_for(fixture(name))
       details = errors.map { |v| "#{v.path.join('/')}: #{v.code}" }.join("; ")
       assert_empty errors.map(&:code), "fixture #{name} failed Taisan schema: #{details}"
@@ -83,12 +89,14 @@ class TestTaisanWire < Minitest::Test
     assert_equal "error", fixture("failure-response.json")["status"]
     assert_nil fixture("request.json")["status"]
 
-    candidate = fixture("success-response.json")["candidates"].first
-    assert_equal 1, candidate["sources"].length
-    refute candidate["task"].key?("verification_writable_paths")
-    refute_includes File.read(SCHEMA_PATH), "verification_writable_paths"
-    pin = JSON.parse(File.read(PIN_PATH))
-    assert_equal "task.verification_writable_paths", pin["mismatch_blockers"].first["field"]
+    legacy_candidate = fixture("success-response.json")["candidates"].first
+    assert_equal 1, legacy_candidate["sources"].length
+    refute legacy_candidate["task"].key?("verification_writable_paths")
+    refute legacy_candidate["task"].key?("additional_verification_argv")
+
+    schema_text = File.read(SCHEMA_PATH)
+    assert_includes schema_text, "verification_writable_paths"
+    assert_includes schema_text, "additional_verification_argv"
   end
 
   # INV-002: s1-issue-v1 digest vectors, including Taisan's own vector
@@ -146,6 +154,242 @@ class TestTaisanWire < Minitest::Test
     )
     assert_equal "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145", dan_key
     assert_equal dan_candidate["key"], dan_key
+  end
+
+  # INV-006: optional task members join proposal identity only when
+  # non-empty, mirroring Taisan semantic_payload; golden vectors pin both
+  # the unchanged legacy recipe and the new conditional recipe.
+  def test_proposal_key_optional_member_golden_vectors
+    candidate = fixture("success-response.json")["candidates"].first
+    base_args = {
+      selector: candidate["selector"],
+      selector_version: candidate["selector_version"],
+      policy_revision: candidate["policy_revision"],
+      sources: candidate["sources"],
+      required_permissions: candidate["required_permissions"]
+    }
+    base_task = candidate["task"]
+    base_payload = wire.proposal_payload(
+      selector: base_args[:selector],
+      selector_version: base_args[:selector_version],
+      policy_revision: base_args[:policy_revision],
+      sources: base_args[:sources], task: base_task,
+      required_permissions: base_args[:required_permissions]
+    )
+    assert_equal base_task, base_payload["task"]
+    assert_equal "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145",
+                 wire.proposal_key(**base_args.merge(task: base_task))
+
+    both_task = base_task.merge(
+      "additional_verification_argv" => [["bundle", "exec", "rubocop"],
+                                         ["ruby", "-Ilib", "exe/dan"]],
+      "verification_writable_paths" => ["dist", "coverage"]
+    )
+    assert_equal "8aa3297da9cfd076f7c2ab958c036e5159de04b3eb9e53aa56f03e86a19a7afa",
+                 wire.proposal_key(**base_args.merge(task: both_task))
+
+    only_additional = base_task.merge(
+      "additional_verification_argv" => [["bundle", "exec", "rubocop"],
+                                         ["ruby", "-Ilib", "exe/dan"]]
+    )
+    assert_equal "028b8cee823830b44ebda258a0146bca1edfc71dafac4bf07e78e666a13d53b3",
+                 wire.proposal_key(**base_args.merge(task: only_additional))
+
+    only_paths = base_task.merge("verification_writable_paths" => ["dist", "coverage"])
+    assert_equal "7418d1effbe96757c29d40b5915c2fe86c53270bf627e956ed62ea2c19949b17",
+                 wire.proposal_key(**base_args.merge(task: only_paths))
+
+    empties = base_task.merge(
+      "additional_verification_argv" => [],
+      "verification_writable_paths" => []
+    )
+    payload = wire.proposal_payload(
+      selector: base_args[:selector],
+      selector_version: base_args[:selector_version],
+      policy_revision: base_args[:policy_revision],
+      sources: base_args[:sources], task: empties,
+      required_permissions: base_args[:required_permissions]
+    )
+    assert_equal base_task, payload["task"]
+    assert_equal "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145",
+                 wire.proposal_key(**base_args.merge(task: empties))
+  end
+
+  # INV-003, INV-004, INV-010: a request declaring the optional members
+  # yields the golden optional fixture candidate verbatim and validates
+  # against the pinned schema; absent or empty declarations keep the
+  # legacy task shape.
+  def test_optional_task_members_are_echoed_verbatim
+    snap = snapshot
+    optional_request = fixture("request-optional.json")
+    result = wire.propose(
+      issue: snap.issues.first, request: optional_request, registry: registry, snapshot: snap
+    )
+    assert_nil result.failure_code
+    expected = fixture("success-response-optional.json")["candidates"].first
+    assert_equal expected, JSON.parse(JSON.generate(result.candidate))
+
+    response = wire.success_response(request: optional_request, candidates: [result.candidate])
+    doc = JSON.parse(JSON.generate(response))
+    assert_equal fixture("success-response-optional.json"), doc
+    assert_empty taisan_validator.errors_for(doc)
+
+    empty_request = request.merge(
+      "additional_verification_argv" => [], "verification_writable_paths" => []
+    )
+    assert wire.request_valid?(empty_request)
+    empty_result = wire.propose(
+      issue: snap.issues.first, request: empty_request, registry: registry, snapshot: snap
+    )
+    assert_nil empty_result.failure_code
+    refute empty_result.candidate["task"].key?("additional_verification_argv")
+    refute empty_result.candidate["task"].key?("verification_writable_paths")
+    assert_equal fixture("success-response.json")["candidates"].first,
+                 JSON.parse(JSON.generate(empty_result.candidate))
+  end
+
+  # INV-005: a non-empty additional_verification_argv requires a
+  # non-empty primary verification_argv (Taisan's rule), and the refusal
+  # happens before selection/emission rather than dropping the member.
+  def test_additional_verification_argv_requires_primary_argv
+    bad = request.merge(
+      "verification_argv" => [],
+      "additional_verification_argv" => [["bundle", "exec", "rake"]]
+    )
+    refute wire.request_valid?(bad)
+    assert_equal "invalid_request", wire.resolve_policy(request: bad, registry: registry).failure_code
+    result = wire.propose(
+      issue: snapshot.issues.first, request: bad, registry: registry, snapshot: snapshot
+    )
+    assert_equal "invalid_request", result.failure_code
+    assert_nil result.candidate
+
+    ok = request.merge("verification_argv" => [], "additional_verification_argv" => [])
+    assert wire.request_valid?(ok)
+    assert_nil wire.resolve_policy(request: ok, registry: registry).failure_code
+  end
+
+  # INV-007: receiver-enforced UTF-8 byte bounds apply to the optional
+  # members (schema maxLength counts characters); exceeding them yields
+  # input_limit while schema count bounds yield invalid_request.
+  def test_optional_member_byte_bounds_fail_input_limit
+    snap = snapshot
+
+    over_path = request.merge("verification_writable_paths" => ["あ" * 200])
+    assert wire.request_valid?(over_path), "200 chars is schema-valid; bytes exceed the bound"
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_path, registry: registry).failure_code
+    assert_equal "input_limit",
+                 wire.propose(issue: snap.issues.first, request: over_path,
+                              registry: registry, snapshot: snap).failure_code
+
+    over_additional_item = request.merge(
+      "additional_verification_argv" => [["あ" * 1_500]]
+    )
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_additional_item, registry: registry).failure_code
+
+    over_additional_total = request.merge(
+      "additional_verification_argv" => [Array.new(5) { "x" * 4_000 }]
+    )
+    assert_equal "input_limit",
+                 wire.resolve_policy(request: over_additional_total, registry: registry).failure_code
+
+    too_many_paths = request.merge(
+      "verification_writable_paths" => (0..8).map { |i| "out-#{i}" }
+    )
+    assert_equal "invalid_request",
+                 wire.resolve_policy(request: too_many_paths, registry: registry).failure_code
+
+    too_many_commands = request.merge(
+      "additional_verification_argv" => Array.new(9) { ["rake"] }
+    )
+    assert_equal "invalid_request",
+                 wire.resolve_policy(request: too_many_commands, registry: registry).failure_code
+
+    overlong_path_chars = request.merge("verification_writable_paths" => ["a" * 513])
+    assert_equal "invalid_request",
+                 wire.resolve_policy(request: overlong_path_chars, registry: registry).failure_code
+  end
+
+  # INV-008: verification_writable_paths follows Taisan's normalized
+  # relative in-tree grammar fail-closed — malformed sets are refused,
+  # never normalized or rewritten.
+  def test_verification_writable_paths_grammar_fails_closed
+    snap = snapshot
+    good_request = request.merge(
+      "verification_writable_paths" => ["dist", "target", "build/out", ".next", "a/b/c-d_e"]
+    )
+    assert wire.request_valid?(good_request)
+    good = wire.propose(
+      issue: snap.issues.first, request: good_request, registry: registry, snapshot: snap
+    )
+    assert_nil good.failure_code
+    assert_equal ["dist", "target", "build/out", ".next", "a/b/c-d_e"],
+                 good.candidate["task"]["verification_writable_paths"]
+
+    invalid_singles = [
+      "", "/etc", "/", ".", "..", "a/../b", "a//b", "./a", "a/./b", "a/",
+      "dist\u0000x", ".git", ".git/objects", "x/.git", "x/.git/y"
+    ]
+    invalid_singles.each do |path|
+      bad = request.merge("verification_writable_paths" => [path])
+      refute wire.request_valid?(bad), "path #{path.inspect} must be refused"
+      assert_equal "invalid_request",
+                   wire.resolve_policy(request: bad, registry: registry).failure_code,
+                   "path #{path.inspect} must fail invalid_request"
+    end
+
+    invalid_sets = [
+      ["dist", "dist"],
+      ["dist", "dist/sub"],
+      ["dist/sub", "dist"],
+      ["a/b", "a/b/c"]
+    ]
+    invalid_sets.each do |paths|
+      bad = request.merge("verification_writable_paths" => paths)
+      refute wire.request_valid?(bad), "set #{paths.inspect} must be refused"
+      assert_equal "invalid_request",
+                   wire.resolve_policy(request: bad, registry: registry).failure_code
+      result = wire.propose(
+        issue: snap.issues.first, request: bad, registry: registry, snapshot: snap
+      )
+      assert_equal "invalid_request", result.failure_code
+      assert_nil result.candidate
+    end
+  end
+
+  # INV-009: optional-member task values are private copies; mutating
+  # nested request arrays after propose cannot change the candidate or
+  # leave the proposal key stale.
+  def test_optional_member_echo_uses_private_copies
+    snap = snapshot
+    req = request.merge(
+      "additional_verification_argv" => [[+"bundle", +"exec"], [+"rubocop"]],
+      "verification_writable_paths" => [+"dist"]
+    )
+    result = wire.propose(
+      issue: snap.issues.first, request: req, registry: registry, snapshot: snap
+    )
+    assert_nil result.failure_code
+    candidate = result.candidate
+    emitted = JSON.parse(JSON.generate(candidate))
+
+    req["additional_verification_argv"][0][1].replace("mutated")
+    req["additional_verification_argv"][0] << "extra"
+    req["additional_verification_argv"] << ["added"]
+    req["verification_writable_paths"][0].replace("mutated")
+    req["verification_writable_paths"] << "added"
+
+    assert_equal emitted, JSON.parse(JSON.generate(candidate))
+    assert_equal emitted["key"],
+                 wire.proposal_key(
+                   selector: candidate["selector"],
+                   selector_version: candidate["selector_version"],
+                   policy_revision: candidate["policy_revision"],
+                   sources: candidate["sources"], task: candidate["task"],
+                   required_permissions: candidate["required_permissions"]
+                 )
   end
 
   # INV-003: identity excludes display_number, request_id, rank and

@@ -29,6 +29,7 @@ module Dan
       TASK_STRING_MAX_BYTES = 4_096
       ARGV_TOTAL_MAX_BYTES = 16_384
       PERMISSION_MAX_BYTES = 128
+      WRITABLE_PATH_MAX_BYTES = 512
 
       FAILURE_CODES = %w[
         invalid_request unsupported_version unsupported_capability
@@ -157,19 +158,30 @@ module Dan
       end
 
       # The frozen proposal-v1 semantic payload (Taisan
-      # workloop_selector::semantic_payload).
+      # workloop_selector::semantic_payload). The optional task members
+      # join identity only when non-empty, keeping the recipe (and keys)
+      # of proposals minted before those members existed.
       def proposal_payload(selector:, selector_version:, policy_revision:, sources:, task:, required_permissions:)
+        task_payload = {
+          "intent" => task["intent"],
+          "constraints" => task["constraints"],
+          "verification_argv" => task["verification_argv"]
+        }
+        additional = task["additional_verification_argv"]
+        if additional.is_a?(Array) && !additional.empty?
+          task_payload["additional_verification_argv"] = additional
+        end
+        writable = task["verification_writable_paths"]
+        if writable.is_a?(Array) && !writable.empty?
+          task_payload["verification_writable_paths"] = writable
+        end
         {
           "schema" => "proposal-v1",
           "selector" => selector,
           "selector_version" => selector_version,
           "policy_revision" => policy_revision,
           "sources" => sources.map { |source| semantic_source(source) },
-          "task" => {
-            "intent" => task["intent"],
-            "constraints" => task["constraints"],
-            "verification_argv" => task["verification_argv"]
-          },
+          "task" => task_payload,
           "required_permissions" => required_permissions
         }
       end
@@ -285,11 +297,20 @@ module Dan
 
         permissions = private_copy(permissions_for(request["required_permissions"])).freeze
         sources = sources_for(issue)
-        task = {
+        task_hash = {
           "intent" => intent,
           "constraints" => constraints,
           "verification_argv" => private_copy(request["verification_argv"]).freeze
-        }.freeze
+        }
+        additional = request["additional_verification_argv"]
+        if additional.is_a?(Array) && !additional.empty?
+          task_hash["additional_verification_argv"] = private_copy(additional).freeze
+        end
+        writable = request["verification_writable_paths"]
+        if writable.is_a?(Array) && !writable.empty?
+          task_hash["verification_writable_paths"] = private_copy(writable).freeze
+        end
+        task = task_hash.freeze
         key = proposal_key(
           selector: request["selector"],
           selector_version: request["selector_version"],
@@ -375,7 +396,51 @@ module Dan
       end
 
       def request_valid?(request)
-        request_errors(request).empty?
+        request_errors(request).empty? && request_grammar_valid?(request)
+      end
+
+      # Cross-field and grammar rules the structural schema cannot express:
+      # non-empty additional_verification_argv requires a non-empty primary
+      # verification_argv, and verification_writable_paths must be
+      # normalized relative in-tree paths with no duplicates or
+      # ancestor/descendant nesting (Taisan validate_verification_writable_paths).
+      def request_grammar_valid?(request)
+        return false unless request.is_a?(Hash)
+
+        additional = request["additional_verification_argv"]
+        if additional.is_a?(Array) && !additional.empty?
+          primary = request["verification_argv"]
+          return false unless primary.is_a?(Array) && !primary.empty?
+        end
+
+        writable = request["verification_writable_paths"]
+        return false if writable.is_a?(Array) && !writable_paths_valid?(writable)
+
+        true
+      end
+
+      def writable_paths_valid?(paths)
+        seen = []
+        paths.each do |value|
+          return false unless value.is_a?(String)
+          return false if writable_path_invalid?(value)
+          seen.each do |existing|
+            return false if existing == value
+            return false if value.start_with?(existing + "/") ||
+                            existing.start_with?(value + "/")
+          end
+          seen << value
+        end
+        true
+      end
+
+      def writable_path_invalid?(value)
+        return true if value.empty?
+        return true if value.start_with?("/") || value.end_with?("/")
+
+        value.split("/", -1).any? do |component|
+          component.empty? || component == "." || component == ".." || component == ".git"
+        end
       end
 
       # Normative UTF-8 byte bounds (Taisan docs/selector-protocol.md):
@@ -398,6 +463,19 @@ module Dan
         argv = request["verification_argv"]
         return false unless argv.all? { |arg| arg.bytesize <= TASK_STRING_MAX_BYTES }
         return false if argv.sum(&:bytesize) > ARGV_TOTAL_MAX_BYTES
+
+        additional = request["additional_verification_argv"]
+        if additional.is_a?(Array)
+          additional.each do |command|
+            return false unless command.all? { |arg| arg.bytesize <= TASK_STRING_MAX_BYTES }
+            return false if command.sum(&:bytesize) > ARGV_TOTAL_MAX_BYTES
+          end
+        end
+
+        writable = request["verification_writable_paths"]
+        if writable.is_a?(Array)
+          return false unless writable.all? { |path| path.bytesize <= WRITABLE_PATH_MAX_BYTES }
+        end
 
         request["required_permissions"].all? { |perm| perm.bytesize <= PERMISSION_MAX_BYTES }
       end

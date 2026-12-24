@@ -4,7 +4,9 @@ Status: **Frozen for v0.1 by the issue #18 PR** (technical-spec section 10,
 D-08). This document fixes the bounded direct-argv selector executable that
 speaks Taisan Selector Protocol v1. The wire mapping and golden vectors are
 frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
-normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`.
+normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`
+(Taisan main `482ce118`, including the optional
+`additional_verification_argv` and `verification_writable_paths` members).
 Live Taisan launcher/admission integration is verified in
 [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
 
@@ -48,8 +50,8 @@ The first failure in this order produces one `status: "error"` response:
 | 3 | `protocol_version != "1"` | `unsupported_version` |
 | 4 | `capabilities != ["grouped_sources_v1"]` | `unsupported_capability` |
 | 5 | fails the pinned `#/$defs/request` schema | `invalid_request` |
-| 6 | fails normative UTF-8 byte bounds (ids/task strings/argv total/permissions) | `input_limit` |
-| 7 | nesting depth over 16 containers, exclusions outside `repositories`, or duplicate exclusion scoped identities even with differing display metadata | `invalid_request` |
+| 6 | fails normative UTF-8 byte bounds (ids/task strings/argv totals/permissions/writable paths/additional argv) | `input_limit` |
+| 7 | nesting depth over 16 containers, exclusions outside `repositories`, duplicate exclusion scoped identities even with differing display metadata, invalid `verification_writable_paths` grammar/duplicates/nesting, or non-empty `additional_verification_argv` with an empty primary `verification_argv` | `invalid_request` |
 
 JSON numbers for integer fields must use integer notation; fraction/exponent
 notation fails the schema. A failure response echoes `request_id` only when
@@ -128,7 +130,9 @@ The launcher's own monotonic timer remains the outer enforcement point.
 - Request-bound fields keep the frozen provenance mapping: exact echo of
   `request_id`, `selector`, `selector_version`, `policy_revision`;
   sorted-distinct constraints equal to request ∪ registry defaults;
-  verification argv equal to the request order; sorted-distinct permissions
+  verification argv equal to the request order; optional
+  `additional_verification_argv` and `verification_writable_paths` echoed
+  verbatim only when declared non-empty; sorted-distinct permissions
   equal to the request permission set; source binding with required
   nullable `display_number`, exact revision and `s1-issue-v1` content
   digest; provenance cursor `null` and pure-calendar
@@ -263,7 +267,9 @@ source adapter maps its auth failures to that code.
   whole-response rejection of malformed/wrong-key responses, adapter
   failure responses, expired deadline and ownership-race rejection are
   verified at Taisan commit `f09179d1` in
-  [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+  [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md)
+  (recorded before the issue #50 pin refresh to `482ce118`; see the pin
+  refresh section in that results doc).
   The mapping/re-observation, Dan failure-response and ownership-race
   scenarios launch the actual Dan executable through Taisan; the expired
   deadline check invokes the actual Dan executable directly;

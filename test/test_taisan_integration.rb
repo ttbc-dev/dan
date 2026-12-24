@@ -16,9 +16,10 @@ require "fileutils"
 # executable every test skips explicitly instead of claiming a pass.
 #
 # Prerequisites for the integration leg: `TAISAN_BIN` (executable built from
-# Taisan commit f09179d12465934d607729697f9f887f993aa52b) and the `sqlite3`
-# CLI used to inspect the recorded Work specs. See
-# docs/results/2026-12-24-taisan-selector-integration.md for the recorded run.
+# the pinned Taisan commit 482ce118eccfb17b48d9b8c754fac2d00c8468f0) and the
+# `sqlite3` CLI used to inspect the recorded Work specs. See
+# docs/results/2026-12-24-taisan-selector-integration.md for the recorded run
+# at the earlier f09179d1 commit.
 class TestTaisanIntegration < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
   DAN_SELECTOR = File.join(ROOT, "exe", "dan-selector")

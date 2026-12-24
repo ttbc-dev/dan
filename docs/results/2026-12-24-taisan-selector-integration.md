@@ -120,3 +120,64 @@ acceptance and not a duplicate Work.
 - CI execution of the optional integration leg: `taisan` is not available
   in CI, so `test/test_taisan_integration.rb` skips explicitly (7 skips in
   the recorded full suites).
+
+## Pin refresh (issue #50)
+
+The earlier `f09179d1` pin was not a real commit on ttbc-dev/taisan
+(`gh api repos/ttbc-dev/taisan/commits/f09179d1` returned 422). On
+2026-12-24 the selector protocol pin was refreshed to real Taisan main
+`482ce118eccfb17b48d9b8c754fac2d00c8468f0`, which defines the optional
+`additional_verification_argv` (#855) and `verification_writable_paths`
+(#672) request/task members and their mandatory echo rule:
+
+- `docs/selector-protocol.md` sha256
+  `22f1f924a98539fa87afc3b2031ef4321d37c690659042ed8bdad2706e4d1aa2`
+- `docs/selector-protocol.schema.json` sha256
+  `aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f`,
+  vendored byte-identically as
+  `schemas/taisan.selector-protocol.v1.schema.json`
+
+`lib/dan/taisan/wire.rb` now accepts the two optional request members,
+enforces Taisan's byte/cross-field/grammar rules fail-closed, echoes them
+verbatim into `task` only when declared non-empty, and includes them in the
+`proposal-v1` payload only when non-empty (mirroring Taisan
+`semantic_payload`). Requests without the optional members keep the exact
+previous response bytes and proposal keys. New golden fixtures
+`test/fixtures/taisan/request-optional.json` and
+`success-response-optional.json` pin the optional-member key
+`8aa3297da9cfd076f7c2ab958c036e5159de04b3eb9e53aa56f03e86a19a7afa`.
+
+Verification commands (run from the Dan checkout root on this branch):
+
+```sh
+# Required syntax and full suites on both matrix series
+$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby \
+  $HOME/.local/share/mise/installs/ruby/4.0.10/bin/rake syntax
+RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib \
+  $HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib \
+  $HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+
+# Oracle CRuby 4.0.10 with frozen string literals
+RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib \
+  RUBYOPT=--enable-frozen-string-literal \
+  $HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+```
+
+Observed results:
+
+| Check | Expected | Actual | Result |
+| --- | --- | --- | --- |
+| Syntax check all shipped Ruby files | all `ruby -c` clean | all clean | PASS |
+| Full suite CRuby 4.0.10 | 0 failures/errors | 631 runs, 10465 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Full suite CRuby 3.4.13 | 0 failures/errors | 631 runs, 10465 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Oracle CRuby 4.0.10 frozen string literal | 0 failures/errors | 631 runs, 10465 assertions, 0 failures, 0 errors, 7 skips | PASS |
+| Optional-members wire/selector tests | golden optional fixture, echo, key vectors, byte bounds, grammar, bounded errors | all pass | PASS (inside full suites) |
+
+The 7 skips remain the optional live `test/test_taisan_integration.rb` leg
+(`TAISAN_BIN` unset). That live launcher/admission integration was not re-run
+against `482ce118`; the integration evidence above remains recorded at the
+earlier `f09179d1` commit.

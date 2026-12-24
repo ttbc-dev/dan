@@ -1,17 +1,17 @@
 {
   "schema": "dan.taisan-protocol-pin/v1",
-  "recorded_at": "2026-12-21",
-  "issue": 17,
-  "note": "Pin of the normative Taisan Stateless external Selector protocol v1 that the Dan wire mapping (docs/taisan-wire-mapping-v1.md) is frozen against. The vendored schema under schemas/ is a byte-identical copy of the pinned file; the test suite asserts this sha256.",
+  "recorded_at": "2026-12-24",
+  "issue": 50,
+  "note": "Pin of the normative Taisan Stateless external Selector protocol v1 that the Dan wire mapping (docs/taisan-wire-mapping-v1.md) is frozen against. Refreshed from the unavailable f09179d1 revision to real Taisan main 482ce118, which defines the optional additional_verification_argv (#855) and verification_writable_paths (#672) request/task members and their echo rule. The vendored schema under schemas/ is a byte-identical copy of the pinned file; the test suite asserts this sha256.",
   "source": {
     "repository": "ttbc-dev/taisan",
-    "commit": "f09179d12465934d607729697f9f887f993aa52b",
+    "commit": "482ce118eccfb17b48d9b8c754fac2d00c8468f0",
     "files": {
       "docs/selector-protocol.md": {
-        "sha256": "b4501e1ab589dc50595c3ae3c1bba56dccbf92cf9ff53506071ef323ac46f5de"
+        "sha256": "22f1f924a98539fa87afc3b2031ef4321d37c690659042ed8bdad2706e4d1aa2"
       },
       "docs/selector-protocol.schema.json": {
-        "sha256": "b0e18d74ea89268ad2d47fda4df124ec4e8960ff5f8d57617ceda3ea91fb2fbe",
+        "sha256": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f",
         "vendored_as": "schemas/taisan.selector-protocol.v1.schema.json"
       }
     }
@@ -21,13 +21,8 @@
     "capabilities": ["grouped_sources_v1"],
     "schema_id": "taisan.selector-protocol/v1"
   },
-  "mismatch_blockers": [
-    {
-      "field": "task.verification_writable_paths",
-      "note": "Dan technical-spec section 10 says the adapter emits task.verification_writable_paths only when the request declares it. The pinned Taisan protocol v1 schema has no such field and rejects unknown fields, so Dan must not emit it until a Taisan protocol revision defines it."
-    }
-  ],
+  "mismatch_blockers": [],
   "unrun_gates": [
-    "Live Taisan launcher/admission integration is recorded in docs/results/2026-12-24-taisan-selector-integration.md (Taisan commit f09179d1); this pin covers the normative document and vendored schema only."
+    "Live Taisan launcher/admission integration is recorded in docs/results/2026-12-24-taisan-selector-integration.md at the earlier Taisan commit f09179d1; it was not re-run against 482ce118. This pin covers the normative document and vendored schema only."
   ]
 }
