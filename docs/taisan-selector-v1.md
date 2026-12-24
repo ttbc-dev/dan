@@ -232,8 +232,9 @@ correlation, proposal key recomputation, task/permission/scope/exclusion
 rules) before any submit, and admits each valid candidate through the normal
 submit path. A malformed response, adapter failure response, expired
 deadline or ownership conflict admits zero Work. The launcher's deadline and
-process-group cleanup remain the outer bound; Dan's sidecar is written only
-on successful selection. The optional integration leg in
+process-group cleanup remain the outer bound; the evidence sidecar section
+above defines success, rollback and preserved-backup behavior. The optional
+integration leg in
 `test/test_taisan_integration.rb` drives a real `taisan` binary and launches
 this executable for the mapping, Dan failure and ownership scenarios when
 `TAISAN_BIN` is set; malformed-response, forged-key and launcher-timeout

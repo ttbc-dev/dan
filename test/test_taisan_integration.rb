@@ -347,9 +347,11 @@ class TestTaisanIntegration < Minitest::Test
   # records the bounded deadline diagnostic, and admits zero Work.
   def test_launcher_monotonic_timeout_admits_zero_work
     workspace("timeout") do |dir|
-      pid_path = File.join(dir, "selector.pid")
+      pid_path = File.join(dir, "selector-pids.json")
       script = write_script(dir, "slow.rb", <<~RUBY)
-        File.write(ARGV.fetch(0), Process.pid.to_s)
+        require "json"
+        child = Process.spawn("/bin/sleep", "30")
+        File.write(ARGV.fetch(0), JSON.generate("selector" => Process.pid, "child" => child))
         $stdin.binmode.read
         sleep 30
       RUBY
@@ -370,19 +372,24 @@ class TestTaisanIntegration < Minitest::Test
       assert_operator elapsed, :>=, 0.8
       assert_operator elapsed, :<, 5.0, "launcher did not enforce its 1s deadline"
 
-      pid = File.read(pid_path).to_i
-      refute pid.zero?
+      pids = JSON.parse(File.read(pid_path)).values
+      assert_equal 2, pids.length
+      assert pids.all? { |pid| pid.is_a?(Integer) && pid.positive? }
       gone = false
-      40.times do
-        begin
+      60.times do
+        alive = pids.select do |pid|
           Process.kill(0, pid)
-          sleep 0.05
+          true
         rescue Errno::ESRCH
+          false
+        end
+        if alive.empty?
           gone = true
           break
         end
+        sleep 0.05
       end
-      assert gone, "launcher did not terminate the selector process group (pid #{pid})"
+      assert gone, "launcher did not terminate the selector process group (pids #{pids.inspect})"
     end
   end
 
