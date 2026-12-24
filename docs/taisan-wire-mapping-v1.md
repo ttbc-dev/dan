@@ -161,7 +161,9 @@ while `sources[].issue.display_number` retains the integer metadata.
 - **Exclusions**: a Taisan `excluded_sources` entry still matches Dan's
   snapshot issue by scoped identity or by matching non-null `display_number`
   within the same scoped repository, so Taisan can exclude owned sources
-  using the decimal identity it received.
+  using the decimal identity it received when it also supplies the non-null
+  `display_number` from its source binding; a decimal exclusion with a null
+  `display_number` cannot match the opaque `node_id` identity.
 
 **`s1-issue-v1` content digest** (`Wire.issue_content_digest(title, body)`):
 SHA-256 over the bytes `"s1-issue-v1:" + title + "\n" + body` — the same rule

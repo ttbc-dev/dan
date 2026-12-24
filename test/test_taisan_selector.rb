@@ -446,22 +446,66 @@ class TestTaisanSelector < Minitest::Test
   # Taisan identity, so the whole invocation fails closed with one bounded
   # failure response and zero partial candidates or sidecar evidence.
   def test_issue_51_missing_display_number_rejects_whole_invocation
-    Dir.mktmpdir("dan-selector-no-number") do |dir|
-      snapshot = fixture(SNAPSHOT)
-      snapshot["issues"][0]["display_number"] = nil
-      snapshot_path = write_json(dir, "no-number-snapshot.json", snapshot)
-      sidecar = File.join(dir, "record.json")
+    # Both an early failing candidate and a later failing candidate (with an
+    # earlier valid candidate) must reject the whole invocation without
+    # emitting partial candidates or sidecar evidence.
+    [0, 1].each do |broken_index|
+      Dir.mktmpdir("dan-selector-no-number") do |dir|
+        snapshot = fixture(SNAPSHOT)
+        snapshot["issues"][broken_index]["display_number"] = nil
+        snapshot_path = write_json(dir, "no-number-snapshot.json", snapshot)
+        sidecar = File.join(dir, "record.json")
+        request = base_request
+        # The fixture request excludes issue 12; clear it so both issues are
+        # selected when the later issue is the broken one.
+        request["excluded_sources"] = [] if broken_index == 1
 
-      stdout, stderr, status = run_selector(
-        request_bytes, snapshot: snapshot_path, sidecar: sidecar
-      )
-      doc = assert_wire(stdout, stderr, status, "error",
-                        code: "internal_error", request_id: "req-001")
-      refute doc.key?("candidates")
-      assert_equal Dan::Taisan::Wire::FAILURE_MESSAGES["internal_error"],
-                   doc["error"]["message"]
-      refute File.exist?(sidecar)
+        stdout, stderr, status = run_selector(
+          request_bytes(request), snapshot: snapshot_path, sidecar: sidecar
+        )
+        doc = assert_wire(stdout, stderr, status, "error",
+                          code: "internal_error", request_id: "req-001")
+        refute doc.key?("candidates")
+        assert_equal Dan::Taisan::Wire::FAILURE_MESSAGES["internal_error"],
+                     doc["error"]["message"]
+        refute File.exist?(sidecar)
+      end
     end
+  end
+
+  # #51 / INV-004: a Taisan exclusion carrying the emitted decimal issue
+  # identity still excludes the snapshot issue through display_number; a
+  # decimal exclusion without display_number does not match the node_id
+  # identity and documents that dependence.
+  def test_issue_51_decimal_excluded_source_matches_by_display_number
+    issue2_exclusion = base_request["excluded_sources"].first
+    request = base_request
+    request["excluded_sources"] = [
+      {
+        "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+        "issue" => "11",
+        "display_number" => 11
+      },
+      issue2_exclusion
+    ]
+    stdout, stderr, status = run_selector(request_bytes(request))
+    doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+    assert_equal fixture(EMPTY), doc
+    assert_empty doc["candidates"]
+
+    without_number = base_request
+    without_number["excluded_sources"] = [
+      {
+        "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+        "issue" => "11",
+        "display_number" => nil
+      },
+      issue2_exclusion
+    ]
+    stdout2, stderr2, status2 = run_selector(request_bytes(without_number))
+    doc2 = assert_wire(stdout2, stderr2, status2, "ok", request_id: "req-001")
+    assert_equal ["11"],
+                 doc2["candidates"].map { |c| c["sources"].first["issue"]["issue"] }
   end
 
   # INV-009: unreadable/malformed source or policy never leaks paths,
