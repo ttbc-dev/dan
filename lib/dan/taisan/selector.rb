@@ -203,7 +203,9 @@ module Dan
             end
           end
         end
-        (resolved.values + conflicts).freeze
+        combined = resolved.values
+        conflicts.each { |ref| combined << ref }
+        combined.freeze
       end
 
       # Scope must match exactly: the configured source observation cannot
