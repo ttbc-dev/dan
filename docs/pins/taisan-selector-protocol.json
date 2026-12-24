@@ -28,6 +28,6 @@
     }
   ],
   "unrun_gates": [
-    "Live Taisan launcher/admission integration is NOT RUN here (owned by issue #19); this pin covers the normative document and schema only."
+    "Live Taisan launcher/admission integration is recorded in docs/results/2026-12-24-taisan-selector-integration.md (Taisan commit f09179d1); this pin covers the normative document and vendored schema only."
   ]
 }

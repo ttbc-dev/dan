@@ -4,7 +4,8 @@ Status: **Frozen for v0.1 by the issue #17 PR** (technical-spec section 10,
 D-08). This document fixes how Dan maps a Taisan Stateless external Selector
 Protocol v1 request onto a selection and how it emits the response. The
 bounded selector executable (argv, stdin/stdout framing, deadline, process
-cleanup) is issue #18; live launcher/admission integration is issue #19.
+cleanup) is issue #18; live launcher/admission integration is issue #19,
+verified in [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
 
 The normative counterpart is pinned in
 `docs/pins/taisan-selector-protocol.json`: Taisan commit
@@ -216,10 +217,20 @@ raising.
   selector derives its own intent from its own policy — Dan's values are
   not expected to match the reference selector's, only to satisfy the
   protocol.
-- **Live launcher behavior**: validated against the normative document and
-  schema only. Spawning the actual Dan executable through Taisan's launcher
-  and checking zero admission on malformed results is issue #19 and is
-  **NOT RUN** here.
+- **Live launcher behavior**: the actual Taisan launcher at commit
+  `f09179d1` was exercised with the pinned request/response mapping. The
+  actual Dan executable was launched through it for valid singleton
+  mapping/re-observation, Dan adapter failure responses and the ownership-race
+  response: valid singletons map to the expected sources, task fields and
+  preserved candidate order, while policy/staleness failures and ownership
+  conflicts admit zero Work. A direct invocation of the actual Dan executable
+  (without the launcher) verified bounded expired-deadline rejection.
+  Malformed JSON, a forged proposal key and launcher monotonic timeout were
+  exercised with small adversarial Ruby selector stubs under the same real
+  launcher, and each admitted zero Work. The recorded run is
+  [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
+  the optional `test/test_taisan_integration.rb` leg skips unless
+  `TAISAN_BIN` is set, so CI does not execute a live launcher.
 
 ## Fixtures
 

@@ -5,7 +5,8 @@ D-08). This document fixes the bounded direct-argv selector executable that
 speaks Taisan Selector Protocol v1. The wire mapping and golden vectors are
 frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
 normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`.
-Live Taisan launcher/admission integration is issue #19.
+Live Taisan launcher/admission integration is verified in
+[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
 
 ## Entry point and configured argv
 
@@ -201,6 +202,45 @@ recoverable until the final deadline check, that check precedes the single
 backup unlink; an expiry observed only after that unlink does not change the
 success response.
 
+## Taisan launcher integration
+
+Taisan 0.4.x binds the selector through the `[intake.selector]` table of its
+TOML installation profile. The binding is a direct argv vector (no shell)
+whose `argv` invokes this executable with caller-configured policy and
+snapshot paths; `adapter` and `selector_version` bind the request selector
+identity, and `policy_revision` must match the registry document. The
+profile's `task_constraints`, `verification_argv` and `required_permissions`
+become the request's task defaults:
+
+```toml
+[intake.selector]
+adapter = "dan"
+selector_version = 1
+policy_revision = 7
+argv = ["/path/to/ruby", "/path/to/dan/exe/dan-selector",
+        "--policy", "/path/to/policy.json",
+        "--snapshot", "/path/to/snapshot.json",
+        "--sidecar", "/path/to/record.json"]
+task_constraints = ["Run the full test suite."]
+verification_argv = ["bundle", "exec", "rake"]
+required_permissions = ["workspace_write", "read_repository"]
+```
+
+`taisan intake` launches that vector once under the profile's
+`timeout_seconds` monotonic deadline, validates the complete response (echo
+correlation, proposal key recomputation, task/permission/scope/exclusion
+rules) before any submit, and admits each valid candidate through the normal
+submit path. A malformed response, adapter failure response, expired
+deadline or ownership conflict admits zero Work. The launcher's deadline and
+process-group cleanup remain the outer bound; the evidence sidecar section
+above defines success, rollback and preserved-backup behavior. The optional
+integration leg in
+`test/test_taisan_integration.rb` drives a real `taisan` binary and launches
+this executable for the mapping, Dan failure and ownership scenarios when
+`TAISAN_BIN` is set; malformed-response, forged-key and launcher-timeout
+scenarios substitute adversarial selectors to exercise the launcher's
+rejection paths. Without `TAISAN_BIN` the tests skip explicitly.
+
 ## Failure code summary
 
 | Wire code | Produced when |
@@ -217,13 +257,26 @@ success response.
 produced by the configured snapshot-file source; a future explicit live
 source adapter maps its auth failures to that code.
 
-## NOT RUN
+## Verification and NOT RUN
 
-- Actual Taisan launcher spawn/admission E2E and monotonic launcher timeout
-  are issue #19: **NOT RUN** here.
+- Actual Taisan launcher spawn/admission E2E, monotonic launcher timeout,
+  whole-response rejection of malformed/wrong-key responses, adapter
+  failure responses, expired deadline and ownership-race rejection are
+  verified at Taisan commit `f09179d1` in
+  [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+  The mapping/re-observation, Dan failure-response and ownership-race
+  scenarios launch the actual Dan executable through Taisan; the expired
+  deadline check invokes the actual Dan executable directly;
+  malformed-response, forged-key and timeout scenarios use adversarial
+  selector stubs under the real launcher.
+  The optional integration leg runs only when `TAISAN_BIN` is set; CI has no
+  `taisan` binary, so the CI leg is **NOT RUN** there and skips explicitly.
 - Native/Spinel artifact build and clean-runtime parity are issue #20:
   **NOT RUN** here.
 - Live GitHub source-read authentication/pagination through the selector is
   not exercised here; this executable's source adapter is the configured
   `dan.snapshot/v1` observation file (the GitHub observation adapter is
   verified separately in `docs/github-source-adapter-v1.md`).
+- Full scheduler/run-loop dispatch and Worker execution of admitted Work are
+  outside this verification: the recorded intake runs checked admission and
+  recorded queued Work only.
