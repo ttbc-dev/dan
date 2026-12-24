@@ -117,7 +117,7 @@ module Dan
         while raw < @raw_lines.length
           line = @raw_lines[raw]
           line = line.sub(/\A\uFEFF/, "") if raw == 0
-          if line.include?("\t") && line.match?(/\A[ \t]+\S/)
+          if line[/\A[ \t]*/].include?("\t")
             invalid_yaml!("tab in indentation")
           end
           indent = 0
@@ -526,7 +526,7 @@ module Dan
           if tag_name && !CONTAINER_TAGS.include?(tag_name)
             raise_error("unsafe YAML tag", nil)
           end
-          return FlowParser.new(s, self, depth).parse
+          return parse_flow_document(s, depth)
         end
 
         was_quoted = s.start_with?("\"", "'")
@@ -540,6 +540,7 @@ module Dan
             s
           end
 
+        validate_plain_scalar!(scalar) unless was_quoted
         if tag_name.nil?
           return scalar if was_quoted
           return DataSource.implicit_scalar(scalar)
@@ -548,6 +549,19 @@ module Dan
           raise_error("unsupported YAML scalar tag", nil)
         end
         DataSource.resolve_tagged(scalar, tag_name)
+      end
+
+      # Block-context plain scalars cannot begin with an indicator followed
+      # by whitespace/EOL (sequence/key/mapping) or contain a mapping-value
+      # indicator (`:` followed by whitespace or EOL). URLs and other
+      # non-indicator colons remain valid plain text.
+      def validate_plain_scalar!(scalar)
+        if scalar.match?(/\A[-?:](?:[ \t]|\z)/)
+          invalid_yaml!("invalid plain scalar indicator")
+        end
+        if scalar.match?(/:(?:[ \t]|\z)/)
+          invalid_yaml!("mapping indicator in plain scalar")
+        end
       end
 
       def normalize_tag(token)

@@ -5,6 +5,7 @@ require "json"
 require "digest"
 require "open3"
 require "tmpdir"
+require "fileutils"
 
 # INV-004/INV-005/INV-006/INV-007: the recorded native artifact release
 # evidence binds exact hashes, pins, OS/arch, commands, logs and honest
@@ -139,6 +140,232 @@ class TestNativeArtifactEvidence < Minitest::Test
     not_run.each do |item|
       assert_equal "NOT RUN", item.fetch("result")
       refute_empty item.fetch("reason").strip
+    end
+  end
+
+  def source_provenance_script
+    File.join(ROOT, "experiments/native-artifacts/source_provenance.sh")
+  end
+
+  def computed_provenance(dir)
+    _out, err, status = Open3.capture3(
+      { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
+      "bash", "-c",
+      'set -e; . "$1"; write_source_provenance "$2" "$3"',
+      "_", source_provenance_script, ROOT, dir
+    )
+    assert status.success?, "provenance helper failed: #{err}"
+    {
+      manifest: File.read(File.join(dir, "source-manifest.txt")),
+      digest: File.read(File.join(dir, "source-manifest.sha256")).strip,
+      commit: File.read(File.join(dir, "source-commit.txt")).strip,
+      dirty: File.read(File.join(dir, "source-dirty.txt")).strip
+    }
+  end
+
+  # Shadow review FIND (data): the committed evidence must bind the exact
+  # compiled source tree, not merely claim a commit while build metadata
+  # records the base commit/no dirty marker. Recomputing the manifest from
+  # the current tree must match the committed manifest/digest and every
+  # target/leg must record that same provenance.
+  def test_evidence_source_provenance_matches_current_tree
+    assert_match(/\A[0-9a-f]{40}\z/, pin.fetch("source_commit"))
+    assert_includes [0, 1], pin.fetch("source_dirty")
+
+    Dir.mktmpdir("dan-provenance", "/tmp") do |dir|
+      computed = computed_provenance(dir)
+      manifest_rel = pin.dig("source_manifest", "path")
+      digest_rel = pin.dig("source_manifest", "sha256_file")
+      commit_rel = pin.dig("source_manifest", "commit_file")
+      dirty_rel = pin.dig("source_manifest", "dirty_file")
+      assert_equal computed[:manifest], File.read(File.join(ROOT, manifest_rel))
+      assert_equal computed[:digest], File.read(File.join(ROOT, digest_rel)).strip
+      assert_equal computed[:digest], pin.dig("source_manifest", "sha256")
+      assert_equal pin.fetch("source_commit"), File.read(File.join(ROOT, commit_rel)).strip
+      assert_equal pin.fetch("source_dirty").to_s, File.read(File.join(ROOT, dirty_rel)).strip
+      # Bind the recorded commit to the real git history rather than only
+      # comparing recorded files with each other. A pre-commit capture may
+      # record HEAD with dirty=1; after the caller commits, the recorded
+      # commit remains an ancestor and the per-file manifest still proves the
+      # exact compiled content. A clean capture (dirty=0) must match HEAD and
+      # a clean working tree exactly.
+      recorded_commit = pin.fetch("source_commit")
+      ancestor = system("git", "-C", ROOT, "merge-base", "--is-ancestor", recorded_commit, "HEAD")
+      assert(ancestor || recorded_commit == computed[:commit],
+             "recorded source_commit must be HEAD or an ancestor of HEAD")
+      if pin.fetch("source_dirty").zero?
+        assert_equal 0, computed[:dirty]
+        assert_equal computed[:commit], recorded_commit
+      end
+
+      targets = pin.fetch("targets")
+      targets.each do |target, entry|
+        assert_equal pin.fetch("source_commit"), entry.fetch("source_commit"), target
+        assert_equal pin.fetch("source_dirty"), entry.fetch("source_dirty"), target
+        assert_equal computed[:digest], entry.fetch("source_manifest_sha256"), target
+      end
+
+      pin.fetch("legs").each do |leg|
+        log = File.read(File.join(ROOT, leg.fetch("log")))
+        assert_includes log, "source_commit=#{pin.fetch('source_commit')}", leg.fetch("name")
+        assert_includes log, "source_dirty=#{pin.fetch('source_dirty')}", leg.fetch("name")
+        assert_includes log, "source_manifest_sha256=#{computed[:digest]}", leg.fetch("name")
+        assert_equal pin.fetch("source_commit"), leg.fetch("source_commit"), leg.fetch("name")
+        assert_equal pin.fetch("source_dirty"), leg.fetch("source_dirty"), leg.fetch("name")
+        assert_equal computed[:digest], leg.fetch("source_manifest_sha256"), leg.fetch("name")
+      end
+    end
+  end
+
+  # Build harness must write commit, dirty marker and content manifest and
+  # refuse destructive output paths (empty/root/outside /tmp).
+  def test_build_artifacts_records_provenance_and_rejects_unsafe_outdir
+    script = File.expand_path("../experiments/native-artifacts/build_artifacts.sh", __dir__)
+    _out, _err, status = Open3.capture3(script, "--spinel", "/bin/true", "--outdir", "/")
+    assert_equal 64, status.exitstatus
+
+    Dir.mktmpdir("dan-build-provenance", "/tmp") do |dir|
+      fake = File.join(dir, "fake-spinel")
+      File.write(fake, <<~SH)
+        #!/bin/sh
+        if [ "${1:-}" = "--version" ]; then
+          echo "spinel fake 0.0"
+          exit 0
+        fi
+        out=""
+        prev=""
+        for arg in "$@"; do
+          if [ "$prev" = "-o" ]; then out=$arg; fi
+          prev=$arg
+        done
+        [ -n "$out" ] || exit 1
+        printf '#!/bin/sh\nexit 0\n' > "$out"
+        chmod +x "$out"
+        exit 0
+      SH
+      File.chmod(0o755, fake)
+      out_dir = File.join(dir, "out")
+      _out, err, status = Open3.capture3(
+        { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
+        script, "--spinel", fake, "--outdir", out_dir, "--repo", ROOT
+      )
+      assert status.success?, "build harness failed: #{err}"
+      expected = computed_provenance(File.join(dir, "expected"))
+      assert_equal expected[:commit], File.read(File.join(out_dir, "source-commit.txt")).strip
+      assert_equal expected[:dirty], File.read(File.join(out_dir, "source-dirty.txt")).strip
+      assert_equal expected[:manifest], File.read(File.join(out_dir, "source-manifest.txt"))
+      assert_equal expected[:digest], File.read(File.join(out_dir, "source-manifest.sha256")).strip
+    end
+  end
+
+  # Prior review FIND-009: dynamic manifests must reject unapproved or
+  # Ruby/gem-linked libraries, not merely look for approved ones.
+  def test_native_artifacts_link_only_approved_libraries
+    pin.fetch("targets").each do |target, entry|
+      approved = entry.fetch("dynamic_libraries")
+      current = nil
+      dependency_lines = 0
+      manifest_lines(entry.fetch("dynamic_library_manifest")).each do |line|
+        if line.start_with?("== ")
+          current = line.sub(/\A== /, "")
+          next
+        end
+        next if line.include?("linux-vdso.so.1")
+
+        dependency_lines += 1
+        assert(approved.any? { |lib| line.include?(lib) },
+               "#{target}/#{current}: unapproved dynamic library #{line.inspect}")
+        refute_match(/ruby|gem/i, line,
+                     "#{target}/#{current}: Ruby/gem library must not be linked")
+      end
+      assert_operator dependency_lines, :>, 0, "#{target}: no dependency lines checked"
+    end
+  end
+
+  # Prior review FIND-009: parity evidence must cover every canonical file
+  # on every leg with zero diffs and a complete comparison count.
+  def test_parity_evidence_covers_all_legs_and_files
+    legs = pin.fetch("legs")
+    refute_empty legs
+    base_dir = File.dirname(File.join(ROOT, legs.first.fetch("log")))
+    base_files = Dir[File.join(base_dir, "*.stdout")].map { |p| File.basename(p) }.sort
+    refute_empty base_files
+    legs.each do |leg|
+      dir = File.dirname(File.join(ROOT, leg.fetch("log")))
+      files = Dir[File.join(dir, "*.stdout")].map { |p| File.basename(p) }.sort
+      assert_equal base_files, files, "leg #{leg.fetch('name')} canonical stdout set differs"
+    end
+    lines = manifest_lines(pin.dig("parity", "comparison_log"))
+    matches = lines.select { |l| l.start_with?("MATCH ") }
+    diffs = lines.select { |l| l.start_with?("DIFF ") }
+    assert_empty diffs
+    expected = base_files.length * (legs.length - 1)
+    assert_equal expected, matches.length
+    assert_equal base_files.length, pin.dig("parity", "canonical_files_per_leg")
+    assert_includes lines, "compared_files=#{base_files.length} comparisons=#{expected}"
+  end
+
+  # Prior review FIND-009: recorded full-suite counts must match the logs.
+  def test_full_suite_logs_match_recorded_counts
+    suites = pin.fetch("full_suites")
+    refute_empty suites
+    suites.each do |suite|
+      log = File.read(File.join(ROOT, suite.fetch("log")))
+      match = log.match(/(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips/)
+      refute_nil match, "missing result summary in #{suite.fetch('log')}"
+      assert_equal suite.fetch("runs"), match[1].to_i
+      assert_equal suite.fetch("assertions"), match[2].to_i
+      assert_equal suite.fetch("failures"), match[3].to_i
+      assert_equal suite.fetch("errors"), match[4].to_i
+      assert_equal suite.fetch("skips"), match[5].to_i
+      assert_equal "PASS", suite.fetch("result")
+    end
+  end
+
+  # Final review FIND-003: untracked manifest input files must count as dirty;
+  # a clean tracked tree cannot claim dirty=0 while manifest includes untracked files.
+  def test_source_provenance_marks_untracked_inputs_dirty
+    Dir.mktmpdir("dan-prov-untracked", "/tmp") do |dir|
+      repo = File.join(dir, "repo")
+      %w[lib exe schemas test/fixtures experiments/native-artifacts docs].each do |d|
+        FileUtils.mkdir_p(File.join(repo, d))
+      end
+      File.write(File.join(repo, "lib/base.rb"), "class Base; end\n")
+      File.write(File.join(repo, "exe/dan"), "#!/usr/bin/env ruby\n")
+      File.write(File.join(repo, "schemas/x.json"), "{}\n")
+      File.write(File.join(repo, "test/fixtures/f.json"), "{}\n")
+      File.write(File.join(repo, "experiments/native-artifacts/helper.sh"), "#!/bin/sh\n")
+      File.write(File.join(repo, "docs/dan.config.example.yaml"), "schema: dan.config/v1\n")
+      File.write(File.join(repo, "toolchain.json"), "{}\n")
+      _o, err, st = Open3.capture3("git", "-C", repo, "init", "-q")
+      assert st.success?, err
+      _o, err, st = Open3.capture3("git", "-C", repo, "add", "-A")
+      assert st.success?, err
+      _o, err, st = Open3.capture3(
+        "git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+        "commit", "-q", "-m", "base"
+      )
+      assert st.success?, err
+
+      out1 = File.join(dir, "out1")
+      _o, err, st = Open3.capture3(
+        { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
+        "bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
+        "_", source_provenance_script, repo, out1
+      )
+      assert st.success?, err
+      assert_equal "0", File.read(File.join(out1, "source-dirty.txt")).strip
+
+      File.write(File.join(repo, "lib/untracked.rb"), "class Untracked; end\n")
+      out2 = File.join(dir, "out2")
+      _o, err, st = Open3.capture3(
+        { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
+        "bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
+        "_", source_provenance_script, repo, out2
+      )
+      assert st.success?, err
+      assert_equal "1", File.read(File.join(out2, "source-dirty.txt")).strip
+      assert_includes File.read(File.join(out2, "source-manifest.txt")), "  lib/untracked.rb"
     end
   end
 end

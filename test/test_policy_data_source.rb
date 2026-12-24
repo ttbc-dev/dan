@@ -342,4 +342,92 @@ class TestPolicyDataSource < Minitest::Test
     assert_equal "a\nbé", doc["escaped"]
     assert_equal "it's ok # not a comment", doc["quoted"]
   end
+
+  # Shadow review FIND: `...` between documents must not merge a stream
+  # into one mapping; document count enforcement covers both markers.
+  def test_yaml_document_end_marker_cannot_split_documents
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("schema: dan.config/v1\n...\nselection_profiles: {}\n")
+    end
+    assert_includes error.violations.map(&:code), "expected exactly one YAML document"
+
+    assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml("a: 1\n...\n"))
+  end
+
+  # Shadow review FIND: a bare tag URI prefix inside a plain scalar is
+  # plain text, not an explicit YAML tag.
+  def test_yaml_bare_tag_prefix_in_plain_scalar_stays_string
+    doc = Dan::Policy::DataSource.load_yaml(
+      "key: tag:yaml.org,2002:str hello\nother: tag:yaml.org,2002:null\n"
+    )
+    assert_equal "tag:yaml.org,2002:str hello", doc["key"]
+    assert_equal "tag:yaml.org,2002:null", doc["other"]
+  end
+
+  # Shadow review FIND: malformed Unicode escapes (surrogates / out of
+  # range) are bounded Schema::Error invalid YAML, never RangeError.
+  def test_yaml_unicode_escape_rejects_surrogates_as_schema_error
+    ['a: "\uD800"', 'a: "\uDFFF"', 'a: "\U0000D800"', 'a: "\U00110000"'].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+    assert_equal "\u{1F600}", Dan::Policy::DataSource.load_yaml('a: "\U0001F600"')["a"]
+  end
+
+  # Shadow review FIND: flow punctuation in block-context plain scalars is
+  # ordinary text, not a flow collection terminator.
+  def test_yaml_block_plain_scalars_allow_flow_punctuation
+    doc = Dan::Policy::DataSource.load_yaml(
+      "section: Acceptance Criteria, Definition of Done\nlist:\n  - --flag,value\nflow: [--flag,value]\n"
+    )
+    assert_equal "Acceptance Criteria, Definition of Done", doc["section"]
+    assert_equal ["--flag,value"], doc["list"]
+    assert_equal %w[--flag value], doc["flow"]
+  end
+
+  # Prior review FIND-008: tabs are forbidden in indentation only; tabs in
+  # quoted content or comments remain valid YAML data.
+  def test_yaml_parser_allows_tab_in_indented_quoted_or_comment_content
+    doc = Dan::Policy::DataSource.load_yaml(
+      "x:\n  title_pattern: \"foo\tbar\"\n  # note\ttab\n  plain: a\tb\n"
+    )
+    assert_equal "foo\tbar", doc["x"]["title_pattern"]
+    assert_equal "a\tb", doc["x"]["plain"]
+  end
+
+  # Prior review FIND-008: invalid nested mapping/sequence indicators in a
+  # block plain scalar fail closed like the documented Psych decoder.
+  def test_yaml_parser_rejects_nested_plain_mapping_colon
+    ["key: a: b\n", "key: a:\n", "key: a:\tb\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+    assert_equal "http://example.test/x", Dan::Policy::DataSource.load_yaml("key: http://example.test/x\n")["key"]
+  end
+
+  def test_yaml_parser_rejects_inline_sequence_indicator_after_colon
+    ["key: - item\n", "key: ? item\n", "key: : item\n", "key: -\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+  end
+
+  # Final review FIND: tagged flow collections must reject trailing content
+  # after the closing bracket/brace, not silently truncate it.
+  def test_yaml_tagged_flow_rejects_trailing_content
+    ['a: !!seq [1, 2] trailing\n', 'a: !!map {x: 1} trailing\n'].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+    assert_equal [1, 2], Dan::Policy::DataSource.load_yaml("a: !!seq [1, 2]\n")["a"]
+    assert_equal({ "x" => 1 }, Dan::Policy::DataSource.load_yaml("a: !!map {x: 1}\n")["a"])
+  end
 end

@@ -238,16 +238,16 @@ record() {
   echo "$1" >> "$OUTDIR/leg.txt"
 }
 
+. "$REPO/experiments/native-artifacts/source_provenance.sh"
+write_source_provenance "$REPO" "$OUTDIR"
 record "leg=$LEG"
 record "mode=$MODE"
 record "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 record "uname=$(uname -sm)"
 record "runtime=$RUNTIME_LINE"
-if [ -n "${SOURCE_COMMIT:-}" ]; then
-  record "repo_head=$SOURCE_COMMIT"
-else
-  record "repo_head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
-fi
+record "source_commit=$(cat "$OUTDIR/source-commit.txt")"
+record "source_dirty=$(cat "$OUTDIR/source-dirty.txt")"
+record "source_manifest_sha256=$(cat "$OUTDIR/source-manifest.sha256")"
 record "stage=$STAGE"
 
 if [ "$MODE" = native ]; then
