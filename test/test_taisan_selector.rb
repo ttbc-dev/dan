@@ -120,7 +120,7 @@ class TestTaisanSelector < Minitest::Test
 
     candidate = doc["candidates"].first
     assert_equal 1, candidate["sources"].length
-    assert_equal "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145",
+    assert_equal "a49da6a1b3afb4329ffc90ba2e6a92eb3b8aa247dda2d99e3125368e2d04bd5d",
                  Dan::Taisan::Wire.proposal_key(
                    selector: candidate["selector"],
                    selector_version: candidate["selector_version"],
@@ -169,6 +169,9 @@ class TestTaisanSelector < Minitest::Test
       assert_equal 2, record.evaluations.length
       assert_equal 0o600, File.stat(sidecar).mode & 0o777
 
+      # #51: the evidence keeps Dan's internal node_id identity while the
+      # wire source carries the decimal display_number identity.
+      assert_equal "11", doc["candidates"].first["sources"].first["issue"]["issue"]
       missing = File.join(dir, "missing", "record.json")
       fail_out, fail_err, fail_status = run_selector(request_bytes, sidecar: missing)
       failed = assert_wire(fail_out, fail_err, fail_status, "error",
@@ -435,6 +438,28 @@ class TestTaisanSelector < Minitest::Test
                         code: "member_limit", request_id: "req-001")
       refute doc.key?("candidates")
       assert_operator stdout.bytesize, :<, 1_024
+      refute File.exist?(sidecar)
+    end
+  end
+
+  # #51 / INV-005: a selected issue with no display_number has no usable
+  # Taisan identity, so the whole invocation fails closed with one bounded
+  # failure response and zero partial candidates or sidecar evidence.
+  def test_issue_51_missing_display_number_rejects_whole_invocation
+    Dir.mktmpdir("dan-selector-no-number") do |dir|
+      snapshot = fixture(SNAPSHOT)
+      snapshot["issues"][0]["display_number"] = nil
+      snapshot_path = write_json(dir, "no-number-snapshot.json", snapshot)
+      sidecar = File.join(dir, "record.json")
+
+      stdout, stderr, status = run_selector(
+        request_bytes, snapshot: snapshot_path, sidecar: sidecar
+      )
+      doc = assert_wire(stdout, stderr, status, "error",
+                        code: "internal_error", request_id: "req-001")
+      refute doc.key?("candidates")
+      assert_equal Dan::Taisan::Wire::FAILURE_MESSAGES["internal_error"],
+                   doc["error"]["message"]
       refute File.exist?(sidecar)
     end
   end

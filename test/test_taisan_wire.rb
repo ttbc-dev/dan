@@ -144,7 +144,7 @@ class TestTaisanWire < Minitest::Test
       task: dan_candidate["task"],
       required_permissions: dan_candidate["required_permissions"]
     )
-    assert_equal "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145", dan_key
+    assert_equal "a49da6a1b3afb4329ffc90ba2e6a92eb3b8aa247dda2d99e3125368e2d04bd5d", dan_key
     assert_equal dan_candidate["key"], dan_key
   end
 
@@ -309,18 +309,123 @@ class TestTaisanWire < Minitest::Test
     assert_equal({ "snapshot_cursor" => nil, "fetched_unix_seconds" => 1_797_638_400 },
                  candidate["provenance"])
 
-    # A null display_number is retained explicitly on the wire.
-    no_number = wire_issue(number: nil)
-    null_number_candidate = wire.propose(
-      issue: no_number, request: request, registry: registry, snapshot: snap
-    ).candidate
-    assert_nil null_number_candidate["sources"].first["issue"]["display_number"]
-
     response = wire.success_response(request: request, candidates: [candidate])
     assert_equal "req-001", response["request_id"]
     assert_equal "1", response["protocol_version"]
     assert_equal ["grouped_sources_v1"], response["capabilities"]
     assert_equal "ok", response["status"]
+  end
+
+  # #51 / INV-001: a live-shaped GitHub snapshot keeps the node_id as its
+  # internal identity but emits the decimal display_number as the
+  # Taisan source-binding issue identity (Taisan read_issue parses a
+  # positive u64).
+  def test_issue_51_taisan_source_identity_is_decimal_display_number
+    snap = snapshot
+    issue = snap.issues.first
+    assert_equal "I_kwDO_issue1", issue.identity.issue
+    assert_equal 11, issue.display_number
+
+    result = wire.propose(issue: issue, request: request, registry: registry, snapshot: snap)
+    assert_nil result.failure_code
+    emitted = result.candidate["sources"].first["issue"]["issue"]
+    assert_equal "11", emitted
+    assert_match(/\A[1-9][0-9]*\z/, emitted)
+    assert_operator emitted.to_i, :>=, 1
+    assert_operator emitted.to_i, :<=, 2**64 - 1
+    refute_equal issue.identity.issue, emitted
+    assert_equal 11, result.candidate["sources"].first["issue"]["display_number"]
+
+    live_shape = wire_issue(ident: "I_kwDOWRKngM8AAAABpqQH2w", number: 488)
+    live_result = wire.propose(
+      issue: live_shape, request: request, registry: registry, snapshot: snap
+    )
+    assert_nil live_result.failure_code
+    assert_equal "488", live_result.candidate["sources"].first["issue"]["issue"]
+  end
+
+  # #51 / INV-002: an issue without a usable display_number fails closed
+  # with a bounded internal_error and no guessed identity.
+  def test_issue_51_unusable_display_number_fails_closed
+    snap = snapshot
+    [nil, 0, -1, "11", 2**64, 2**64 - 1 + 1].each do |bad_number|
+      issue = wire_issue(number: bad_number)
+      result = wire.propose(issue: issue, request: request, registry: registry, snapshot: snap)
+      assert_equal "internal_error", result.failure_code, "display_number=#{bad_number.inspect}"
+      assert_equal "unusable_issue_identity", result.detail, "display_number=#{bad_number.inspect}"
+      assert_nil result.candidate
+      refute_includes result.inspect, issue.identity.issue
+    end
+
+    # The upper bound is usable (u64 max is a positive decimal u64).
+    max_issue = wire_issue(number: 18_446_744_073_709_551_615)
+    max_result = wire.propose(
+      issue: max_issue, request: request, registry: registry, snapshot: snap
+    )
+    assert_nil max_result.failure_code
+    assert_equal "18446744073709551615",
+                 max_result.candidate["sources"].first["issue"]["issue"]
+
+    assert_raises(ArgumentError) { wire.sources_for(wire_issue(number: nil)) }
+  end
+
+  # #51 / INV-003: proposal_key is computed over the emitted decimal
+  # source identity and matches Taisan's semantic_payload derivation.
+  def test_issue_51_proposal_key_matches_taisan_semantic_payload_for_emitted_identity
+    snap = snapshot
+    issue = snap.issues.first
+    result = wire.propose(issue: issue, request: request, registry: registry, snapshot: snap)
+    candidate = result.candidate
+    source = candidate["sources"].first
+    assert_equal "11", source["issue"]["issue"]
+
+    payload = {
+      "schema" => "proposal-v1",
+      "selector" => candidate["selector"],
+      "selector_version" => candidate["selector_version"],
+      "policy_revision" => candidate["policy_revision"],
+      "sources" => [
+        {
+          "host" => source["issue"]["repository"]["host"],
+          "repository" => source["issue"]["repository"]["repository"],
+          "issue" => source["issue"]["issue"],
+          "revision" => source["revision"],
+          "content_digest" => source["content_digest"]
+        }
+      ],
+      "task" => {
+        "intent" => candidate["task"]["intent"],
+        "constraints" => candidate["task"]["constraints"],
+        "verification_argv" => candidate["task"]["verification_argv"]
+      },
+      "required_permissions" => candidate["required_permissions"]
+    }
+    expected_key = Digest::SHA256.hexdigest(
+      "proposal-v1:" + Dan::Schema::CanonicalJson.emit(payload)
+    )
+    assert_equal expected_key, candidate["key"]
+    assert_equal candidate["key"],
+                 wire.proposal_key(
+                   selector: candidate["selector"],
+                   selector_version: candidate["selector_version"],
+                   policy_revision: candidate["policy_revision"],
+                   sources: candidate["sources"],
+                   task: candidate["task"],
+                   required_permissions: candidate["required_permissions"]
+                 )
+
+    # A key computed from the internal node_id identity is not the emitted key.
+    old_sources = JSON.parse(JSON.generate(candidate["sources"]))
+    old_sources[0]["issue"]["issue"] = issue.identity.issue
+    refute_equal candidate["key"],
+                 wire.proposal_key(
+                   selector: candidate["selector"],
+                   selector_version: candidate["selector_version"],
+                   policy_revision: candidate["policy_revision"],
+                   sources: old_sources,
+                   task: candidate["task"],
+                   required_permissions: candidate["required_permissions"]
+                 )
   end
 
   # INV-006: deterministic intent derivation.

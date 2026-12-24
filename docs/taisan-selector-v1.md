@@ -251,7 +251,7 @@ rejection paths. Without `TAISAN_BIN` the tests skip explicitly.
 | `member_limit` | a complete candidate cannot fit wire member bounds, or the whole response would exceed 4,194,304 bytes |
 | `source_unavailable` | policy resolved but required snapshot facts cannot be read/validated, snapshot scope differs from the request, or the selection cannot establish required source facts (incomplete observation/missing sort or mandatory-predicate fact) |
 | `deadline_exceeded` | deadline already expired or reached at any budgeted stage, including nested custom-rule exchange and sidecar directory lock wait |
-| `internal_error` | content-digest/source-binding contradiction, response validation failure, sidecar write failure, or any other unexpected selector failure |
+| `internal_error` | content-digest/source-binding contradiction, unusable Taisan issue identity (missing/out-of-range display number), response validation failure, sidecar write failure, or any other unexpected selector failure |
 
 `authentication_failed` remains part of the protocol vocabulary but is not
 produced by the configured snapshot-file source; a future explicit live

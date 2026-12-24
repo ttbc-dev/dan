@@ -35,8 +35,8 @@ class TestTaisanIntegration < Minitest::Test
   # Golden proposal keys for the fixture snapshot/task defaults with no
   # exclusions (computed by Dan and recomputed by Taisan admission).
   GOLDEN_KEYS = [
-    "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145",
-    "9a322c3f45c59c1a9ed77fb5124f2960df50038c590c9a531b520e17184272ef"
+    "a49da6a1b3afb4329ffc90ba2e6a92eb3b8aa247dda2d99e3125368e2d04bd5d",
+    "4fc32c18e40fdbc9a545c80155bc19b76ddaa2bf8bd6e2c1b772ee1210ff171b"
   ].freeze
 
   def taisan_bin
@@ -244,7 +244,7 @@ class TestTaisanIntegration < Minitest::Test
         {
           "issue" => {
             "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
-            "issue" => "I_kwDO_issue1",
+            "issue" => "11",
             "display_number" => 11
           },
           "source_revision" => "rev-1001",
@@ -255,7 +255,7 @@ class TestTaisanIntegration < Minitest::Test
         {
           "issue" => {
             "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
-            "issue" => "I_kwDO_issue2",
+            "issue" => "12",
             "display_number" => 12
           },
           "source_revision" => "rev-1002",
@@ -285,7 +285,7 @@ class TestTaisanIntegration < Minitest::Test
       second_doc = JSON.parse(File.read(sidecar))
       second_record = Dan::Domain::Loader.record(second_doc)
       assert_empty second_record.candidates
-      assert_equal ["I_kwDO_issue1", "I_kwDO_issue2"],
+      assert_equal ["11", "12"],
                    second_record.exclusions.map { |ref| ref.identity.issue }.sort
       assert_equal "7", second_record.policy.revision
       observed = second_doc.dig("snapshot", "payload", "issues")
