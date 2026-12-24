@@ -11,7 +11,7 @@ implementing issues (#4, #13–#19), not a schema freeze.
 
 | Capability | Dependency choice | Native status | Boundary decision |
 | --- | --- | --- | --- |
-| YAML safe-data config | bundled `psych` (pure-Ruby subset parser) | verified | in-process adapter; validator owns what the parser does not enforce |
+| YAML safe-data config | Dan's bounded pure-Ruby `YamlParser` (same strict contract as the CRuby Psych-node decoder removed for native parity) | verified | in-process adapter; duplicate keys, aliases, unsafe tags, multi-doc and bounds are owned by the parser |
 | HTTPS/TLS + auth | bundled `net` + `openssl` (OS trust store) | verified on both targets | in-process GitHubSourceAdapter; dynamic-library policy must admit libssl/libcrypto |
 | Canonical JSON + digest | bundled `json` + `digest` SHA256 | byte-parity verified | Core-side canonicalization as specced |
 | File IO | `File`/`Dir`/`Digest::SHA256.file` | verified | adapter reads, tmp+rename for artifacts |

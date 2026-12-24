@@ -1,0 +1,16 @@
+Run options: --seed 53401
+
+# Running:
+
+.........................................................................................................................................................................................................................................../Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+..............................................................................................................................................................................................SSSSSSS.....................................................................................................................................................................................................
+
+Finished in 137.595331s, 4.5714 runs/s, 76.7613 assertions/s.
+
+629 runs, 10562 assertions, 0 failures, 0 errors, 7 skips
+
+You have skipped tests. Run with --verbose for details.

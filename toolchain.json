@@ -30,7 +30,11 @@
       "revision": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d"
     },
     "targets": ["macos-arm64", "linux-x86_64"],
-    "status": "pinned-not-yet-verified",
-    "note": "Pin inherited from ruby-mcp M0. Compiler upgrades require their own cross-runtime regression evidence (technical-spec §3). Native compilation is NOT claimed by the M0 scaffold."
+    "status": "verified",
+    "verification": {
+      "pin": "docs/pins/native-artifacts.json",
+      "results": "docs/results/2026-12-24-native-artifacts.md"
+    },
+    "note": "Pin inherited from ruby-mcp M0; native compilation and clean-runtime parity are verified on macOS arm64 and Linux x86-64 by issue #20. Compiler upgrades require their own cross-runtime regression evidence (technical-spec §3)."
   }
 }

@@ -187,10 +187,11 @@ features (JSON/digest are lazy requires inside the adapter).
 The probed primitives (`Process.spawn` + `unsetenv_others`, bounded pipes,
 `CLOCK_MONOTONIC` deadline, `pgroup` TERM→KILL cleanup, ESRCH verification)
 are verified on CRuby 3.4.13 / 4.0.10 (including the frozen-string oracle)
-by this PR. Spinel native full-matrix verification is **NOT RUN** here and is
-owned by the release gate (issue #20); the probe evidence in
-`docs/results/2026-12-19-native-api-probe.md` covers the underlying
-primitives.
+and on the pinned Spinel native artifacts for macOS arm64 and Linux x86-64
+(clean-runtime slow/crashed/malformed/stubborn custom-rule legs) by
+[docs/results/2026-12-24-native-artifacts.md](results/2026-12-24-native-artifacts.md).
+The default `SystemProcess` collaborator is the explicit native-compilable
+boundary wrapper; injected test collaborators remain supported.
 
 ## Fixtures
 

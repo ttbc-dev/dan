@@ -35,8 +35,13 @@ class TestToolchainManifest < Minitest::Test
     assert_equal "2026.11.29", spinel.fetch("tag")
     assert_equal "355f03cb3c2b2fa2ce345dce8986419a0e8b815d", spinel.fetch("commit")
     assert_equal spinel.fetch("commit"), spinel.dig("source", "revision")
-    refute_empty spinel.fetch("targets")
-    refute_equal "verified", spinel.fetch("status"), "M0 scaffold must not claim verified native support"
+    assert_equal ["linux-x86_64", "macos-arm64"], spinel.fetch("targets").sort
+    assert_equal "verified", spinel.fetch("status"),
+                 "issue #20 must record verified native support with its evidence pin"
+    pin = File.expand_path("../#{spinel.dig("verification", "pin")}", __dir__)
+    results = File.expand_path("../#{spinel.dig("verification", "results")}", __dir__)
+    assert File.file?(pin), "native artifact evidence pin missing: #{pin}"
+    assert File.file?(results), "native artifact results document missing: #{results}"
   end
 
   def test_ci_matrix_matches_toolchain_manifest
