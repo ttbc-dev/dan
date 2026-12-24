@@ -2,19 +2,19 @@
   "schema": "dan.native-artifacts-evidence/v1",
   "recorded_at": "2026-12-24",
   "issue": 20,
-  "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+  "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
   "base_commit": "c4e71edd9c57544af49ed480594e4d75ce8d9d61",
   "source_dirty": 0,
   "source_manifest": {
     "path": "docs/results/2026-12-24-native-artifacts/source-manifest.txt",
-    "sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201",
+    "sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45",
     "sha256_file": "docs/results/2026-12-24-native-artifacts/source-manifest.sha256",
     "commit_file": "docs/results/2026-12-24-native-artifacts/source-commit.txt",
     "dirty_file": "docs/results/2026-12-24-native-artifacts/source-dirty.txt",
-    "capture_policy": "Clean capture of the committed source tree at source_commit before the evidence-only commit: source_dirty=0. The per-file manifest digest is the authoritative source binding and is recomputed from the current/merged tree by tests; the following evidence commit changes only docs/evidence and preserves the digest. Any later compiled-source change requires rebuilding artifacts and regenerating evidence.",
+    "capture_policy": "Clean capture of the committed source tree at source_commit before the evidence-only commit: source_dirty=0. The per-file manifest digest covers compiled sources, tests, fixtures, harness scripts, toolchain and CI workflow and is recomputed from the current tree by tests; the following evidence commit changes only docs/evidence and preserves the digest. Any later source/test change requires evidence regeneration and artifact rebuild.",
     "note": "Sorted \"<sha256>  <relative path>\" manifest of every compiled source input; the same manifest and digest are recorded by every target build and matrix leg and can be recomputed from the committed tree using experiments/native-artifacts/source_provenance.sh."
   },
-  "note": "Evidence for the pinned-Spinel native artifacts and clean-runtime parity legs. Source tree: clean git HEAD 47724f7a8b0a87a886faf5db6d5363f24da189dc (source_dirty=0); provenance is bound by source-manifest.txt (per-file SHA256 digest) plus artifact SHA256 hashes of the exact executed binaries. Every leg records command/pins/OS/result/log/review state and NOT RUN never means PASS.",
+  "note": "Evidence for the pinned-Spinel native artifacts and clean-runtime parity legs. Source tree: clean git HEAD a8dc97348c492dfb6748831eec58914558f8a14f (source_dirty=0); provenance is bound by source-manifest.txt (per-file SHA256 digest) plus artifact SHA256 hashes of the exact executed binaries. Every leg records command/pins/OS/result/log/review state and NOT RUN never means PASS.",
   "toolchain_manifest": {
     "path": "toolchain.json",
     "sha256": "3eebc5da5b97186aeaa010ed2e3476c2577322355b3699541e872b9042999468",
@@ -53,9 +53,9 @@
       "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
       "spinel_version": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]",
       "artifacts": {
-        "dan": "e2425690aa3c24d6e140dc469871e9913688a8090986f17d8028f33a01772d8f",
-        "dan-selector": "835909a7e864b1cf121f04d5ef7acd773858f940cd4267ed1ae792b42c2fda90",
-        "github-smoke": "a628e50ef37bf9caec5a1dc9b462f88fef4d44d988dd7916a00d89aa44423486",
+        "dan": "5e0fc748905839330a776cfb289b19164d7cc809343b1c04cfed4253147e9424",
+        "dan-selector": "b542350cc988ea1cb80fffcf9d027829c37487f67c79b6f793adec9225cb34e6",
+        "github-smoke": "a2ab8d5aa3714f1677d7d43fa1d8593677d97a6ff6459e6716b80d2c5bec3e8e",
         "rules/echo_rule": "655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6",
         "rules/crash_rule": "b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b",
         "rules/malformed_rule": "a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657",
@@ -74,22 +74,22 @@
       "packaging": "Executables and compiled custom-rule fixtures are shipped with the frozen schemas/ directory beside them; Dan::Schema.schema_root resolves the executable-sibling schemas first and falls back to the repository layout only when no complete sibling set exists. No source checkout or Ruby runtime is needed on the clean runtime.",
       "compile_logs_dir": "docs/results/2026-12-24-native-artifacts/macos-arm64/compile-logs",
       "build_dir": "/tmp/dan-native-macos",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     },
     "linux-x86_64": {
       "os_arch": "Linux 6.8.0-147-generic x86_64 (Ubuntu 24.04.5 LTS, glibc 2.39)",
       "spinel_version": "spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]",
       "artifacts": {
-        "dan": "59d714d3fdd72211e149afc945e1f0ddecb90768a749ac74454a8dece69507e0",
-        "dan-selector": "91540d6ae0a034fdf35383e11ff27d4c97b892c8507eaa1f37a153082eee5a40",
-        "github-smoke": "8bd1c625925d87d7e399b609b2525fc1ede4be936e67d7289b7653700cea297a",
-        "rules/echo_rule": "895425a55eedc2dbcae35a38aa29ebc7aec91b1bb2e0ee73538a6f3371eb2ffc",
-        "rules/crash_rule": "18fa50dffd8f72cc985713ad4fe83be702baefe99613b76a1fc0cc74e216f957",
-        "rules/malformed_rule": "2fa6a63f0a16a5195eda0bd91f107af39f0b2af66bce593e9fde37067a022390",
-        "rules/hang_rule": "79f6c126947f7e8932d45055dd3518a58dc9c2732dbb563b10d4a27a7bcc1857",
-        "rules/stubborn_rule": "9e499ef58e5af07e4a0190a3394e50d29fc86239cf4386e79f65deebac5f3e59"
+        "dan": "d20bf65ea9e274179e868acbd0ccd70eb7d5783de70aaa25b97dde619f08ba0a",
+        "dan-selector": "b95760ab1fb17177f61d5dce6a7189018b67b303a741a3c8bdb23711f0037708",
+        "github-smoke": "0df016876fe2870b6acbcfe0093fc974e1e949a0a4b6c2c8160707dd3904b73d",
+        "rules/echo_rule": "2bb7ca56cb75822b76c81165f02cbe387f1ea2646383b7a680b8fee133a527a8",
+        "rules/crash_rule": "252b33faa775760afd200316e6747a2460dbbc44c266a89a6e7fbbea0d084ac8",
+        "rules/malformed_rule": "f31b9f9ca822107fdca0b010819cc3691253585d25ea77e5ae99f4fa39f3a429",
+        "rules/hang_rule": "f6e518c7129597ab86d7229be30d9f625d3f30f216983ad9dae46e053aed9847",
+        "rules/stubborn_rule": "1efe86bb448706bd112d012ce2b58c7a3b8b1ab5a258282d44b414df38058a46"
       },
       "artifact_manifest": "docs/results/2026-12-24-native-artifacts/linux-x86_64/artifact-sha256.txt",
       "leg_artifact_manifest": "docs/results/2026-12-24-native-artifacts/native-linux-x86_64/artifact-sha256.txt",
@@ -105,9 +105,9 @@
       "packaging": "Executables and compiled custom-rule fixtures are shipped with the frozen schemas/ directory beside them; Dan::Schema.schema_root resolves the executable-sibling schemas first and falls back to the repository layout only when no complete sibling set exists. No source checkout or Ruby runtime is needed on the clean runtime.",
       "compile_logs_dir": "docs/results/2026-12-24-native-artifacts/linux-x86_64/compile-logs",
       "build_dir": "/tmp/dan-native-linux",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     }
   },
   "legs": [
@@ -121,10 +121,10 @@
       "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg cruby3413 --outdir /tmp/dan-matrix-out/cruby3413 --ruby $HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby --github",
       "result": "PASS",
       "log": "docs/results/2026-12-24-native-artifacts/cruby3413/leg.txt",
-      "review_state": "pre-PR independent manifest review: PENDING; PR automated review state recorded in PR",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "review_state": "independent self-review (/pr-review-v2 thorough) at 04501eb3 completed; 29 findings addressed in follow-up commits 30b1906/a8dc973; evidence regenerated",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     },
     {
       "name": "cruby40",
@@ -136,10 +136,10 @@
       "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg cruby40 --outdir /tmp/dan-matrix-out/cruby40 --ruby $HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby --github",
       "result": "PASS",
       "log": "docs/results/2026-12-24-native-artifacts/cruby40/leg.txt",
-      "review_state": "pre-PR independent manifest review: PENDING; PR automated review state recorded in PR",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "review_state": "independent self-review (/pr-review-v2 thorough) at 04501eb3 completed; 29 findings addressed in follow-up commits 30b1906/a8dc973; evidence regenerated",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     },
     {
       "name": "oracle",
@@ -151,10 +151,10 @@
       "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg oracle --outdir /tmp/dan-matrix-out/oracle --ruby $HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby --github",
       "result": "PASS",
       "log": "docs/results/2026-12-24-native-artifacts/oracle/leg.txt",
-      "review_state": "pre-PR independent manifest review: PENDING; PR automated review state recorded in PR",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "review_state": "independent self-review (/pr-review-v2 thorough) at 04501eb3 completed; 29 findings addressed in follow-up commits 30b1906/a8dc973; evidence regenerated",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     },
     {
       "name": "native-macos-arm64",
@@ -163,9 +163,9 @@
       "runtime": "native artifact /tmp/dan-native-macos (env -i, no Ruby runtime)",
       "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
       "artifact_sha256": {
-        "dan": "e2425690aa3c24d6e140dc469871e9913688a8090986f17d8028f33a01772d8f",
-        "dan-selector": "835909a7e864b1cf121f04d5ef7acd773858f940cd4267ed1ae792b42c2fda90",
-        "github-smoke": "a628e50ef37bf9caec5a1dc9b462f88fef4d44d988dd7916a00d89aa44423486",
+        "dan": "5e0fc748905839330a776cfb289b19164d7cc809343b1c04cfed4253147e9424",
+        "dan-selector": "b542350cc988ea1cb80fffcf9d027829c37487f67c79b6f793adec9225cb34e6",
+        "github-smoke": "a2ab8d5aa3714f1677d7d43fa1d8593677d97a6ff6459e6716b80d2c5bec3e8e",
         "rules/echo_rule": "655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6",
         "rules/crash_rule": "b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b",
         "rules/malformed_rule": "a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657",
@@ -176,10 +176,10 @@
       "command": "experiments/native-artifacts/build_artifacts.sh --spinel $HOME/.local/spinel-2026.11.29/bin/spinel --outdir /tmp/dan-native-macos && gh auth token | experiments/native-artifacts/run_matrix.sh --leg native-macos-arm64 --outdir /tmp/dan-matrix-out/native-macos-arm64 --native-dir /tmp/dan-native-macos --github",
       "result": "PASS",
       "log": "docs/results/2026-12-24-native-artifacts/native-macos-arm64/leg.txt",
-      "review_state": "pre-PR independent manifest review: PENDING; PR automated review state recorded in PR",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "review_state": "independent self-review (/pr-review-v2 thorough) at 04501eb3 completed; 29 findings addressed in follow-up commits 30b1906/a8dc973; evidence regenerated",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     },
     {
       "name": "native-linux-x86_64",
@@ -188,23 +188,23 @@
       "runtime": "native artifact /tmp/dan-native-linux (env -i, no Ruby runtime)",
       "os_arch": "Linux 6.8.0-147-generic x86_64 (Ubuntu 24.04.5 LTS, glibc 2.39)",
       "artifact_sha256": {
-        "dan": "59d714d3fdd72211e149afc945e1f0ddecb90768a749ac74454a8dece69507e0",
-        "dan-selector": "91540d6ae0a034fdf35383e11ff27d4c97b892c8507eaa1f37a153082eee5a40",
-        "github-smoke": "8bd1c625925d87d7e399b609b2525fc1ede4be936e67d7289b7653700cea297a",
-        "rules/echo_rule": "895425a55eedc2dbcae35a38aa29ebc7aec91b1bb2e0ee73538a6f3371eb2ffc",
-        "rules/crash_rule": "18fa50dffd8f72cc985713ad4fe83be702baefe99613b76a1fc0cc74e216f957",
-        "rules/malformed_rule": "2fa6a63f0a16a5195eda0bd91f107af39f0b2af66bce593e9fde37067a022390",
-        "rules/hang_rule": "79f6c126947f7e8932d45055dd3518a58dc9c2732dbb563b10d4a27a7bcc1857",
-        "rules/stubborn_rule": "9e499ef58e5af07e4a0190a3394e50d29fc86239cf4386e79f65deebac5f3e59"
+        "dan": "d20bf65ea9e274179e868acbd0ccd70eb7d5783de70aaa25b97dde619f08ba0a",
+        "dan-selector": "b95760ab1fb17177f61d5dce6a7189018b67b303a741a3c8bdb23711f0037708",
+        "github-smoke": "0df016876fe2870b6acbcfe0093fc974e1e949a0a4b6c2c8160707dd3904b73d",
+        "rules/echo_rule": "2bb7ca56cb75822b76c81165f02cbe387f1ea2646383b7a680b8fee133a527a8",
+        "rules/crash_rule": "252b33faa775760afd200316e6747a2460dbbc44c266a89a6e7fbbea0d084ac8",
+        "rules/malformed_rule": "f31b9f9ca822107fdca0b010819cc3691253585d25ea77e5ae99f4fa39f3a429",
+        "rules/hang_rule": "f6e518c7129597ab86d7229be30d9f625d3f30f216983ad9dae46e053aed9847",
+        "rules/stubborn_rule": "1efe86bb448706bd112d012ce2b58c7a3b8b1ab5a258282d44b414df38058a46"
       },
       "artifact_sha256_file": "docs/results/2026-12-24-native-artifacts/native-linux-x86_64/artifact-sha256.txt",
-      "command": "rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-20-src/ && ssh taisan-vps 'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=47724f7a8b0a87a886faf5db6d5363f24da189dc SOURCE_DIRTY=0 experiments/native-artifacts/build_artifacts.sh --spinel /root/.local/spinel-2026.11.29/bin/spinel --outdir /tmp/dan-native-linux' && gh auth token | ssh taisan-vps 'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=47724f7a8b0a87a886faf5db6d5363f24da189dc SOURCE_DIRTY=0 experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 --outdir /tmp/dan-matrix-out/native-linux-x86_64 --native-dir /tmp/dan-native-linux --github'",
+      "command": "rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-20-src/ && ssh taisan-vps 'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=a8dc97348c492dfb6748831eec58914558f8a14f SOURCE_DIRTY=0 experiments/native-artifacts/build_artifacts.sh --spinel /root/.local/spinel-2026.11.29/bin/spinel --outdir /tmp/dan-native-linux' && gh auth token | ssh taisan-vps 'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=a8dc97348c492dfb6748831eec58914558f8a14f SOURCE_DIRTY=0 experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 --outdir /tmp/dan-matrix-out/native-linux-x86_64 --native-dir /tmp/dan-native-linux --github'",
       "result": "PASS",
       "log": "docs/results/2026-12-24-native-artifacts/native-linux-x86_64/leg.txt",
-      "review_state": "pre-PR independent manifest review: PENDING; PR automated review state recorded in PR",
-      "source_commit": "47724f7a8b0a87a886faf5db6d5363f24da189dc",
+      "review_state": "independent self-review (/pr-review-v2 thorough) at 04501eb3 completed; 29 findings addressed in follow-up commits 30b1906/a8dc973; evidence regenerated",
+      "source_commit": "a8dc97348c492dfb6748831eec58914558f8a14f",
       "source_dirty": 0,
-      "source_manifest_sha256": "cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201"
+      "source_manifest_sha256": "221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45"
     }
   ],
   "full_suites": [
@@ -212,8 +212,8 @@
       "runtime": "CRuby 4.0.10 with pinned ruby-mcp",
       "log": "docs/results/2026-12-24-native-artifacts/cruby-4.0.10-full-tests.log",
       "result": "PASS",
-      "runs": 662,
-      "assertions": 11222,
+      "runs": 670,
+      "assertions": 11288,
       "failures": 0,
       "errors": 0,
       "skips": 7
@@ -222,8 +222,8 @@
       "runtime": "CRuby 3.4.13 with pinned ruby-mcp",
       "log": "docs/results/2026-12-24-native-artifacts/cruby-3.4.13-full-tests.log",
       "result": "PASS",
-      "runs": 662,
-      "assertions": 11222,
+      "runs": 670,
+      "assertions": 11288,
       "failures": 0,
       "errors": 0,
       "skips": 7
@@ -232,8 +232,8 @@
       "runtime": "CRuby 4.0.10 frozen-string oracle with pinned ruby-mcp",
       "log": "docs/results/2026-12-24-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log",
       "result": "PASS",
-      "runs": 662,
-      "assertions": 11222,
+      "runs": 670,
+      "assertions": 11288,
       "failures": 0,
       "errors": 0,
       "skips": 7
@@ -241,9 +241,9 @@
   ],
   "parity": {
     "comparison_log": "docs/results/2026-12-24-native-artifacts/parity.txt",
-    "canonical_files_per_leg": 18,
+    "canonical_files_per_leg": 67,
     "result": "PASS",
-    "note": "Byte-identical canonical outputs across cruby3413, cruby40, oracle and both native targets: selector response/sidecar (valid, invalid policy, expired deadline, deadline beyond bound), selection records, replay/explain, YAML validate-config output, invalid alias/duplicate YAML key/unsafe tag/duplicate JSON key diagnostics, and echo/crash/malformed/hang/stubborn custom-rule records."
+    "note": "67 canonical files per leg (22 scenarios x stdout/stderr/rc plus github-smoke.json) byte-identical across cruby3413, cruby40, oracle and both native targets; 268 MATCH, 0 DIFF."
   },
   "not_run": [
     {
