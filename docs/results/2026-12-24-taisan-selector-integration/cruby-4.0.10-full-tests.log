@@ -1,16 +1,16 @@
-Run options: --seed 37228
+Run options: --seed 30945
 
 # Running:
 
-................................................................................................./Users/shin/src-jj/github.com/ttbc-dev/dan-issue-19-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/src-jj/github.com/ttbc-dev/dan-issue-19-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/src-jj/github.com/ttbc-dev/dan-issue-19-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/src-jj/github.com/ttbc-dev/dan-issue-19-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/src-jj/github.com/ttbc-dev/dan-issue-19-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-.....................................................................................................................................................................................................................................SSSSSSS...................................................................................................................................................................................................................................................................................................
+............./Users/shin/.herdr/worktrees/dan/issue-51-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-51-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-51-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-51-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-51-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+..................................................................................................................................................................SSSSSSS...............................................................................................................................................................................................................................................................................................................................................................................................................................................................
 
-Finished in 107.439198s, 5.8079 runs/s, 96.0450 assertions/s.
+Finished in 79.585248s, 7.9035 runs/s, 131.4942 assertions/s.
 
-624 runs, 10319 assertions, 0 failures, 0 errors, 7 skips
+629 runs, 10465 assertions, 0 failures, 0 errors, 7 skips
 
 You have skipped tests. Run with --verbose for details.

@@ -5,16 +5,22 @@ D-08). This document fixes how Dan maps a Taisan Stateless external Selector
 Protocol v1 request onto a selection and how it emits the response. The
 bounded selector executable (argv, stdin/stdout framing, deadline, process
 cleanup) is issue #18; live launcher/admission integration is issue #19,
-verified in [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+recorded as upstream-unverifiable evidence in
+[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
 
 The normative counterpart is pinned in
 `docs/pins/taisan-selector-protocol.json`: Taisan commit
-`f09179d12465934d607729697f9f887f993aa52b`, `docs/selector-protocol.md`
-(sha256 `b4501e1a…`), and `docs/selector-protocol.schema.json`
-(sha256 `b0e18d74…`). The schema is vendored byte-identically as
+`482ce118eccfb17b48d9b8c754fac2d00c8468f0`, `docs/selector-protocol.md`
+(sha256 `22f1f924…`), and `docs/selector-protocol.schema.json`
+(sha256 `aaffbbb8…`). The schema is vendored byte-identically as
 `schemas/taisan.selector-protocol.v1.schema.json` and registered as
 `taisan.selector-protocol/v1`, so Dan's tests validate every request/response
-fixture against the actual Taisan schema.
+fixture against the actual Taisan schema. The pin was refreshed by issue #50
+from the local-only `f09179d1` revision (absent from ttbc-dev/taisan on
+GitHub; the earlier integration evidence from its local source/binary is
+upstream-unverifiable); Taisan's optional `additional_verification_argv`
+(#855) and `verification_writable_paths` (#672) members are now part of the
+pinned contract.
 
 ## Wire constants
 
@@ -68,6 +74,14 @@ honour.
 Task defaults are exactly `task_defaults.constraints` in v0.1:
 `verification_argv` and `required_permissions` always come from the request,
 and `task.intent` is derived deterministically from candidate facts (below).
+The optional request members `additional_verification_argv` and
+`verification_writable_paths` are validated fail-closed and echoed verbatim
+into `task` only when non-empty: a non-empty `additional_verification_argv`
+requires a non-empty primary `verification_argv`, and
+`verification_writable_paths` must be normalized relative in-tree paths with
+no duplicates or ancestor/descendant nesting (Taisan
+`validate_verification_writable_paths`). Requests declaring neither member
+produce the exact pre-change response bytes.
 
 ## Deterministic task.intent derivation
 
@@ -92,10 +106,12 @@ intent; Dan adds no template, timestamp, rank or LLM rewriting.
 | --- | --- |
 | `request_id` | echoed exactly in success and failure responses; `null` in a failure only when the value is not a safe bounded wire id; `Wire.success_response` raises rather than emit an unsafe id (the adapter need not echo an unparseable or overlong request ID) |
 | `selector`, `selector_version`, `policy_revision` | echoed exactly on every candidate (already agreed with the registry) |
-| `sources` | adapter-observed facts: singleton `issue` with scoped identity and **required nullable `display_number`**, exact `revision`, and the retained `s1-issue-v1` `content_digest` |
+| `sources` | adapter-observed facts: singleton `issue` with scoped repository, the **Taisan-facing issue identity rule** below and **required nullable `display_number`**, exact `revision`, and the retained `s1-issue-v1` `content_digest` |
 | `task.intent` | deterministic derivation above |
 | `task.constraints` | sorted distinct by UTF-8 bytes of `request.task_constraints ∪ registry.task_defaults.constraints`; always includes every request constraint |
 | `task.verification_argv` | exact copy of the request's ordered argv |
+| `task.additional_verification_argv` | emitted only when the request declares a non-empty value; exact verbatim copy of the ordered argv vectors (order is semantic) |
+| `task.verification_writable_paths` | emitted only when the request declares a non-empty value; exact verbatim copy of the ordered normalized paths |
 | `required_permissions` | sorted distinct by UTF-8 bytes, equal to the request's permission set (provenance, not a grant) |
 | `provenance.snapshot_cursor` | always `null` (Dan has no source cursor in `dan.snapshot/v1`) |
 | `provenance.fetched_unix_seconds` | epoch seconds of the retained `observed_at` (fraction truncated) computed by pure civil-date arithmetic — no clock read; `null` when absent, unparseable, an impossible calendar date (e.g. February 30) or pre-1970 (negative seconds, which the pinned schema's `minimum: 0` rejects) |
@@ -137,6 +153,43 @@ pinned schema in the test suite.
 
 ## Source binding and digests
 
+**Issue identity rule (issue #51)**: Dan's snapshot identity for an issue is
+scoped and opaque — for the GitHub adapter `(github.com, repository node_id,
+issue node_id)` — and stays unchanged internally (selection records, evidence
+sidecars and request exclusion matching keep using it). Taisan's GitHub
+adapter resolves the source-binding issue id as a **positive decimal u64**
+(`workloop-github/src/gh_cli.rs::read_issue`) and refuses opaque node ids.
+Therefore every emitted Taisan source-binding `sources[].issue.issue` is the
+issue's captured `display_number` rendered as a decimal ASCII string with no
+leading zeros (for fixture issue #11 with node id `I_kwDO_issue1`: `"11"`),
+while `sources[].issue.display_number` retains the integer metadata.
+
+- **Fail closed**: if a selected issue has no usable display number (null,
+  non-integer, less than 1, or greater than the u64 maximum), `Wire.propose`
+  returns `internal_error` with bounded detail `unusable_issue_identity` and
+  emits no candidate; the selector reports one bounded failure response and
+  no partial candidates/sidecar. No identity is guessed from the opaque id.
+- **Proposal key**: `proposal_key` hashes the emitted source bindings, so it
+  uses the decimal identity and matches Taisan's `semantic_payload` over the
+  same emitted `sources` (proved by an independent semantic-payload
+  recomputation test naming issue #51). Changing the wire identity changes
+  the proposal key.
+- **Exclusions**: the selector resolves a Taisan `excluded_sources` entry
+  whose `issue` equals the emitted Taisan identity of an observed snapshot
+  issue in the same scoped repository (the positive decimal display number,
+  e.g. `"11"` for `I_kwDO_issue1`) to that issue's internal scoped identity
+  before selection, preserving the entry's `display_number`. Such an entry
+  blocks the issue regardless of `display_number` (including null). Entries
+  naming the opaque snapshot identity still match by scoped identity, and
+  entries with a non-null `display_number` still match by number within the
+  same scoped repository; entries naming no observed issue are retained
+  verbatim. Entries resolving to the same internal scoped identity are
+  merged only when their `display_number` metadata is compatible; a
+  conflicting non-null `display_number` is rejected fail-closed as
+  `invalid_request`. The retained `dan.selection-record/v1` exclusions
+  therefore carry the resolved internal scoped identities (record
+  verification and replay use the same identities).
+
 **`s1-issue-v1` content digest** (`Wire.issue_content_digest(title, body)`):
 SHA-256 over the bytes `"s1-issue-v1:" + title + "\n" + body` — the same rule
 as Taisan `workloop_core::issue_content_digest`. A candidate whose retained
@@ -156,7 +209,7 @@ semantic object:
   "selector_version": 1,
   "policy_revision": 7,
   "sources": [
-    { "host": "github.com", "repository": "opaque-repo-a", "issue": "I_kwDO_issue1",
+    { "host": "github.com", "repository": "opaque-repo-a", "issue": "11",
       "revision": "rev-1001", "content_digest": "ace9a8bd…" }
   ],
   "task": { "intent": "Add rate limiting",
@@ -165,6 +218,11 @@ semantic object:
   "required_permissions": ["read_repository", "workspace_write"]
 }
 ```
+
+`task.additional_verification_argv` and `task.verification_writable_paths`
+join this semantic object only when the task declares them non-empty,
+mirroring Taisan `semantic_payload`; a task declaring neither keeps the
+pre-change key recipe exactly.
 
 Canonical JSON sorts object keys recursively with compact separators, UTF-8
 strings (raw UTF-8, standard escapes) and integer notation — the same bytes
@@ -178,8 +236,15 @@ test suite:
   (recomputed by `Wire.proposal_key`, proving algorithm parity with the
   Taisan implementation);
 - Dan singleton fixture key
-  `d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145`
-  (`test/fixtures/taisan/success-response.json`);
+  `a49da6a1b3afb4329ffc90ba2e6a92eb3b8aa247dda2d99e3125368e2d04bd5d`
+  (`test/fixtures/taisan/success-response.json`, whose snapshot issue has
+  opaque identity `I_kwDO_issue1` and display number `11`; the emitted
+  source identity is `"11"`);
+- Dan optional-member singleton fixture key
+  `175e060222e3178a4e8710b7d760e155f80da62e4043017f2d6150b5f87318aa`
+  (`test/fixtures/taisan/success-response-optional.json`), plus golden
+  vectors for each optional member alone and for empty declarations keeping
+  the legacy key;
 - Taisan's `s1-issue-v1` vector `("a title", "a body")` =
   `a3822a0c4ff071ac92ea31e44a9fd1715fba33e650e7c4aa6f633e546dc3655e`.
 
@@ -197,18 +262,16 @@ raising.
 
 ## Compatibility and mismatch blockers
 
-- **Pinned revision**: Taisan commit `f09179d1` (protocol version 1,
+- **Pinned revision**: Taisan commit `482ce118` (protocol version 1,
   `grouped_sources_v1`). A later Taisan protocol change requires a new
   revision of this mapping, updated pin and updated fixtures.
-- **`task.verification_writable_paths` mismatch**: Dan technical-spec
-  section 10 says the adapter emits `task.verification_writable_paths` only
-  when the request declares it. The pinned Taisan protocol v1 schema has no
-  such field and rejects unknown fields, so Dan **must not** emit it.
-  Emitting it would make the launcher reject every response; dropping the
-  requirement silently is not acceptable either. The requirement stays open
-  until a Taisan protocol revision defines the field; the pin records it as
-  a mismatch blocker and the test suite asserts no candidate carries fields
-  outside the pinned schema.
+- **Optional task members**: the pinned schema defines
+  `additional_verification_argv` (#855) and `verification_writable_paths`
+  (#672). Dan validates their bounds/grammar fail-closed, echoes them
+  verbatim only when the request declares them non-empty, and includes them
+  in the proposal-v1 key only when non-empty. The earlier
+  `task.verification_writable_paths` mismatch blocker is resolved and the
+  pin records no remaining mismatches.
 - **Grouping**: the pinned protocol permits grouped candidates; v0.1 emits
   singletons only (`sources.length == 1`), which `grouped_sources_v1`
   permits.
@@ -217,20 +280,24 @@ raising.
   selector derives its own intent from its own policy — Dan's values are
   not expected to match the reference selector's, only to satisfy the
   protocol.
-- **Live launcher behavior**: the actual Taisan launcher at commit
-  `f09179d1` was exercised with the pinned request/response mapping. The
-  actual Dan executable was launched through it for valid singleton
-  mapping/re-observation, Dan adapter failure responses and the ownership-race
-  response: valid singletons map to the expected sources, task fields and
-  preserved candidate order, while policy/staleness failures and ownership
-  conflicts admit zero Work. A direct invocation of the actual Dan executable
-  (without the launcher) verified bounded expired-deadline rejection.
-  Malformed JSON, a forged proposal key and launcher monotonic timeout were
-  exercised with small adversarial Ruby selector stubs under the same real
-  launcher, and each admitted zero Work. The recorded run is
+- **Live launcher behavior**: the recorded run exercised an actual Taisan
+  launcher binary built from a local-only commit `f09179d1` (the source
+  commit and binary SHA-256 are identified in
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
-  the optional `test/test_taisan_integration.rb` leg skips unless
-  `TAISAN_BIN` is set, so CI does not execute a live launcher.
+  that commit is absent from ttbc-dev/taisan on GitHub, so this evidence is
+  **upstream-unverifiable**). It was not re-run after the pin refresh to
+  `482ce118` (the new optional members are covered by schema/fixture/wire
+  tests). The actual Dan executable was launched through it for valid
+  singleton mapping/re-observation, Dan adapter failure responses and the
+  ownership-race response: valid singletons map to the expected sources, task
+  fields and preserved candidate order, while policy/staleness failures and
+  ownership conflicts admit zero Work. A direct invocation of the actual Dan
+  executable (without the launcher) verified bounded expired-deadline
+  rejection. Malformed JSON, a forged proposal key and launcher monotonic
+  timeout were exercised with small adversarial Ruby selector stubs under the
+  same real launcher, and each admitted zero Work. The optional
+  `test/test_taisan_integration.rb` leg skips unless `TAISAN_BIN` is set, so
+  CI does not execute a live launcher.
 
 ## Fixtures
 
@@ -240,9 +307,11 @@ raising.
 | --- | --- |
 | `snapshot.json` | `dan.snapshot/v1` observation whose issue `content_digest`s equal the recomputed `s1-issue-v1` digests |
 | `request.json` | Taisan request with unsorted `required_permissions` and one exclusion |
+| `request-optional.json` | same request declaring `additional_verification_argv` and `verification_writable_paths` |
 | `policy-revision.json` | `dan.selector-policy/v1` registry resolving revision 7 |
-| `success-response.json` | singleton success response built from the fixtures; key is the golden vector |
+| `success-response.json` | singleton success response built from the fixtures; key is the legacy golden vector |
+| `success-response-optional.json` | singleton success response echoing the optional task members; key is the optional-member golden vector |
 | `empty-response.json` | successful scan with no candidates (distinct from failure) |
 | `failure-response.json` | `invalid_request` failure echoing `request_id` |
 
-All four wire fixtures validate against the vendored pinned Taisan schema.
+All six wire fixtures validate against the vendored pinned Taisan schema.

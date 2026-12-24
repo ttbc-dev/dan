@@ -29,6 +29,8 @@ module Dan
       TASK_STRING_MAX_BYTES = 4_096
       ARGV_TOTAL_MAX_BYTES = 16_384
       PERMISSION_MAX_BYTES = 128
+      DISPLAY_NUMBER_MAX = 18_446_744_073_709_551_615
+      WRITABLE_PATH_MAX_BYTES = 512
 
       FAILURE_CODES = %w[
         invalid_request unsupported_version unsupported_capability
@@ -120,11 +122,29 @@ module Dan
         request_permissions.map { |s| private_copy(s) }.uniq.sort.freeze
       end
 
+      # Taisan-facing source-binding issue identity: Taisan's GitHub adapter
+      # parses the source issue id as a positive decimal u64 (read_issue), so
+      # the wire carries the captured display_number in decimal while the
+      # snapshot keeps its opaque internal identity (for GitHub, the
+      # node_id). nil when no usable display number was observed.
+      def taisan_issue_identity(issue)
+        number = issue.display_number
+        return nil unless number.is_a?(Integer) &&
+                          number >= 1 && number <= DISPLAY_NUMBER_MAX
+
+        decimal_digits(number)
+      end
+
       # Singleton source record for one candidate issue: scoped identity
       # with required nullable display_number, exact revision and the
       # retained s1-issue-v1 content_digest.
       def sources_for(issue)
         raise ArgumentError, "issue must be a Domain::Issue" unless issue.is_a?(Domain::Issue)
+
+        identity = taisan_issue_identity(issue)
+        if identity.nil?
+          raise ArgumentError, "issue has no usable display number for a Taisan source identity"
+        end
 
         repository = issue.identity.repository
         [
@@ -134,7 +154,7 @@ module Dan
                 "host" => private_copy(repository.host),
                 "repository" => private_copy(repository.repository)
               },
-              "issue" => private_copy(issue.identity.issue),
+              "issue" => identity,
               "display_number" => issue.display_number
             },
             "revision" => private_copy(issue.revision),
@@ -157,19 +177,30 @@ module Dan
       end
 
       # The frozen proposal-v1 semantic payload (Taisan
-      # workloop_selector::semantic_payload).
+      # workloop_selector::semantic_payload). The optional task members
+      # join identity only when non-empty, keeping the recipe (and keys)
+      # of proposals minted before those members existed.
       def proposal_payload(selector:, selector_version:, policy_revision:, sources:, task:, required_permissions:)
+        task_payload = {
+          "intent" => task["intent"],
+          "constraints" => task["constraints"],
+          "verification_argv" => task["verification_argv"]
+        }
+        additional = task["additional_verification_argv"]
+        if additional.is_a?(Array) && !additional.empty?
+          task_payload["additional_verification_argv"] = additional
+        end
+        writable = task["verification_writable_paths"]
+        if writable.is_a?(Array) && !writable.empty?
+          task_payload["verification_writable_paths"] = writable
+        end
         {
           "schema" => "proposal-v1",
           "selector" => selector,
           "selector_version" => selector_version,
           "policy_revision" => policy_revision,
           "sources" => sources.map { |source| semantic_source(source) },
-          "task" => {
-            "intent" => task["intent"],
-            "constraints" => task["constraints"],
-            "verification_argv" => task["verification_argv"]
-          },
+          "task" => task_payload,
           "required_permissions" => required_permissions
         }
       end
@@ -210,6 +241,7 @@ module Dan
         unless request_within_byte_bounds?(request)
           return Resolution.new(policy: nil, failure_code: "input_limit")
         end
+        return invalid_resolution unless request_grammar_valid?(request)
 
         errors = Schema.check("dan.selector-policy/v1", registry)
         return invalid_resolution unless errors.empty?
@@ -269,6 +301,9 @@ module Dan
            issue_content_digest(issue.title, issue.body) != issue.content_digest
           return CandidateResult.new(candidate: nil, failure_code: "internal_error", detail: "content_digest_mismatch")
         end
+        if taisan_issue_identity(issue).nil?
+          return CandidateResult.new(candidate: nil, failure_code: "internal_error", detail: "unusable_issue_identity")
+        end
 
         defaults = resolution.policy["task_defaults"]["constraints"]
         # Every wire-visible string is a private copy: a caller mutating
@@ -285,11 +320,20 @@ module Dan
 
         permissions = private_copy(permissions_for(request["required_permissions"])).freeze
         sources = sources_for(issue)
-        task = {
+        task_hash = {
           "intent" => intent,
           "constraints" => constraints,
           "verification_argv" => private_copy(request["verification_argv"]).freeze
-        }.freeze
+        }
+        additional = request["additional_verification_argv"]
+        if additional.is_a?(Array) && !additional.empty?
+          task_hash["additional_verification_argv"] = private_copy(additional).freeze
+        end
+        writable = request["verification_writable_paths"]
+        if writable.is_a?(Array) && !writable.empty?
+          task_hash["verification_writable_paths"] = private_copy(writable).freeze
+        end
+        task = task_hash.freeze
         key = proposal_key(
           selector: request["selector"],
           selector_version: request["selector_version"],
@@ -378,6 +422,53 @@ module Dan
         request_errors(request).empty?
       end
 
+      # Cross-field and grammar rules the structural schema cannot express:
+      # non-empty additional_verification_argv requires a non-empty primary
+      # verification_argv, and verification_writable_paths must be
+      # normalized relative in-tree paths with no duplicates or
+      # ancestor/descendant nesting (Taisan validate_verification_writable_paths).
+      def request_grammar_valid?(request)
+        return false unless request.is_a?(Hash)
+
+        additional = request["additional_verification_argv"]
+        if additional.is_a?(Array) && !additional.empty?
+          primary = request["verification_argv"]
+          return false unless primary.is_a?(Array) && !primary.empty?
+        end
+
+        writable = request["verification_writable_paths"]
+        return false if writable.is_a?(Array) && !writable_paths_valid?(writable)
+
+        true
+      end
+
+      def writable_paths_valid?(paths)
+        seen = []
+        paths.each do |value|
+          return false unless value.is_a?(String)
+
+          path = value.dup.force_encoding(Encoding::UTF_8)
+          return false unless path.valid_encoding?
+          return false if writable_path_invalid?(path)
+          seen.each do |existing|
+            return false if existing == path
+            return false if path.start_with?(existing + "/") ||
+                            existing.start_with?(path + "/")
+          end
+          seen << path
+        end
+        true
+      end
+
+      def writable_path_invalid?(value)
+        return true if value.empty?
+        return true if value.start_with?("/") || value.end_with?("/")
+
+        value.split("/", -1).any? do |component|
+          component.empty? || component == "." || component == ".." || component == ".git"
+        end
+      end
+
       # Normative UTF-8 byte bounds (Taisan docs/selector-protocol.md):
       # the schema's maxLength constrains characters and the receiver must
       # additionally enforce the byte limits. Runs only after schema
@@ -398,6 +489,19 @@ module Dan
         argv = request["verification_argv"]
         return false unless argv.all? { |arg| arg.bytesize <= TASK_STRING_MAX_BYTES }
         return false if argv.sum(&:bytesize) > ARGV_TOTAL_MAX_BYTES
+
+        additional = request["additional_verification_argv"]
+        if additional.is_a?(Array)
+          additional.each do |command|
+            return false unless command.all? { |arg| arg.bytesize <= TASK_STRING_MAX_BYTES }
+            return false if command.sum(&:bytesize) > ARGV_TOTAL_MAX_BYTES
+          end
+        end
+
+        writable = request["verification_writable_paths"]
+        if writable.is_a?(Array)
+          return false unless writable.all? { |path| path.bytesize <= WRITABLE_PATH_MAX_BYTES }
+        end
 
         request["required_permissions"].all? { |perm| perm.bytesize <= PERMISSION_MAX_BYTES }
       end

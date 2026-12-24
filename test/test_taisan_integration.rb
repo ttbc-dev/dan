@@ -9,16 +9,19 @@ require "fileutils"
 
 # Real Taisan launcher/admission integration tests (issue #19).
 #
-# These drive an actual `taisan` binary (the pinned selector-protocol
-# revision) launching the actual `exe/dan-selector` executable through its
+# These drive an actual `taisan` binary (built from the pinned Taisan commit
+# 482ce118 when the gate runs) launching the actual `exe/dan-selector` executable through its
 # bounded direct-argv exchange and admission path. They are an optional
 # integration leg: without `TAISAN_BIN` pointing at a built `taisan`
 # executable every test skips explicitly instead of claiming a pass.
 #
 # Prerequisites for the integration leg: `TAISAN_BIN` (executable built from
-# Taisan commit f09179d12465934d607729697f9f887f993aa52b) and the `sqlite3`
-# CLI used to inspect the recorded Work specs. See
-# docs/results/2026-12-24-taisan-selector-integration.md for the recorded run.
+# the pinned Taisan commit 482ce118eccfb17b48d9b8c754fac2d00c8468f0) and the
+# `sqlite3` CLI used to inspect the recorded Work specs. See
+# docs/results/2026-12-24-taisan-selector-integration.md for the recorded run
+# from the local-only f09179d1 commit/binary; that evidence is
+# upstream-unverifiable because f09179d1 is absent from ttbc-dev/taisan on
+# GitHub.
 class TestTaisanIntegration < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
   DAN_SELECTOR = File.join(ROOT, "exe", "dan-selector")
@@ -35,8 +38,8 @@ class TestTaisanIntegration < Minitest::Test
   # Golden proposal keys for the fixture snapshot/task defaults with no
   # exclusions (computed by Dan and recomputed by Taisan admission).
   GOLDEN_KEYS = [
-    "d1db8aede4091765dee1d4126fa3de8371cdb6291b08c8ad6b72bf8ea3caa145",
-    "9a322c3f45c59c1a9ed77fb5124f2960df50038c590c9a531b520e17184272ef"
+    "a49da6a1b3afb4329ffc90ba2e6a92eb3b8aa247dda2d99e3125368e2d04bd5d",
+    "4fc32c18e40fdbc9a545c80155bc19b76ddaa2bf8bd6e2c1b772ee1210ff171b"
   ].freeze
 
   def taisan_bin
@@ -244,7 +247,7 @@ class TestTaisanIntegration < Minitest::Test
         {
           "issue" => {
             "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
-            "issue" => "I_kwDO_issue1",
+            "issue" => "11",
             "display_number" => 11
           },
           "source_revision" => "rev-1001",
@@ -255,7 +258,7 @@ class TestTaisanIntegration < Minitest::Test
         {
           "issue" => {
             "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
-            "issue" => "I_kwDO_issue2",
+            "issue" => "12",
             "display_number" => 12
           },
           "source_revision" => "rev-1002",
@@ -471,7 +474,10 @@ class TestTaisanIntegration < Minitest::Test
           {
             "issue" => {
               "repository" => issue["repository"],
-              "issue" => issue["issue"],
+              # Taisan's GitHub source identity is the emitted decimal
+              # display_number (#51); the inner claim must name the same
+              # source identity the outer selector emits.
+              "issue" => issue["display_number"].to_s,
               "display_number" => issue["display_number"]
             },
             "state" => issue["state"],

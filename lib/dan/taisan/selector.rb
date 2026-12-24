@@ -76,6 +76,7 @@ module Dan
         end
         return failure_parsed(hint, "invalid_request") unless Wire.request_valid?(data)
         return failure_parsed(hint, "input_limit") unless Wire.request_within_byte_bounds?(data)
+        return failure_parsed(hint, "invalid_request") unless Wire.request_grammar_valid?(data)
         return failure_parsed(hint, "invalid_request") if container_depth_exceeded?(data)
         return failure_parsed(hint, "invalid_request") unless exclusions_valid?(data)
 
@@ -135,19 +136,74 @@ module Dan
         true
       end
 
-      def exclusions_for(request)
-        request["excluded_sources"].map do |entry|
-          repo = entry["repository"]
-          Domain::IssueRef.new(
-            identity: Domain::IssueIdentity.new(
+      # Converts request exclusions into caller exclusion IssueRefs. A
+      # Taisan exclusion names a source by the wire identity the selector
+      # emits (the positive decimal display_number) or by Dan's opaque
+      # snapshot identity. Decimal wire identities are resolved to the
+      # observed snapshot issue's internal scoped identity so exclusion
+      # matching, record verification and replay keep using Dan's opaque
+      # identity; the entry's display_number metadata is preserved. An
+      # entry that matches no observed issue is retained verbatim so an
+      # opaque identity still matches a snapshot issue carrying it.
+      # Entries resolving to the same internal identity are merged only
+      # when their display_number metadata is compatible; conflicting
+      # non-null display numbers are kept as duplicate refs so the
+      # Selection::Service duplicate-identity check rejects the request
+      # fail-closed instead of silently dropping a number match.
+      def exclusions_for(request, snapshot)
+        unless request.is_a?(Hash) && snapshot.is_a?(Domain::Snapshot)
+          raise ArgumentError, "request must be a Hash and snapshot a Domain::Snapshot"
+        end
+
+        observed = {}
+        wire_aliases = {}
+        snapshot.issues.each do |issue|
+          repository = issue.identity.repository
+          scope = [repository.host, repository.repository]
+          internal = issue.identity.issue
+          observed[[scope, internal]] = true
+          wire = Wire.taisan_issue_identity(issue)
+          next if wire.nil? || wire == internal
+
+          (wire_aliases[[scope, wire]] ||= {})[internal] = true
+        end
+
+        resolved = {}
+        conflicts = []
+        request["excluded_sources"].each do |entry|
+          repository = entry["repository"]
+          host = repository["host"]
+          repository_id = repository["repository"]
+          scope = [host, repository_id]
+          wire_issue = entry["issue"]
+          identities = []
+          identities << wire_issue if observed.key?([scope, wire_issue])
+          aliased = wire_aliases[[scope, wire_issue]]
+          identities.concat(aliased.keys.sort) unless aliased.nil?
+          identities << wire_issue if identities.empty?
+
+          identities.uniq.each do |identity_issue|
+            identity = Domain::IssueIdentity.new(
               repository: Domain::RepositoryRef.new(
-                host: repo["host"], repository: repo["repository"]
+                host: host, repository: repository_id
               ),
-              issue: entry["issue"]
-            ),
-            display_number: entry["display_number"]
-          )
-        end.freeze
+              issue: identity_issue
+            )
+            existing = resolved[identity]
+            display_number = entry["display_number"]
+            ref = Domain::IssueRef.new(
+              identity: identity, display_number: display_number
+            )
+            if existing.nil?
+              resolved[identity] = ref
+            elsif existing.display_number.nil?
+              resolved[identity] = ref unless display_number.nil?
+            elsif !display_number.nil? && existing.display_number != display_number
+              conflicts << ref
+            end
+          end
+        end
+        (resolved.values + conflicts).freeze
       end
 
       # Scope must match exactly: the configured source observation cannot

@@ -4,9 +4,14 @@ Status: **Frozen for v0.1 by the issue #18 PR** (technical-spec section 10,
 D-08). This document fixes the bounded direct-argv selector executable that
 speaks Taisan Selector Protocol v1. The wire mapping and golden vectors are
 frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
-normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`.
-Live Taisan launcher/admission integration is verified in
-[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`
+(Taisan main `482ce118`, including the optional
+`additional_verification_argv` and `verification_writable_paths` members).
+Live Taisan launcher/admission integration evidence is recorded in
+[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
+it is upstream-unverifiable because that run used a local-only Taisan commit
+`f09179d1` absent from ttbc-dev/taisan on GitHub (see that results doc for the
+recorded source/binary).
 
 ## Entry point and configured argv
 
@@ -48,8 +53,8 @@ The first failure in this order produces one `status: "error"` response:
 | 3 | `protocol_version != "1"` | `unsupported_version` |
 | 4 | `capabilities != ["grouped_sources_v1"]` | `unsupported_capability` |
 | 5 | fails the pinned `#/$defs/request` schema | `invalid_request` |
-| 6 | fails normative UTF-8 byte bounds (ids/task strings/argv total/permissions) | `input_limit` |
-| 7 | nesting depth over 16 containers, exclusions outside `repositories`, or duplicate exclusion scoped identities even with differing display metadata | `invalid_request` |
+| 6 | fails normative UTF-8 byte bounds (ids/task strings/argv totals/permissions/writable paths/additional argv) | `input_limit` |
+| 7 | nesting depth over 16 containers, exclusions outside `repositories`, duplicate exclusion scoped identities even with differing display metadata, invalid `verification_writable_paths` grammar/duplicates/nesting, or non-empty `additional_verification_argv` with an empty primary `verification_argv` | `invalid_request` |
 
 JSON numbers for integer fields must use integer notation; fraction/exponent
 notation fails the schema. A failure response echoes `request_id` only when
@@ -80,7 +85,15 @@ response. A nonzero exit is a transport failure, not a wire failure.
   any deadline check.
 - Request `excluded_sources` (up to the pinned protocol bound of 4096
   unique scoped identities) become caller exclusion `IssueRef`s and can
-  only block; they are passed to the shared `Selection::Service.run` with
+  only block. An entry whose `issue` equals the emitted Taisan identity of
+  an observed snapshot issue in the same scoped repository (the positive
+  decimal display number) is resolved to that issue's internal scoped
+  identity before selection, preserving `display_number`; it blocks even
+  when `display_number` is null, and the retained record stores the resolved
+  internal identity. Entries resolving to the same internal scoped identity
+  are merged only when their `display_number` metadata is compatible; a
+  conflicting non-null `display_number` makes the request `invalid_request`.
+  They are passed to the shared `Selection::Service.run` with
   the registry's validated config, resolved profile, `max_candidates` and
   the request's deadlined rule host. The Core pipeline is never
   reimplemented in this executable, and the retained
@@ -128,7 +141,9 @@ The launcher's own monotonic timer remains the outer enforcement point.
 - Request-bound fields keep the frozen provenance mapping: exact echo of
   `request_id`, `selector`, `selector_version`, `policy_revision`;
   sorted-distinct constraints equal to request ∪ registry defaults;
-  verification argv equal to the request order; sorted-distinct permissions
+  verification argv equal to the request order; optional
+  `additional_verification_argv` and `verification_writable_paths` echoed
+  verbatim only when declared non-empty; sorted-distinct permissions
   equal to the request permission set; source binding with required
   nullable `display_number`, exact revision and `s1-issue-v1` content
   digest; provenance cursor `null` and pure-calendar
@@ -251,7 +266,7 @@ rejection paths. Without `TAISAN_BIN` the tests skip explicitly.
 | `member_limit` | a complete candidate cannot fit wire member bounds, or the whole response would exceed 4,194,304 bytes |
 | `source_unavailable` | policy resolved but required snapshot facts cannot be read/validated, snapshot scope differs from the request, or the selection cannot establish required source facts (incomplete observation/missing sort or mandatory-predicate fact) |
 | `deadline_exceeded` | deadline already expired or reached at any budgeted stage, including nested custom-rule exchange and sidecar directory lock wait |
-| `internal_error` | content-digest/source-binding contradiction, response validation failure, sidecar write failure, or any other unexpected selector failure |
+| `internal_error` | content-digest/source-binding contradiction, unusable Taisan issue identity (missing/out-of-range display number), response validation failure, sidecar write failure, or any other unexpected selector failure |
 
 `authentication_failed` remains part of the protocol vocabulary but is not
 produced by the configured snapshot-file source; a future explicit live
@@ -262,8 +277,13 @@ source adapter maps its auth failures to that code.
 - Actual Taisan launcher spawn/admission E2E, monotonic launcher timeout,
   whole-response rejection of malformed/wrong-key responses, adapter
   failure responses, expired deadline and ownership-race rejection are
-  verified at Taisan commit `f09179d1` in
+  recorded in
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md).
+  That evidence is **upstream-unverifiable**: it was produced from a
+  local-only Taisan commit `f09179d1` and its recorded binary (local-only
+  commit absent from ttbc-dev/taisan on GitHub; source/binary identified in
+  that results doc), before the issue #50 pin refresh to `482ce118`, and
+  was not re-run against `482ce118`.
   The mapping/re-observation, Dan failure-response and ownership-race
   scenarios launch the actual Dan executable through Taisan; the expired
   deadline check invokes the actual Dan executable directly;
