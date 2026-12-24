@@ -208,4 +208,37 @@ class TestCli < Minitest::Test
       end
     end
   end
+
+  # Review M05: packaged sibling schemas resolve for PATH-invoked bare names
+  # and symlinked executables, without using the process cwd.
+  def test_schema_root_resolves_path_bare_and_symlink_sibling
+    repo_schemas = File.expand_path("../schemas", __dir__)
+    source_dir = File.join(Dir.mktmpdir("dan-schema-missing"), "lib", "dan")
+    Dir.mktmpdir("dan-schema-path") do |dir|
+      bundle = File.join(dir, "bundle")
+      schemas = File.join(bundle, "schemas")
+      bin = File.join(dir, "bin")
+      FileUtils.mkdir_p(schemas)
+      FileUtils.mkdir_p(bin)
+      Dir[File.join(repo_schemas, "*.json")].each do |src|
+        FileUtils.cp(src, File.join(schemas, File.basename(src)))
+      end
+      exe = File.join(bundle, "dan")
+      File.write(exe, "#!/bin/sh\nexit 0\n")
+      File.chmod(0o755, exe)
+      link = File.join(bin, "dan")
+      File.symlink(exe, link)
+
+      canonical_schemas = File.realpath(schemas)
+      assert_equal canonical_schemas, Dan::Schema.schema_root(program_name: link, source_dir: source_dir)
+
+      old_path = ENV["PATH"]
+      begin
+        ENV["PATH"] = [bin, old_path].compact.join(File::PATH_SEPARATOR)
+        assert_equal canonical_schemas, Dan::Schema.schema_root(program_name: "dan", source_dir: source_dir)
+      ensure
+        ENV["PATH"] = old_path
+      end
+    end
+  end
 end

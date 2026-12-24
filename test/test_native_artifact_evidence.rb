@@ -64,6 +64,31 @@ class TestNativeArtifactEvidence < Minitest::Test
     end
   end
 
+  def test_compare_legs_detects_stderr_rc_and_file_set_differences
+    script = File.expand_path("../experiments/native-artifacts/compare_legs.sh", __dir__)
+    Dir.mktmpdir("dan-compare-diff") do |dir|
+      %w[base other].each do |leg|
+        d = File.join(dir, leg)
+        FileUtils.mkdir_p(d)
+        File.write(File.join(d, "a.stdout"), "{}\n")
+        File.write(File.join(d, "a.stderr"), "diag\n")
+        File.write(File.join(d, "a.rc"), "65\n")
+        File.write(File.join(d, "github-smoke.json"), "{}\n")
+      end
+      _out, err, status = Open3.capture3(script, dir, "base", "other")
+      assert status.success?, err
+
+      File.write(File.join(dir, "other/a.stderr"), "changed\n")
+      _out, _err, status = Open3.capture3(script, dir, "base", "other")
+      refute status.success?, "stderr difference must fail"
+
+      File.write(File.join(dir, "other/a.stderr"), "diag\n")
+      File.write(File.join(dir, "other/extra.stdout"), "extra\n")
+      _out, _err, status = Open3.capture3(script, dir, "base", "other")
+      refute status.success?, "extra leg file must fail"
+    end
+  end
+
   def test_native_artifact_evidence_records_hash_pins_and_honest_status
     assert_equal "dan.native-artifacts-evidence/v1", pin.fetch("schema")
     assert_equal 20, pin.fetch("issue")
@@ -239,7 +264,7 @@ class TestNativeArtifactEvidence < Minitest::Test
       File.write(fake, <<~SH)
         #!/bin/sh
         if [ "${1:-}" = "--version" ]; then
-          echo "spinel fake 0.0"
+          echo "spinel 2026.11.29 (355f03cb) fake"
           exit 0
         fi
         out=""
@@ -265,6 +290,14 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert_equal expected[:dirty], File.read(File.join(out_dir, "source-dirty.txt")).strip
       assert_equal expected[:manifest], File.read(File.join(out_dir, "source-manifest.txt"))
       assert_equal expected[:digest], File.read(File.join(out_dir, "source-manifest.sha256")).strip
+
+      wrong = File.join(dir, "wrong-spinel")
+      File.write(wrong, "#!/bin/sh\necho 'spinel 2026.01.01 (deadbeef) wrong'\n")
+      File.chmod(0o755, wrong)
+      _out, err, status = Open3.capture3(
+        script, "--spinel", wrong, "--outdir", File.join(dir, "wrong-out"), "--repo", ROOT
+      )
+      assert_equal 69, status.exitstatus, "wrong spinel version must fail: #{err}"
     end
   end
 
@@ -273,22 +306,30 @@ class TestNativeArtifactEvidence < Minitest::Test
   def test_native_artifacts_link_only_approved_libraries
     pin.fetch("targets").each do |target, entry|
       approved = entry.fetch("dynamic_libraries")
+      rule_approved = approved.reject { |lib| lib.include?("libssl") || lib.include?("libcrypto") }
       current = nil
+      seen = {}
       dependency_lines = 0
       manifest_lines(entry.fetch("dynamic_library_manifest")).each do |line|
         if line.start_with?("== ")
           current = line.sub(/\A== /, "")
+          seen[current] = true
           next
         end
         next if line.include?("linux-vdso.so.1")
 
+        allowed = current.to_s.start_with?("rules/") ? rule_approved : approved
         dependency_lines += 1
-        assert(approved.any? { |lib| line.include?(lib) },
+        assert(allowed.any? { |lib| line.include?(lib) },
                "#{target}/#{current}: unapproved dynamic library #{line.inspect}")
         refute_match(/ruby|gem/i, line,
                      "#{target}/#{current}: Ruby/gem library must not be linked")
       end
       assert_operator dependency_lines, :>, 0, "#{target}: no dependency lines checked"
+      %w[dan dan-selector github-smoke rules/echo_rule rules/crash_rule
+         rules/malformed_rule rules/hang_rule rules/stubborn_rule].each do |artifact|
+        assert seen[artifact], "#{target}: missing dynamic-library block for #{artifact}"
+      end
     end
   end
 
@@ -298,12 +339,16 @@ class TestNativeArtifactEvidence < Minitest::Test
     legs = pin.fetch("legs")
     refute_empty legs
     base_dir = File.dirname(File.join(ROOT, legs.first.fetch("log")))
-    base_files = Dir[File.join(base_dir, "*.stdout")].map { |p| File.basename(p) }.sort
+    glob = ->(dir) do
+      Dir[File.join(dir, "*.stdout")] + Dir[File.join(dir, "*.stderr")] +
+        Dir[File.join(dir, "*.rc")] + Dir[File.join(dir, "github-smoke.json")]
+    end
+    base_files = glob.call(base_dir).map { |p| File.basename(p) }.sort
     refute_empty base_files
     legs.each do |leg|
       dir = File.dirname(File.join(ROOT, leg.fetch("log")))
-      files = Dir[File.join(dir, "*.stdout")].map { |p| File.basename(p) }.sort
-      assert_equal base_files, files, "leg #{leg.fetch('name')} canonical stdout set differs"
+      files = glob.call(dir).map { |p| File.basename(p) }.sort
+      assert_equal base_files, files, "leg #{leg.fetch('name')} canonical file set differs"
     end
     lines = manifest_lines(pin.dig("parity", "comparison_log"))
     matches = lines.select { |l| l.start_with?("MATCH ") }
@@ -337,16 +382,21 @@ class TestNativeArtifactEvidence < Minitest::Test
   def test_source_provenance_marks_untracked_inputs_dirty
     Dir.mktmpdir("dan-prov-untracked", "/tmp") do |dir|
       repo = File.join(dir, "repo")
-      %w[lib exe schemas test/fixtures experiments/native-artifacts docs].each do |d|
+      %w[lib exe schemas test/fixtures test experiments/native-artifacts docs .github/workflows].each do |d|
         FileUtils.mkdir_p(File.join(repo, d))
       end
       File.write(File.join(repo, "lib/base.rb"), "class Base; end\n")
       File.write(File.join(repo, "exe/dan"), "#!/usr/bin/env ruby\n")
       File.write(File.join(repo, "schemas/x.json"), "{}\n")
       File.write(File.join(repo, "test/fixtures/f.json"), "{}\n")
+      File.write(File.join(repo, "test/test_one.rb"), "# test\n")
       File.write(File.join(repo, "experiments/native-artifacts/helper.sh"), "#!/bin/sh\n")
       File.write(File.join(repo, "docs/dan.config.example.yaml"), "schema: dan.config/v1\n")
       File.write(File.join(repo, "toolchain.json"), "{}\n")
+      File.write(File.join(repo, "Rakefile"), "# rakefile\n")
+      File.write(File.join(repo, "Gemfile"), "# gemfile\n")
+      File.write(File.join(repo, "dan.gemspec"), "# gemspec\n")
+      File.write(File.join(repo, ".github/workflows/ci.yml"), "name: CI\n")
       _o, err, st = Open3.capture3("git", "-C", repo, "init", "-q")
       assert st.success?, err
       _o, err, st = Open3.capture3("git", "-C", repo, "add", "-A")
@@ -376,6 +426,48 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert st.success?, err
       assert_equal "1", File.read(File.join(out2, "source-dirty.txt")).strip
       assert_includes File.read(File.join(out2, "source-manifest.txt")), "  lib/untracked.rb"
+    end
+  end
+
+  # Review M04: provenance rejects invalid overrides and non-git trees without
+  # explicit validated commit/dirty values.
+  def test_source_provenance_rejects_invalid_env_or_missing_non_git_provenance
+    Dir.mktmpdir("dan-prov-nogit", "/tmp") do |dir|
+      repo = File.join(dir, "repo")
+      %w[lib exe schemas test/fixtures test experiments/native-artifacts docs .github/workflows].each do |d|
+        FileUtils.mkdir_p(File.join(repo, d))
+      end
+      File.write(File.join(repo, "lib/base.rb"), "class Base; end\n")
+      File.write(File.join(repo, "exe/dan"), "#!/usr/bin/env ruby\n")
+      File.write(File.join(repo, "schemas/x.json"), "{}\n")
+      File.write(File.join(repo, "test/fixtures/f.json"), "{}\n")
+      File.write(File.join(repo, "test/test_one.rb"), "# test\n")
+      File.write(File.join(repo, "experiments/native-artifacts/helper.sh"), "#!/bin/sh\n")
+      File.write(File.join(repo, "docs/dan.config.example.yaml"), "schema: dan.config/v1\n")
+      File.write(File.join(repo, "toolchain.json"), "{}\n")
+      File.write(File.join(repo, "Rakefile"), "# rakefile\n")
+      File.write(File.join(repo, "Gemfile"), "# gemfile\n")
+      File.write(File.join(repo, "dan.gemspec"), "# gemspec\n")
+      File.write(File.join(repo, ".github/workflows/ci.yml"), "name: CI\n")
+
+      run = lambda do |env, out|
+        Open3.capture3(
+          env, "bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
+          "_", source_provenance_script, repo, File.join(dir, out)
+        )
+      end
+      _o, _e, st = run.call({ "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil }, "missing")
+      refute st.success?, "non-git without overrides must fail"
+
+      _o, _e, st = run.call({ "SOURCE_COMMIT" => "xyz", "SOURCE_DIRTY" => "0" }, "badcommit")
+      refute st.success?, "malformed SOURCE_COMMIT must fail"
+
+      _o, _e, st = run.call({ "SOURCE_COMMIT" => "a" * 40, "SOURCE_DIRTY" => "2" }, "baddirty")
+      refute st.success?, "invalid SOURCE_DIRTY must fail"
+
+      _o, err, st = run.call({ "SOURCE_COMMIT" => "a" * 40, "SOURCE_DIRTY" => "0" }, "valid")
+      assert st.success?, err
+      assert_equal "0", File.read(File.join(dir, "valid/source-dirty.txt")).strip
     end
   end
 end

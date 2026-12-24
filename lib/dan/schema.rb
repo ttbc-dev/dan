@@ -8,8 +8,6 @@ module Dan
   # load-bearing public contract: loaders validate decoded input against
   # them before building domain values.
   module Schema
-    SOURCE_ROOT = File.expand_path("../../schemas", __dir__)
-
     FILES = {
       "dan.snapshot/v1" => "dan.snapshot.v1.schema.json",
       "dan.rule/v1" => "dan.rule.v1.schema.json",
@@ -22,22 +20,53 @@ module Dan
     # Resolves the schema directory without relying on the process cwd.
     # A packaged native artifact ships `schemas/` next to (or one level up
     # from) the executable; source checkouts and test runners fall back to
-    # the repository's schemas directory. Only a program name carrying a
-    # directory component (an actual executable path) yields exe-relative
-    # candidates — bare `-e` or PATH-style `dan` names never expand to the
-    # cwd. A candidate only counts when the complete frozen schema set is
-    # present, so a partial directory can never silently satisfy lookups.
+    # the repository's schemas directory. Explicit/symlinked executable
+    # paths resolve through realpath, and bare command names are looked up
+    # only in absolute PATH entries; bare `-e` or PATH-style `dan` names
+    # therefore never expand into cwd-relative candidates. A candidate only
+    # counts when the complete frozen schema set is present, so a partial
+    # directory can never silently satisfy lookups.
     def self.schema_root(program_name: $PROGRAM_NAME, source_dir: __dir__)
       candidates = []
-      if program_name.is_a?(String) && !program_name.empty? &&
-         program_name.include?(File::SEPARATOR)
-        exe_dir = File.expand_path(File.dirname(program_name))
+      executable_paths(program_name).each do |exe_path|
+        resolved = begin
+          File.realpath(exe_path)
+        rescue SystemCallError
+          File.expand_path(exe_path)
+        end
+        exe_dir = File.dirname(resolved)
         candidates << File.join(exe_dir, "schemas")
         candidates << File.expand_path("../schemas", exe_dir)
+        if resolved != File.expand_path(exe_path)
+          invoked_dir = File.dirname(File.expand_path(exe_path))
+          candidates << File.join(invoked_dir, "schemas")
+        end
       end
       candidates << File.expand_path("../../schemas", source_dir)
       candidates.find { |dir| complete_schema_dir?(dir) } || candidates.last
     end
+
+    def self.executable_paths(program_name)
+      return [] unless program_name.is_a?(String) && !program_name.empty?
+
+      if program_name.include?(File::SEPARATOR)
+        [program_name]
+      else
+        ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).each do |dir|
+          next unless dir.start_with?(File::SEPARATOR)
+
+          candidate = File.join(dir, program_name)
+          return [candidate] if File.file?(candidate) && File.executable?(candidate)
+        end
+        []
+      end
+    end
+    private_class_method :executable_paths
+
+    def self.complete_schema_dir?(dir)
+      FILES.values.all? { |name| File.file?(File.join(dir, name)) }
+    end
+    private_class_method :complete_schema_dir?
 
     def self.complete_schema_dir?(dir)
       FILES.values.all? { |name| File.file?(File.join(dir, name)) }

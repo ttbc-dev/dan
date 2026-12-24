@@ -51,11 +51,7 @@ module Dan
       def parse
         return nil if @lines.empty?
 
-        first = @lines[0]
-        if first[1] > 0 && !seq_item?(first[2]) && find_mapping_colon(first[2]).nil?
-          # Root scalar/flow may be indented; allow its own indentation.
-        end
-        value = parse_block(first[1], 0)
+        value = parse_block(@lines[0][1], 0)
         if @pos < @lines.length
           invalid_yaml!("unexpected trailing content")
         end
@@ -89,6 +85,10 @@ module Dan
 
       def flow_normalize_tag(token)
         normalize_tag(token)
+      end
+
+      def flow_validate_plain_scalar!(scalar)
+        validate_plain_scalar!(scalar)
       end
 
       private
@@ -125,24 +125,26 @@ module Dan
             indent += 1
           end
           rest = line[indent..] || ""
-          # Document markers only at column zero.
-          if indent == 0 && (rest == "---" || rest.start_with?("--- ", "---\t") || rest.start_with?("---#"))
-            if seen_start || seen_end || content_seen
-              raise_error("expected exactly one YAML document", 2)
+          # Document markers only at column zero. Marker text must be
+          # followed by whitespace/EOL (with an optional comment), never
+          # silently discard trailing content or malformed marker forms.
+          if indent == 0 && rest.start_with?("---", "...")
+            marker = rest.start_with?("---") ? "---" : "..."
+            unless rest == marker || rest.start_with?(marker + " ", marker + "\t")
+              invalid_yaml!("invalid document marker")
             end
-            seen_start = true
-            tail = rest[3..]
-            tail = "" if tail.nil?
-            tail = tail.strip
+            tail = (rest[3..] || "").strip
             unless tail.empty? || tail.start_with?("#")
-              out << [raw, 0, tail]
-              content_seen = true
+              invalid_yaml!("unexpected content after document marker")
             end
-            raw += 1
-            next
-          end
-          if indent == 0 && (rest == "..." || rest.start_with?("... ", "...\t") || rest.start_with?("...#"))
-            seen_end = true
+            if marker == "---"
+              if seen_start || seen_end || content_seen
+                raise_error("expected exactly one YAML document", 2)
+              end
+              seen_start = true
+            else
+              seen_end = true
+            end
             raw += 1
             next
           end
@@ -361,7 +363,7 @@ module Dan
 
       def parse_key(text, depth)
         bump_node!(depth)
-        value = parse_inline_fragment(text, depth, true)
+        value = parse_inline_fragment(text, depth)
         unless value.is_a?(String)
           raise_error("YAML mapping key must be a plain string", nil)
         end
@@ -402,9 +404,9 @@ module Dan
             value_text = value_text + " " + strip_inline_comment(nxt[2]).strip
             @pos += 1
           end
-          return parse_inline_fragment(value_text, depth, false)
+          return parse_inline_fragment(value_text, depth)
         end
-        parse_inline_fragment(stripped, depth, false)
+        parse_inline_fragment(stripped, depth)
       end
 
       def plain_scalar_continuation?(text)
@@ -431,59 +433,57 @@ module Dan
       end
 
       def gather_flow(first)
-        text = first
-        while !flow_balanced?(text)
+        text = first.dup
+        quote = nil
+        escape = false
+        depth = 0
+        i = 0
+        loop do
+          while i < text.length
+            ch = text[i]
+            if quote
+              if quote == "\""
+                if escape
+                  escape = false
+                elsif ch == "\\"
+                  escape = true
+                elsif ch == "\""
+                  quote = nil
+                end
+              elsif ch == "'"
+                if text[i + 1] == "'"
+                  i += 1
+                else
+                  quote = nil
+                end
+              end
+            else
+              case ch
+              when "\"", "'"
+                quote = ch if quote_start?(text, i)
+              when "[", "{"
+                depth += 1
+              when "]", "}"
+                depth -= 1
+                invalid_yaml!("unexpected flow delimiter") if depth < 0
+              when "#"
+                if i == 0 || text[i - 1].match?(/\s/)
+                  break
+                end
+              end
+            end
+            i += 1
+          end
+          break if quote.nil? && depth.zero?
           if @pos >= @lines.length
             invalid_yaml!("unterminated flow collection")
           end
           nxt = @lines[@pos]
           @pos += 1
-          text = text + " " + strip_inline_comment(nxt[2]).strip
+          addition = " " + strip_inline_comment(nxt[2]).strip
+          text << addition
         end
         text
-      end
-
-      def flow_balanced?(text)
-        quote = nil
-        escape = false
-        depth = 0
-        i = 0
-        while i < text.length
-          ch = text[i]
-          if quote
-            if quote == "\""
-              if escape
-                escape = false
-              elsif ch == "\\"
-                escape = true
-              elsif ch == "\""
-                quote = nil
-              end
-            elsif ch == "'"
-              if text[i + 1] == "'"
-                i += 1
-              else
-                quote = nil
-              end
-            end
-          else
-            case ch
-            when "\"", "'"
-              quote = ch
-            when "[", "{"
-              depth += 1
-            when "]", "}"
-              depth -= 1
-              return false if depth < 0
-            when "#"
-              if i == 0 || text[i - 1].match?(/\s/)
-                break
-              end
-            end
-          end
-          i += 1
-        end
-        quote.nil? && depth == 0
       end
 
       def parse_flow_document(text, depth)
@@ -493,12 +493,11 @@ module Dan
         value
       end
 
-      def parse_inline_fragment(text, depth, key_mode)
+      def parse_inline_fragment(text, depth)
         s = text.strip
         return nil if s.empty?
 
         tag_name = nil
-        explicit_unsafe = nil
         loop do
           if s.start_with?("&")
             m = /\A&([^\s\[\]{},]+)\s*/.match(s)
@@ -556,7 +555,7 @@ module Dan
       # indicator (`:` followed by whitespace or EOL). URLs and other
       # non-indicator colons remain valid plain text.
       def validate_plain_scalar!(scalar)
-        if scalar.match?(/\A[-?:](?:[ \t]|\z)/)
+        if scalar.match?(/\A[@`]/) || scalar.match?(/\A[-?:](?:[ \t]|\z)/)
           invalid_yaml!("invalid plain scalar indicator")
         end
         if scalar.match?(/:(?:[ \t]|\z)/)
@@ -669,6 +668,12 @@ module Dan
         out
       end
 
+      def quote_start?(text, i)
+        return true if i.zero?
+        prev = text[i - 1]
+        prev.match?(/\s/) || prev == ":" || prev == "-" || prev == "[" || prev == "{" || prev == ","
+      end
+
       def find_mapping_colon(text)
         quote = nil
         escape = false
@@ -695,7 +700,7 @@ module Dan
           else
             case ch
             when "\"", "'"
-              quote = ch
+              quote = ch if quote_start?(text, i)
             when "[", "{"
               depth += 1
             when "]", "}"
@@ -741,7 +746,7 @@ module Dan
           else
             case ch
             when "\"", "'"
-              quote = ch
+              quote = ch if quote_start?(text, i)
             when "#"
               return text[0...i] if i == 0 || text[i - 1].match?(/\s/)
             end
@@ -759,6 +764,7 @@ module Dan
       def parse_block_scalar(header_text, parent_indent, depth, raw_index)
         header = block_scalar_header(header_text)
         invalid_yaml!("invalid block scalar header") unless header
+        bump_node!(depth)
         style = header_text.strip[0]
         chomp = header[1]
         explicit_indent = header[2].to_i
@@ -768,7 +774,8 @@ module Dan
         while raw < @raw_lines.length
           line = @raw_lines[raw]
           if line.strip.empty?
-            collected << [raw, ""]
+            break if raw == @raw_lines.length - 1
+            collected << ""
             raw += 1
             next
           end
@@ -780,43 +787,57 @@ module Dan
           if content_indent.nil?
             content_indent = indent
           end
-          if indent < content_indent
-            break
-          end
-          collected << [raw, line[content_indent..] || ""]
+          break if indent < content_indent
+          collected << (line[content_indent..] || "")
           raw += 1
         end
-        # Trim trailing blank entries for clip/strip handling.
-        while !collected.empty? && collected.last[1].empty?
-          collected.pop
-        end
         raise_error("exceeds YAML node bound", @max_nodes) if collected.length > @max_nodes
+        trailing_blanks = 0
+        idx = collected.length - 1
+        while idx >= 0 && collected[idx].empty?
+          trailing_blanks += 1
+          idx -= 1
+        end
+        core = idx >= 0 ? collected[0..idx] : []
         body =
-          if style == "|"
-            collected.map { |entry| entry[1] }.join("\n")
+          if core.empty?
+            +""
+          elsif style == "|"
+            core.join("\n")
           else
-            # Folded: single newlines between non-empty lines fold to spaces.
             out = +""
-            previous_empty = false
-            collected.each_with_index do |entry, idx|
-              line = entry[1]
+            blank_run = 0
+            placed = false
+            core.each do |line|
               if line.empty?
-                out << "\n"
-                previous_empty = true
+                blank_run += 1
                 next
               end
-              if idx > 0 && !previous_empty
-                out << " "
-              elsif idx > 0 && previous_empty
-                out << "\n"
+              if placed
+                if blank_run > 0
+                  out << ("\n" * blank_run)
+                else
+                  out << " "
+                end
               end
               out << line
-              previous_empty = false
+              placed = true
+              blank_run = 0
             end
             out
           end
-        body = body.chomp if chomp != "+"
-        body = body.sub(/\n+\z/, "") if chomp == "-"
+        if core.empty?
+          body = chomp == "+" && !collected.empty? ? "\n" * (trailing_blanks + 1) : +""
+        else
+          case chomp
+          when "-"
+            # strip: no trailing line break
+          when "+"
+            body = body + "\n" + ("\n" * trailing_blanks)
+          else
+            body = body + "\n"
+          end
+        end
         @block_stop_raw = raw
         body
       end
@@ -1076,6 +1097,7 @@ module Dan
           end
           raw = (@text[start...@i] || "").strip
           invalid_yaml!("empty scalar in flow collection") if raw.empty?
+          @owner.flow_validate_plain_scalar!(raw)
           [raw, false]
         end
 

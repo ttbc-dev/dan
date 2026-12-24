@@ -42,8 +42,20 @@ fi
 rm -rf "$OUTDIR"
 mkdir -p "$OUTDIR/rules" "$OUTDIR/schemas" "$OUTDIR/compile-logs"
 
-"$SPINEL" --version > "$OUTDIR/spinel.txt"
-write_source_provenance "$REPO" "$OUTDIR"
+SPINEL_VERSION=$("$SPINEL" --version 2>&1) || { echo "spinel --version failed" >&2; exit 69; }
+EXPECTED_SPINEL=$(python3 - "$REPO/toolchain.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+spinel = data["spinel"]
+sys.stdout.write("spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8]))
+PY
+) || { echo "cannot read toolchain Spinel pin" >&2; exit 69; }
+case "$SPINEL_VERSION" in
+  *"$EXPECTED_SPINEL"*) ;;
+  *) echo "unpinned spinel: got '$SPINEL_VERSION', expected '$EXPECTED_SPINEL'" >&2; exit 69 ;;
+esac
+printf '%s\n' "$SPINEL_VERSION" > "$OUTDIR/spinel.txt"
+write_source_provenance "$REPO" "$OUTDIR" || { echo "source provenance failed" >&2; exit 69; }
 compile_one() {
   local src=$1 out=$2 log=$3
   shift 3

@@ -67,12 +67,22 @@ validate_scratch_dir() {
   case "$path" in
     *//*|*/) echo "$label must not have empty or trailing separators" >&2; exit 64 ;;
   esac
+  if [ -L "$path" ]; then
+    echo "$label must not be a symlink" >&2
+    exit 64
+  fi
 }
 validate_scratch_dir --stage "$STAGE"
 validate_scratch_dir --outdir "$OUTDIR"
 if [ "$STAGE" = "$OUTDIR" ]; then
   echo "--stage and --outdir must differ" >&2
   exit 64
+fi
+if [ -n "$RUBY" ]; then
+  RUBY=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$RUBY")
+fi
+if [ -n "$NATIVE_DIR" ]; then
+  NATIVE_DIR=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$NATIVE_DIR")
 fi
 
 MODE=cruby
@@ -101,6 +111,10 @@ cp "$REPO/test/fixtures/config/invalid/yaml-alias.yaml" "$STAGE/docs/invalid-ali
 cp "$REPO/test/fixtures/config/invalid/dup-yaml-key.yaml" "$STAGE/docs/dup-yaml-key.yaml"
 cp "$REPO/test/fixtures/config/invalid/yaml-unsafe-tag.yaml" "$STAGE/docs/unsafe-tag.yaml"
 cp "$REPO/test/fixtures/config/invalid/dup-json-key.json" "$STAGE/docs/dup-json-key.json"
+cp "$REPO/test/fixtures/config/invalid/yaml-multi-doc.yaml" "$STAGE/docs/multi-doc.yaml"
+cp "$REPO/test/fixtures/config/invalid/yaml-tagged-scalar.yaml" "$STAGE/docs/tagged-scalar.yaml"
+cp "$REPO/test/fixtures/config/invalid/yaml-surrogate.yaml" "$STAGE/docs/surrogate.yaml"
+cp "$REPO/test/fixtures/config/invalid/yaml-nested-mapping.yaml" "$STAGE/docs/nested-mapping.yaml"
 
 python3 - "$REPO" "$STAGE" <<'PY'
 import json, os, sys, time
@@ -233,13 +247,34 @@ else
   fi
 fi
 
+if [ "$MODE" = cruby ]; then
+  case "$LEG" in
+    cruby3413) expected_ruby="3.4.13" ;;
+    cruby40|oracle) expected_ruby="4.0.10" ;;
+    *) expected_ruby="" ;;
+  esac
+  if [ -n "$expected_ruby" ]; then
+    case "$RUNTIME_LINE" in
+      *"ruby $expected_ruby "*|*"ruby $expected_ruby+"*) ;;
+      *) echo "unpinned ruby for $LEG: '$RUNTIME_LINE' (expected ruby $expected_ruby)" >&2; exit 69 ;;
+    esac
+  fi
+fi
+
 FAIL=0
 record() {
   echo "$1" >> "$OUTDIR/leg.txt"
 }
 
 . "$REPO/experiments/native-artifacts/source_provenance.sh"
-write_source_provenance "$REPO" "$OUTDIR"
+write_source_provenance "$REPO" "$OUTDIR" || {
+  echo "source provenance failed" >&2
+  exit 69
+}
+for required in source-commit.txt source-dirty.txt source-manifest.txt source-manifest.sha256; do
+  [ -s "$OUTDIR/$required" ] || { echo "missing provenance output: $required" >&2; exit 69; }
+done
+cd /
 record "leg=$LEG"
 record "mode=$MODE"
 record "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -248,6 +283,7 @@ record "runtime=$RUNTIME_LINE"
 record "source_commit=$(cat "$OUTDIR/source-commit.txt")"
 record "source_dirty=$(cat "$OUTDIR/source-dirty.txt")"
 record "source_manifest_sha256=$(cat "$OUTDIR/source-manifest.sha256")"
+record "cwd=$(pwd)"
 record "stage=$STAGE"
 
 if [ "$MODE" = native ]; then
@@ -302,7 +338,7 @@ fi
 run_capture() {
   local name=$1 expected=$2
   shift 2
-  "$@" > "$OUTDIR/$name.stdout" 2> "$OUTDIR/$name.stderr"
+  "$@" < /dev/null > "$OUTDIR/$name.stdout" 2> "$OUTDIR/$name.stderr"
   local rc=$?
   echo "$rc" > "$OUTDIR/$name.rc"
   if [ "$rc" -ne "$expected" ]; then
@@ -316,6 +352,64 @@ run_capture() {
   fi
 }
 
+check_invalid_config() {
+  local name=$1 code=$2
+  if ! python3 - "$OUTDIR/$name.stderr" "$code" <<'PY'
+import json, sys
+path, expected_code = sys.argv[1], sys.argv[2]
+try:
+    doc = json.load(open(path))
+except Exception as exc:
+    print("invalid diagnostic JSON: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+err = doc.get("error") or {}
+violations = err.get("violations") or []
+if doc.get("schema") != "dan.cli-diagnostic/v1" or doc.get("exit_code") != 65:
+    print("invalid diagnostic envelope", file=sys.stderr)
+    sys.exit(1)
+if err.get("code") != "invalid_config":
+    print("unexpected error code: %r" % (err.get("code"),), file=sys.stderr)
+    sys.exit(1)
+if not any(v.get("code") == expected_code for v in violations):
+    print("missing violation code %r in %r" % (expected_code, violations), file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    echo "FAIL $name: invalid-config diagnostic contract failed" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  fi
+}
+
+check_selector_response() {
+  local name=$1 expected_status=$2 expected_code=$3
+  if ! python3 - "$OUTDIR/$name.stdout" "$expected_status" "$expected_code" <<'PY'
+import json, sys
+path, status, code = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    doc = json.load(open(path))
+except Exception as exc:
+    print("invalid selector JSON: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if doc.get("status") != status:
+    print("selector status %r != %r" % (doc.get("status"), status), file=sys.stderr)
+    sys.exit(1)
+if status == "ok":
+    candidates = doc.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        print("selector ok response has no candidates", file=sys.stderr)
+        sys.exit(1)
+else:
+    err = doc.get("error") or {}
+    if err.get("code") != code:
+        print("selector error code %r != %r" % (err.get("code"), code), file=sys.stderr)
+        sys.exit(1)
+PY
+  then
+    echo "FAIL $name: selector response contract failed" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  fi
+}
+
 run_capture validate-config 0 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dan.config.example.yaml"
 run_capture validate-invalid-alias 65 \
@@ -326,6 +420,22 @@ run_capture validate-unsafe-tag 65 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/unsafe-tag.yaml"
 run_capture validate-dup-json-key 65 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dup-json-key.json"
+run_capture validate-multi-doc 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/multi-doc.yaml"
+run_capture validate-tagged-scalar 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/tagged-scalar.yaml"
+run_capture validate-surrogate 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/surrogate.yaml"
+run_capture validate-nested-mapping 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/nested-mapping.yaml"
+check_invalid_config validate-invalid-alias "YAML alias is not permitted"
+check_invalid_config validate-dup-yaml-key "duplicate mapping key"
+check_invalid_config validate-unsafe-tag "unsafe YAML tag"
+check_invalid_config validate-dup-json-key "duplicate mapping key"
+check_invalid_config validate-multi-doc "expected exactly one YAML document"
+check_invalid_config validate-tagged-scalar "invalid tagged integer"
+check_invalid_config validate-surrogate "invalid YAML"
+check_invalid_config validate-nested-mapping "invalid YAML"
 run_capture select 0 \
   "${DAN_CMD[@]}" select \
     --snapshot "$STAGE/fixtures/selection/backlog.json" \
@@ -365,37 +475,52 @@ if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector.stderr" ] || [ ! -f "$STAGE/selecto
   echo "FAIL selector: rc=$rc missing-sidecar=$([ -f "$STAGE/selector-sidecar.json" ] && echo no || echo yes)" >> "$OUTDIR/leg.txt"
   FAIL=1
 else
+  sidecar_mode=$(stat -c '%a' "$STAGE/selector-sidecar.json" 2>/dev/null || stat -f '%Lp' "$STAGE/selector-sidecar.json" 2>/dev/null)
+  if [ "$sidecar_mode" != "600" ]; then
+    echo "FAIL selector: sidecar mode=$sidecar_mode expected=600" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  fi
   cp "$STAGE/selector-sidecar.json" "$OUTDIR/selector-sidecar.stdout"
   chmod 0644 "$OUTDIR/selector-sidecar.stdout"
+  check_selector_response selector ok ""
   echo "PASS selector (rc=$rc)" >> "$OUTDIR/leg.txt"
 fi
 
+rm -f "$STAGE/selector-invalid-policy-sidecar.json"
 "${SEL_CMD[@]}" \
   --policy "$STAGE/fixtures/taisan/policy-revision.json" \
   --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
+  --sidecar "$STAGE/selector-invalid-policy-sidecar.json" \
   < "$STAGE/fixtures/taisan/request-invalid-policy.json" \
   > "$OUTDIR/selector-invalid-policy.stdout" 2> "$OUTDIR/selector-invalid-policy.stderr"
 rc=$?
 echo "$rc" > "$OUTDIR/selector-invalid-policy.rc"
-if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-invalid-policy.stderr" ]; then
+if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-invalid-policy.stderr" ] || [ -e "$STAGE/selector-invalid-policy-sidecar.json" ]; then
   echo "FAIL selector-invalid-policy: rc=$rc" >> "$OUTDIR/leg.txt"
   FAIL=1
 else
+  check_selector_response selector-invalid-policy error invalid_request
   echo "PASS selector-invalid-policy (rc=$rc)" >> "$OUTDIR/leg.txt"
 fi
 
 for scenario in expired-deadline deadline-beyond-bound; do
+  expected_code=invalid_request
+  if [ "$scenario" = "expired-deadline" ]; then expected_code=deadline_exceeded; fi
+  sidecar_path="$STAGE/selector-$scenario-sidecar.json"
+  rm -f "$sidecar_path"
   "${SEL_CMD[@]}" \
     --policy "$STAGE/fixtures/taisan/policy-revision.json" \
     --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
+    --sidecar "$sidecar_path" \
     < "$STAGE/fixtures/taisan/request-$scenario.json" \
     > "$OUTDIR/selector-$scenario.stdout" 2> "$OUTDIR/selector-$scenario.stderr"
   rc=$?
   echo "$rc" > "$OUTDIR/selector-$scenario.rc"
-  if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-$scenario.stderr" ]; then
+  if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-$scenario.stderr" ] || [ -e "$sidecar_path" ]; then
     echo "FAIL selector-$scenario: rc=$rc" >> "$OUTDIR/leg.txt"
     FAIL=1
   else
+    check_selector_response "selector-$scenario" error "$expected_code"
     echo "PASS selector-$scenario (rc=$rc)" >> "$OUTDIR/leg.txt"
   fi
 done
@@ -426,6 +551,29 @@ PY
     FAIL=1
   fi
 done
+
+if ! python3 - "$OUTDIR/custom-echo.stdout" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1]))
+if doc.get("schema") != "dan.selection-record/v1":
+    print("unexpected record schema", file=sys.stderr)
+    sys.exit(1)
+if not doc.get("candidates"):
+    print("echo scenario selected no candidates", file=sys.stderr)
+    sys.exit(1)
+evals = doc.get("evaluations") or []
+if not any(
+    rule.get("rule_id") == "custom/echo" and rule.get("result") == "PASS"
+    for evaluation in evals
+    for rule in (evaluation.get("readiness", {}).get("rules") or [])
+):
+    print("echo rule did not record PASS", file=sys.stderr)
+    sys.exit(1)
+PY
+then
+  echo "FAIL custom-echo: expected selected candidates with custom/echo PASS" >> "$OUTDIR/leg.txt"
+  FAIL=1
+fi
 
 if [ "$DO_GITHUB" -eq 1 ]; then
   IFS= read -r TOKEN || true
@@ -460,6 +608,16 @@ if doc.get("complete") is not True or doc.get("schema_valid") is not True:
     sys.exit(1)
 if doc.get("token_leaked") is not False:
     print("token leaked flag is not false", file=sys.stderr)
+    sys.exit(1)
+if not isinstance(doc.get("issues_count"), int) or doc["issues_count"] < 0:
+    print("invalid issues_count", file=sys.stderr)
+    sys.exit(1)
+if not isinstance(doc.get("dependencies_count"), int) or doc["dependencies_count"] < 0:
+    print("invalid dependencies_count", file=sys.stderr)
+    sys.exit(1)
+digest = doc.get("digest")
+if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+    print("invalid semantic digest", file=sys.stderr)
     sys.exit(1)
 PY
     then

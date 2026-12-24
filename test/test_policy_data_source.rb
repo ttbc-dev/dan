@@ -337,10 +337,75 @@ class TestPolicyDataSource < Minitest::Test
       escaped: "a\nb\u00e9"
       quoted: 'it''s ok # not a comment'
     YAML
-    assert_equal "line 1\nline 2", doc["literal"]
-    assert_equal "one two", doc["folded"]
+    assert_equal "line 1\nline 2\n", doc["literal"]
+    assert_equal "one two\n", doc["folded"]
     assert_equal "a\nbé", doc["escaped"]
     assert_equal "it's ok # not a comment", doc["quoted"]
+  end
+
+  # Review M08: literal/folded chomping matches YAML clip/keep/strip and
+  # folded blank-line handling.
+  def test_yaml_block_scalar_chomping_and_folding
+    doc = Dan::Policy::DataSource.load_yaml(<<~YAML)
+      clip: |
+        x
+      strip: |-
+        x
+      keep: |+
+        x
+
+      folded_blank: >
+        one
+
+        two
+      folded_keep: >+
+        one
+
+    YAML
+    assert_equal "x\n", doc["clip"]
+    assert_equal "x", doc["strip"]
+    assert_equal "x\n\n", doc["keep"]
+    assert_equal "one\ntwo\n", doc["folded_blank"]
+    assert_equal "one\n\n", doc["folded_keep"]
+  end
+
+  # Review M09: apostrophes inside plain scalars are not quote openers.
+  def test_yaml_plain_scalar_apostrophe_does_not_hide_comments
+    doc = Dan::Policy::DataSource.load_yaml("a: it's # comment\nb: foo's bar # c\n")
+    assert_equal "it's", doc["a"]
+    assert_equal "foo's bar", doc["b"]
+  end
+
+  # Review M11: malformed/trailing document markers fail closed.
+  def test_yaml_invalid_document_markers_rejected
+    ["... ignored: x\n", "a: 1\n... trailing\n", "---#foo\n", "--- a: 1\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+  end
+
+  # Review M28: flow plain scalars reject leading reserved indicators.
+  def test_yaml_flow_plain_scalar_indicators_rejected
+    ["a: [- item]\n", "a: [? item]\n", "a: [@foo]\n", "a: [`foo]\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+    assert_equal ["--flag", "value"], Dan::Policy::DataSource.load_yaml("a: [--flag,value]\n")["a"]
+    assert_equal ["http://x"], Dan::Policy::DataSource.load_yaml("a: [http://x]\n")["a"]
+  end
+
+  # Review M24: block scalar values count toward the node bound.
+  def test_yaml_block_scalar_values_count_toward_node_bound
+    lines = []
+    4096.times { |i| lines << "k#{i}: |" << "  x" }
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml(lines.join("\n") + "\n")
+    end
+    assert_includes error.violations.map(&:code), "exceeds YAML node bound"
   end
 
   # Shadow review FIND: `...` between documents must not merge a stream
