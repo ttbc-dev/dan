@@ -1,15 +1,15 @@
-Run options: -v --seed 10355
+Run options: -v --seed 11446
 
 # Running:
 
+TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work = 1.11 s = .
+TestTaisanIntegration#test_malformed_response_admits_zero_work = 0.09 s = .
+TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work = 0.06 s = .
 TestTaisanIntegration#test_expired_deadline_is_bounded_wire_rejection = 0.05 s = .
-TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work = 0.07 s = .
+TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar = 0.20 s = .
+TestTaisanIntegration#test_dan_failure_responses_admit_zero_work = 0.16 s = .
 TestTaisanIntegration#test_ownership_race_rejects_candidates_with_zero_new_work = 0.14 s = .
-TestTaisanIntegration#test_dan_failure_responses_admit_zero_work = 0.15 s = .
-TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar = 0.18 s = .
-TestTaisanIntegration#test_malformed_response_admits_zero_work = 0.06 s = .
-TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work = 1.06 s = .
 
-Finished in 1.719723s, 4.0704 runs/s, 77.3380 assertions/s.
+Finished in 1.809144s, 3.8692 runs/s, 73.5154 assertions/s.
 
 7 runs, 133 assertions, 0 failures, 0 errors, 0 skips

@@ -1,4 +1,4 @@
-recorded_at_utc: 2026-12-24T02:03:19Z
+recorded_at_utc: 2026-12-24T02:20:04Z
 host: Darwin 25.6.0 arm64
 os: macOS 26.7.1 (25G241)
 ruby_4_0_10: ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]
@@ -9,5 +9,5 @@ taisan_repo: f09179d12465934d607729697f9f887f993aa52b
 taisan_binary: /tmp/taisan-verify-f09179d1/target/debug/taisan
 taisan_binary_sha256: a4fe4cc6177b543dadd50312bcd5dc5258106ad50027c8303732de81294e087b
 dan_base_commit: 8a2d7adc0e19f26ef9c9891e409af499f882e5ce
-dan_code_commit: 6587577bd21fdef1d98069130a287d92b3ce73fd
+dan_code_commit: b0ee64033bd2c3a5fc51a79778627e80633a9bdd
 ruby_mcp_lib: /Users/shin/.local/src/ruby-mcp-aa67105/lib (pin aa67105321418a8180ac6aa0b7017a6b92cb3c18)
