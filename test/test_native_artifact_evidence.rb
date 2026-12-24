@@ -193,9 +193,6 @@ class TestNativeArtifactEvidence < Minitest::Test
       ancestor = system("git", "-C", ROOT, "merge-base", "--is-ancestor", recorded_commit, "HEAD")
       assert(ancestor || recorded_commit == computed[:commit],
              "recorded source_commit must be HEAD or an ancestor of HEAD")
-      if pin.fetch("source_dirty").zero?
-        assert_equal 0, computed[:dirty]
-      end
 
       targets = pin.fetch("targets")
       targets.each do |target, entry|

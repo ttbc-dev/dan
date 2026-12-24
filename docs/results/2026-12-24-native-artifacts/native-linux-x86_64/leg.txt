@@ -1,11 +1,11 @@
 leg=native-linux-x86_64
 mode=native
-date=2026-12-24T07:48:24Z
+date=2026-12-24T13:28:39Z
 uname=Linux x86_64
 runtime=native artifact /tmp/dan-native-linux
-source_commit=f9eeb6659c153a38b9666977cebeb24f00960cce
-source_dirty=1
-source_manifest_sha256=bb6b7f4a4ebacbf730c24ef27de091839836f0a67bfdb668285fb3ed92bbd517
+source_commit=47724f7a8b0a87a886faf5db6d5363f24da189dc
+source_dirty=0
+source_manifest_sha256=cc5deb66b15f7bd6cdb0f0f94ffec6ec24d7e3ab39cdceb800f7a17a6b87d201
 stage=/tmp/dan-native-matrix
 artifact_sha256_file=artifact-sha256.txt
 dynamic_library_manifest=ldd-manifest.txt

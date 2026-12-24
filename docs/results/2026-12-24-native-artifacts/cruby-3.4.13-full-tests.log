@@ -1,16 +1,16 @@
-Run options: --seed 5288
+Run options: --seed 26873
 
 # Running:
 
-............................................................................................./Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+....................................................................................................................................................................................................SSSSSSS......................................................................................................................................................................................................................../Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
 /Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
 /Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
 /Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
 /Users/shin/src/github.com/ttbc-dev/dan-issue-20/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-........................................................................................................................................................................................................................................................................................................................................................................................................................................SSSSSSS............................................................................................................................
+...................................................................................................................................................................................................................................................
 
-Finished in 109.004859s, 5.9447 runs/s, 99.9038 assertions/s.
+Finished in 354.965847s, 1.8650 runs/s, 31.6143 assertions/s.
 
-648 runs, 10890 assertions, 0 failures, 0 errors, 7 skips
+662 runs, 11222 assertions, 0 failures, 0 errors, 7 skips
 
 You have skipped tests. Run with --verbose for details.
