@@ -44,9 +44,11 @@ module Dan
 
       # Reads and validates one snapshot file. Failure codes:
       # source_unavailable (read error), input_too_large, incompatible_protocol,
-      # invalid_snapshot (parse or schema/loader violation).
-      def read(path)
-        text = read_bounded(path, MAX_SNAPSHOT_BYTES)
+      # invalid_snapshot (parse or schema/loader violation). With
+      # require_regular: true the path must resolve to a regular file and is
+      # opened non-blocking, so special files cannot stall the read.
+      def read(path, require_regular: false)
+        text = read_bounded(path, MAX_SNAPSHOT_BYTES, require_regular: require_regular)
         return text if text.is_a?(Result)
 
         data =
@@ -218,10 +220,14 @@ module Dan
         )
       end
 
-      def read_bounded(path, max_bytes)
+      def read_bounded(path, max_bytes, require_regular: false)
         bytes =
           begin
-            File.open(path, "rb") { |io| io.read(max_bytes + 1) }
+            if require_regular
+              read_regular_bytes(path, max_bytes)
+            else
+              File.open(path, "rb") { |io| io.read(max_bytes + 1) }
+            end
           rescue SystemCallError, IOError => e
             return failure("source_unavailable", e.class.name)
           end
@@ -229,6 +235,21 @@ module Dan
         return failure("input_too_large", max_bytes) if bytes.bytesize > max_bytes
 
         bytes
+      end
+
+      # Reads at most max_bytes + 1 bytes from a regular file without
+      # blocking on special files. A non-regular path is rejected by stat
+      # before open, and the opened descriptor is re-checked after a
+      # non-blocking open to close the stat/open race. Symlinks resolving
+      # to regular files are accepted.
+      def read_regular_bytes(path, max_bytes)
+        raise Errno::EINVAL, path unless File.stat(path).file?
+
+        File.open(path, File::RDONLY | File::NONBLOCK | File::BINARY) do |io|
+          raise Errno::EINVAL, path unless io.stat.file?
+
+          io.read(max_bytes + 1)
+        end
       end
 
       def success(value)

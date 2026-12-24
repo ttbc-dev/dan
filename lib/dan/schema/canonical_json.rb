@@ -35,7 +35,7 @@ module Dan
       #      evidence 17 (object maxProperties 16 of scalar/16-scalar arrays)
       #      + external 2 + response/observation 2 x 8192)
       #   + per-evaluation common containers + policy.effective 8192 +
-      #   strategies (64 x (1 + 8192)) + exclusions (1024 x 2) + scope
+      #   strategies (64 x (1 + 8192)) + exclusions (4096 x 2) + scope
       #   + candidates + root/selector/snapshot/coverage/limits
       #   ≈ 6.45 billion container nodes, below 1 << 33.
       # A container emits at least two bytes, so x-maxBytes bounds the

@@ -15,7 +15,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["lib/**/*.rb", "exe/*", "docs/**/*.md", "docs/pins/*.json", "schemas/**/*.json", "README.md", "LICENSE", "toolchain.json"]
   spec.bindir = "exe"
-  spec.executables = ["dan", "dan-mcp"]
+  spec.executables = ["dan", "dan-selector", "dan-mcp"]
   spec.require_paths = ["lib"]
 
   spec.add_development_dependency "minitest", ">= 5.0"
