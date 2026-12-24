@@ -2,7 +2,6 @@
 
 require_relative "test_helper"
 require "json"
-require "psych"
 
 class TestPolicyDataSource < Minitest::Test
   FIXTURES = File.expand_path("fixtures/config", __dir__)
@@ -261,20 +260,32 @@ class TestPolicyDataSource < Minitest::Test
   end
 
   def test_yaml_parse_failure_covers_encoding_errors
-    # The adapter-boundary notes require classifying parse failure by
-    # outcome, not exception class: invalid UTF-8 is Psych::SyntaxError on
-    # CRuby but Encoding::CompatibilityError under Spinel psych.
+    # The pure-Ruby parser must classify every encoding/parse failure by
+    # outcome as Schema::Error ("invalid YAML"), never leak a specific
+    # internal exception class; this contract is identical under CRuby and
+    # Spinel (no Psych node API dependency).
     bad = +"a: \xFF\xFE\n"
     bad.force_encoding(Encoding::UTF_8)
     error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml(bad) }
     assert_includes error.violations.map(&:code), "invalid YAML"
 
-    original = Psych.method(:parse_stream)
-    Psych.define_singleton_method(:parse_stream) { |*| raise Encoding::CompatibilityError }
-    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: 1\n") }
+    binary_tag = +"a: b\xFF\n"
+    binary_tag.force_encoding(Encoding::BINARY)
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml(binary_tag) }
     assert_includes error.violations.map(&:code), "invalid YAML"
-  ensure
-    Psych.define_singleton_method(:parse_stream, original)
+
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: \"unterminated\n") }
+    assert_includes error.violations.map(&:code), "invalid YAML"
+  end
+
+  def test_yaml_source_does_not_depend_on_psych_node_api
+    parser = File.read(File.expand_path("../lib/dan/policy/yaml_parser.rb", __dir__))
+    source = File.read(File.expand_path("../lib/dan/policy/data_source.rb", __dir__))
+    [parser, source].each do |content|
+      refute_includes content, "Psych.parse_stream"
+      refute_includes content, "Psych::Nodes"
+      refute_includes content, "require \"psych\""
+    end
   end
 
   def test_json_string_mixes_raw_and_escaped_non_ascii
@@ -290,5 +301,45 @@ class TestPolicyDataSource < Minitest::Test
 
   def test_empty_yaml_document_is_nil
     assert_nil Dan::Policy::DataSource.load_yaml("\n")
+  end
+
+  def test_yaml_flow_collections_and_document_markers
+    doc = Dan::Policy::DataSource.load_yaml(<<~YAML)
+      ---
+      schema: dan.config/v1
+      repository_policy:
+        readiness: { rules: [], allow_empty: true }
+        exclusions:
+          labels: [one, "two", 'three']
+      selection_profiles: {}
+    YAML
+    assert_equal "dan.config/v1", doc["schema"]
+    assert_equal({ "rules" => [], "allow_empty" => true }, doc["repository_policy"]["readiness"])
+    assert_equal %w[one two three], doc["repository_policy"]["exclusions"]["labels"]
+
+    multi_line = Dan::Policy::DataSource.load_yaml(<<~YAML)
+      a: [
+        1,
+        { b: "x" }
+      ]
+    YAML
+    assert_equal [1, { "b" => "x" }], multi_line["a"]
+  end
+
+  def test_yaml_block_scalars_and_quoted_escapes
+    doc = Dan::Policy::DataSource.load_yaml(<<~'YAML')
+      literal: |
+        line 1
+        line 2
+      folded: >
+        one
+        two
+      escaped: "a\nb\u00e9"
+      quoted: 'it''s ok # not a comment'
+    YAML
+    assert_equal "line 1\nline 2", doc["literal"]
+    assert_equal "one two", doc["folded"]
+    assert_equal "a\nbé", doc["escaped"]
+    assert_equal "it's ok # not a comment", doc["quoted"]
   end
 end

@@ -1,0 +1,416 @@
+#!/usr/bin/env bash
+# run_matrix.sh — execute one clean-runtime parity leg for issue #20.
+#
+# Usage:
+#   run_matrix.sh --leg NAME --outdir DIR --ruby PATH   [--repo DIR] [--stage DIR] [--github]
+#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR] [--github]
+#
+# CRuby legs execute the repository executables with the supplied Ruby
+# (`exe/dan`, `exe/dan-selector`) and stage small executable wrappers for
+# the custom-rule fixtures at the same stage path used by native legs so
+# canonical record bytes are directly comparable. Native legs execute the
+# supplied staged artifacts directly under `env -i` with no Ruby runtime on
+# PATH and no inherited environment; `--native-dir` must contain `dan`,
+# `dan-selector`, `schemas/`, `github-smoke`, and `rules/*` compiled by the
+# pinned Spinel compiler.
+#
+# The script writes per-command stdout/stderr/exit files plus leg metadata
+# (runtime version/hash, uname, artifact hashes, dynamic-library manifest)
+# into OUTDIR. `--github` reads one credential line from stdin and runs a
+# sanitized live read-only observation; the credential never appears in
+# outputs. Exit 0 only when every executed scenario has its expected result.
+
+set -u
+
+LEG=""
+OUTDIR=""
+REPO=""
+RUBY=""
+NATIVE_DIR=""
+STAGE="/tmp/dan-native-matrix"
+DO_GITHUB=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --leg) LEG=${2:-}; shift 2 ;;
+    --outdir) OUTDIR=${2:-}; shift 2 ;;
+    --repo) REPO=${2:-}; shift 2 ;;
+    --ruby) RUBY=${2:-}; shift 2 ;;
+    --native-dir) NATIVE_DIR=${2:-}; shift 2 ;;
+    --stage) STAGE=${2:-}; shift 2 ;;
+    --github) DO_GITHUB=1; shift ;;
+    *) echo "unknown arg: $1" >&2; exit 64 ;;
+  esac
+done
+
+[ -n "$LEG" ] && [ -n "$OUTDIR" ] || { echo "usage: run_matrix.sh --leg NAME --outdir DIR (--ruby PATH | --native-dir DIR)" >&2; exit 64; }
+if [ -z "$REPO" ]; then
+  REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+fi
+if [ -n "$RUBY" ] && [ -n "$NATIVE_DIR" ]; then
+  echo "choose either --ruby or --native-dir" >&2
+  exit 64
+fi
+if [ -z "$RUBY" ] && [ -z "$NATIVE_DIR" ]; then
+  echo "one of --ruby or --native-dir is required" >&2
+  exit 64
+fi
+
+MODE=cruby
+[ -n "$NATIVE_DIR" ] && MODE=native
+RUBYOPT_FLAGS=""
+if [ "$LEG" = oracle ]; then
+  RUBYOPT_FLAGS="--enable-frozen-string-literal"
+fi
+
+mkdir -p "$OUTDIR"
+rm -rf "$OUTDIR"/*
+mkdir -p "$STAGE"
+rm -rf "$STAGE"/*
+mkdir -p "$STAGE/fixtures/selection" "$STAGE/fixtures/taisan" "$STAGE/docs" "$STAGE/rules"
+cp "$REPO/test/fixtures/selection/backlog.json" "$STAGE/fixtures/selection/backlog.json"
+cp "$REPO/test/fixtures/selection/config.json" "$STAGE/fixtures/selection/config.json"
+cp "$REPO/test/fixtures/taisan/policy-revision.json" "$STAGE/fixtures/taisan/policy-revision.json"
+cp "$REPO/test/fixtures/taisan/snapshot.json" "$STAGE/fixtures/taisan/snapshot.json"
+cp "$REPO/docs/dan.config.example.yaml" "$STAGE/docs/dan.config.example.yaml"
+cp "$REPO/test/fixtures/config/invalid/yaml-alias.yaml" "$STAGE/docs/invalid-alias.yaml"
+
+python3 - "$REPO" "$STAGE" <<'PY'
+import json, os, sys, time
+repo, stage = sys.argv[1], sys.argv[2]
+with open(os.path.join(repo, "test/fixtures/taisan/request.json")) as f:
+    req = json.load(f)
+req["deadline_unix_ms"] = int(time.time() * 1000) + 120000  # within protocol 300s bound
+with open(os.path.join(stage, "fixtures/taisan/request.json"), "w") as f:
+    json.dump(req, f, sort_keys=True, separators=(",", ":"))
+    f.write("\n")
+inv = json.loads(json.dumps(req))
+inv["policy_revision"] = 999
+inv["request_id"] = "req-invalid-policy"
+with open(os.path.join(stage, "fixtures/taisan/request-invalid-policy.json"), "w") as f:
+    json.dump(inv, f, sort_keys=True, separators=(",", ":"))
+    f.write("\n")
+
+limits = {
+    "max_request_bytes": 65536,
+    "max_response_bytes": 65536,
+    "max_wall_ms": 30000,
+    "max_stderr_bytes": 8192,
+}
+def config(rule_id, executable, max_wall_ms=30000):
+    return {
+        "schema": "dan.config/v1",
+        "repository_policy": {
+            "readiness": {
+                "rules": [{
+                    "type": rule_id,
+                    "version": 1,
+                    "params": {},
+                    "when": None,
+                }],
+                "allow_empty": False,
+            },
+            "dependencies": {
+                "strategies": [{"type": "github_native"}],
+                "completed_state_reasons": ["completed"],
+            },
+            "custom_rules": [{
+                "id": rule_id,
+                "version": 1,
+                "argv": [executable],
+                "env_allowlist": [],
+                "inputs": [],
+                "limits": dict(limits, max_wall_ms=max_wall_ms),
+            }],
+        },
+        "selection_profiles": {},
+    }
+rules = [
+    ("echo", "echo_rule", 30000),
+    ("crash", "crash_rule", 30000),
+    ("malformed", "malformed_rule", 30000),
+    ("hang", "hang_rule", 150),
+    ("stubborn", "stubborn_rule", 100),
+]
+for name, exe, wall in rules:
+    path = os.path.join(stage, "rules", exe)
+    doc = config("custom/" + name, path, wall)
+    with open(os.path.join(stage, "custom-%s.json" % name), "w") as f:
+        json.dump(doc, f, sort_keys=True, separators=(",", ":"))
+        f.write("\n")
+PY
+
+# Stage executable custom rules at the same absolute paths for every leg.
+if [ "$MODE" = native ]; then
+  for src in echo_rule crash_rule malformed_rule hang_rule stubborn_rule; do
+    if [ ! -x "$NATIVE_DIR/rules/$src" ]; then
+      echo "missing native rule artifact: $NATIVE_DIR/rules/$src" >&2
+      exit 69
+    fi
+    cp "$NATIVE_DIR/rules/$src" "$STAGE/rules/$src"
+    chmod 0755 "$STAGE/rules/$src"
+  done
+else
+  [ -x "$RUBY" ] || { echo "ruby not executable: $RUBY" >&2; exit 69; }
+  for src in echo_rule crash_rule malformed_rule hang_rule stubborn_rule; do
+    {
+      echo '#!/bin/sh'
+      if [ -n "$RUBYOPT_FLAGS" ]; then
+        printf 'exec env RUBYOPT=%s %s %s "$@"\n' \
+          "$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$RUBYOPT_FLAGS")" \
+          "$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$RUBY")" \
+          "$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$REPO/test/fixtures/custom_rules/$src.rb")"
+      else
+        printf 'exec %s %s "$@"\n' \
+          "$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$RUBY")" \
+          "$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$REPO/test/fixtures/custom_rules/$src.rb")"
+      fi
+    } > "$STAGE/rules/$src"
+    chmod 0755 "$STAGE/rules/$src"
+  done
+fi
+
+# Assemble the command prefix; native artifacts always run with env -i.
+if [ "$MODE" = native ]; then
+  [ -x "$NATIVE_DIR/dan" ] && [ -x "$NATIVE_DIR/dan-selector" ] || {
+    echo "missing native artifacts in $NATIVE_DIR" >&2
+    exit 69
+  }
+  DAN_CMD=(env -i "$NATIVE_DIR/dan")
+  SEL_CMD=(env -i "$NATIVE_DIR/dan-selector")
+  RUNTIME_LINE="native artifact $NATIVE_DIR"
+  if [ -f "$NATIVE_DIR/leg-runtime.txt" ]; then
+    RUNTIME_LINE=$(cat "$NATIVE_DIR/leg-runtime.txt")
+  fi
+else
+  if [ -n "$RUBYOPT_FLAGS" ]; then
+    DAN_CMD=(env RUBYOPT="$RUBYOPT_FLAGS" "$RUBY" "$REPO/exe/dan")
+    SEL_CMD=(env RUBYOPT="$RUBYOPT_FLAGS" "$RUBY" "$REPO/exe/dan-selector")
+    RUNTIME_LINE="$("$RUBY" --version) RUBYOPT=$RUBYOPT_FLAGS"
+  else
+    DAN_CMD=("$RUBY" "$REPO/exe/dan")
+    SEL_CMD=("$RUBY" "$REPO/exe/dan-selector")
+    RUNTIME_LINE=$("$RUBY" --version)
+  fi
+fi
+
+FAIL=0
+record() {
+  echo "$1" >> "$OUTDIR/leg.txt"
+}
+
+record "leg=$LEG"
+record "mode=$MODE"
+record "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+record "uname=$(uname -sm)"
+record "runtime=$RUNTIME_LINE"
+if [ -n "${SOURCE_COMMIT:-}" ]; then
+  record "repo_head=$SOURCE_COMMIT"
+else
+  record "repo_head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
+fi
+record "stage=$STAGE"
+
+if [ "$MODE" = native ]; then
+  (
+    cd "$NATIVE_DIR" || exit 1
+    for f in dan dan-selector github-smoke rules/echo_rule rules/crash_rule rules/malformed_rule rules/hang_rule rules/stubborn_rule; do
+      [ -f "$f" ] || continue
+      if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$f"
+      else
+        shasum -a 256 "$f"
+      fi
+    done
+  ) > "$OUTDIR/artifact-sha256.txt"
+  if command -v otool >/dev/null 2>&1; then
+    : > "$OUTDIR/dylib-manifest.txt"
+    for f in "$NATIVE_DIR"/* "$NATIVE_DIR"/rules/*; do
+      [ -f "$f" ] && [ -x "$f" ] || continue
+      echo "== ${f#$NATIVE_DIR/}" >> "$OUTDIR/dylib-manifest.txt"
+      otool -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//' >> "$OUTDIR/dylib-manifest.txt"
+    done
+    record "artifact_sha256_file=artifact-sha256.txt"
+    record "dynamic_library_manifest=dylib-manifest.txt"
+    record "dynamic_library_policy=macos: allowed system libSystem + Homebrew openssl@3 libssl.3/libcrypto.3 (explicitly documented)"
+  elif command -v ldd >/dev/null 2>&1; then
+    : > "$OUTDIR/ldd-manifest.txt"
+    for f in "$NATIVE_DIR"/* "$NATIVE_DIR"/rules/*; do
+      [ -f "$f" ] && [ -x "$f" ] || continue
+      echo "== ${f#$NATIVE_DIR/}" >> "$OUTDIR/ldd-manifest.txt"
+      ldd "$f" | sed 's/^[[:space:]]*//' >> "$OUTDIR/ldd-manifest.txt"
+    done
+    record "artifact_sha256_file=artifact-sha256.txt"
+    record "dynamic_library_manifest=ldd-manifest.txt"
+    record "dynamic_library_policy=linux: allowed glibc libc/libm/ld-linux + system OpenSSL 3 libssl.so.3/libcrypto.so.3 (documented)"
+  else
+    record "artifact_sha256_file=artifact-sha256.txt"
+    record "dynamic_library_manifest=NOT RUN (neither otool nor ldd)"
+  fi
+else
+  {
+    if command -v sha256sum >/dev/null 2>&1; then
+      sha256sum "$RUBY"
+    else
+      shasum -a 256 "$RUBY"
+    fi
+  } > "$OUTDIR/runtime-sha256.txt"
+  record "runtime_sha256_file=runtime-sha256.txt"
+fi
+
+# Expects stdout bytes at OUTDIR/<name>.stdout and stderr at .stderr and
+# records the exit code. Expected exit status is the second argument.
+run_capture() {
+  local name=$1 expected=$2
+  shift 2
+  "$@" > "$OUTDIR/$name.stdout" 2> "$OUTDIR/$name.stderr"
+  local rc=$?
+  echo "$rc" > "$OUTDIR/$name.rc"
+  if [ "$rc" -ne "$expected" ]; then
+    echo "FAIL $name: rc=$rc expected=$expected" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  elif [ -s "$OUTDIR/$name.stderr" ] && [ "$expected" -eq 0 ]; then
+    echo "FAIL $name: unexpected stderr bytes" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  else
+    echo "PASS $name (rc=$rc)" >> "$OUTDIR/leg.txt"
+  fi
+}
+
+run_capture validate-config 0 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dan.config.example.yaml"
+run_capture validate-invalid-alias 65 \
+  "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/invalid-alias.yaml"
+run_capture select 0 \
+  "${DAN_CMD[@]}" select \
+    --snapshot "$STAGE/fixtures/selection/backlog.json" \
+    --config "$STAGE/fixtures/selection/config.json" \
+    --profile milestone --max-candidates 2
+run_capture explain 0 \
+  "${DAN_CMD[@]}" explain --issue "acme/widgets#101" \
+    --snapshot "$STAGE/fixtures/selection/backlog.json" \
+    --config "$STAGE/fixtures/selection/config.json" \
+    --profile milestone --max-candidates 2
+cp "$OUTDIR/select.stdout" "$STAGE/record.json"
+run_capture replay 0 "${DAN_CMD[@]}" replay --record "$STAGE/record.json"
+
+for rule in echo crash malformed hang stubborn; do
+  started=$(date +%s)
+  run_capture "custom-$rule" 0 \
+    "${DAN_CMD[@]}" select \
+      --snapshot "$STAGE/fixtures/selection/backlog.json" \
+      --config "$STAGE/custom-$rule.json"
+  elapsed=$(( $(date +%s) - started ))
+  echo "$elapsed" > "$OUTDIR/custom-$rule.elapsed"
+  if [ "$elapsed" -gt 10 ]; then
+    echo "FAIL custom-$rule: elapsed ${elapsed}s exceeds bounded budget" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  fi
+done
+
+"${SEL_CMD[@]}" \
+  --policy "$STAGE/fixtures/taisan/policy-revision.json" \
+  --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
+  --sidecar "$STAGE/selector-sidecar.json" \
+  < "$STAGE/fixtures/taisan/request.json" \
+  > "$OUTDIR/selector.stdout" 2> "$OUTDIR/selector.stderr"
+rc=$?
+echo "$rc" > "$OUTDIR/selector.rc"
+if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector.stderr" ] || [ ! -f "$STAGE/selector-sidecar.json" ]; then
+  echo "FAIL selector: rc=$rc missing-sidecar=$([ -f "$STAGE/selector-sidecar.json" ] && echo no || echo yes)" >> "$OUTDIR/leg.txt"
+  FAIL=1
+else
+  cp "$STAGE/selector-sidecar.json" "$OUTDIR/selector-sidecar.stdout"
+  chmod 0644 "$OUTDIR/selector-sidecar.stdout"
+  echo "PASS selector (rc=$rc)" >> "$OUTDIR/leg.txt"
+fi
+
+"${SEL_CMD[@]}" \
+  --policy "$STAGE/fixtures/taisan/policy-revision.json" \
+  --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
+  < "$STAGE/fixtures/taisan/request-invalid-policy.json" \
+  > "$OUTDIR/selector-invalid-policy.stdout" 2> "$OUTDIR/selector-invalid-policy.stderr"
+rc=$?
+echo "$rc" > "$OUTDIR/selector-invalid-policy.rc"
+if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-invalid-policy.stderr" ]; then
+  echo "FAIL selector-invalid-policy: rc=$rc" >> "$OUTDIR/leg.txt"
+  FAIL=1
+else
+  echo "PASS selector-invalid-policy (rc=$rc)" >> "$OUTDIR/leg.txt"
+fi
+
+# Validate custom-rule failure scenarios have no selected candidate and
+# identify the rule result as unknown (no promotion of Unknown to PASS).
+for rule in crash malformed hang stubborn; do
+  if ! python3 - "$OUTDIR/custom-$rule.stdout" <<'PY'
+import json, sys
+try:
+    doc = json.load(open(sys.argv[1]))
+except Exception as e:
+    print("invalid JSON: %s" % e, file=sys.stderr)
+    sys.exit(1)
+if doc.get("candidates") != []:
+    print("candidates not empty: %r" % (doc.get("candidates"),), file=sys.stderr)
+    sys.exit(1)
+evals = doc.get("evaluations") or []
+if not evals:
+    print("no evaluations", file=sys.stderr)
+    sys.exit(1)
+if not any(e.get("readiness", {}).get("outcome") == "UNKNOWN" for e in evals):
+    print("no UNKNOWN readiness outcome", file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    echo "FAIL custom-$rule: selected candidate or non-UNKNOWN outcome" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  fi
+done
+
+if [ "$DO_GITHUB" -eq 1 ]; then
+  IFS= read -r TOKEN || true
+  if [ -z "${TOKEN:-}" ]; then
+    echo "FAIL github-smoke: missing credential line on stdin" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  else
+    if [ "$MODE" = native ]; then
+      printf '%s\n' "$TOKEN" | env -i "$NATIVE_DIR/github-smoke" ttbc-dev/dan \
+        > "$OUTDIR/github-smoke.json" 2> "$OUTDIR/github-smoke.stderr"
+    elif [ -n "$RUBYOPT_FLAGS" ]; then
+      printf '%s\n' "$TOKEN" | env RUBYOPT="$RUBYOPT_FLAGS" "$RUBY" "$REPO/experiments/native-artifacts/github_smoke.rb" ttbc-dev/dan \
+        > "$OUTDIR/github-smoke.json" 2> "$OUTDIR/github-smoke.stderr"
+    else
+      printf '%s\n' "$TOKEN" | "$RUBY" "$REPO/experiments/native-artifacts/github_smoke.rb" ttbc-dev/dan \
+        > "$OUTDIR/github-smoke.json" 2> "$OUTDIR/github-smoke.stderr"
+    fi
+    rc=$?
+    unset TOKEN
+    echo "$rc" > "$OUTDIR/github-smoke.rc"
+    if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/github-smoke.stderr" ]; then
+      echo "FAIL github-smoke: rc=$rc" >> "$OUTDIR/leg.txt"
+      FAIL=1
+    elif ! python3 - "$OUTDIR/github-smoke.json" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1]))
+if doc.get("status") != "ok":
+    print("status not ok: %r" % (doc.get("status"),), file=sys.stderr)
+    sys.exit(1)
+if doc.get("complete") is not True or doc.get("schema_valid") is not True:
+    print("incomplete or schema-invalid snapshot", file=sys.stderr)
+    sys.exit(1)
+if doc.get("token_leaked") is not False:
+    print("token leaked flag is not false", file=sys.stderr)
+    sys.exit(1)
+PY
+    then
+      echo "FAIL github-smoke: summary assertion failed" >> "$OUTDIR/leg.txt"
+      FAIL=1
+    else
+      echo "PASS github-smoke (rc=$rc)" >> "$OUTDIR/leg.txt"
+    fi
+  fi
+else
+  echo "NOT RUN github-smoke (--github not requested)" >> "$OUTDIR/leg.txt"
+fi
+
+echo "exit=$FAIL" >> "$OUTDIR/leg.txt"
+exit "$FAIL"

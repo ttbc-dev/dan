@@ -495,8 +495,10 @@ module Dan
         # named profile's own field. A redigested record whose origins
         # no live run could have produced fails closed.
         profile_entry = profile.nil? ? nil : config.selection_profiles[profile]
-        check_retained_origin!("filter", origins["filter"], filter, profile_entry&.filter)
-        check_retained_origin!("priority", origins["priority"], priority, profile_entry&.priority)
+        profile_filter = profile_entry.nil? ? nil : profile_entry.filter
+        profile_priority = profile_entry.nil? ? nil : profile_entry.priority
+        check_retained_origin!("filter", origins["filter"], filter, profile_filter)
+        check_retained_origin!("priority", origins["priority"], priority, profile_priority)
         Policy::EffectivePolicy.new(
           repository_policy: config.repository_policy,
           profile: profile,

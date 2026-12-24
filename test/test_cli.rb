@@ -6,6 +6,7 @@ require "rbconfig"
 require "timeout"
 require "json"
 require "tmpdir"
+require "fileutils"
 
 class TestCli < Minitest::Test
   EXE = File.expand_path("../exe/dan", __dir__)
@@ -157,5 +158,35 @@ class TestCli < Minitest::Test
     )
     assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
     assert_includes stderr, "conflicting_options"
+  end
+
+  # INV-004: a packaged artifact resolves schemas from its sibling directory
+  # independent of cwd; a partial directory is ignored in favor of the
+  # complete repository fallback.
+  def test_schema_root_resolves_sibling_packaged_schemas
+    repo_schemas = File.expand_path("../schemas", __dir__)
+    Dir.mktmpdir("dan-schema-stage") do |dir|
+      stage = File.join(dir, "stage")
+      schemas = File.join(stage, "schemas")
+      FileUtils.mkdir_p(schemas)
+      Dir[File.join(repo_schemas, "*.json")].each do |src|
+        FileUtils.cp(src, File.join(schemas, File.basename(src)))
+      end
+      assert_equal schemas,
+                   Dan::Schema.schema_root(
+                     program_name: File.join(stage, "dan"),
+                     source_dir: File.join(dir, "missing", "lib", "dan")
+                   )
+
+      partial = File.join(dir, "partial")
+      partial_schemas = File.join(partial, "schemas")
+      FileUtils.mkdir_p(partial_schemas)
+      FileUtils.cp(File.join(repo_schemas, "dan.config.v1.schema.json"), partial_schemas)
+      assert_equal repo_schemas,
+                   Dan::Schema.schema_root(
+                     program_name: File.join(partial, "dan"),
+                     source_dir: File.expand_path("../lib/dan", __dir__)
+                   )
+    end
   end
 end

@@ -16,6 +16,29 @@ module Dan
     # lingering process group or unverified cleanup — returns an
     # Observation with a nil response so the Engine records UNKNOWN,
     # never PASS and never a silent fallback.
+    # Production process/clock collaborator for the regex-free, native
+    # build path. It is an explicit instance object whose methods wrap the
+    # Process class methods, so pinned Spinel can resolve the calls through
+    # an ordinary class method table while tests can still inject a
+    # Process-compatible collaborator.
+    class SystemProcess
+      def spawn(env, command, *arguments, **options)
+        Process.spawn(env, command, *arguments, **options)
+      end
+
+      def waitpid2(pid, flags)
+        Process.waitpid2(pid, flags)
+      end
+
+      def kill(signal, pid)
+        Process.kill(signal, pid)
+      end
+
+      def clock_gettime(clock_id)
+        Process.clock_gettime(clock_id)
+      end
+    end
+
     class RuleHost
       ARGV_DIGEST_PREFIX = "dan.rule-argv/v1:"
       INPUT_DIGEST_PREFIX = "dan.rule-input/v1:"
@@ -43,7 +66,7 @@ module Dan
       KILL_GRACE_MS = 200
       POLL_INTERVAL_SECONDS = 0.01
 
-      def initialize(registrations:, process: Process, deadline_monotonic: nil)
+      def initialize(registrations:, process: nil, deadline_monotonic: nil)
         index = {}
         registrations.each do |registration|
           # `===` is the unspoofable ancestry check — Module#=== consults
@@ -68,7 +91,7 @@ module Dan
           index[key] = frozen
         end
         @registrations = index.freeze
-        @process = process
+        @process = process || SystemProcess.new
         @deadline_monotonic = deadline_monotonic
       end
 
