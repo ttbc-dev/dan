@@ -80,7 +80,12 @@ response. A nonzero exit is a transport failure, not a wire failure.
   any deadline check.
 - Request `excluded_sources` (up to the pinned protocol bound of 4096
   unique scoped identities) become caller exclusion `IssueRef`s and can
-  only block; they are passed to the shared `Selection::Service.run` with
+  only block. An entry whose `issue` equals the emitted Taisan identity of
+  an observed snapshot issue in the same scoped repository (the positive
+  decimal display number) is resolved to that issue's internal scoped
+  identity before selection, preserving `display_number`; it blocks even
+  when `display_number` is null, and the retained record stores the resolved
+  internal identity. They are passed to the shared `Selection::Service.run` with
   the registry's validated config, resolved profile, `max_candidates` and
   the request's deadlined rule host. The Core pipeline is never
   reimplemented in this executable, and the retained

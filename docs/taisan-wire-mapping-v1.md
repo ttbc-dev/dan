@@ -158,12 +158,18 @@ while `sources[].issue.display_number` retains the integer metadata.
   same emitted `sources` (proved by an independent semantic-payload
   recomputation test naming issue #51). Changing the wire identity changes
   the proposal key.
-- **Exclusions**: a Taisan `excluded_sources` entry still matches Dan's
-  snapshot issue by scoped identity or by matching non-null `display_number`
-  within the same scoped repository, so Taisan can exclude owned sources
-  using the decimal identity it received when it also supplies the non-null
-  `display_number` from its source binding; a decimal exclusion with a null
-  `display_number` cannot match the opaque `node_id` identity.
+- **Exclusions**: the selector resolves a Taisan `excluded_sources` entry
+  whose `issue` equals the emitted Taisan identity of an observed snapshot
+  issue in the same scoped repository (the positive decimal display number,
+  e.g. `"11"` for `I_kwDO_issue1`) to that issue's internal scoped identity
+  before selection, preserving the entry's `display_number`. Such an entry
+  blocks the issue regardless of `display_number` (including null). Entries
+  naming the opaque snapshot identity still match by scoped identity, and
+  entries with a non-null `display_number` still match by number within the
+  same scoped repository; entries naming no observed issue are retained
+  verbatim. The retained `dan.selection-record/v1` exclusions therefore
+  carry the resolved internal scoped identities (record verification and
+  replay use the same identities).
 
 **`s1-issue-v1` content digest** (`Wire.issue_content_digest(title, body)`):
 SHA-256 over the bytes `"s1-issue-v1:" + title + "\n" + body` — the same rule

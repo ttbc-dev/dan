@@ -473,39 +473,73 @@ class TestTaisanSelector < Minitest::Test
     end
   end
 
-  # #51 / INV-004: a Taisan exclusion carrying the emitted decimal issue
-  # identity still excludes the snapshot issue through display_number; a
-  # decimal exclusion without display_number does not match the node_id
-  # identity and documents that dependence.
-  def test_issue_51_decimal_excluded_source_matches_by_display_number
+  # #51 / INV-006: a schema-valid Taisan exclusion naming the emitted
+  # decimal issue identity blocks the matching snapshot issue by scoped
+  # identity even when display_number is null; legacy node_id identity
+  # exclusions, non-null display_number exclusions and mixed duplicate
+  # forms all block, and the sidecar record keeps Dan's internal identity.
+  def test_issue_51_decimal_excluded_source_blocks_without_display_number
     issue2_exclusion = base_request["excluded_sources"].first
-    request = base_request
-    request["excluded_sources"] = [
-      {
-        "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
-        "issue" => "11",
-        "display_number" => 11
-      },
-      issue2_exclusion
-    ]
-    stdout, stderr, status = run_selector(request_bytes(request))
-    doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
-    assert_equal fixture(EMPTY), doc
-    assert_empty doc["candidates"]
+    decimal_identity = {
+      "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
+      "issue" => "11",
+      "display_number" => nil
+    }
 
-    without_number = base_request
-    without_number["excluded_sources"] = [
+    [nil, 11].each do |number|
+      Dir.mktmpdir("dan-selector-decimal-exclusion") do |dir|
+        sidecar = File.join(dir, "record.json")
+        request = base_request
+        request["excluded_sources"] = [
+          decimal_identity.merge("display_number" => number),
+          issue2_exclusion
+        ]
+        stdout, stderr, status = run_selector(
+          request_bytes(request), sidecar: sidecar
+        )
+        doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+        assert_equal fixture(EMPTY), doc
+        assert_empty doc["candidates"]
+
+        record_doc = JSON.parse(File.read(sidecar))
+        record = Dan::Domain::Loader.record(record_doc)
+        assert_equal ["I_kwDO_issue1", "I_kwDO_issue2"],
+                     record.exclusions.map { |ref| ref.identity.issue }.sort
+        issue1 = record.evaluations.find do |entry|
+          entry.issue.identity.issue == "I_kwDO_issue1"
+        end
+        assert_equal :blocked, issue1.availability.result
+        assert_includes issue1.availability.reasons, "caller_excluded_identity"
+        assert_includes issue1.availability.reasons, "caller_excluded_display_number" if number == 11
+      end
+    end
+
+    # Both the wire decimal identity and the internal opaque identity in one
+    # request resolve to the same internal identity and still succeed.
+    duplicate_forms = base_request
+    duplicate_forms["excluded_sources"] = [
+      decimal_identity,
       {
         "repository" => { "host" => "github.com", "repository" => "opaque-repo-a" },
-        "issue" => "11",
+        "issue" => "I_kwDO_issue1",
         "display_number" => nil
       },
       issue2_exclusion
     ]
-    stdout2, stderr2, status2 = run_selector(request_bytes(without_number))
-    doc2 = assert_wire(stdout2, stderr2, status2, "ok", request_id: "req-001")
-    assert_equal ["11"],
-                 doc2["candidates"].map { |c| c["sources"].first["issue"]["issue"] }
+    stdout, stderr, status = run_selector(request_bytes(duplicate_forms))
+    assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+    assert_equal fixture(EMPTY), JSON.parse(stdout)
+
+    # A decimal exclusion that names no observed issue's Taisan identity is
+    # retained verbatim and never blocks an unrelated issue.
+    other_decimal = base_request
+    other_decimal["excluded_sources"] = [
+      decimal_identity.merge("issue" => "99"),
+      issue2_exclusion
+    ]
+    stdout, stderr, status = run_selector(request_bytes(other_decimal))
+    doc = assert_wire(stdout, stderr, status, "ok", request_id: "req-001")
+    assert_equal fixture(SUCCESS), doc
   end
 
   # INV-009: unreadable/malformed source or policy never leaks paths,

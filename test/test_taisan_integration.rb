@@ -285,7 +285,7 @@ class TestTaisanIntegration < Minitest::Test
       second_doc = JSON.parse(File.read(sidecar))
       second_record = Dan::Domain::Loader.record(second_doc)
       assert_empty second_record.candidates
-      assert_equal ["11", "12"],
+      assert_equal ["I_kwDO_issue1", "I_kwDO_issue2"],
                    second_record.exclusions.map { |ref| ref.identity.issue }.sort
       assert_equal "7", second_record.policy.revision
       observed = second_doc.dig("snapshot", "payload", "issues")
