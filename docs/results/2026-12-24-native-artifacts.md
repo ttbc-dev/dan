@@ -19,12 +19,12 @@ NOT RUN (see bottom).
 
 ## Reproduction
 
-- Date: 2026-12-24 (UTC). Source tree: git HEAD `a8dc97348c492dfb6748831eec58914558f8a14f` (base `origin/main`
-  `c4e71edd9c57544af49ed480594e4d75ce8d9d61`) with `source_dirty=0` (clean committed source tree at capture; the following
+- Date: 2026-12-24 (UTC). Source tree: git HEAD `2ed9787e8101fe521e897ccc4d4bcfab337d8ab3` (base `origin/main`
+  `8c5feb56dc9e0b956ea04e1d2fe7179a9fd77da5`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-24-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45`), recorded by every target build
+  (`source-manifest.sha256` digest `6da7c8f5ab90bebe48423b4bece9c831e4c3961e27bc40bec1f5201c23d27030`), recorded by every target build
   and matrix leg and recomputable from the committed tree. Artifact SHA256
   binds the exact executed binaries; source manifest + artifact hashes
   establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
@@ -87,12 +87,12 @@ gh auth token | experiments/native-artifacts/run_matrix.sh \
 # the HEAD/dirty state that the synced copy cannot read from git.
 rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-20-src/
 ssh taisan-vps 'cd /tmp/dan-issue-20-src && \
-  SOURCE_COMMIT=a8dc97348c492dfb6748831eec58914558f8a14f SOURCE_DIRTY=0 \
+  SOURCE_COMMIT=2ed9787e8101fe521e897ccc4d4bcfab337d8ab3 SOURCE_DIRTY=0 \
   experiments/native-artifacts/build_artifacts.sh \
     --spinel /root/.local/spinel-2026.11.29/bin/spinel \
     --outdir /tmp/dan-native-linux'
 gh auth token | ssh taisan-vps \
-  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=a8dc97348c492dfb6748831eec58914558f8a14f SOURCE_DIRTY=0 \
+  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=2ed9787e8101fe521e897ccc4d4bcfab337d8ab3 SOURCE_DIRTY=0 \
    experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 \
      --outdir /tmp/dan-matrix-out/native-linux-x86_64 \
      --native-dir /tmp/dan-native-linux --github'
@@ -142,9 +142,9 @@ macOS arm64 (macOS 26.7.1 arm64, Spinel 2026.11.29 / 355f03cb):
 
 | Artifact | SHA256 |
 | --- | --- |
-| `dan` | `5e0fc748905839330a776cfb289b19164d7cc809343b1c04cfed4253147e9424` |
-| `dan-selector` | `b542350cc988ea1cb80fffcf9d027829c37487f67c79b6f793adec9225cb34e6` |
-| `github-smoke` | `a2ab8d5aa3714f1677d7d43fa1d8593677d97a6ff6459e6716b80d2c5bec3e8e` |
+| `dan` | `901a954ea66a779baa3b8bcba17e0d00f21bf0e251a6396e149ac503f44545b2` |
+| `dan-selector` | `c38fb4f1eed5d407a3f144f907e24e23d6beea7e148e8f0d16701d2ce0ba0ae4` |
+| `github-smoke` | `264954e04380efb902cdff8c339b95c4ade09c8084768c1916fa35ea476cae87` |
 | `rules/echo_rule` | `655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6` |
 | `rules/crash_rule` | `b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b` |
 | `rules/malformed_rule` | `a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657` |
@@ -155,14 +155,14 @@ Linux x86-64 (Ubuntu 24.04.5 x86-64, Spinel 2026.11.29 / 355f03cb):
 
 | Artifact | SHA256 |
 | --- | --- |
-| `dan` | `d20bf65ea9e274179e868acbd0ccd70eb7d5783de70aaa25b97dde619f08ba0a` |
-| `dan-selector` | `b95760ab1fb17177f61d5dce6a7189018b67b303a741a3c8bdb23711f0037708` |
-| `github-smoke` | `0df016876fe2870b6acbcfe0093fc974e1e949a0a4b6c2c8160707dd3904b73d` |
-| `rules/echo_rule` | `2bb7ca56cb75822b76c81165f02cbe387f1ea2646383b7a680b8fee133a527a8` |
-| `rules/crash_rule` | `252b33faa775760afd200316e6747a2460dbbc44c266a89a6e7fbbea0d084ac8` |
-| `rules/malformed_rule` | `f31b9f9ca822107fdca0b010819cc3691253585d25ea77e5ae99f4fa39f3a429` |
-| `rules/hang_rule` | `f6e518c7129597ab86d7229be30d9f625d3f30f216983ad9dae46e053aed9847` |
-| `rules/stubborn_rule` | `1efe86bb448706bd112d012ce2b58c7a3b8b1ab5a258282d44b414df38058a46` |
+| `dan` | `2454e6d9aff7d6ebabbb5f4bd2c41fe3e099deec2719f9412f0bb632e9c0cc0a` |
+| `dan-selector` | `678503d64df5b7fe09d03b266eb02f96aadf6b8c26147223ca5d535dbea9012b` |
+| `github-smoke` | `a9b3d278f29e1e1cfdf242e4c5874d95cff0e8ce74c4ba01063ba4686d9a5d04` |
+| `rules/echo_rule` | `fc4ac8539be13574e26c40119324ebf90b9bc18033d1c912726b3085f3c87828` |
+| `rules/crash_rule` | `772bcb6251ceda3e536f29f039d8a458d5c5f2bf65c58728b9d06877c905637c` |
+| `rules/malformed_rule` | `0aa5c8d6c31e0b6de5c135b3de73df89d3772eeec9ccffe35cf127d259994be7` |
+| `rules/hang_rule` | `5a60469be99df38128c8714907376a0b2abcac1cf66060239685c5500e13a0bb` |
+| `rules/stubborn_rule` | `64a3046544136ee6c46ca32a5568fd2194bc759efb3d48e754a2e29d1ef95ffc` |
 
 ## Observed results
 
@@ -181,12 +181,12 @@ files per leg) is byte-identical across all five legs (`parity.txt`).
 | Taisan selector binary wire + sidecar | valid ok response with candidates + mode-0600 sidecar; invalid policy revision (invalid_request) and expired/out-of-bound deadlines (deadline_exceeded / invalid_request) rejected with no sidecar | mode checked pre-copy; JSON status/error code and sidecar absence validated; byte-identical response, sidecar and failure responses across all 5 legs | PASS | `selector.stdout`, `selector-sidecar.stdout`, `selector-invalid-policy.stdout`, `selector-expired-deadline.stdout`, `selector-deadline-beyond-bound.stdout` + `.rc`/`.stderr` in every leg dir |
 | Clean-runtime execution (native legs) | `env -i`, no Ruby on PATH, recorded `cwd=/`, packaged sibling schemas | all commands pass from `cwd=/`; PATH/symlink/executable-sibling schema resolution covered by unit tests; no Ruby dependency | PASS | `native-macos-arm64/leg.txt`, `native-linux-x86_64/leg.txt`, `test/test_cli.rb` |
 | Dynamic library policy | only approved system + OpenSSL 3 dependencies; custom-rule fixtures only libSystem / libc-libm-ld; no CRuby/libruby | manifests checked per artifact class against allowed libraries on both targets | PASS | target `dylib-manifest.txt` / `ldd-manifest.txt` |
-| Live GitHub HTTPS/TLS read-only smoke | complete schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `6fec415fcc03dea3c06ab97a95cf8d36c513cf62485bbaa6bc820aee0b9f54c8` identical on all 5 legs | PASS | `github-smoke.json` in every leg dir |
+| Live GitHub HTTPS/TLS read-only smoke | complete schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `657e93c2f565b78831c95aadc041ad7d9099b4e7c9e40e490733f3ade15dfc72` identical on all 5 legs | PASS | `github-smoke.json` in every leg dir |
 | Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files (22 scenarios × stdout/stderr/rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-24-native-artifacts/parity.txt), leg dirs |
-| Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 670 runs, 11288 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-24-native-artifacts/cruby-4.0.10-full-tests.log) |
-| Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 670 runs, 11288 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-24-native-artifacts/cruby-3.4.13-full-tests.log) |
-| Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 670 runs, 11288 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-24-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |
-| Syntax check all shipped Ruby files | every `ruby -c` clean | all 104 shipped Ruby files + Rakefile/Gemfile/gemspec clean | PASS | [`syntax-check.log`](2026-12-24-native-artifacts/syntax-check.log) |
+| Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-24-native-artifacts/cruby-4.0.10-full-tests.log) |
+| Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-24-native-artifacts/cruby-3.4.13-full-tests.log) |
+| Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-24-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |
+| Syntax check all shipped Ruby files | every `ruby -c` clean | all 105 shipped Ruby files + Rakefile/Gemfile/gemspec clean | PASS | [`syntax-check.log`](2026-12-24-native-artifacts/syntax-check.log) |
 
 The clean-runtime native legs also prove fail-closed retention of the
 frozen contracts: duplicate YAML keys/aliases/unsafe tags/duplicate JSON keys,
@@ -198,22 +198,24 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every target build and matrix
 leg records the same source commit, dirty marker and source manifest digest
-(`221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45`), binding
+(`6da7c8f5ab90bebe48423b4bece9c831e4c3961e27bc40bec1f5201c23d27030`), binding
 both compiled inputs and test/CI sources to the exact tree.
 
 ## Review state
 
-- Independent manifest/self-review: `/pr-review-v2` thorough at head `04501eb3`
-  (3 independent reviewers + merger + verifier; 29 verified findings) completed;
-  findings were addressed in follow-up commits `30b1906` and `a8dc973`, and
-  evidence was regenerated. The review comment is posted on PR #49.
+- Independent manifest/self-review: `/pr-review-v2` thorough at head `a284af66`
+  (3 independent reviewers + merger + verifier; 26 verified findings) completed;
+  findings were addressed in `2ed9787` (YAML parser edge cases, harness
+  fail-closed guards, docs/tests) and evidence was regenerated in the following
+  evidence commit. Earlier self-review findings at `04501eb3` were addressed in
+  `30b1906` and `a8dc973`. Both review rounds are posted on PR #49.
 - Automated PR review and CI status are tracked in the pull request after this
   evidence capture; unrun checks are NOT RUN, never PASS. CI runs the CRuby
   syntax + unit suites (3 jobs); native Spinel builds and clean-runtime matrix
   legs are manual pinned-host evidence reproduced by the commands above.
 - Evidence freshness: the matrix legs and full-suite logs above were
   regenerated from the clean source tree recorded by `source-manifest.txt`
-  (`221695d917808487db6f8837a163905ca71ecb39d9a1bb9555e86b74d3e0ad45`, `a8dc97348c492dfb6748831eec58914558f8a14f` with `source_dirty=0`); artifact hashes and source
+  (`6da7c8f5ab90bebe48423b4bece9c831e4c3961e27bc40bec1f5201c23d27030`, `2ed9787e8101fe521e897ccc4d4bcfab337d8ab3` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
 
 ## NOT RUN

@@ -105,4 +105,4 @@ Syntax OK
 Syntax OK
 Syntax OK
 Syntax OK
-syntax-check: all shipped Ruby files pass ruby -c (104 files + Rakefile/Gemfile/gemspec)
+syntax-check: all shipped Ruby files pass ruby -c (105 files + Rakefile/Gemfile/gemspec)
