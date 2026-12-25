@@ -25,19 +25,12 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR]" >&2; exit 64; }
-case "$OUTDIR" in
-  /tmp/?*|/private/tmp/?*) ;;
-  *) echo "--outdir must be a non-root path under /tmp (got '$OUTDIR')" >&2; exit 64 ;;
-esac
-case "$OUTDIR" in
-  */..|*/../*|*/.) echo "--outdir must not contain '..' or '.' path segments" >&2; exit 64 ;;
-  *//*|*/) echo "--outdir must not have empty or trailing separators" >&2; exit 64 ;;
-esac
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
+. "$REPO/experiments/native-artifacts/source_provenance.sh" || { echo "cannot load source provenance helper from $REPO" >&2; exit 69; }
+validate_safe_scratch_dir --outdir "$OUTDIR" "$REPO"
 [ -x "$SPINEL" ] || { echo "spinel not executable: $SPINEL" >&2; exit 69; }
-. "$REPO/experiments/native-artifacts/source_provenance.sh"
 
 rm -rf "$OUTDIR"
 mkdir -p "$OUTDIR/rules" "$OUTDIR/schemas" "$OUTDIR/compile-logs"

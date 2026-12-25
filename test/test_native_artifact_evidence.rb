@@ -43,12 +43,221 @@ class TestNativeArtifactEvidence < Minitest::Test
       ["--stage", "/", "--outdir", "/tmp/dan-test-out"],
       ["--stage", "/tmp/dan-test-stage", "--outdir", ""],
       ["--stage", "/tmp/dan-test-stage", "--outdir", "/"],
-      ["--stage", "/tmp/dan-test-stage/..", "--outdir", "/tmp/dan-test-out"]
+      ["--stage", "/tmp/dan-test-stage/..", "--outdir", "/tmp/dan-test-out"],
+      ["--stage", "/tmp/./dan-test-stage", "--outdir", "/tmp/dan-test-out"]
     ].each do |extra_args|
       _out, err, status = Open3.capture3(
         script, "--leg", "unsafe", "--ruby", "/bin/true", *extra_args
       )
       assert_equal 64, status.exitstatus, "expected 64 for #{extra_args.inspect}: #{err}"
+    end
+  end
+
+  # Shadow review M02/M25/M26: symlinked ancestors, repository overlap,
+  # unknown legs, mode mismatch and a missing --github are rejected.
+  def test_run_matrix_rejects_symlink_ancestor_repo_overlap_and_invalid_leg
+    script = File.expand_path("../experiments/native-artifacts/run_matrix.sh", __dir__)
+    Dir.mktmpdir("dan-matrix-args", "/tmp") do |dir|
+      real = File.join(dir, "real")
+      FileUtils.mkdir_p(real)
+      File.symlink(real, File.join(dir, "link"))
+      outdir = File.join(dir, "out")
+
+      _o, err, st = Open3.capture3(
+        script, "--leg", "cruby40", "--ruby", "/bin/true", "--github",
+        "--stage", File.join(dir, "link", "stage"), "--outdir", outdir
+      )
+      assert_equal 64, st.exitstatus, "symlink ancestor must fail: #{err}"
+
+      repo = File.join(dir, "repo")
+      FileUtils.mkdir_p(File.join(repo, "experiments/native-artifacts"))
+      FileUtils.cp(
+        File.expand_path("../experiments/native-artifacts/source_provenance.sh", __dir__),
+        File.join(repo, "experiments/native-artifacts/source_provenance.sh")
+      )
+      _o, err, st = Open3.capture3(
+        script, "--leg", "cruby40", "--ruby", "/bin/true", "--github",
+        "--repo", repo, "--stage", dir, "--outdir", outdir
+      )
+      assert_equal 64, st.exitstatus, "stage containing the repo must fail: #{err}"
+
+      stage = File.join(dir, "stage")
+      _o, err, st = Open3.capture3(
+        script, "--leg", "unknown-leg", "--ruby", "/bin/true", "--github",
+        "--stage", stage, "--outdir", outdir
+      )
+      assert_equal 64, st.exitstatus, "unknown leg must fail: #{err}"
+
+      _o, err, st = Open3.capture3(
+        script, "--leg", "native-macos-arm64", "--ruby", "/bin/true", "--github",
+        "--stage", stage, "--outdir", outdir
+      )
+      assert_equal 64, st.exitstatus, "leg/mode mismatch must fail: #{err}"
+
+      _o, err, st = Open3.capture3(
+        script, "--leg", "cruby40", "--ruby", "/bin/true",
+        "--stage", stage, "--outdir", outdir
+      )
+      assert_equal 64, st.exitstatus, "missing --github must fail: #{err}"
+    end
+  end
+
+  # Shadow review M02: build_artifacts rejects symlinked output paths too.
+  def test_build_artifacts_rejects_symlink_outdir
+    script = File.expand_path("../experiments/native-artifacts/build_artifacts.sh", __dir__)
+    Dir.mktmpdir("dan-build-symlink", "/tmp") do |dir|
+      real = File.join(dir, "real")
+      FileUtils.mkdir_p(real)
+      link = File.join(dir, "link")
+      File.symlink(real, link)
+      _o, err, st = Open3.capture3(script, "--spinel", "/bin/true", "--outdir", link)
+      assert_equal 64, st.exitstatus, "symlink outdir must fail: #{err}"
+      _o, err, st = Open3.capture3(script, "--spinel", "/bin/true", "--outdir", File.join(link, "out"))
+      assert_equal 64, st.exitstatus, "symlink ancestor outdir must fail: #{err}"
+    end
+  end
+
+  # Shadow review M03/M29: native legs require the complete packaged
+  # schemas/ set and every contracted artifact (including github-smoke).
+  def test_run_matrix_requires_native_schemas_and_all_artifacts
+    script = File.expand_path("../experiments/native-artifacts/run_matrix.sh", __dir__)
+    Dir.mktmpdir("dan-native-bundle", "/tmp") do |dir|
+      native = File.join(dir, "native")
+      FileUtils.mkdir_p(File.join(native, "rules"))
+      %w[dan dan-selector github-smoke].each do |name|
+        path = File.join(native, name)
+        File.write(path, "#!/bin/sh\nexit 0\n")
+        File.chmod(0o755, path)
+      end
+      %w[echo_rule crash_rule malformed_rule hang_rule stubborn_rule].each do |rule|
+        path = File.join(native, "rules", rule)
+        File.write(path, "#!/bin/sh\nexit 0\n")
+        File.chmod(0o755, path)
+      end
+      outdir = File.join(dir, "out")
+      stage = File.join(dir, "stage")
+      run = lambda do
+        Open3.capture3(
+          script, "--leg", "native-macos-arm64", "--native-dir", native,
+          "--repo", ROOT, "--stage", stage, "--outdir", outdir, "--github",
+          stdin_data: "token\n"
+        )
+      end
+      _o, err, st = run.call
+      assert_equal 69, st.exitstatus, "missing schemas/ must fail: #{err}"
+
+      FileUtils.mkdir_p(File.join(native, "schemas"))
+      Dir[File.join(ROOT, "schemas", "*.json")].each do |src|
+        FileUtils.cp(src, File.join(native, "schemas"))
+      end
+      FileUtils.rm(File.join(native, "schemas", File.basename(Dir[File.join(ROOT, "schemas", "*.json")].first)))
+      _o, err, st = run.call
+      assert_equal 69, st.exitstatus, "partial schemas/ must fail: #{err}"
+
+      Dir[File.join(ROOT, "schemas", "*.json")].each do |src|
+        FileUtils.cp(src, File.join(native, "schemas"))
+      end
+      FileUtils.rm(File.join(native, "github-smoke"))
+      _o, err, st = run.call
+      assert_equal 69, st.exitstatus, "missing github-smoke artifact must fail: #{err}"
+    end
+  end
+
+  # Shadow review M01: a non-git tree under an ancestor git work tree is
+  # not treated as git-managed provenance.
+  def test_source_provenance_requires_exact_git_toplevel
+    Dir.mktmpdir("dan-prov-ancestor", "/tmp") do |dir|
+      outer = File.join(dir, "outer")
+      inner = File.join(outer, "synced")
+      %w[lib exe schemas test/fixtures test experiments/native-artifacts docs .github/workflows].each do |d|
+        FileUtils.mkdir_p(File.join(inner, d))
+      end
+      File.write(File.join(inner, "lib/base.rb"), "class Base; end\n")
+      File.write(File.join(inner, "exe/dan"), "#!/usr/bin/env ruby\n")
+      File.write(File.join(inner, "schemas/x.json"), "{}\n")
+      File.write(File.join(inner, "test/fixtures/f.json"), "{}\n")
+      File.write(File.join(inner, "test/test_one.rb"), "# test\n")
+      File.write(File.join(inner, "experiments/native-artifacts/helper.sh"), "#!/bin/sh\n")
+      File.write(File.join(inner, "docs/dan.config.example.yaml"), "schema: dan.config/v1\n")
+      File.write(File.join(inner, "toolchain.json"), "{}\n")
+      File.write(File.join(inner, "Rakefile"), "# rakefile\n")
+      File.write(File.join(inner, "Gemfile"), "# gemfile\n")
+      File.write(File.join(inner, "dan.gemspec"), "# gemspec\n")
+      File.write(File.join(inner, ".github/workflows/ci.yml"), "name: CI\n")
+      _o, err, st = Open3.capture3("git", "-C", outer, "init", "-q")
+      assert st.success?, err
+      _o, err, st = Open3.capture3("git", "-C", outer, "add", "-A")
+      assert st.success?, err
+      _o, err, st = Open3.capture3(
+        "git", "-C", outer, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+        "commit", "-q", "-m", "base"
+      )
+      assert st.success?, err
+
+      run = lambda do |env, out|
+        Open3.capture3(
+          env, "bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
+          "_", source_provenance_script, inner, File.join(dir, out)
+        )
+      end
+      _o, _e, st = run.call({ "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil }, "implicit")
+      refute st.success?, "non-git subtree under an ancestor work tree must not record the outer repo"
+
+      _o, err, st = run.call({ "SOURCE_COMMIT" => "b" * 40, "SOURCE_DIRTY" => "0" }, "explicit")
+      assert st.success?, err
+      assert_equal "b" * 40, File.read(File.join(dir, "explicit/source-commit.txt")).strip
+    end
+  end
+
+  # Shadow review M04/M27: the manifest has unique entries and a digest
+  # failure in the hashing tool aborts instead of recording a partial manifest.
+  def test_source_manifest_unique_and_hashing_failure_aborts
+    Dir.mktmpdir("dan-prov-manifest", "/tmp") do |dir|
+      repo = File.join(dir, "repo")
+      %w[lib exe schemas test/fixtures test experiments/native-artifacts docs .github/workflows].each do |d|
+        FileUtils.mkdir_p(File.join(repo, d))
+      end
+      File.write(File.join(repo, "lib/base.rb"), "class Base; end\n")
+      File.write(File.join(repo, "exe/dan"), "#!/usr/bin/env ruby\n")
+      File.write(File.join(repo, "schemas/x.json"), "{}\n")
+      File.write(File.join(repo, "test/fixtures/helper.rb"), "# fixture ruby\n")
+      File.write(File.join(repo, "test/test_one.rb"), "# test\n")
+      File.write(File.join(repo, "experiments/native-artifacts/helper.sh"), "#!/bin/sh\n")
+      File.write(File.join(repo, "docs/dan.config.example.yaml"), "schema: dan.config/v1\n")
+      File.write(File.join(repo, "toolchain.json"), "{}\n")
+      File.write(File.join(repo, "Rakefile"), "# rakefile\n")
+      File.write(File.join(repo, "Gemfile"), "# gemfile\n")
+      File.write(File.join(repo, "dan.gemspec"), "# gemspec\n")
+      File.write(File.join(repo, ".github/workflows/ci.yml"), "name: CI\n")
+      out_lines, err, st = Open3.capture3(
+        "bash", "-c", '. "$1"; source_manifest_paths "$2"',
+        "_", source_provenance_script, repo
+      )
+      assert st.success?, err
+      entries = out_lines.lines(chomp: true)
+      assert_equal entries.uniq, entries, "manifest paths must be unique"
+      assert_equal 1, entries.grep(%r{\Atest/fixtures/helper\.rb\z}).length,
+                   "fixture ruby file must appear once"
+
+      fakebin = File.join(dir, "bin")
+      FileUtils.mkdir_p(fakebin)
+      %w[sha256sum shasum].each do |tool|
+        path = File.join(fakebin, tool)
+        File.write(path, "#!/bin/sh\nexit 1\n")
+        File.chmod(0o755, path)
+      end
+      out = File.join(dir, "out")
+      env = {
+        "PATH" => "#{fakebin}:#{ENV.fetch('PATH', '')}",
+        "SOURCE_COMMIT" => "c" * 40, "SOURCE_DIRTY" => "0"
+      }
+      _o, _e, st = Open3.capture3(
+        env, "bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
+        "_", source_provenance_script, repo, out
+      )
+      refute st.success?, "hashing failure must abort provenance"
+      refute File.file?(File.join(out, "source-manifest.sha256")),
+             "digest must not be recorded on hashing failure"
     end
   end
 

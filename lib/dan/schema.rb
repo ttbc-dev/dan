@@ -76,11 +76,6 @@ module Dan
     end
     private_class_method :complete_schema_dir?
 
-    def self.complete_schema_dir?(dir)
-      FILES.values.all? { |name| File.file?(File.join(dir, name)) }
-    end
-    private_class_method :complete_schema_dir?
-
     # Reads and parses a frozen schema document. Raises Schema::Error when
     # the id is unknown or the file cannot be read or parsed.
     def self.document(schema_id)

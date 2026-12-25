@@ -29,7 +29,6 @@ module Dan
       BOOL_WORDS = { "true" => true, "false" => false }.freeze
       INT_SHAPE = /\A[-+]?(0|[1-9][0-9]*(?:_[0-9]+)*)\z/
       FLOAT_SHAPE = /\A[-+]?(0|[1-9][0-9]*(?:_[0-9]+)*)(\.[0-9]+(?:_[0-9]+)*)?([eE][-+]?[0-9]+)?\z/
-      TAG_PREFIX = "tag:yaml.org,2002:"
 
       module_function
 

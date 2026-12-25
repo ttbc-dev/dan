@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # compare_legs.sh — compare canonical per-leg output bytes across the
-# recorded runtime legs. Excludes metadata files and live-GitHub summaries
-# (observed_at/live state are intentionally not byte-parity inputs).
+# recorded runtime legs. Includes every *.stdout/*.stderr/*.rc record and
+# the github-smoke.json summary; excludes only per-leg metadata files
+# (leg.txt, elapsed, manifests, provenance) that legitimately differ.
 #
 # Usage: compare_legs.sh OUTDIR LEG1 LEG2 [...]
 

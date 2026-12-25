@@ -64,23 +64,47 @@ versioned protocol" — is resolved as a **defined but unbuilt boundary**:
   HTTPS-capable artifact — the clean-runtime check must assert it or
   vendoring becomes its own decision.
 
-### 3. YAML config: parser is a subset; strictness lives in Dan's schema step
+### 3. YAML config: bounded pure-Ruby parser subset (not Psych)
 
-Verified: aliases off by default (`Psych::AliasesNotEnabled`), opt-in
-aliases incl. merge keys, `!ruby/object`/`!ruby/symbol`/bare `:sym` rejected
-(`Psych::DisallowedClass`), invalid UTF-8 rejected, `safe_load_file` works.
-The validator must own, because the parser will not:
+YAML decoding is implemented by Dan's own `Dan::Policy::YamlParser`
+(`lib/dan/policy/yaml_parser.rb`), not Psych: the pinned Spinel compiler has
+no usable psych node API, and Dan wants duplicate-key, alias, unsafe-tag,
+multi-document and resource bounds enforced in one fail-closed parser. The
+validator still owns schema-level checks, but the parser itself now rejects
+duplicate mapping keys, aliases (`*`), non-standard/unsafe tags, multiple
+documents (`---`/`...`), invalid UTF-8, control characters, tabs in block
+indentation, malformed escapes (including UTF-16 surrogates) and
+byte/depth/node bounds.
 
-- **Duplicate keys are silently last-wins** — spec requires rejecting
-  "duplicate ambiguous declarations"; detection is a Dan-side schema pass,
-  not a parser flag.
-- **Multi-document streams**: CRuby raises `Psych::SyntaxError`; enforce
-  single-document input explicitly so a future parser change cannot widen it.
-- **Date-looking scalars raise `DisallowedClass`** under safe_load — config
-  uses strings; do not permit `Date`.
-- **Error taxonomy diverges**: invalid UTF-8 is `Psych::SyntaxError` on
-  CRuby, `Encoding::CompatibilityError` under Spinel psych — classify
-  "parse failure", never a specific exception class.
+Supported grammar: block mappings/sequences, flow mappings/sequences
+(including multi-line flow), plain/single-quoted/double-quoted scalars,
+standard `!!` scalar/container tags, block scalars (`|`/`>` with clip/strip/
+keep chomping and explicit indentation in either order), comments and
+single-document markers.
+
+Documented differences from the full Psych/Psych-safe_load decoder:
+
+- Multiline quoted scalars, `%YAML`/`%TAG` directives, flow comments in
+  some positions, and non-core tags are rejected rather than supported.
+  Anchors are accepted as no-op properties; aliases (`*a`) and merge keys
+  (`<<`) are rejected.
+- Scalars resolve through a strict core-schema subset: only `null`/`~`,
+  `true`/`false`, and decimal int/float shapes (no octal, sexagesimal, `.inf`,
+  `.nan`, timestamps); everything else stays a string.
+- Plain scalars follow YAML 1.1/Psych rules for indicators, colon mapping
+  separators and flow punctuation: block-context plain scalars keep `,`, `]`
+  and `}` as text while flow collections terminate on them, and a plain
+  flow-mapping key requires whitespace/flow indicator after `:` (quoted keys
+  allow JSON-style `"k":v`).
+- Folded block scalars fold normal text lines, preserve newlines around
+  blank and more-indented lines, and keep leading blank lines; chomping
+  matches YAML clip/strip/keep.
+- Error taxonomy is Dan's own `Dan::Schema::Error` with stable violation
+  codes (`invalid YAML`, `duplicate mapping key`, `unsafe YAML tag`,
+  `expected exactly one YAML document`, `exceeds YAML node bound`, ...),
+  not `Psych::SyntaxError`.
+- JSON config uses the sibling bounded `JsonParser` with duplicate-key
+  rejection and the same strict scalar/escape handling.
 
 ### 4. Environment allowlist semantics (spawn)
 

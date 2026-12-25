@@ -10,11 +10,14 @@ not part of the shipped library; `lib/` never depends on anything here.
   smoke driver and the executable custom-rule fixtures with one pinned Spinel
   binary, copies `schemas/` beside the executables (the packaged artifact
   layout), and records one compile log per artifact.
-- `run_matrix.sh` — executes one controlled parity leg (`cruby34`,
-  `cruby40`, `oracle`, or a native artifact target) under the shared staged
-  path `/tmp/dan-native-matrix`, capturing stdout/stderr/exit status and
-  leg metadata (runtime version/hash, OS/arch, artifact hashes,
-  dynamic-library manifest). Native legs use `env -i` with no Ruby on PATH.
+- `run_matrix.sh` — executes one controlled parity leg (`cruby3413`,
+  `cruby40`, `oracle`, `native-macos-arm64`, or `native-linux-x86_64`) under the
+  shared staged path `/tmp/dan-native-matrix` (locked against concurrent
+  legs), capturing stdout/stderr/exit status and leg metadata (runtime
+  version/hash, OS/arch, artifact hashes, dynamic-library manifest). Native
+  legs use `env -i` with no Ruby on PATH and require the packaged
+  `schemas/` beside the executables. `--github` is required: every PASS leg
+  includes the sanitized live read-only GitHub observation.
 - `compare_legs.sh` — byte-compares every `*.stdout` canonical record,
   selector response/sidecar and diagnostic fixture across recorded legs.
 - `github_smoke.rb` — sanitized read-only GitHub HTTPS/TLS live observation
@@ -30,16 +33,16 @@ experiments/native-artifacts/build_artifacts.sh \
   --spinel "$HOME/.local/spinel-2026.11.29/bin/spinel" \
   --outdir /tmp/dan-native-macos
 
-# one CRuby matrix / oracle leg
-experiments/native-artifacts/run_matrix.sh \
+# one CRuby matrix / oracle leg (--github reads the token from stdin)
+gh auth token | experiments/native-artifacts/run_matrix.sh \
   --leg cruby40 --outdir /tmp/dan-matrix-out/cruby40 \
-  --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby"
-experiments/native-artifacts/run_matrix.sh \
+  --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby" --github
+gh auth token | experiments/native-artifacts/run_matrix.sh \
   --leg cruby3413 --outdir /tmp/dan-matrix-out/cruby3413 \
-  --ruby "$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby"
-experiments/native-artifacts/run_matrix.sh \
+  --ruby "$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby" --github
+gh auth token | experiments/native-artifacts/run_matrix.sh \
   --leg oracle --outdir /tmp/dan-matrix-out/oracle \
-  --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby"
+  --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby" --github
 
 # one native clean-runtime leg; --github reads the token from stdin
 gh auth token | experiments/native-artifacts/run_matrix.sh \

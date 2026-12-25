@@ -17,7 +17,9 @@ module Dan
       TAG_PREFIX = "tag:yaml.org,2002:"
       CONTAINER_TAGS = %w[seq map].freeze
       SCALAR_TAGS = %w[str null bool int float].freeze
-      BLOCK_SCALAR_HEADER = /\A[|>]([+-]?)([1-9]?)\z/
+      # Block scalar header: indicator, then chomping and/or explicit
+      # indentation in either order ("|2+" and "|+2" are both valid).
+      BLOCK_SCALAR_HEADER = /\A([|>])(?:([+-])([1-9])?|([1-9])([+-])?)?\z/
       YAML_ESCAPES = {
         "0" => "\u0000", "a" => "\u0007", "b" => "\b", "t" => "\t",
         "n" => "\n", "v" => "\v", "f" => "\f", "r" => "\r",
@@ -117,9 +119,11 @@ module Dan
         while raw < @raw_lines.length
           line = @raw_lines[raw]
           line = line.sub(/\A\uFEFF/, "") if raw == 0
-          if line[/\A[ \t]*/].include?("\t")
-            invalid_yaml!("tab in indentation")
+          if line.strip.empty?
+            raw += 1
+            next
           end
+          tab_in_indent = line[/\A[ \t]*/].include?("\t")
           indent = 0
           while indent < line.length && line.getbyte(indent) == 0x20
             indent += 1
@@ -148,14 +152,14 @@ module Dan
             raw += 1
             next
           end
-          if rest.empty? || rest.start_with?("#")
+          if rest.empty? || rest.lstrip.start_with?("#")
             raw += 1
             next
           end
           if seen_end
             raise_error("expected exactly one YAML document", 2)
           end
-          out << [raw, indent, rest.rstrip]
+          out << [raw, indent, rest.rstrip, tab_in_indent]
           content_seen = true
           raw += 1
         end
@@ -172,11 +176,19 @@ module Dan
         end
       end
 
+      # Tabs are invalid in block-structure indentation but valid inside
+      # flow collection continuation lines, which gather_flow consumes
+      # without going through the block parsers.
+      def check_tab_indent!(line)
+        invalid_yaml!("tab in indentation") if line[3]
+      end
+
       def parse_block(indent, depth)
         line = @lines[@pos]
         unless line && line[1] == indent
           invalid_yaml!("expected block content")
         end
+        check_tab_indent!(line)
         text = line[2]
         if seq_item?(text)
           bump_node!(depth)
@@ -202,6 +214,7 @@ module Dan
           break if line[1] < indent
           break if line[1] != indent
           break unless seq_item?(line[2])
+          check_tab_indent!(line)
 
           text = line[2]
           raw_index = line[0]
@@ -235,11 +248,11 @@ module Dan
           elsif mapping_entry_text?(rest)
             bump_node!(depth + 1)
             items << parse_mapping(content_indent, depth + 1, [rest, content_indent, raw_index])
-          elsif block_scalar_header(rest)
-            items << parse_block_scalar(rest, indent, depth + 1, raw_index)
+          elsif block_scalar_header(strip_inline_comment(rest).strip)
+            items << parse_block_scalar(strip_inline_comment(rest).strip, indent, depth + 1, raw_index)
             advance_past_block(raw_index)
           else
-            items << parse_inline_block(rest, depth + 1, content_indent)
+            items << parse_inline_block(rest, depth + 1, content_indent - 1)
           end
         end
         if @pos < @lines.length && @lines[@pos][1] > indent
@@ -256,8 +269,9 @@ module Dan
           spaces += 1
         end
         rest = after[spaces..] || ""
+        stripped = strip_inline_comment(rest).strip
         child_indent = content_indent + 1 + spaces
-        if rest.empty?
+        if stripped.empty?
           bump_node!(depth + 1)
           return [nil]
         end
@@ -268,10 +282,12 @@ module Dan
           bump_node!(depth + 1)
           return [parse_mapping(child_indent, depth + 1, [rest, child_indent, raw_index])]
         end
-        if block_scalar_header(rest)
-          return [parse_block_scalar(rest, content_indent, depth + 1, raw_index)]
+        if block_scalar_header(stripped)
+          value = parse_block_scalar(stripped, content_indent, depth + 1, raw_index)
+          advance_past_block(raw_index)
+          return [value]
         end
-        [parse_inline_block(rest, depth + 1, content_indent, raw_index)]
+        [parse_inline_block(rest, depth + 1, child_indent - 1, raw_index)]
       end
 
       def mapping_entry_text?(text)
@@ -295,6 +311,7 @@ module Dan
             line = @lines[@pos]
             break if line[1] < indent
             invalid_yaml!("unexpected indentation in mapping") if line[1] > indent
+            check_tab_indent!(line)
             text = line[2]
             unless mapping_entry_text?(text)
               if seq_item?(text)
@@ -347,18 +364,15 @@ module Dan
       def properties_only?(text)
         s = text.strip
         return false if s.empty?
+        pos = 0
         saw = false
-        loop do
-          if s.start_with?("&")
-            m = /\A&[^\s\[\]{},]+\s*/.match(s)
-            return false unless m
-            s = s[m[0].length..] || ""
-            saw = true
-          else
-            break
-          end
+        while pos < s.length
+          m = /\G&[^\s\[\]{},]+\s*/.match(s, pos)
+          break unless m
+          pos = m.end(0)
+          saw = true
         end
-        saw && s.empty?
+        saw && pos >= s.length
       end
 
       def parse_key(text, depth)
@@ -396,6 +410,7 @@ module Dan
           value_text = stripped
           while @pos < @lines.length
             nxt = @lines[@pos]
+            check_tab_indent!(nxt)
             break unless nxt[1] > parent_indent
             break if mapping_entry_text?(nxt[2]) || seq_item?(nxt[2]) || nxt[2].start_with?("#")
             if block_scalar_header(value_text) || value_text.start_with?("[", "{", "|", ">")
@@ -418,18 +433,18 @@ module Dan
 
       def strip_properties(text)
         s = text
-        loop do
-          if s.start_with?("&")
-            m = /\A&[^\s\[\]{},]+/.match(s)
+        pos = 0
+        while pos < s.length
+          if s.getbyte(pos) == 0x26
+            m = /\G&[^\s\[\]{},]+/.match(s, pos)
             break unless m
-            s = (s[m[0].length..] || "").lstrip
-          elsif s.start_with?("!")
-            break
+            pos = m.end(0)
+            pos += 1 while pos < s.length && s.getbyte(pos) <= 0x20
           else
             break
           end
         end
-        s
+        pos.zero? ? s : (s[pos..] || "")
       end
 
       def gather_flow(first)
@@ -498,28 +513,26 @@ module Dan
         return nil if s.empty?
 
         tag_name = nil
-        loop do
-          if s.start_with?("&")
-            m = /\A&([^\s\[\]{},]+)\s*/.match(s)
+        pos = 0
+        while pos < s.length
+          case s.getbyte(pos)
+          when 0x26 # &
+            m = /\G&([^\s\[\]{},]+)\s*/.match(s, pos)
             invalid_yaml!("invalid anchor") unless m
-            s = s[m[0].length..] || ""
-            next
-          end
-          if s.start_with?("*")
-            m = /\A\*([^\s\[\]{},]+)\s*/.match(s)
-            anchor = m ? m[1] : (s[1..] || "")
-            raise_error("YAML alias is not permitted", anchor)
-          end
-          if s.start_with?("!")
-            m = /\A(!\S+)\s*/.match(s)
+            pos = m.end(0)
+          when 0x2A # *
+            m = /\G\*([^\s\[\]{},]+)/.match(s, pos)
+            raise_error("YAML alias is not permitted", m ? m[1] : nil)
+          when 0x21 # !
+            m = /\G(!\S+)\s*/.match(s, pos)
             invalid_yaml!("invalid tag") unless m
-            token = m[1]
-            s = s[m[0].length..] || ""
-            tag_name = normalize_tag(token)
-            next
+            tag_name = normalize_tag(m[1])
+            pos = m.end(0)
+          else
+            break
           end
-          break
         end
+        s = pos.zero? ? s : (s[pos..] || "")
 
         if s.start_with?("[") || s.start_with?("{")
           if tag_name && !CONTAINER_TAGS.include?(tag_name)
@@ -555,7 +568,7 @@ module Dan
       # indicator (`:` followed by whitespace or EOL). URLs and other
       # non-indicator colons remain valid plain text.
       def validate_plain_scalar!(scalar)
-        if scalar.match?(/\A[@\x60]/) || scalar.match?(/\A[-?:](?:[ \t]|\z)/)
+        if scalar.match?(/\A[|>%,\]}]/) || scalar.match?(/\A[@\x60]/) || scalar.match?(/\A[-?:](?:[ \t]|\z)/)
           invalid_yaml!("invalid plain scalar indicator")
         end
         if scalar.match?(/:(?:[ \t]|\z)/)
@@ -758,16 +771,16 @@ module Dan
 
       def block_scalar_header(text)
         m = BLOCK_SCALAR_HEADER.match(text.strip)
-        m ? m : nil
+        return nil unless m
+
+        [m[1], m[2] || m[5] || "", (m[3] || m[4] || 0).to_i]
       end
 
       def parse_block_scalar(header_text, parent_indent, depth, raw_index)
         header = block_scalar_header(header_text)
         invalid_yaml!("invalid block scalar header") unless header
         bump_node!(depth)
-        style = header_text.strip[0]
-        chomp = header[1]
-        explicit_indent = header[2].to_i
+        style, chomp, explicit_indent = header
         raw = raw_index + 1
         collected = []
         content_indent = explicit_indent > 0 ? parent_indent + explicit_indent : nil
@@ -778,6 +791,9 @@ module Dan
             collected << ""
             raw += 1
             next
+          end
+          if line[/\A[ \t]*/].include?("\t")
+            invalid_yaml!("tab in indentation")
           end
           indent = 0
           while indent < line.length && line.getbyte(indent) == 0x20
@@ -791,7 +807,6 @@ module Dan
           collected << (line[content_indent..] || "")
           raw += 1
         end
-        raise_error("exceeds YAML node bound", @max_nodes) if collected.length > @max_nodes
         trailing_blanks = 0
         idx = collected.length - 1
         while idx >= 0 && collected[idx].empty?
@@ -805,29 +820,10 @@ module Dan
           elsif style == "|"
             core.join("\n")
           else
-            out = +""
-            blank_run = 0
-            placed = false
-            core.each do |line|
-              if line.empty?
-                blank_run += 1
-                next
-              end
-              if placed
-                if blank_run > 0
-                  out << ("\n" * blank_run)
-                else
-                  out << " "
-                end
-              end
-              out << line
-              placed = true
-              blank_run = 0
-            end
-            out
+            fold_block_lines(core)
           end
         if core.empty?
-          body = chomp == "+" && !collected.empty? ? "\n" * (trailing_blanks + 1) : +""
+          body = chomp == "+" ? "\n" * trailing_blanks : +""
         else
           case chomp
           when "-"
@@ -840,6 +836,33 @@ module Dan
         end
         @block_stop_raw = raw
         body
+      end
+
+      # YAML folded-scalar rules: a line break between two normal text
+      # lines folds to a space; breaks adjacent to blank or more-indented
+      # lines stay as newlines; leading blank lines are preserved.
+      def fold_block_lines(lines)
+        out = +""
+        prev_kind = nil
+        pending_blank = 0
+        lines.each do |line|
+          if line.empty?
+            pending_blank += 1
+            next
+          end
+          kind = line.start_with?(" ", "\t") ? :more : :text
+          if prev_kind.nil? || pending_blank > 0
+            out << ("\n" * pending_blank)
+          elsif prev_kind == :text && kind == :text
+            out << " "
+          else
+            out << "\n"
+          end
+          pending_blank = 0
+          out << line
+          prev_kind = kind
+        end
+        out
       end
 
       def advance_past_block(raw_index)
@@ -906,18 +929,18 @@ module Dan
           loop do
             ch = @text[@i]
             if ch == "&"
-              m = /\A&([^\s\[\]{},]+)\s*/.match(@text[@i..])
+              m = /\G&([^\s\[\]{},]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid anchor") unless m
-              @i += m[0].length
+              @i = m.end(0)
               next
             elsif ch == "*"
-              m = /\A\*([^\s\[\]{},]+)/.match(@text[@i..])
+              m = /\G\*([^\s\[\]{},]+)/.match(@text, @i)
               raise_error("YAML alias is not permitted", m ? m[1] : nil)
             elsif ch == "!"
-              m = /\A(!\S+)\s*/.match(@text[@i..])
+              m = /\G(!\S+)\s*/.match(@text, @i)
               invalid_yaml!("invalid tag") unless m
               tag_name = @owner.flow_normalize_tag(m[1])
-              @i += m[0].length
+              @i = m.end(0)
               next
             end
             break
@@ -936,7 +959,7 @@ module Dan
             return parse_mapping(depth)
           end
 
-          raw, quoted = parse_scalar_token(key_mode: false)
+          raw, quoted = parse_scalar_token
           if tag_name.nil?
             return raw if quoted
 
@@ -1040,23 +1063,23 @@ module Dan
           loop do
             ch = @text[@i]
             if ch == "&"
-              m = /\A&([^\s\[\]{},:]+)\s*/.match(@text[@i..])
+              m = /\G&([^\s\[\]{},:]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid anchor") unless m
-              @i += m[0].length
+              @i = m.end(0)
               next
             elsif ch == "*"
-              m = /\A\*([^\s\[\]{},:]+)/.match(@text[@i..])
+              m = /\G\*([^\s\[\]{},:]+)/.match(@text, @i)
               raise_error("YAML alias is not permitted", m ? m[1] : nil)
             elsif ch == "!"
-              m = /\A(!\S+)\s*/.match(@text[@i..])
+              m = /\G(!\S+)\s*/.match(@text, @i)
               invalid_yaml!("invalid tag") unless m
               tag_name = @owner.flow_normalize_tag(m[1])
-              @i += m[0].length
+              @i = m.end(0)
               next
             end
             break
           end
-          raw, quoted = parse_scalar_token(key_mode: true)
+          raw, quoted = parse_scalar_token
           if tag_name.nil?
             return raw if quoted
 
@@ -1068,7 +1091,7 @@ module Dan
           DataSource.resolve_tagged(raw, tag_name)
         end
 
-        def parse_scalar_token(key_mode:)
+        def parse_scalar_token
           skip_ws
           ch = @text[@i]
           if ch == "\""
@@ -1087,9 +1110,6 @@ module Dan
               break
             end
             if ch == ":"
-              if key_mode
-                break
-              end
               nxt = @text[@i + 1]
               break if nxt.nil? || nxt == " " || nxt == "\t" || nxt == "," || nxt == "]" || nxt == "}"
             end

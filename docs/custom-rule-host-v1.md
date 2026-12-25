@@ -41,8 +41,12 @@ custom_rules:
 - `limits` are the hard numeric bounds (schema: request/response 1–16,777,216
   bytes, wall 1–300,000 ms, stderr 1–1,048,576 bytes).
 
-`RuleHost.new(registrations:, process: Process, deadline_monotonic: nil)`:
+`RuleHost.new(registrations:, process: nil, deadline_monotonic: nil)`:
 
+- `process` — optional Process-compatible collaborator; when `nil` the host
+  uses the built-in `SystemProcess` wrapper (an instance object that calls
+  `Process.spawn`/`waitpid2`/`kill`/`clock_gettime`, compilable by the pinned
+  Spinel build). Tests inject their own collaborator.
 - `registrations` — `Policy::CustomRule` values; indexed by `(id, version)`
   (a repeated `(id, version)` pair is rejected at construction).
   Every registration boundary is an exact-class contract: the registration

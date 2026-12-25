@@ -398,14 +398,26 @@ class TestPolicyDataSource < Minitest::Test
     assert_equal ["http://x"], Dan::Policy::DataSource.load_yaml("a: [http://x]\n")["a"]
   end
 
-  # Review M24: block scalar values count toward the node bound.
+  # Review M24/M30: block scalar values count as one node each (no
+  # line-count guard against the node bound), so a single large block
+  # scalar within the byte bound parses and the bound fires only when the
+  # real node count exceeds it.
   def test_yaml_block_scalar_values_count_toward_node_bound
+    body = (["k: |"] + Array.new(8200) { "  line" }).join("\n") + "\n"
+    doc = Dan::Policy::DataSource.load_yaml(body)
+    assert_equal 8200, doc["k"].lines.size
+
     lines = []
     4096.times { |i| lines << "k#{i}: |" << "  x" }
     error = assert_raises(Dan::Schema::Error) do
       Dan::Policy::DataSource.load_yaml(lines.join("\n") + "\n")
     end
     assert_includes error.violations.map(&:code), "exceeds YAML node bound"
+
+    lines_under = []
+    4095.times { |i| lines_under << "k#{i}: |" << "  x" }
+    under = Dan::Policy::DataSource.load_yaml(lines_under.join("\n") + "\n")
+    assert_equal 4095, under.size
   end
 
   # Shadow review FIND: `...` between documents must not merge a stream
@@ -494,5 +506,68 @@ class TestPolicyDataSource < Minitest::Test
     end
     assert_equal [1, 2], Dan::Policy::DataSource.load_yaml("a: !!seq [1, 2]\n")["a"]
     assert_equal({ "x" => 1 }, Dan::Policy::DataSource.load_yaml("a: !!map {x: 1}\n")["a"])
+  end
+
+  # Shadow review M05: plain flow-mapping keys require whitespace or a
+  # flow indicator after ':', while quoted keys keep JSON-style "k":v.
+  def test_yaml_flow_mapping_plain_key_colon_requires_separator
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("readiness: {rules:[], allow_empty:true}\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid YAML"
+    assert_equal({ "rules" => [], "allow_empty" => true },
+                 Dan::Policy::DataSource.load_yaml("readiness: {rules: [], allow_empty: true}\n")["readiness"])
+    assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml("{\"a\":1}"))
+  end
+
+  # Shadow review M06/M14: folded block scalars follow YAML folding
+  # (more-indented and blank lines, leading blanks) and keep-chomp on an
+  # empty body emits exactly the recorded blank lines.
+  def test_yaml_folded_block_scalar_folding_and_keep_chomp_empty
+    assert_equal "line1\n  line2\n",
+                 Dan::Policy::DataSource.load_yaml("a: >\n  line1\n    line2\n")["a"]
+    assert_equal "\nx\n", Dan::Policy::DataSource.load_yaml("a: >\n\n  x\n")["a"]
+    assert_equal "\n\nx\n", Dan::Policy::DataSource.load_yaml("a: >\n\n\n  x\n")["a"]
+    assert_equal "a\n\nb\n", Dan::Policy::DataSource.load_yaml("a: >\n  a\n\n\n  b\n")["a"]
+    assert_equal "\n", Dan::Policy::DataSource.load_yaml("a: |+\n\n")["a"]
+    assert_equal "\n\n", Dan::Policy::DataSource.load_yaml("a: |+\n\n\n")["a"]
+    assert_equal "", Dan::Policy::DataSource.load_yaml("a: |+\n")["a"]
+  end
+
+  # Shadow review M07/M20/M21: valid sequence-item scalar forms are
+  # accepted (multiline plain scalar, block scalar with trailing comment,
+  # compact nested sequence with a block scalar).
+  def test_yaml_sequence_item_scalar_forms
+    assert_equal ["one two"], Dan::Policy::DataSource.load_yaml("- one\n  two\n")
+    assert_equal ["one two three"], Dan::Policy::DataSource.load_yaml("- one\n  two\n  three\n")
+    assert_equal ["x\n"], Dan::Policy::DataSource.load_yaml("- | # comment\n  x\n")
+    assert_equal [["x\n"]], Dan::Policy::DataSource.load_yaml("- - |\n    x\n")
+  end
+
+  # Shadow review M08: leading plain-scalar c-indicators are rejected and
+  # block scalar headers accept indentation/chomping in either order.
+  def test_yaml_plain_scalar_leading_indicators_and_block_header_order
+    ["a: |x\n", "a: >x\n", "a: %x\n", "a: ,x\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+    assert_equal "x\n", Dan::Policy::DataSource.load_yaml("a: |2+\n  x\n")["a"]
+    assert_equal "x\n", Dan::Policy::DataSource.load_yaml("a: |+2\n  x\n")["a"]
+    assert_equal "x", Dan::Policy::DataSource.load_yaml("a: |1-\n x\n")["a"]
+  end
+
+  # Shadow review M22: tabs are allowed in flow continuation indentation.
+  def test_yaml_flow_continuation_allows_tab_indentation
+    assert_equal({ "a" => [1, 2] }, Dan::Policy::DataSource.load_yaml("a: [1,\n\t2]\n"))
+  end
+
+  # Shadow review M24: repeated anchor/tag prefixes within the byte bound
+  # parse without quadratic substring copies.
+  def test_yaml_repeated_anchor_prefixes_within_byte_bound
+    src = "a: " + ("&x " * 20_000) + "1\n"
+    assert_operator src.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
+    assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml(src))
   end
 end

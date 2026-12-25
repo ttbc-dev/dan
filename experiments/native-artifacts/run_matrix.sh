@@ -2,23 +2,26 @@
 # run_matrix.sh — execute one clean-runtime parity leg for issue #20.
 #
 # Usage:
-#   run_matrix.sh --leg NAME --outdir DIR --ruby PATH   [--repo DIR] [--stage DIR] [--github]
-#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR] [--github]
+#   run_matrix.sh --leg NAME --outdir DIR --ruby PATH   [--repo DIR] [--stage DIR] --github
+#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR] --github
 #
-# CRuby legs execute the repository executables with the supplied Ruby
-# (`exe/dan`, `exe/dan-selector`) and stage small executable wrappers for
-# the custom-rule fixtures at the same stage path used by native legs so
-# canonical record bytes are directly comparable. Native legs execute the
-# supplied staged artifacts directly under `env -i` with no Ruby runtime on
-# PATH and no inherited environment; `--native-dir` must contain `dan`,
-# `dan-selector`, `schemas/`, `github-smoke`, and `rules/*` compiled by the
-# pinned Spinel compiler.
+# NAME is one of cruby3413, cruby40, oracle, native-macos-arm64 or
+# native-linux-x86_64. --github is required (every PASS leg includes the
+# live read-only GitHub observation). CRuby legs execute the repository
+# executables with the supplied Ruby (`exe/dan`, `exe/dan-selector`) and
+# stage small executable wrappers for the custom-rule fixtures at the same
+# stage path used by native legs so canonical record bytes are directly
+# comparable. Native legs execute the supplied staged artifacts directly
+# under `env -i` with no Ruby runtime on PATH and no inherited environment;
+# `--native-dir` must contain `dan`, `dan-selector`, a complete `schemas/`
+# set, `github-smoke`, and `rules/*` compiled by the pinned Spinel compiler.
+# The stage path is locked (`$STAGE.lock`) so concurrent legs fail fast.
 #
 # The script writes per-command stdout/stderr/exit files plus leg metadata
 # (runtime version/hash, uname, artifact hashes, dynamic-library manifest)
-# into OUTDIR. `--github` reads one credential line from stdin and runs a
-# sanitized live read-only observation; the credential never appears in
-# outputs. Exit 0 only when every executed scenario has its expected result.
+# into OUTDIR. Every child command runs under a bounded timeout
+# (DAN_CMD_TIMEOUT_SECONDS, default 60). Exit 0 only when every executed
+# scenario has its expected result.
 
 set -u
 
@@ -55,27 +58,26 @@ if [ -z "$RUBY" ] && [ -z "$NATIVE_DIR" ]; then
   echo "one of --ruby or --native-dir is required" >&2
   exit 64
 fi
-validate_scratch_dir() {
-  local label=$1 path=$2
-  case "$path" in
-    /tmp/?*|/private/tmp/?*) ;;
-    *) echo "$label must be a non-root path under /tmp (got '$path')" >&2; exit 64 ;;
-  esac
-  case "$path" in
-    */..|*/../*|*/.) echo "$label must not contain '..' or '.' path segments" >&2; exit 64 ;;
-  esac
-  case "$path" in
-    *//*|*/) echo "$label must not have empty or trailing separators" >&2; exit 64 ;;
-  esac
-  if [ -L "$path" ]; then
-    echo "$label must not be a symlink" >&2
-    exit 64
-  fi
-}
-validate_scratch_dir --stage "$STAGE"
-validate_scratch_dir --outdir "$OUTDIR"
+. "$REPO/experiments/native-artifacts/source_provenance.sh" || { echo "cannot load source provenance helper from $REPO" >&2; exit 69; }
+validate_safe_scratch_dir --stage "$STAGE" "$REPO"
+validate_safe_scratch_dir --outdir "$OUTDIR" "$REPO"
 if [ "$STAGE" = "$OUTDIR" ]; then
   echo "--stage and --outdir must differ" >&2
+  exit 64
+fi
+case "$LEG" in
+  cruby3413|cruby40|oracle) EXPECTED_MODE=cruby ;;
+  native-macos-arm64|native-linux-x86_64) EXPECTED_MODE=native ;;
+  *) echo "unknown --leg '$LEG' (expected cruby3413, cruby40, oracle, native-macos-arm64 or native-linux-x86_64)" >&2; exit 64 ;;
+esac
+MODE=cruby
+[ -n "$NATIVE_DIR" ] && MODE=native
+if [ "$MODE" != "$EXPECTED_MODE" ]; then
+  echo "leg '$LEG' requires --$EXPECTED_MODE input, not --$MODE" >&2
+  exit 64
+fi
+if [ "$DO_GITHUB" -ne 1 ]; then
+  echo "--github is required: every PASS leg includes the live read-only GitHub observation" >&2
   exit 64
 fi
 if [ -n "$RUBY" ]; then
@@ -85,12 +87,17 @@ if [ -n "$NATIVE_DIR" ]; then
   NATIVE_DIR=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$NATIVE_DIR")
 fi
 
-MODE=cruby
-[ -n "$NATIVE_DIR" ] && MODE=native
 RUBYOPT_FLAGS=""
 if [ "$LEG" = oracle ]; then
   RUBYOPT_FLAGS="--enable-frozen-string-literal"
 fi
+
+LOCK="$STAGE.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "stage is already in use: $STAGE (lock $LOCK)" >&2
+  exit 69
+fi
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
 
 mkdir -p "$OUTDIR"
 find "$OUTDIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -229,6 +236,17 @@ if [ "$MODE" = native ]; then
     echo "missing native artifacts in $NATIVE_DIR" >&2
     exit 69
   }
+  [ -d "$NATIVE_DIR/schemas" ] || {
+    echo "missing packaged native schemas directory: $NATIVE_DIR/schemas" >&2
+    exit 69
+  }
+  for schema in "$REPO"/schemas/*.json; do
+    name=$(basename "$schema")
+    if [ ! -f "$NATIVE_DIR/schemas/$name" ]; then
+      echo "missing packaged native schema: $NATIVE_DIR/schemas/$name" >&2
+      exit 69
+    fi
+  done
   DAN_CMD=(env -i "$NATIVE_DIR/dan")
   SEL_CMD=(env -i "$NATIVE_DIR/dan-selector")
   RUNTIME_LINE="native artifact $NATIVE_DIR"
@@ -251,14 +269,12 @@ if [ "$MODE" = cruby ]; then
   case "$LEG" in
     cruby3413) expected_ruby="3.4.13" ;;
     cruby40|oracle) expected_ruby="4.0.10" ;;
-    *) expected_ruby="" ;;
+    *) echo "cruby leg required, got $LEG" >&2; exit 64 ;;
   esac
-  if [ -n "$expected_ruby" ]; then
-    case "$RUNTIME_LINE" in
-      *"ruby $expected_ruby "*|*"ruby $expected_ruby+"*) ;;
-      *) echo "unpinned ruby for $LEG: '$RUNTIME_LINE' (expected ruby $expected_ruby)" >&2; exit 69 ;;
-    esac
-  fi
+  case "$RUNTIME_LINE" in
+    *"ruby $expected_ruby "*|*"ruby $expected_ruby+"*) ;;
+    *) echo "unpinned ruby for $LEG: '$RUNTIME_LINE' (expected ruby $expected_ruby)" >&2; exit 69 ;;
+  esac
 fi
 
 FAIL=0
@@ -287,17 +303,23 @@ record "cwd=$(pwd)"
 record "stage=$STAGE"
 
 if [ "$MODE" = native ]; then
-  (
+  if ! (
     cd "$NATIVE_DIR" || exit 1
     for f in dan dan-selector github-smoke rules/echo_rule rules/crash_rule rules/malformed_rule rules/hang_rule rules/stubborn_rule; do
-      [ -f "$f" ] || continue
+      if [ ! -f "$f" ]; then
+        echo "missing native artifact: $f" >&2
+        exit 1
+      fi
       if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$f"
+        sha256sum "$f" || exit 1
       else
-        shasum -a 256 "$f"
+        shasum -a 256 "$f" || exit 1
       fi
     done
-  ) > "$OUTDIR/artifact-sha256.txt"
+  ) > "$OUTDIR/artifact-sha256.txt"; then
+    echo "native artifact manifest failed" >&2
+    exit 69
+  fi
   if command -v otool >/dev/null 2>&1; then
     : > "$OUTDIR/dylib-manifest.txt"
     for f in "$NATIVE_DIR"/* "$NATIVE_DIR"/rules/*; do
@@ -335,10 +357,36 @@ fi
 
 # Expects stdout bytes at OUTDIR/<name>.stdout and stderr at .stderr and
 # records the exit code. Expected exit status is the second argument.
+RUN_TIMEOUT_SECONDS=${DAN_CMD_TIMEOUT_SECONDS:-60}
+run_bounded() {
+  local name=$1 stdin_path=$2
+  shift 2
+  python3 - "$RUN_TIMEOUT_SECONDS" "$OUTDIR/$name.stdout" "$OUTDIR/$name.stderr" "$stdin_path" "$@" <<'PY'
+import subprocess, sys
+
+timeout = float(sys.argv[1])
+out_path, err_path, stdin_path = sys.argv[2], sys.argv[3], sys.argv[4]
+argv = sys.argv[5:]
+try:
+    with open(out_path, "wb") as out, open(err_path, "wb") as err:
+        if stdin_path == "-":
+            proc = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout)
+        else:
+            with open(stdin_path, "rb") as fin:
+                proc = subprocess.run(argv, stdin=fin, stdout=out, stderr=err, timeout=timeout)
+    rc = proc.returncode
+except subprocess.TimeoutExpired:
+    with open(err_path, "ab") as err:
+        err.write(("timeout after %ss\n" % timeout).encode())
+    rc = 124
+sys.exit(rc)
+PY
+}
+
 run_capture() {
   local name=$1 expected=$2
   shift 2
-  "$@" < /dev/null > "$OUTDIR/$name.stdout" 2> "$OUTDIR/$name.stderr"
+  run_bounded "$name" "-" "$@"
   local rc=$?
   echo "$rc" > "$OUTDIR/$name.rc"
   if [ "$rc" -ne "$expected" ]; then
@@ -463,12 +511,11 @@ for rule in echo crash malformed hang stubborn; do
   fi
 done
 
-"${SEL_CMD[@]}" \
+run_bounded selector "$STAGE/fixtures/taisan/request.json" \
+  "${SEL_CMD[@]}" \
   --policy "$STAGE/fixtures/taisan/policy-revision.json" \
   --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
-  --sidecar "$STAGE/selector-sidecar.json" \
-  < "$STAGE/fixtures/taisan/request.json" \
-  > "$OUTDIR/selector.stdout" 2> "$OUTDIR/selector.stderr"
+  --sidecar "$STAGE/selector-sidecar.json"
 rc=$?
 echo "$rc" > "$OUTDIR/selector.rc"
 if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector.stderr" ] || [ ! -f "$STAGE/selector-sidecar.json" ]; then
@@ -487,12 +534,11 @@ else
 fi
 
 rm -f "$STAGE/selector-invalid-policy-sidecar.json"
-"${SEL_CMD[@]}" \
+run_bounded selector-invalid-policy "$STAGE/fixtures/taisan/request-invalid-policy.json" \
+  "${SEL_CMD[@]}" \
   --policy "$STAGE/fixtures/taisan/policy-revision.json" \
   --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
-  --sidecar "$STAGE/selector-invalid-policy-sidecar.json" \
-  < "$STAGE/fixtures/taisan/request-invalid-policy.json" \
-  > "$OUTDIR/selector-invalid-policy.stdout" 2> "$OUTDIR/selector-invalid-policy.stderr"
+  --sidecar "$STAGE/selector-invalid-policy-sidecar.json"
 rc=$?
 echo "$rc" > "$OUTDIR/selector-invalid-policy.rc"
 if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-invalid-policy.stderr" ] || [ -e "$STAGE/selector-invalid-policy-sidecar.json" ]; then
@@ -508,12 +554,11 @@ for scenario in expired-deadline deadline-beyond-bound; do
   if [ "$scenario" = "expired-deadline" ]; then expected_code=deadline_exceeded; fi
   sidecar_path="$STAGE/selector-$scenario-sidecar.json"
   rm -f "$sidecar_path"
-  "${SEL_CMD[@]}" \
+  run_bounded "selector-$scenario" "$STAGE/fixtures/taisan/request-$scenario.json" \
+    "${SEL_CMD[@]}" \
     --policy "$STAGE/fixtures/taisan/policy-revision.json" \
     --snapshot "$STAGE/fixtures/taisan/snapshot.json" \
-    --sidecar "$sidecar_path" \
-    < "$STAGE/fixtures/taisan/request-$scenario.json" \
-    > "$OUTDIR/selector-$scenario.stdout" 2> "$OUTDIR/selector-$scenario.stderr"
+    --sidecar "$sidecar_path"
   rc=$?
   echo "$rc" > "$OUTDIR/selector-$scenario.rc"
   if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-$scenario.stderr" ] || [ -e "$sidecar_path" ]; then
@@ -627,8 +672,6 @@ PY
       echo "PASS github-smoke (rc=$rc)" >> "$OUTDIR/leg.txt"
     fi
   fi
-else
-  echo "NOT RUN github-smoke (--github not requested)" >> "$OUTDIR/leg.txt"
 fi
 
 echo "exit=$FAIL" >> "$OUTDIR/leg.txt"
