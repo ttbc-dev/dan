@@ -35,6 +35,7 @@ class TestToolchainManifest < Minitest::Test
     assert_equal "2026.11.29", spinel.fetch("tag")
     assert_equal "355f03cb3c2b2fa2ce345dce8986419a0e8b815d", spinel.fetch("commit")
     assert_equal spinel.fetch("commit"), spinel.dig("source", "revision")
+    assert_equal "https://github.com/matz/spinel", spinel.dig("source", "repository")
     refute_empty spinel.fetch("targets")
     refute_equal "verified", spinel.fetch("status"), "M0 scaffold must not claim verified native support"
   end
