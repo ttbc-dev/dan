@@ -1,17 +1,19 @@
 leg=native-macos-arm64
 mode=native
-date=2026-12-26T03:07:09Z
+date=2026-12-26T04:09:50Z
 uname=Darwin arm64
 runtime=native artifact /tmp/dan-native-macos
-source_commit=632413ca6342711511ac9ecc05576509ecd23224
+source_commit=46bbac1ac63adc213fe5f7d43d6a144d72f5ecf5
 source_dirty=0
-source_manifest_sha256=b61c2bc09af64abf0a758507d516a911649cb2fe6bcd81b25f852a33329bdb73
+source_manifest_sha256=c0b81097d4f49a28654b1e1e6a128e9c5cba25a8a2c2a5a8767d7c00428eb9b8
 cwd=/
 stage=/tmp/dan-native-matrix
+schema_sha256_file=schema-sha256.txt
 artifact_sha256_file=artifact-sha256.txt
 dynamic_library_manifest=dylib-manifest.txt
 dynamic_library_policy=macos: allowed system libSystem + Homebrew openssl@3 libssl.3/libcrypto.3 (explicitly documented)
 PASS validate-config (rc=0)
+PASS validate-config-content
 PASS validate-invalid-alias (rc=65)
 PASS validate-dup-yaml-key (rc=65)
 PASS validate-unsafe-tag (rc=65)
@@ -33,5 +35,6 @@ PASS selector (rc=0)
 PASS selector-invalid-policy (rc=0)
 PASS selector-expired-deadline (rc=0)
 PASS selector-deadline-beyond-bound (rc=0)
+PASS github-smoke-token-scan
 PASS github-smoke (rc=0)
 exit=0
