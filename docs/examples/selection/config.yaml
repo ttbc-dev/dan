@@ -1,0 +1,110 @@
+# dan.config/v1 — clean-start selection example
+#
+# Run from the repository root, for example:
+#   ruby exe/dan select --snapshot docs/examples/selection/backlog.json \
+#     --config docs/examples/selection/config.yaml --profile open-ended
+#
+# The same repository_policy applies to every profile. Profiles only carry
+# Filter and Priority; invocation overrides replace a profile field wholesale.
+schema: dan.config/v1
+repository_policy:
+  exclusions:
+    labels:
+      - status:blocked
+      - type:meta
+    issues: []
+  readiness:
+    allow_empty: false
+    rules:
+      - type: builtin/required_section
+        version: 1
+        params:
+          section: Acceptance Criteria
+        when: ~
+      - type: builtin/non_empty_section
+        version: 1
+        params:
+          section: Steps to Reproduce
+        when:
+          label: type:bug
+      - type: builtin/required_label
+        version: 1
+        params:
+          label: type:bug
+        when:
+          label: severity:critical
+      - type: builtin/checklist_resolved
+        version: 1
+        params:
+          section: Acceptance Criteria
+        when:
+          label: type:feature
+      - type: builtin/decisions_resolved
+        version: 1
+        params:
+          section: Decisions required
+          allow_missing: true
+          require_rationale: true
+        when:
+          label: type:feature
+  dependencies:
+    strategies:
+      - type: github_native
+    completed_state_reasons:
+      - completed
+  availability:
+    selectable_states:
+      - open
+  custom_rules: []
+selection_profiles:
+  milestone:
+    filter:
+      milestone: v0.5
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+        - when:
+            issue:
+              repository:
+                host: github.com
+                repository: acme/widgets
+              issue: I_explicit
+        - when:
+            milestone: v0.5
+        - when:
+            label: type:bug
+      order_by:
+        field: created_at
+        direction: asc
+  bug-fix:
+    filter:
+      label: type:bug
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+        - when:
+            label: type:bug
+      order_by:
+        field: created_at
+        direction: desc
+  open-ended:
+    filter: null
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+        - when:
+            issue:
+              repository:
+                host: github.com
+                repository: acme/widgets
+              issue: I_explicit
+        - when:
+            milestone: v0.5
+        - when:
+            label: type:bug
+      order_by:
+        field: created_at
+        direction: asc

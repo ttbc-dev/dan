@@ -1,0 +1,86 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-12-26T00:00:00Z",
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  },
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/widgets"
+    }
+  ],
+  "complete": true,
+  "issues": [
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_design_ok",
+      "display_number": 201,
+      "revision": "rev-I_design_ok",
+      "content_digest": "274a2d4478fd1030974a7dc27bb8d7645e91abb02e09d7d5e060c187d406730a",
+      "title": "Approved design review",
+      "body": "## Acceptance Criteria\n\n- [x] Design review recorded\n\n## Design Review\n\nStatus: approved",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_design_missing",
+      "display_number": 202,
+      "revision": "rev-I_design_missing",
+      "content_digest": "1aec98675c0b54d09b44e3eab808e8f9cf1c194db768b95bfd72e44ddb1cacc5",
+      "title": "Missing design review",
+      "body": "## Acceptance Criteria\n\n- [x] No design review section",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-03T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_design_bug",
+      "display_number": 203,
+      "revision": "rev-I_design_bug",
+      "content_digest": "af2cb6c5fe1b8e4bec03d9267b2f2fd75f3d665309ea4e8ee85a5136d322c7f3",
+      "title": "Bug skips feature-only custom rule",
+      "body": "## Acceptance Criteria\n\n- [x] Bug fix is scoped",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-04T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    }
+  ],
+  "dependencies": [],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  }
+}

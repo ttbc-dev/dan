@@ -1,0 +1,374 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-12-26T00:00:00Z",
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  },
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/widgets"
+    }
+  ],
+  "complete": true,
+  "issues": [
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_crit",
+      "display_number": 101,
+      "revision": "rev-I_crit",
+      "content_digest": "6ee461631bb59466296b56745180547a3dceac8f08c0d4a88fed26cd0919c3af",
+      "title": "Cap runaway retries",
+      "body": "## Objective\n\nPrevent runaway retries.\n\n## Steps to Reproduce\n\n1. Trigger a failing request.\n\n## Acceptance Criteria\n\n- [x] Retries are capped",
+      "labels": [
+        "severity:critical",
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-05T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_feat",
+      "display_number": 102,
+      "revision": "rev-I_feat",
+      "content_digest": "4fe218529b1bb1d662e74a0b072b3f44793728f952553a7b1531eb2c455ae924",
+      "title": "Add JSON export",
+      "body": "## Objective\n\nAdd JSON export.\n\n## Acceptance Criteria\n\n- [x] Export works\n\n## Decisions required\n\n- [x] Output format — JSON. Existing clients parse JSON.",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-04T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_ready_dep",
+      "display_number": 103,
+      "revision": "rev-I_ready_dep",
+      "content_digest": "e3cab3c5eb823720f0fbec3a41eb62d53bcd3134180021080dccf15a8b4e2c1f",
+      "title": "Use the completed cache",
+      "body": "## Objective\n\nReuse the completed cache.\n\n## Acceptance Criteria\n\n- [x] Cache path is used",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-06T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_explicit",
+      "display_number": 104,
+      "revision": "rev-I_explicit",
+      "content_digest": "840d3f60588936dfe4de99d3dd5d4cef1c64d94fdcf56b357e6ea7e7672d39f1",
+      "title": "Explicitly prioritized feature",
+      "body": "## Objective\n\nShip the explicitly requested feature.\n\n## Acceptance Criteria\n\n- [x] Requested behaviour shipped",
+      "labels": [
+        "type:feature"
+      ],
+      "milestone": "v1.0",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_bug_outside",
+      "display_number": 105,
+      "revision": "rev-I_bug_outside",
+      "content_digest": "a1651c3ee7a87e30e2763dacbb831579fdffd9a9a180bf368380c816ade8dcbf",
+      "title": "Fix out-of-milestone bug",
+      "body": "## Objective\n\nFix the older bug.\n\n## Steps to Reproduce\n\n1. Run the older scenario.\n\n## Acceptance Criteria\n\n- [x] Bug no longer reproduces",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-03T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_bug_second",
+      "display_number": 106,
+      "revision": "rev-I_bug_second",
+      "content_digest": "b3c0e8a9d4a5f537be6df82d2e20c7bf3fe46a8c8a28c0c31d10328b807c4b1e",
+      "title": "Fix newer out-of-milestone bug",
+      "body": "## Objective\n\nFix the newer bug.\n\n## Steps to Reproduce\n\n1. Run the newer scenario.\n\n## Acceptance Criteria\n\n- [x] Newer bug no longer reproduces",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-08T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_unready",
+      "display_number": 107,
+      "revision": "rev-I_unready",
+      "content_digest": "90ba2668028fe23aa27d83919848a802489cd933bc912782ff8a54da684e5b78",
+      "title": "Missing acceptance criteria",
+      "body": "## Objective\n\nOnly the objective is present.",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_blocked",
+      "display_number": 108,
+      "revision": "rev-I_blocked",
+      "content_digest": "a3fceb22227bff31b5e8ed6ee237202693768d00aacb35d5af5c091b2d3cb7d6",
+      "title": "Blocked by an open dependency",
+      "body": "## Objective\n\nWait for the open dependency.\n\n## Steps to Reproduce\n\n1. Inspect the blocked scenario.\n\n## Acceptance Criteria\n\n- [x] Dependency is open",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-07T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_dep_open",
+      "display_number": 109,
+      "revision": "rev-I_dep_open",
+      "content_digest": "0982c9ab3f0cf797a53460c69fff88f5e54763f315eda69ec9dd9caf431ba473",
+      "title": "Open dependency outside the milestone",
+      "body": "## Objective\n\nComplete this dependency first.",
+      "labels": [],
+      "milestone": null,
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_dep_closed",
+      "display_number": 110,
+      "revision": "rev-I_dep_closed",
+      "content_digest": "4dfd0546c5cc78f00b4e97cd08ca13ce47b6af7588c7f4141f8e2271b0ad59b4",
+      "title": "Completed dependency",
+      "body": "## Objective\n\nAlready completed.",
+      "labels": [],
+      "milestone": null,
+      "state": "closed",
+      "state_reason": "completed",
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_dep_not_planned",
+      "display_number": 111,
+      "revision": "rev-I_dep_not_planned",
+      "content_digest": "cc026b691ccea9879cada339140899068b968b952d82fc4ce2244d7f1ef9329a",
+      "title": "Closed as not planned",
+      "body": "## Objective\n\nClosed as not planned.",
+      "labels": [],
+      "milestone": null,
+      "state": "closed",
+      "state_reason": "not_planned",
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_blocked_not_planned",
+      "display_number": 112,
+      "revision": "rev-I_blocked_not_planned",
+      "content_digest": "2067f6f2b6a864bfa25e7c31b83cd7285e7e189720bffe77282276804c9ac108",
+      "title": "Blocked by a not-planned dependency",
+      "body": "## Objective\n\nWait for the not-planned dependency.\n\n## Steps to Reproduce\n\n1. Inspect the not-planned dependency case.\n\n## Acceptance Criteria\n\n- [x] Dependency is not planned",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-09T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_excluded",
+      "display_number": 113,
+      "revision": "rev-I_excluded",
+      "content_digest": "15f9ea56af264a6d373bc1ed998f4b95405a30731edf10011f483a2d6b626842",
+      "title": "Standing-excluded issue",
+      "body": "## Objective\n\nExcluded by repository policy.\n\n## Steps to Reproduce\n\n1. Inspect the excluded case.\n\n## Acceptance Criteria\n\n- [x] Excluded label present",
+      "labels": [
+        "status:blocked",
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/widgets"
+      },
+      "issue": "I_inflight",
+      "display_number": 114,
+      "revision": "rev-I_inflight",
+      "content_digest": "d6ac31fa905b36536b66ca0b62e06a903c5e8754c89c9cfcc1effa7cf0af3cb6",
+      "title": "Issue with active work",
+      "body": "## Objective\n\nAlready has an open pull request.\n\n## Steps to Reproduce\n\n1. Inspect the in-flight case.\n\n## Acceptance Criteria\n\n- [x] Active PR observed",
+      "labels": [
+        "type:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": [
+        {
+          "kind": "pull_request",
+          "ref": "PR_9",
+          "state": "open"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "source": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_ready_dep"
+      },
+      "target": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_dep_closed"
+      },
+      "target_ref": null,
+      "origin": "github_native"
+    },
+    {
+      "source": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_blocked"
+      },
+      "target": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_dep_open"
+      },
+      "target_ref": null,
+      "origin": "github_native"
+    },
+    {
+      "source": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_blocked_not_planned"
+      },
+      "target": {
+        "repository": {
+          "host": "github.com",
+          "repository": "acme/widgets"
+        },
+        "issue": "I_dep_not_planned"
+      },
+      "target_ref": null,
+      "origin": "github_native"
+    }
+  ],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  }
+}

@@ -49,11 +49,18 @@ module Dan
           end
         end
 
+        # Avoid `profile&.filter` / `profile&.priority` on this Spinel pin:
+        # D-01 mis-dispatches the blockless-Enumerator names `filter` and
+        # `priority` through safe navigation. Explicit branches preserve the
+        # same CRuby semantics (docs/spinel-upstream-tracker.md D-01).
+        profile_filter = profile.nil? ? nil : profile.filter
+        profile_priority = profile.nil? ? nil : profile.priority
+
         resolved_filter, filter_origin =
           if !filter.equal?(UNSET)
             [filter, :invocation]
-          elsif profile&.filter
-            [profile.filter, :profile]
+          elsif profile_filter
+            [profile_filter, :profile]
           else
             [nil, :default]
           end
@@ -61,8 +68,8 @@ module Dan
         resolved_priority, priority_origin =
           if !priority.equal?(UNSET)
             [priority, :invocation]
-          elsif profile&.priority
-            [profile.priority, :profile]
+          elsif profile_priority
+            [profile_priority, :profile]
           else
             [nil, :default]
           end

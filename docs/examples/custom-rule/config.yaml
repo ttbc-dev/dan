@@ -1,0 +1,62 @@
+# dan.config/v1 — external custom-rule example
+#
+# The custom rule is a bounded dan.rule/v1 external process. It is evaluated
+# through the same Readiness Engine contract as built-in rules. This is not a
+# security sandbox; PATH is allowlisted only because the example executable's
+# shebang is `/usr/bin/env ruby`. Run from the repository root.
+schema: dan.config/v1
+repository_policy:
+  exclusions:
+    labels: []
+    issues: []
+  readiness:
+    allow_empty: false
+    rules:
+      - type: builtin/required_section
+        version: 1
+        params:
+          section: Acceptance Criteria
+        when: ~
+      - type: custom/design-approved
+        version: 1
+        params:
+          section: Design Review
+          marker: "Status: approved"
+        when:
+          label: type:feature
+  dependencies:
+    strategies:
+      - type: github_native
+    completed_state_reasons:
+      - completed
+  availability:
+    selectable_states:
+      - open
+  custom_rules:
+    - id: custom/design-approved
+      version: 1
+      argv:
+        - ./docs/examples/custom-rule/rules/design_guard.rb
+        - --strict
+      env_allowlist:
+        - PATH
+      inputs: []
+      limits:
+        max_request_bytes: 65536
+        max_response_bytes: 65536
+        max_wall_ms: 10000
+        max_stderr_bytes: 8192
+selection_profiles:
+  feature:
+    filter:
+      label: type:feature
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+      order_by:
+        field: created_at
+        direction: asc
+  open-ended:
+    filter: null
+    priority: null

@@ -1,0 +1,87 @@
+{
+  "schema": "dan.snapshot/v1",
+  "observed_at": "2026-12-26T00:00:00Z",
+  "source": {
+    "adapter": "github",
+    "version": "1"
+  },
+  "scope": [
+    {
+      "host": "github.com",
+      "repository": "acme/tooling"
+    }
+  ],
+  "complete": true,
+  "issues": [
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/tooling"
+      },
+      "issue": "A_bug",
+      "display_number": 301,
+      "revision": "rev-A_bug",
+      "content_digest": "9eb8d5a703455c0a2225d700a32d4cb242a5edbe212b3f33c9f9c8cc7fca086c",
+      "title": "Reject duplicate keys",
+      "body": "## Problem\n\nImport fails on duplicate keys.\n\n## Definition of Done\n\n- [x] Duplicate keys rejected",
+      "labels": [
+        "kind:bug",
+        "priority:critical"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-04T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/tooling"
+      },
+      "issue": "A_change",
+      "display_number": 302,
+      "revision": "rev-A_change",
+      "content_digest": "fb26ee09886781afd3cdc7676b420605f5a012b5f966146a9314e5da397a3c8c",
+      "title": "Speed up export",
+      "body": "## Problem\n\nExport is slow.\n\n## Definition of Done\n\n- [x] Export is faster\n\n## Design decisions\n\n- [x] Storage — columnar. Fewer rows are read.",
+      "labels": [
+        "kind:change"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-03T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    },
+    {
+      "repository": {
+        "host": "github.com",
+        "repository": "acme/tooling"
+      },
+      "issue": "A_unready",
+      "display_number": 303,
+      "revision": "rev-A_unready",
+      "content_digest": "910f325d06f2bf9d2e0caaf461fc7db3c187a10af9a0d34f84ec072e313cdc86",
+      "title": "Missing definition of done",
+      "body": "## Problem\n\nOnly the problem statement is present.",
+      "labels": [
+        "kind:bug"
+      ],
+      "milestone": "v0.5",
+      "state": "open",
+      "state_reason": null,
+      "created_at": "2026-12-02T00:00:00Z",
+      "updated_at": "2026-12-25T00:00:00Z",
+      "in_flight": []
+    }
+  ],
+  "dependencies": [],
+  "coverage": {
+    "issues": "complete",
+    "dependencies": "complete",
+    "in_flight": "complete"
+  }
+}

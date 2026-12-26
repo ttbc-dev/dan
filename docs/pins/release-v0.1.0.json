@@ -1,0 +1,469 @@
+{
+  "schema": "dan.release-evidence/v1",
+  "version": "0.1.0",
+  "recorded_at": "2026-12-26",
+  "issue": 21,
+  "base_commit": "a36060fb1d732907432d22972cc9e3ba20840e24",
+  "release_docs": {
+    "packaging_checklist": "docs/release-v0.1.md",
+    "results": "docs/results/2026-12-26-v0.1-release-evidence.md"
+  },
+  "toolchain": {
+    "manifest": "toolchain.json",
+    "sha256": "99206c9dbdf5bd260a17fd1fa054d2287ba5aec2aec7c92efaf8caf558487e01",
+    "development_ruby": "4.0.10",
+    "compatibility_matrix": [
+      "3.4.13",
+      "4.0.10"
+    ],
+    "oracle": "4.0.10 with --enable-frozen-string-literal",
+    "spinel": {
+      "tag": "2026.11.29",
+      "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d"
+    }
+  },
+  "examples": {
+    "root": "docs/examples",
+    "documented_in": "docs/examples/README.md",
+    "files": {
+      "docs/examples/README.md": "5fef1ff41482bdbcf879f9aed138fc30453a6c3fe19fc69cb27cb70a739dff85",
+      "docs/examples/alternate-format/backlog.json": "ececc83c0b98b3667351937abb2d00d69925142c387667b44ec4cad4eaff81d0",
+      "docs/examples/alternate-format/config.yaml": "1df1ea38231e6ddf5bcc3ae6a26eb103cc1933cf11ab96b3b8be4f744b99a559",
+      "docs/examples/custom-rule/backlog.json": "72d36f8ccb2fd7ab1b6b8559837fb42d111c41b35fb49d7e5a9f5f45aa5a2a97",
+      "docs/examples/custom-rule/config.yaml": "3b4c575374f08e2fef5634d37673758845537b37f1236ee75438ec24565060bd",
+      "docs/examples/custom-rule/rules/design_guard.rb": "cd5de2024af3649282965c977673338b9a7dc9181791737805608694526c602d",
+      "docs/examples/selection/backlog.json": "091668bac487a975f6e3e10752dca4aacb99ea2abf23fc5988f603013f193d3d",
+      "docs/examples/selection/config.yaml": "4f27785f1b1dde18c5d432e77ca72060649ffe52a7efb1fed9bb29dc503aaaa0"
+    }
+  },
+  "decisions": [
+    {
+      "id": "D-01",
+      "summary": "Single explicit Ruby Core on CRuby 3.4.x/4.0.x and the fixed pinned Spinel toolchain.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "toolchain.json",
+        "docs/pins/probe-environment.json",
+        "docs/results/2026-12-19-native-api-probe.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "docs/pins/native-artifacts.json",
+        "test/test_toolchain_manifest.rb",
+        "test/test_native_artifact_evidence.rb",
+        "test/test_bootstrap.rb"
+      ]
+    },
+    {
+      "id": "D-02",
+      "summary": "MCP stays outside Core and optional for v0.1; no mandatory MCP or native MCP blocker.",
+      "status": "OPTIONAL — outside mandatory v0.1; CRuby adapter PASS, native artifact NOT RUN",
+      "evidence": [
+        "docs/mcp-v1.md",
+        "docs/pins/ruby-mcp.json",
+        "docs/results/2026-12-23-mcp-consumer.md",
+        "test/test_mcp_adapter.rb",
+        "test/test_mcp_stdio.rb"
+      ]
+    },
+    {
+      "id": "D-03",
+      "summary": "External-process custom rules over bounded dan.rule/v1 JSON, fail-closed to UNKNOWN.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "docs/custom-rule-host-v1.md",
+        "docs/adapter-boundary-notes.md",
+        "docs/results/2026-12-19-native-api-probe.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "docs/examples/README.md",
+        "docs/examples/custom-rule/config.yaml",
+        "test/test_custom_rule_host.rb",
+        "test/test_readiness_engine.rb"
+      ]
+    },
+    {
+      "id": "D-04",
+      "summary": "Bounded safe-data YAML/JSON config and versioned structural predicate AST.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "docs/adapter-boundary-notes.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "schemas/dan.config.v1.schema.json",
+        "docs/dan.config.example.yaml",
+        "test/test_policy_loader.rb",
+        "test/test_policy_condition.rb",
+        "test/test_schema_validator.rb"
+      ]
+    },
+    {
+      "id": "D-05",
+      "summary": "GitHub-native and Markdown-section dependency extraction reconciled into one normalized graph.",
+      "status": "CLOSED — PASS (non-empty live native dependency list NOT RUN; pinned from OpenAPI/fixtures)",
+      "evidence": [
+        "docs/dependency-extraction-v1.md",
+        "docs/github-observation-v1.md",
+        "docs/results/2026-12-21-github-api-verification.md",
+        "docs/results/2026-12-22-github-source-smoke.md",
+        "test/test_dependency_extract.rb",
+        "test/test_github_mapping.rb",
+        "test/test_github_source.rb"
+      ]
+    },
+    {
+      "id": "D-06",
+      "summary": "closed/completed counts as complete by default; not_planned and duplicate block dependents.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "docs/dependency-resolution-v1.md",
+        "docs/github-observation-v1.md",
+        "docs/results/2026-12-21-github-api-verification.md",
+        "docs/examples/selection/backlog.json",
+        "docs/examples/README.md",
+        "test/test_dependency_resolver.rb",
+        "test/test_github_mapping.rb"
+      ]
+    },
+    {
+      "id": "D-07",
+      "summary": "Explicit completeness flags; UNKNOWN never promotes to PASS/READY/selected.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "docs/selection-service-v1.md",
+        "docs/dependency-extraction-v1.md",
+        "docs/availability-v1.md",
+        "docs/github-source-adapter-v1.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "test/test_selection_service.rb",
+        "test/test_availability.rb",
+        "test/test_snapshot_loader.rb"
+      ]
+    },
+    {
+      "id": "D-08",
+      "summary": "Exact Taisan Selector Protocol v1 with singleton single-issue proposals and bounded sidecar evidence.",
+      "status": "CLOSED — PASS (protocol pin schema-matched; live launcher integration upstream-unverifiable, NOT RUN against 482ce118)",
+      "evidence": [
+        "docs/taisan-selector-v1.md",
+        "docs/taisan-wire-mapping-v1.md",
+        "docs/pins/taisan-selector-protocol.json",
+        "docs/results/2026-12-24-taisan-selector-integration.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "test/test_taisan_wire.rb",
+        "test/test_taisan_selector.rb",
+        "test/test_taisan_integration.rb"
+      ]
+    },
+    {
+      "id": "D-09",
+      "summary": "Stable canonical semantic digests and full-snapshot retained replay without refresh.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "docs/selection-service-v1.md",
+        "docs/cli-v1.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "docs/examples/README.md",
+        "test/test_canonical_json.rb",
+        "test/test_selection_record.rb",
+        "test/test_selection_service.rb",
+        "test/test_cli_selection.rb"
+      ]
+    },
+    {
+      "id": "D-10",
+      "summary": "Deterministic first-match priority, within-tier sort and scoped-identity tie-breaking.",
+      "status": "CLOSED — PASS",
+      "evidence": [
+        "docs/priority-ranking-v1.md",
+        "docs/examples/README.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "test/test_priority.rb",
+        "test/test_selection_service.rb",
+        "test/test_cli_selection.rb"
+      ]
+    }
+  ],
+  "success_criteria": [
+    {
+      "id": "S-01",
+      "summary": "Switching Selection Profiles on the same backlog produces expected different candidates and ordering.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/README.md",
+        "docs/examples/selection/config.yaml",
+        "docs/examples/selection/backlog.json",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "test/test_selection_service.rb#test_profile_switching_changes_candidates",
+        "test/test_cli_selection.rb#test_profiles_and_whole_field_overrides",
+        "test/test_policy_resolver.rb#test_named_profile_supplies_filter_and_priority"
+      ]
+    },
+    {
+      "id": "S-02",
+      "summary": "Milestone priority retains actionable out-of-milestone issues and lets critical or explicitly designated issues rank first.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/README.md",
+        "docs/examples/selection/config.yaml",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "test/test_selection_service.rb#test_end_to_end_milestone_profile",
+        "test/test_selection_service.rb#test_end_to_end_bug_fix_profile",
+        "test/test_priority.rb#test_lower_tier_fallback",
+        "test/test_priority.rb#test_first_match_wins_and_unmatched_takes_default_tier"
+      ]
+    },
+    {
+      "id": "S-03",
+      "summary": "Scope restriction by Filter, ranking by Priority and lower-tier fallback are independently testable.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/README.md",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "test/test_selection_service.rb#test_end_to_end_milestone_profile",
+        "test/test_priority.rb#test_lower_tier_fallback",
+        "test/test_policy_resolver.rb#test_invocation_filter_overrides_profile_wholesale",
+        "test/test_cli_selection.rb#test_profiles_and_whole_field_overrides"
+      ]
+    },
+    {
+      "id": "S-04",
+      "summary": "Explicit prioritization never bypasses Readiness, dependencies or standing exclusions.",
+      "status": "PASS",
+      "evidence": [
+        "docs/selection-service-v1.md",
+        "docs/examples/README.md",
+        "test/test_selection_service.rb#test_explicit_priority_never_bypasses_gates",
+        "test/test_priority.rb#test_priority_never_bypasses_gates"
+      ]
+    },
+    {
+      "id": "S-05",
+      "summary": "Reference examples demonstrate different issue formats and label conventions without modifying Core.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/README.md",
+        "docs/examples/selection/backlog.json",
+        "docs/examples/alternate-format/backlog.json",
+        "docs/examples/alternate-format/config.yaml",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "test/test_readiness_builtins.rb#test_section_rules_table"
+      ]
+    },
+    {
+      "id": "S-06",
+      "summary": "Conditional rules apply to different issue types; built-in and custom rules use the same contract, including a working user-defined rule.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/README.md",
+        "docs/examples/custom-rule/config.yaml",
+        "docs/readiness-builtins-v1.md",
+        "docs/custom-rule-host-v1.md",
+        "test/test_readiness_engine.rb#test_applicability_unknown_is_not_skip",
+        "test/test_custom_rule_host.rb#test_working_user_defined_rule_through_engine",
+        "test/test_readiness_engine.rb#test_custom_rule_requires_registration_and_declared_inputs"
+      ]
+    },
+    {
+      "id": "S-07",
+      "summary": "Rule failure, inconclusive evaluation and non-applicability are distinguished; mandatory FAIL or UNKNOWN never becomes Ready.",
+      "status": "PASS",
+      "evidence": [
+        "docs/readiness-builtins-v1.md",
+        "docs/selection-service-v1.md",
+        "docs/examples/README.md",
+        "test/test_readiness_engine.rb#test_aggregate_truth_table_fail_outranks_unknown",
+        "test/test_readiness_builtins.rb#test_missing_inputs_are_unknown",
+        "test/test_readiness_engine.rb#test_applicability_unknown_is_not_skip",
+        "test/test_selection_service.rb#test_readiness_rule_states_distinguished"
+      ]
+    },
+    {
+      "id": "S-08",
+      "summary": "Unprepared, dependency-blocked or inconclusive issues are not selected.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/README.md",
+        "docs/examples/selection/backlog.json",
+        "test/test_selection_service.rb#test_readiness_rule_states_distinguished",
+        "test/test_selection_service.rb#test_cycles_unknown_and_inflight_distinct",
+        "test/test_selection_record.rb#test_rejects_unselectable_selected_outcome",
+        "test/test_selection_service.rb#test_unbound_source_never_selected"
+      ]
+    },
+    {
+      "id": "S-09",
+      "summary": "Different dependency representations produce equivalent graphs and identical resolution semantics.",
+      "status": "PASS",
+      "evidence": [
+        "docs/dependency-extraction-v1.md",
+        "test/test_dependency_extract.rb#test_native_and_markdown_fixtures_yield_equivalent_graphs",
+        "test/test_selection_service.rb#test_dependency_representations_equivalent",
+        "test/test_dependency_resolver.rb#test_fixture_cases"
+      ]
+    },
+    {
+      "id": "S-10",
+      "summary": "A Ready issue with an incomplete dependency is not selected; a completed dependency allows selection when other conditions hold.",
+      "status": "PASS",
+      "evidence": [
+        "docs/dependency-resolution-v1.md",
+        "docs/examples/README.md",
+        "docs/examples/selection/backlog.json",
+        "test/test_selection_service.rb#test_end_to_end_milestone_profile",
+        "test/test_dependency_resolver.rb#test_fixture_cases",
+        "test/test_selection_service.rb#test_cycles_unknown_and_inflight_distinct"
+      ]
+    },
+    {
+      "id": "S-11",
+      "summary": "Dependencies outside the Filter, cycles, invalid references, retrieval failures and in-flight facts are distinguishable.",
+      "status": "PASS",
+      "evidence": [
+        "docs/examples/selection/backlog.json",
+        "docs/examples/README.md",
+        "test/test_selection_service.rb#test_end_to_end_milestone_profile",
+        "test/test_selection_service.rb#test_cycles_unknown_and_inflight_distinct",
+        "test/test_dependency_resolver.rb#test_resolve_unobserved_identity_is_unknown",
+        "test/test_dependency_resolver.rb#test_cycle_through_unobserved_target",
+        "test/test_availability.rb#test_active_fact_with_unknown_coverage_keeps_both_reasons",
+        "test/test_github_source.rb#test_extraction_unresolved_marks_dependency_coverage_incomplete"
+      ]
+    },
+    {
+      "id": "S-12",
+      "summary": "All mandatory use cases work without an LLM.",
+      "status": "PASS",
+      "evidence": [
+        "docs/technical-spec-v0.1.md",
+        "docs/release-v0.1.md",
+        "docs/examples/README.md",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "test/test_bootstrap.rb#test_core_loads_without_network_credentials_or_mcp",
+        "test/test_bootstrap.rb#test_core_has_no_runtime_branches_or_metaprogramming",
+        "test/test_bootstrap.rb#test_adapter_boundary_carve_out"
+      ]
+    },
+    {
+      "id": "S-13",
+      "summary": "Records explain selection reasons and effective configuration, and retained inputs enable reproduction.",
+      "status": "PASS",
+      "evidence": [
+        "docs/selection-service-v1.md",
+        "docs/cli-v1.md",
+        "docs/examples/README.md",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "test/test_selection_record.rb#test_record_decodes_and_verifies_digest",
+        "test/test_selection_record.rb#test_record_retains_replay_inputs",
+        "test/test_selection_service.rb#test_retained_snapshot_replay",
+        "test/test_cli_selection.rb#test_replay_is_offline_and_does_not_rerun_external_rules"
+      ]
+    },
+    {
+      "id": "S-14",
+      "summary": "Contract tests and live integration demonstrate that Taisan accepts single-issue candidates.",
+      "status": "PASS (live integration recorded from upstream-unverifiable local Taisan commit; not re-run against 482ce118)",
+      "evidence": [
+        "docs/taisan-selector-v1.md",
+        "docs/taisan-wire-mapping-v1.md",
+        "docs/results/2026-12-24-taisan-selector-integration.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "test/test_taisan_selector.rb#test_golden_singleton_mapping_matches_wire_fixture",
+        "test/test_taisan_wire.rb#test_proposal_key_vectors",
+        "test/test_taisan_integration.rb#test_valid_intake_maps_sources_tasks_order_and_sidecar"
+      ]
+    }
+  ],
+  "native_artifacts": {
+    "pin": "docs/pins/native-artifacts.json",
+    "pin_sha256": "733be9c3901c975805207b274561a3556b82db398e6b3a501de3a86a1fc7212d",
+    "results": "docs/results/2026-12-26-native-artifacts.md",
+    "targets": {
+      "macos-arm64": {
+        "dan": "eab8e7c246f006e0e9980948a83b7ecc7bb250fe8e767e9c754ef27b9e3c78d0",
+        "dan-selector": "6a163f45040bbd4683370a88b16548a5d61e2ad9a68bd6ccd874f3124d86d639"
+      },
+      "linux-x86_64": {
+        "dan": "352e3c8c081fd70cecb2141c59066778b222e35393121840f4022a4b4332cbcf",
+        "dan-selector": "6ca231354cd6a515ac2a9bdf475884fd0164981b57db7d49a6e0176d9d132619"
+      }
+    },
+    "legs": [
+      "cruby3413",
+      "cruby40",
+      "oracle",
+      "native-macos-arm64",
+      "native-linux-x86_64"
+    ]
+  },
+  "review": {
+    "core_purity": {
+      "result": "PASS",
+      "summary": "Core performs no network, process, environment, clock, filesystem or LLM work; require \"dan\" pulls no external feature; no eval/send/reflection/engine branches or Hash#inspect serialization.",
+      "evidence": [
+        "test/test_bootstrap.rb",
+        "test/test_cli_selection.rb",
+        "lib/dan/selection/service.rb"
+      ]
+    },
+    "read_only_authority": {
+      "result": "PASS",
+      "summary": "GitHub adapter issues only read-only REST GETs and the two fixed read-only GraphQL queries; no tracker mutation, credential leak, Taisan store access or execution authorization exists in Dan.",
+      "evidence": [
+        "docs/github-source-adapter-v1.md",
+        "docs/taisan-selector-v1.md",
+        "docs/mcp-v1.md",
+        "test/test_github_source.rb",
+        "test/test_cli_selection.rb"
+      ]
+    },
+    "fail_closed": {
+      "result": "PASS",
+      "summary": "Mandatory FAIL/UNKNOWN/not-applicable are distinct, UNKNOWN never promotes, incomplete observation and top-level failures are distinct from valid-empty, malformed external/config/snapshot/record/replay inputs fail closed.",
+      "evidence": [
+        "docs/selection-service-v1.md",
+        "docs/readiness-builtins-v1.md",
+        "docs/custom-rule-host-v1.md",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "test/test_selection_service.rb",
+        "test/test_cli_selection.rb"
+      ]
+    },
+    "native_dependencies": {
+      "result": "PASS",
+      "summary": "Pinned Spinel 2026.11.29 artifacts depend only on approved system libraries plus the documented OpenSSL 3 pair; no CRuby/libruby/gems/RubyMCP linked; clean-runtime parity on macOS arm64 and Linux x86-64; optional MCP native artifact NOT RUN.",
+      "evidence": [
+        "docs/native-artifacts-v1.md",
+        "docs/pins/native-artifacts.json",
+        "docs/results/2026-12-26-native-artifacts.md",
+        "test/test_native_artifact_evidence.rb"
+      ]
+    },
+    "independent_review": {
+      "state": "PENDING_PR_REVIEW",
+      "summary": "Independent review of the issue #21 docs/examples contracts will be recorded here and in the results document before completion.",
+      "evidence": [
+        "docs/results/2026-12-26-v0.1-release-evidence.md"
+      ]
+    }
+  },
+  "not_run": [
+    {
+      "item": "Optional MCP native artifact (exe/dan-mcp with pinned ruby-mcp)",
+      "result": "NOT RUN",
+      "reason": "Optional MCP is outside mandatory v0.1; pinned ruby-mcp API surface is refused by pinned Spinel 355f03cb (docs/results/2026-12-23-mcp-consumer.md)."
+    },
+    {
+      "item": "Windows, Linux arm64, macOS x86-64 or other native targets",
+      "result": "NOT RUN",
+      "reason": "Initial native targets are only macOS arm64 and Linux x86-64 (technical-spec section 3)."
+    },
+    {
+      "item": "Taisan live launcher/admission integration against upstream protocol pin 482ce118",
+      "result": "NOT RUN",
+      "reason": "Recorded integration evidence came from a local-only Taisan commit f09179d1 (upstream-unverifiable); protocol schema pin 482ce118 is matched, but launcher integration was not re-run against it (docs/results/2026-12-24-taisan-selector-integration.md)."
+    },
+    {
+      "item": "Release tag creation and publishing release artifacts",
+      "result": "NOT RUN",
+      "reason": "Issue #21 prepares packaging/checklist and evidence; publication is a separate release action after human approval."
+    }
+  ]
+}

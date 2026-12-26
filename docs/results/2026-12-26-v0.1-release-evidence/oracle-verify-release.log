@@ -1,0 +1,10 @@
+PASS release pin shape (version 0.1.0)
+PASS example file hashes (8 files)
+PASS evidence index links (10 decisions, 14 success criteria)
+PASS toolchain and native artifact evidence (recorded hashes, legs, parity, full suites)
+native macos-arm64: PASS (8 artifacts matched)
+native linux-x86_64: PASS (8 artifacts matched)
+PASS documented clean-start examples (/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby)
+PASS retained replay byte identity (selection and custom-rule records)
+observed open-ended record digest: fdb9504de90a8cfb7768db38c90302c17273f795431dabd9a502883fc9d4142c
+RESULT: PASS
