@@ -30,16 +30,11 @@
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_github_source.rb:1321: warning: assigned but unused variable - follow
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_readiness_engine.rb:1151: warning: assigned but unused variable - target
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_readiness_engine.rb:1515: warning: assigned but unused variable - target
-Run options: --seed 22524
+Run options: --seed 20254
 
 # Running:
 
-......................../Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-................................................................................................................................................./Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1375: warning: method redefined; discarding old resolve
+....................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1375: warning: method redefined; discarding old resolve
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/dependency/resolver.rb:69: warning: previous definition of resolve was here
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1376: warning: method redefined; discarding old build_context
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/dependency/resolver.rb:78: warning: previous definition of build_context was here
@@ -47,12 +42,10 @@ Run options: --seed 22524
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1375: warning: previous definition of resolve was here
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1389: warning: method redefined; discarding old build_context
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1376: warning: previous definition of build_context was here
-.............................................................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1008: warning: setting Encoding.default_external
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1011: warning: setting Encoding.default_external
-.................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:654: warning: method redefined; discarding old pipe
+.................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:654: warning: method redefined; discarding old pipe
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:663: warning: method redefined; discarding old pipe
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:654: warning: previous definition of pipe was here
-............................/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:337: warning: method redefined; discarding old check_condition!
+............................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:337: warning: method redefined; discarding old check_condition!
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/policy/loader.rb:213: warning: previous definition of check_condition! was here
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:341: warning: method redefined; discarding old check_recorded_params!
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/policy/loader.rb:240: warning: previous definition of check_recorded_params! was here
@@ -60,7 +53,14 @@ Run options: --seed 22524
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:337: warning: previous definition of check_condition! was here
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:351: warning: method redefined; discarding old check_recorded_params!
 /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:341: warning: previous definition of check_recorded_params! was here
-..............................................................................................................<internal:kernel>:195: warning: Float 1e9999 out of range
+......................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1008: warning: setting Encoding.default_external
+/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1011: warning: setting Encoding.default_external
+..SSSSSSS...................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+...........................<internal:kernel>:195: warning: Float 1e9999 out of range
 <internal:kernel>:195: warning: Float 1.0e9999 out of range
 <internal:kernel>:195: warning: Float -1.0e9999 out of range
 <internal:kernel>:195: warning: Float 1.0e9999 out of range
@@ -69,10 +69,10 @@ Run options: --seed 22524
 <internal:kernel>:195: warning: Float 1.5e9999 out of range
 <internal:kernel>:195: warning: Float 1e9999 out of range
 <internal:kernel>:195: warning: Float 1e-9999 out of range
-.....................................................................SSSSSSS..............................................................................................................................................................
+................................................................................
 
-Finished in 120.890593s, 5.6828 runs/s, 94.3001 assertions/s.
+Finished in 146.100779s, 4.7638 runs/s, 78.6854 assertions/s.
 
-687 runs, 11400 assertions, 0 failures, 0 errors, 7 skips
+696 runs, 11496 assertions, 0 failures, 0 errors, 7 skips
 
 You have skipped tests. Run with --verbose for details.

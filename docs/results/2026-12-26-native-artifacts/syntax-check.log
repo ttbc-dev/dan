@@ -206,6 +206,34 @@ Syntax OK
 Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_toolchain_manifest.rb
 Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/github-api/source_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/mcp/sdk_client_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p01_yaml_safe.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p02_json_canonical.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p03_https_tls.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p04_file_io.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p05_spawn_env.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p06_pipes_bounded.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p07_deadline.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p08_pgroup_cleanup.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/tools/ign_term.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/tools/rule_tool.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-artifacts/github_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-artifacts/github_smoke_support.rb
+Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c Rakefile
 Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c Gemfile
