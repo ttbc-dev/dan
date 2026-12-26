@@ -61,8 +61,10 @@ fi
 . "$REPO/experiments/native-artifacts/source_provenance.sh" || { echo "cannot load source provenance helper from $REPO" >&2; exit 69; }
 validate_safe_scratch_dir --stage "$STAGE" "$REPO"
 validate_safe_scratch_dir --outdir "$OUTDIR" "$REPO"
-if [ "$STAGE" = "$OUTDIR" ]; then
-  echo "--stage and --outdir must differ" >&2
+stage_real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$STAGE") || exit 64
+outdir_real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$OUTDIR") || exit 64
+if [ "$stage_real" = "$outdir_real" ]; then
+  echo "--stage and --outdir must differ (resolved: $stage_real)" >&2
   exit 64
 fi
 case "$LEG" in
@@ -240,13 +242,31 @@ if [ "$MODE" = native ]; then
     echo "missing packaged native schemas directory: $NATIVE_DIR/schemas" >&2
     exit 69
   }
-  for schema in "$REPO"/schemas/*.json; do
-    name=$(basename "$schema")
-    if [ ! -f "$NATIVE_DIR/schemas/$name" ]; then
-      echo "missing packaged native schema: $NATIVE_DIR/schemas/$name" >&2
-      exit 69
-    fi
-  done
+  if ! python3 - "$REPO/schemas" "$NATIVE_DIR/schemas" "$OUTDIR/schema-sha256.txt" <<'PY'
+import hashlib, os, sys
+repo_schemas, native_schemas, out_path = sys.argv[1:4]
+repo_files = sorted(f for f in os.listdir(repo_schemas) if f.endswith(".json"))
+native_files = sorted(f for f in os.listdir(native_schemas) if f.endswith(".json"))
+if repo_files != native_files:
+    print("packaged native schema set differs from repository schemas", file=sys.stderr)
+    sys.exit(1)
+lines = []
+for name in repo_files:
+    with open(os.path.join(repo_schemas, name), "rb") as f:
+        rb = f.read()
+    with open(os.path.join(native_schemas, name), "rb") as f:
+        nb = f.read()
+    if rb != nb:
+        print("packaged native schema differs from repository schema: %s" % name, file=sys.stderr)
+        sys.exit(1)
+    lines.append("%s  schemas/%s" % (hashlib.sha256(nb).hexdigest(), name))
+with open(out_path, "w") as f:
+    f.write("\n".join(lines) + "\n")
+PY
+  then
+    echo "packaged native schemas incomplete or differ from repository schemas" >&2
+    exit 69
+  fi
   DAN_CMD=(env -i "$NATIVE_DIR/dan")
   SEL_CMD=(env -i "$NATIVE_DIR/dan-selector")
   RUNTIME_LINE="native artifact $NATIVE_DIR"
@@ -329,6 +349,7 @@ if [ "$MODE" = native ]; then
     echo "native artifact manifest failed" >&2
     exit 69
   fi
+  record "schema_sha256_file=schema-sha256.txt"
   if command -v otool >/dev/null 2>&1; then
     : > "$OUTDIR/dylib-manifest.txt"
     for f in "$NATIVE_DIR"/* "$NATIVE_DIR"/rules/*; do
@@ -352,6 +373,8 @@ if [ "$MODE" = native ]; then
   else
     record "artifact_sha256_file=artifact-sha256.txt"
     record "dynamic_library_manifest=NOT RUN (neither otool nor ldd)"
+    record "FAIL dynamic-library-manifest: neither otool nor ldd available"
+    FAIL=1
   fi
 else
   {
@@ -474,6 +497,30 @@ PY
 
 run_capture validate-config 0 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/dan.config.example.yaml"
+
+if ! python3 - "$OUTDIR/validate-config.stdout" <<'PY'
+import json, sys
+try:
+    doc = json.load(open(sys.argv[1]))
+except Exception as exc:
+    print("invalid validate-config JSON: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if doc.get("schema") != "dan.cli-validate-config/v1" or doc.get("valid") is not True:
+    print("unexpected validate-config schema/valid", file=sys.stderr)
+    sys.exit(1)
+if not str(doc.get("message", "")).endswith("valid dan.config/v1"):
+    print("unexpected validate-config message: %r" % (doc.get("message"),), file=sys.stderr)
+    sys.exit(1)
+if not str(doc.get("path", "")).endswith("docs/dan.config.example.yaml"):
+    print("unexpected validate-config path: %r" % (doc.get("path"),), file=sys.stderr)
+    sys.exit(1)
+PY
+then
+  echo "FAIL validate-config: output content contract failed" >> "$OUTDIR/leg.txt"
+  FAIL=1
+else
+  echo "PASS validate-config-content" >> "$OUTDIR/leg.txt"
+fi
 run_capture validate-invalid-alias 65 \
   "${DAN_CMD[@]}" validate-config --config "$STAGE/docs/invalid-alias.yaml"
 run_capture validate-dup-yaml-key 65 \
@@ -688,6 +735,14 @@ if [ "$DO_GITHUB" -eq 1 ]; then
         > "$OUTDIR/github-smoke.json" 2> "$OUTDIR/github-smoke.stderr"
     fi
     rc=$?
+    if [ -n "${TOKEN:-}" ]; then
+      if grep -R -l -F -- "$TOKEN" "$OUTDIR" >/dev/null 2>&1; then
+        echo "FAIL github-smoke: credential token appears in recorded outputs" >> "$OUTDIR/leg.txt"
+        FAIL=1
+      else
+        echo "PASS github-smoke-token-scan" >> "$OUTDIR/leg.txt"
+      fi
+    fi
     unset TOKEN
     echo "$rc" > "$OUTDIR/github-smoke.rc"
     if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/github-smoke.stderr" ]; then
@@ -705,11 +760,11 @@ if doc.get("complete") is not True or doc.get("schema_valid") is not True:
 if doc.get("token_leaked") is not False:
     print("token leaked flag is not false", file=sys.stderr)
     sys.exit(1)
-if not isinstance(doc.get("issues_count"), int) or doc["issues_count"] < 0:
-    print("invalid issues_count", file=sys.stderr)
+if not isinstance(doc.get("issues_count"), int) or doc["issues_count"] < 1:
+    print("invalid or empty issues_count", file=sys.stderr)
     sys.exit(1)
-if not isinstance(doc.get("dependencies_count"), int) or doc["dependencies_count"] < 0:
-    print("invalid dependencies_count", file=sys.stderr)
+if not isinstance(doc.get("dependencies_count"), int) or doc["dependencies_count"] < 1:
+    print("invalid or empty dependencies_count", file=sys.stderr)
     sys.exit(1)
 digest = doc.get("digest")
 if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):

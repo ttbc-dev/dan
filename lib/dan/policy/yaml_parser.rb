@@ -43,7 +43,7 @@ module Dan
           raise_error("exceeds byte bound", [@text.bytesize, max_bytes])
         end
         # Reject NUL/control bytes that YAML cannot represent as config data.
-        if @text.match?(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/)
+        if @text.match?(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/)
           invalid_yaml!("input contains a disallowed control character")
         end
         @raw_lines = @text.gsub("\r\n", "\n").gsub("\r", "\n").split("\n", -1)
@@ -53,7 +53,7 @@ module Dan
       def parse
         return nil if @lines.empty?
 
-        value = parse_block(@lines[0][1], 0)
+        value = parse_block(@lines[0][1], 0, -1)
         if @pos < @lines.length
           invalid_yaml!("unexpected trailing content")
         end
@@ -147,6 +147,9 @@ module Dan
               end
               seen_start = true
             else
+              if seen_end
+                raise_error("expected exactly one YAML document", 2)
+              end
               seen_end = true
             end
             raw += 1
@@ -183,7 +186,7 @@ module Dan
         invalid_yaml!("tab in indentation") if line[3]
       end
 
-      def parse_block(indent, depth)
+      def parse_block(indent, depth, continuation_parent = indent)
         line = @lines[@pos]
         unless line && line[1] == indent
           invalid_yaml!("expected block content")
@@ -199,7 +202,7 @@ module Dan
         else
           @current_raw = line[0]
           @pos += 1
-          parse_inline_block(text, depth, indent)
+          parse_inline_block(text, depth, continuation_parent)
         end
       end
 
@@ -223,7 +226,7 @@ module Dan
             @pos += 1
             nxt = @lines[@pos]
             if nxt && nxt[1] > indent
-              items << parse_block(nxt[1], depth + 1)
+              items << parse_block(nxt[1], depth + 1, indent)
             else
               items << nil
               bump_node!(depth + 1)
@@ -343,7 +346,7 @@ module Dan
             if rest.empty?
               nxt = @lines[@pos]
               if nxt && nxt[1] > indent
-                parse_block(nxt[1], depth + 1)
+                parse_block(nxt[1], depth + 1, indent)
               elsif nxt && nxt[1] == indent && seq_item?(nxt[2])
                 bump_node!(depth + 1)
                 parse_sequence(indent, depth + 1)
@@ -366,15 +369,17 @@ module Dan
       def properties_only?(text)
         s = text.strip
         return false if s.empty?
+        chars = s.chars
         pos = 0
         saw = false
-        while pos < s.length
+        while pos < chars.length
           m = /\G&[^\s\[\]{},]+\s*/.match(s, pos)
           break unless m
+          invalid_yaml!("multiple YAML anchors") if saw
           pos = m.end(0)
           saw = true
         end
-        saw && pos >= s.length
+        saw && pos >= chars.length
       end
 
       def parse_key(text, depth)
@@ -409,24 +414,21 @@ module Dan
         # A plain scalar may continue on indented following lines; join
         # them with a folded space to match YAML's plain multiline rule.
         if plain_scalar_continuation?(stripped)
-          value_text = stripped
+          value_text = +stripped
           prev_raw = raw_index
           while @pos < @lines.length
             nxt = @lines[@pos]
             check_tab_indent!(nxt)
             break unless nxt[1] > parent_indent
             break if mapping_entry_text?(nxt[2]) || seq_item?(nxt[2]) || nxt[2].start_with?("#")
-            if block_scalar_header(value_text) || value_text.start_with?("[", "{", "|", ">")
-              break
-            end
             blank_lines = 0
             raw = prev_raw + 1
             while raw < nxt[0]
               blank_lines += 1 if @raw_lines[raw].strip.empty?
               raw += 1
             end
-            separator = blank_lines.positive? ? "\n" * blank_lines : " "
-            value_text = value_text + separator + strip_inline_comment(nxt[2]).strip
+            value_text << (blank_lines.positive? ? "\n" * blank_lines : " ")
+            value_text << strip_inline_comment(nxt[2]).strip
             prev_raw = nxt[0]
             @pos += 1
           end
@@ -466,6 +468,7 @@ module Dan
         escape = false
         depth = 0
         i = 0
+        token_start = true
         loop do
           while i < chars.length
             ch = chars[i]
@@ -488,16 +491,50 @@ module Dan
             else
               case ch
               when "\"", "'"
-                quote = ch if quote_start_chars?(chars, i)
+                if token_start
+                  quote = ch
+                  token_start = false
+                end
+              when "&"
+                if token_start
+                  m = /\G&[^\s\[\]{},]+/.match(text, i)
+                  if m
+                    i = m.end(0)
+                    next
+                  end
+                end
+                token_start = false
+              when "!"
+                if token_start
+                  m = /\G!\S+/.match(text, i)
+                  if m
+                    i = m.end(0)
+                    next
+                  end
+                end
+                token_start = false
               when "[", "{"
                 depth += 1
+                token_start = true
               when "]", "}"
                 depth -= 1
                 invalid_yaml!("unexpected flow delimiter") if depth < 0
+                token_start = false
+              when ","
+                token_start = true
+              when ":"
+                nxt = chars[i + 1]
+                token_start = nxt.nil? || nxt.match?(/\s/) ||
+                              ["[", "{", ",", "]", "}", "\"", "'"].include?(nxt)
               when "#"
                 if i == 0 || chars[i - 1].match?(/\s/)
                   break
                 end
+                token_start = false
+              when " ", "\t", "\n"
+                # whitespace keeps token_start unchanged
+              else
+                token_start = false
               end
             end
             i += 1
@@ -527,6 +564,7 @@ module Dan
         return nil if s.empty?
 
         tag_name = nil
+        anchor_seen = false
         pos = 0
         chars = s.chars
         while pos < chars.length
@@ -534,6 +572,8 @@ module Dan
           when "&"
             m = /\G&([^\s\[\]{},]+)\s*/.match(s, pos)
             invalid_yaml!("invalid anchor") unless m
+            invalid_yaml!("multiple YAML anchors") if anchor_seen
+            anchor_seen = true
             pos = m.end(0)
           when "*"
             m = /\G\*([^\s\[\]{},]+)/.match(s, pos)
@@ -541,6 +581,7 @@ module Dan
           when "!"
             m = /\G(!\S+)\s*/.match(s, pos)
             invalid_yaml!("invalid tag") unless m
+            invalid_yaml!("multiple YAML tags") unless tag_name.nil?
             tag_name = normalize_tag(m[1])
             pos = m.end(0)
           else
@@ -698,18 +739,13 @@ module Dan
         out
       end
 
-      def quote_start_chars?(chars, i)
-        return true if i.zero?
-        prev = chars[i - 1]
-        prev.match?(/\s/) || prev == ":" || prev == "-" || prev == "[" || prev == "{" || prev == ","
-      end
-
       def find_mapping_colon(text)
         chars = text.chars
         quote = nil
         escape = false
         depth = 0
         i = 0
+        token_start = true
         while i < chars.length
           ch = chars[i]
           if quote
@@ -731,20 +767,48 @@ module Dan
           else
             case ch
             when "\"", "'"
-              quote = ch if quote_start_chars?(chars, i)
+              if token_start
+                quote = ch
+                token_start = false
+              end
+            when "&", "!"
+              if token_start
+                pattern = ch == "&" ? /\G&[^\s\[\]{},]+/ : /\G!\S+/
+                m = pattern.match(text, i)
+                if m
+                  i = m.end(0)
+                  next
+                end
+              end
+              token_start = false
             when "[", "{"
               depth += 1
+              token_start = true
             when "]", "}"
               depth -= 1
+              token_start = false
+            when ","
+              token_start = true
             when "#"
               if i == 0 || chars[i - 1].match?(/\s/)
                 break
               end
+              token_start = false
             when ":"
               if depth == 0
                 nxt = chars[i + 1]
                 return i if nxt.nil? || nxt == " " || nxt == "\t"
               end
+              nxt = chars[i + 1]
+              token_start = nxt.nil? || nxt.match?(/\s/) ||
+                            ["[", "{", ",", "]", "}"].include?(nxt) ||
+                            (depth.positive? && ["\"", "'"].include?(nxt))
+            when " ", "\t"
+              # whitespace keeps token_start unchanged
+            when "-", "?"
+              token_start = token_start && (chars[i + 1].nil? || chars[i + 1].match?(/\s/))
+            else
+              token_start = false
             end
           end
           i += 1
@@ -756,7 +820,9 @@ module Dan
         chars = text.chars
         quote = nil
         escape = false
+        depth = 0
         i = 0
+        token_start = true
         while i < chars.length
           ch = chars[i]
           if quote
@@ -778,9 +844,45 @@ module Dan
           else
             case ch
             when "\"", "'"
-              quote = ch if quote_start_chars?(chars, i)
+              if token_start
+                quote = ch
+                token_start = false
+              end
+            when "&", "!"
+              if token_start
+                pattern = ch == "&" ? /\G&[^\s\[\]{},]+/ : /\G!\S+/
+                m = pattern.match(text, i)
+                if m
+                  i = m.end(0)
+                  next
+                end
+              end
+              token_start = false
+            when "[", "{"
+              depth += 1
+              token_start = true
+            when "]"
+              depth -= 1 if depth.positive?
+              token_start = false
+            when "}"
+              depth -= 1 if depth.positive?
+              token_start = false
+            when ","
+              token_start = true
             when "#"
               return text[0...i] if i == 0 || chars[i - 1].match?(/\s/)
+              token_start = false
+            when ":"
+              nxt = chars[i + 1]
+              token_start = nxt.nil? || nxt.match?(/\s/) ||
+                            ["[", "{", ",", "]", "}"].include?(nxt) ||
+                            (depth.positive? && ["\"", "'"].include?(nxt))
+            when " ", "\t"
+              # whitespace keeps token_start unchanged
+            when "-", "?"
+              token_start = token_start && (chars[i + 1].nil? || chars[i + 1].match?(/\s/))
+            else
+              token_start = false
             end
           end
           i += 1
@@ -811,12 +913,13 @@ module Dan
             raw += 1
             next
           end
-          if line[/\A[ \t]*/].include?("\t")
-            invalid_yaml!("tab in indentation")
-          end
           indent = 0
           while indent < line.bytesize && line.getbyte(indent) == 0x20
             indent += 1
+          end
+          if line.getbyte(indent) == 0x09 &&
+             (content_indent.nil? ? indent <= parent_indent : indent < content_indent)
+            invalid_yaml!("tab in indentation")
           end
           break if indent <= parent_indent
           if content_indent.nil?
@@ -949,11 +1052,14 @@ module Dan
           skip_ws
           invalid_yaml!("unexpected end of flow collection") if @i >= @len
           tag_name = nil
+          anchor_seen = false
           loop do
             ch = @chars[@i]
             if ch == "&"
               m = /\G&([^\s\[\]{},]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid anchor") unless m
+              invalid_yaml!("multiple YAML anchors") if anchor_seen
+              anchor_seen = true
               @i = m.end(0)
               next
             elsif ch == "*"
@@ -962,6 +1068,7 @@ module Dan
             elsif ch == "!"
               m = /\G(!\S+)\s*/.match(@text, @i)
               invalid_yaml!("invalid tag") unless m
+              invalid_yaml!("multiple YAML tags") unless tag_name.nil?
               tag_name = @owner.flow_normalize_tag(m[1])
               @i = m.end(0)
               next
@@ -1084,11 +1191,14 @@ module Dan
           skip_ws
           invalid_yaml!("unexpected end in flow mapping key") if @i >= @len
           tag_name = nil
+          anchor_seen = false
           loop do
             ch = @chars[@i]
             if ch == "&"
               m = /\G&([^\s\[\]{},:]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid anchor") unless m
+              invalid_yaml!("multiple YAML anchors") if anchor_seen
+              anchor_seen = true
               @i = m.end(0)
               next
             elsif ch == "*"
@@ -1097,6 +1207,7 @@ module Dan
             elsif ch == "!"
               m = /\G(!\S+)\s*/.match(@text, @i)
               invalid_yaml!("invalid tag") unless m
+              invalid_yaml!("multiple YAML tags") unless tag_name.nil?
               tag_name = @owner.flow_normalize_tag(m[1])
               @i = m.end(0)
               next

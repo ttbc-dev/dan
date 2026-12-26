@@ -86,8 +86,10 @@ Documented differences from the full Psych/Psych-safe_load decoder:
 
 - Multiline quoted scalars, `%YAML`/`%TAG` directives, flow comments in
   some positions, and non-core tags are rejected rather than supported.
-  Anchors are accepted as no-op properties; aliases (`*a`) and merge keys
-  (`<<`) are rejected.
+  Anchors are accepted as no-op properties (at most one anchor and one tag
+  per node); aliases (`*a`) and merge keys (`<<`) are rejected.
+- Block scalar content lines may start with a tab after the indentation
+  spaces (YAML 1.2 treats the tab as content); Psych rejects such lines.
 - Scalars resolve through a strict core-schema subset: only `null`/`~`,
   `true`/`false`, and decimal int/float shapes (no octal, sexagesimal, `.inf`,
   `.nan`, timestamps); everything else stays a string.

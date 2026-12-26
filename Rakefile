@@ -10,7 +10,7 @@ end
 
 desc "Syntax-check every shipped Ruby file (ruby -c)"
 task :syntax do
-  files = FileList["lib/**/*.rb", "exe/*", "test/**/*.rb", "Rakefile", "Gemfile", "*.gemspec"]
+  files = FileList["lib/**/*.rb", "exe/*", "test/**/*.rb", "experiments/**/*.rb", "Rakefile", "Gemfile", "*.gemspec"]
   files.each do |file|
     sh(RbConfig.ruby, "-c", file)
   end

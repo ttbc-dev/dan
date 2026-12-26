@@ -243,7 +243,7 @@
     "comparison_log": "docs/results/2026-12-26-native-artifacts/parity.txt",
     "canonical_files_per_leg": 67,
     "result": "PASS",
-    "note": "67 canonical files per leg (22 scenarios x stdout/stderr/rc plus github-smoke.json) byte-identical across cruby3413, cruby40, oracle and both native targets; 268 MATCH, 0 DIFF."
+    "note": "67 canonical files per leg (22 stdout + 22 stderr + 22 rc + github-smoke.json; 21 scenarios plus the selector-sidecar copy and github-smoke) byte-identical across cruby3413, cruby40, oracle and both native targets; 268 MATCH, 0 DIFF."
   },
   "not_run": [
     {

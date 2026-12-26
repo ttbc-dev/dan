@@ -4,10 +4,11 @@ Status: **PASS on every executed required leg** for the pinned Spinel
 `2026.11.29` / `355f03cb` on macOS arm64 and Linux x86-64. Both native
 artifacts (`dan`, `dan-selector`) and the clean-runtime GitHub/custom-rule
 drivers pass every controlled scenario under `env -i` on a clean runtime with
-no Ruby on PATH; all 22 scenario outputs (stdout/stderr/rc) plus the live GitHub
-summary (67 canonical files per leg) are byte-identical across
-CRuby 3.4.13, CRuby 4.0.10, the flagged 4.0.10 frozen-string oracle and both
-native targets. Live read-only GitHub HTTPS/TLS observation succeeds on all
+no Ruby on PATH; the CRuby legs invoke the pinned absolute Ruby. All 67
+canonical files per leg (22 stdout + 22 stderr + 22 rc + `github-smoke.json`:
+21 scenarios plus the selector-sidecar copy and `github-smoke`) are
+byte-identical across CRuby 3.4.13, CRuby 4.0.10, the flagged 4.0.10
+frozen-string oracle and both native targets. Live read-only GitHub HTTPS/TLS observation succeeds on all
 five legs with the same semantic snapshot digest and no credential leak.
 
 Issue: #20 — M4: Build native artifacts and verify full runtime parity on both
@@ -167,9 +168,10 @@ Linux x86-64 (Ubuntu 24.04.5 x86-64, Spinel 2026.11.29 / 355f03cb):
 ## Observed results
 
 Each leg records its runtime/version/hash, OS/arch, artifact SHA256, command,
-logs and review state in `legs` of the evidence pin; every canonical output
-file below (22 scenarios × stdout/stderr/rc plus `github-smoke.json` = 67
-files per leg) is byte-identical across all five legs (`parity.txt`).
+logs and review state in `legs` of the evidence pin; the 67 canonical files
+per leg (22 stdout + 22 stderr + 22 rc + `github-smoke.json`: 21 scenarios
+plus the selector-sidecar copy and `github-smoke`) are byte-identical across
+all five legs (`parity.txt`).
 
 | Check | Expected | Actual | Result | Evidence |
 | --- | --- | --- | --- | --- |
@@ -182,7 +184,7 @@ files per leg) is byte-identical across all five legs (`parity.txt`).
 | Clean-runtime execution (native legs) | `env -i`, no Ruby on PATH, recorded `cwd=/`, packaged sibling schemas | all commands pass from `cwd=/`; PATH/symlink/executable-sibling schema resolution covered by unit tests; no Ruby dependency | PASS | `native-macos-arm64/leg.txt`, `native-linux-x86_64/leg.txt`, `test/test_cli.rb` |
 | Dynamic library policy | only approved system + OpenSSL 3 dependencies; custom-rule fixtures only libSystem / libc-libm-ld; no CRuby/libruby | manifests checked per artifact class against allowed libraries on both targets | PASS | target `dylib-manifest.txt` / `ldd-manifest.txt` |
 | Live GitHub HTTPS/TLS read-only smoke | complete schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `eaf6b464050e91a49ba4a6c985f1d7b325153d80bc64cf738bca27c14af5b997` identical on all 5 legs | PASS | `github-smoke.json` in every leg dir |
-| Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files (22 scenarios × stdout/stderr/rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-26-native-artifacts/parity.txt), leg dirs |
+| Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files per leg (22 stdout + 22 stderr + 22 rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-26-native-artifacts/parity.txt), leg dirs |
 | Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 687 runs, 11400 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-full-tests.log) |
 | Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 687 runs, 11400 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-26-native-artifacts/cruby-3.4.13-full-tests.log) |
 | Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 687 runs, 11400 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |

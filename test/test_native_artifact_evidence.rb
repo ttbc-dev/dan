@@ -691,4 +691,52 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert_equal "0", File.read(File.join(dir, "valid/source-dirty.txt")).strip
     end
   end
+
+  # Shadow review n04: /tmp and /private/tmp aliases of the same directory are
+  # rejected as --stage == --outdir.
+  def test_run_matrix_rejects_aliased_stage_and_outdir
+    skip unless File.directory?("/private/tmp")
+    script = File.expand_path("../experiments/native-artifacts/run_matrix.sh", __dir__)
+    Dir.mktmpdir("dan-alias", "/tmp") do |dir|
+      alias_dir = dir.sub(/\A\/tmp/, "/private/tmp")
+      skip unless File.directory?(alias_dir)
+      _out, err, status = Open3.capture3(
+        script, "--leg", "cruby40", "--ruby", "/bin/true", "--github",
+        "--stage", dir, "--outdir", alias_dir
+      )
+      assert_equal 64, status.exitstatus, "aliased stage/outdir must fail: #{err}"
+      assert_match(/must differ/, err)
+    end
+  end
+
+  # Shadow review M20/M21: packaged native schema bytes are compared with the
+  # repository schemas and their hashes are bound in the evidence.
+  def test_target_schema_hashes_match_repository_schemas
+    repo_schemas = Dir[File.join(ROOT, "schemas", "*.json")].to_h do |path|
+      [File.basename(path), Digest::SHA256.file(path).hexdigest]
+    end
+    pin.fetch("targets").each do |target, entry|
+      assert_equal repo_schemas, entry.fetch("schemas"), target
+      path = File.join(ROOT, entry.fetch("schema_sha256_file"))
+      assert File.file?(path), "missing schema hash manifest: #{path}"
+      lines = manifest_lines(entry.fetch("schema_sha256_file"))
+      repo_schemas.each do |name, sha|
+        assert(lines.any? { |l| l == "#{sha}  schemas/#{name}" },
+               "#{target}: missing schema hash for #{name}")
+      end
+    end
+  end
+
+  # Shadow review m03/n02/m11: leg logs record the independent content and
+  # credential-scan checks added to the harness.
+  def test_leg_logs_record_content_and_token_scan_checks
+    pin.fetch("legs").each do |leg|
+      log = File.read(File.join(ROOT, leg.fetch("log")))
+      assert_includes log, "PASS validate-config-content", leg.fetch("name")
+      assert_includes log, "PASS select/explain/replay-content", leg.fetch("name")
+      assert_includes log, "PASS github-smoke-token-scan", leg.fetch("name")
+    end
+    oracle = pin.fetch("legs").find { |l| l["name"] == "oracle" }
+    assert_includes File.read(File.join(ROOT, oracle.fetch("log"))), "oracle_frozen_literal=verified"
+  end
 end

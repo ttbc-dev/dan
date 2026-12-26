@@ -563,12 +563,17 @@ class TestPolicyDataSource < Minitest::Test
     assert_equal({ "a" => [1, 2] }, Dan::Policy::DataSource.load_yaml("a: [1,\n\t2]\n"))
   end
 
-  # Shadow review M24: repeated anchor/tag prefixes within the byte bound
-  # parse without quadratic substring copies.
-  def test_yaml_repeated_anchor_prefixes_within_byte_bound
+  # Shadow review M24/m06/m12: a long anchor name parses linearly, and
+  # repeated anchors on one node are rejected within the byte bound.
+  def test_yaml_anchor_prefixes_within_byte_bound
+    long = "a: &" + ("x" * 100_000) + " 1\n"
+    assert_operator long.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
+    assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml(long))
+
     src = "a: " + ("&x " * 20_000) + "1\n"
     assert_operator src.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
-    assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml(src))
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml(src) }
+    assert_includes error.violations.map(&:code), "invalid YAML"
   end
 
   # Shadow review M03: blank lines inside a multiline plain scalar fold to
@@ -620,5 +625,69 @@ class TestPolicyDataSource < Minitest::Test
     long = "a: " + ("あ" * 32_000) + "\n"
     assert_operator long.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
     assert_equal 32_000, Dan::Policy::DataSource.load_yaml(long)["a"].length
+  end
+
+  # Shadow review M01/M02: quotes inside plain scalars are literal text, not
+  # quoted-scalar starts; comments and flow delimiters after them still work.
+  def test_yaml_quotes_inside_plain_scalars_are_literal
+    assert_equal({ "section" => "Plan-'A" },
+                 Dan::Policy::DataSource.load_yaml("section: Plan-'A # note\n"))
+    assert_equal({ "a" => "foo \"bar" },
+                 Dan::Policy::DataSource.load_yaml("a: foo \"bar # c\n"))
+    assert_equal({ "a-'b" => 1 }, Dan::Policy::DataSource.load_yaml("a-'b: 1\n"))
+    assert_equal({ "a" => { "b" => "x-'y" } },
+                 Dan::Policy::DataSource.load_yaml("a: {b: x-'y}\n"))
+    assert_equal({ "a" => ["x-'y"] }, Dan::Policy::DataSource.load_yaml("a: [x-'y]\n"))
+    assert_equal({ "a" => "x:'y" }, Dan::Policy::DataSource.load_yaml("a: x:'y # c\n"))
+  end
+
+  # Shadow review M03: a mapping/sequence value on the following line accepts
+  # plain-scalar continuation lines at that same indentation; top-level plain
+  # scalars also fold continuation lines.
+  def test_yaml_multiline_plain_scalar_at_same_value_indentation
+    assert_equal({ "a" => "foo bar" }, Dan::Policy::DataSource.load_yaml("a:\n  foo\n  bar\n"))
+    assert_equal ["foo bar"], Dan::Policy::DataSource.load_yaml("-\n  foo\n  bar\n")
+    assert_equal "foo bar", Dan::Policy::DataSource.load_yaml("foo\nbar\n")
+  end
+
+  # Shadow review m05: C1 control characters are rejected like Psych/spec.
+  def test_yaml_rejects_c1_control_characters
+    ["a: \u0085\n", "a: \u009f\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "invalid YAML"
+    end
+  end
+
+  # Shadow review m06/m12: at most one tag/anchor per node and a single
+  # document-end marker are enforced.
+  def test_yaml_duplicate_properties_and_document_end_rejected
+    ["a: !!str !!int 1\n", "a: [!!str !!int 1]\n", "a: &x &x\n", "a: &x &x 1\n",
+     "...\n...\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      codes = error.violations.map(&:code)
+      assert(codes.include?("invalid YAML") || codes.include?("expected exactly one YAML document"),
+             "unexpected codes for #{src.inspect}: #{codes.inspect}")
+    end
+  end
+
+  # Shadow review m08: a tab after block-scalar indentation is content.
+  def test_yaml_block_scalar_tab_after_indentation_is_content
+    assert_equal({ "a" => "\tx\n" }, Dan::Policy::DataSource.load_yaml("a: |\n  \tx\n"))
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: |\n\tx\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid YAML"
+  end
+
+  # Shadow review n03: load_json type-checks input like load_yaml.
+  def test_json_rejects_non_string_input_as_schema_error
+    [nil, 42, []].each do |input|
+      error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_json(input) }
+      assert_includes error.violations.map(&:code), "invalid JSON"
+    end
   end
 end

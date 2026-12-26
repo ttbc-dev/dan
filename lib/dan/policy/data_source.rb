@@ -33,6 +33,11 @@ module Dan
       module_function
 
       def load_json(text, max_bytes: MAX_SOURCE_BYTES, max_nodes: JsonParser::MAX_NODES)
+        unless text.is_a?(String)
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["$"], code: "invalid JSON", detail: "input must be a String")
+          )
+        end
         check_bound(text, max_bytes)
         JsonParser.new(text, max_nodes: max_nodes).parse
       end
