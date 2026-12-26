@@ -58,6 +58,6 @@ The controlled fixtures and custom-rule executables are staged at the same
 absolute paths on every target so canonical record/argv-digest bytes are
 directly comparable across CRuby and native binaries. The recorded release
 evidence is in
-[docs/results/2026-12-24-native-artifacts.md](../../docs/results/2026-12-24-native-artifacts.md)
+[docs/results/2026-12-26-native-artifacts.md](../../docs/results/2026-12-26-native-artifacts.md)
 and the machine-readable pin is
 [docs/pins/native-artifacts.json](../../docs/pins/native-artifacts.json).

@@ -23,7 +23,7 @@ NOT RUN (see bottom).
   `e0e1bd1222c62df51a1f0a9d3b4d41f1c772f8ce`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
-  [`source-manifest.txt`](2026-12-24-native-artifacts/source-manifest.txt)
+  [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
   (`source-manifest.sha256` digest `c9a58bbd3ed49155fc22df3effe6ff4e656ecf4c25f3c359dcab5a0442c80f99`), recorded by every target build
   and matrix leg and recomputable from the committed tree. Artifact SHA256
   binds the exact executed binaries; source manifest + artifact hashes
@@ -132,9 +132,9 @@ Approved outer host dependencies (explicitly documented, not vendored):
 
 No artifact links CRuby, libruby, gems, or a hidden in-process Ruby runtime.
 Exact `otool -L` / `ldd` output is in
-[`macos-arm64/dylib-manifest.txt`](2026-12-24-native-artifacts/macos-arm64/dylib-manifest.txt)
+[`macos-arm64/dylib-manifest.txt`](2026-12-26-native-artifacts/macos-arm64/dylib-manifest.txt)
 and
-[`linux-x86_64/ldd-manifest.txt`](2026-12-24-native-artifacts/linux-x86_64/ldd-manifest.txt).
+[`linux-x86_64/ldd-manifest.txt`](2026-12-26-native-artifacts/linux-x86_64/ldd-manifest.txt).
 
 ### Artifact SHA256 (exact executed binaries)
 
@@ -173,8 +173,8 @@ files per leg) is byte-identical across all five legs (`parity.txt`).
 
 | Check | Expected | Actual | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| Pinned-Spinel compile, macOS arm64 | `dan`, `dan-selector`, `github-smoke`, 5 rule fixtures compile with 355f03cb | all 8 compiled, schemas packaged, artifact hashes recorded | PASS | [`macos-arm64/compile-logs/`](2026-12-24-native-artifacts/macos-arm64/compile-logs), [`artifact-sha256.txt`](2026-12-24-native-artifacts/macos-arm64/artifact-sha256.txt) |
-| Pinned-Spinel compile, Linux x86-64 | same 8 artifacts compile with 355f03cb | all 8 compiled, schemas packaged, artifact hashes recorded | PASS | [`linux-x86_64/compile-logs/`](2026-12-24-native-artifacts/linux-x86_64/compile-logs), [`artifact-sha256.txt`](2026-12-24-native-artifacts/linux-x86_64/artifact-sha256.txt) |
+| Pinned-Spinel compile, macOS arm64 | `dan`, `dan-selector`, `github-smoke`, 5 rule fixtures compile with 355f03cb | all 8 compiled, schemas packaged, artifact hashes recorded | PASS | [`macos-arm64/compile-logs/`](2026-12-26-native-artifacts/macos-arm64/compile-logs), [`artifact-sha256.txt`](2026-12-26-native-artifacts/macos-arm64/artifact-sha256.txt) |
+| Pinned-Spinel compile, Linux x86-64 | same 8 artifacts compile with 355f03cb | all 8 compiled, schemas packaged, artifact hashes recorded | PASS | [`linux-x86_64/compile-logs/`](2026-12-26-native-artifacts/linux-x86_64/compile-logs), [`artifact-sha256.txt`](2026-12-26-native-artifacts/linux-x86_64/artifact-sha256.txt) |
 | YAML safe config + JSON validation (`validate-config`) | exit 0, canonical output; 8 invalid fixtures (alias, duplicate YAML key, unsafe tag, duplicate JSON key, multi-document, invalid tagged scalar, surrogate escape, nested plain mapping) each fail 65 with validated diagnostic envelope | identical stdout/stderr/rc across all 5 legs; all 8 invalid fixtures exit 65 with expected violation code | PASS | `validate-{config,invalid-alias,dup-yaml-key,unsafe-tag,dup-json-key,multi-doc,tagged-scalar,surrogate,nested-mapping}.*` in every leg dir |
 | CLI selection/explain/replay | exit 0, canonical record/replay/explain; replay recomputes retained record | byte-identical across CRuby 3.4.13/4.0.10/oracle/macOS native/Linux native | PASS | `select.stdout`, `explain.stdout`, `replay.stdout` in every leg dir |
 | Custom rules: working echo + slow/crashed/malformed/stubborn | echo selected non-empty candidates with custom/echo PASS; crash exit 3, malformed output, hang 150 ms limit, stubborn TERM-ignoring 100 ms limit all fail closed to UNKNOWN/no candidate with bounded cleanup | byte-identical records across all 5 legs; echo validated as PASS with candidates; each failure scenario selected zero candidates and readiness UNKNOWN; elapsed <= 10 s bound | PASS | `custom-{echo,crash,malformed,hang,stubborn}.stdout` in every leg dir |
@@ -182,11 +182,11 @@ files per leg) is byte-identical across all five legs (`parity.txt`).
 | Clean-runtime execution (native legs) | `env -i`, no Ruby on PATH, recorded `cwd=/`, packaged sibling schemas | all commands pass from `cwd=/`; PATH/symlink/executable-sibling schema resolution covered by unit tests; no Ruby dependency | PASS | `native-macos-arm64/leg.txt`, `native-linux-x86_64/leg.txt`, `test/test_cli.rb` |
 | Dynamic library policy | only approved system + OpenSSL 3 dependencies; custom-rule fixtures only libSystem / libc-libm-ld; no CRuby/libruby | manifests checked per artifact class against allowed libraries on both targets | PASS | target `dylib-manifest.txt` / `ldd-manifest.txt` |
 | Live GitHub HTTPS/TLS read-only smoke | complete schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `657e93c2f565b78831c95aadc041ad7d9099b4e7c9e40e490733f3ade15dfc72` identical on all 5 legs | PASS | `github-smoke.json` in every leg dir |
-| Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files (22 scenarios × stdout/stderr/rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-24-native-artifacts/parity.txt), leg dirs |
-| Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-24-native-artifacts/cruby-4.0.10-full-tests.log) |
-| Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-24-native-artifacts/cruby-3.4.13-full-tests.log) |
-| Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-24-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |
-| Syntax check all shipped Ruby files | every `ruby -c` clean | all 105 shipped Ruby files + Rakefile/Gemfile/gemspec clean | PASS | [`syntax-check.log`](2026-12-24-native-artifacts/syntax-check.log) |
+| Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files (22 scenarios × stdout/stderr/rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-26-native-artifacts/parity.txt), leg dirs |
+| Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-full-tests.log) |
+| Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-26-native-artifacts/cruby-3.4.13-full-tests.log) |
+| Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 681 runs, 11347 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |
+| Syntax check all shipped Ruby files | every `ruby -c` clean | all 105 shipped Ruby files + Rakefile/Gemfile/gemspec clean | PASS | [`syntax-check.log`](2026-12-26-native-artifacts/syntax-check.log) |
 
 The clean-runtime native legs also prove fail-closed retention of the
 frozen contracts: duplicate YAML keys/aliases/unsafe tags/duplicate JSON keys,

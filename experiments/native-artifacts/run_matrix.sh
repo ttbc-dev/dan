@@ -302,6 +302,15 @@ record "source_manifest_sha256=$(cat "$OUTDIR/source-manifest.sha256")"
 record "cwd=$(pwd)"
 record "stage=$STAGE"
 
+if [ "$LEG" = oracle ]; then
+  if env RUBYOPT="$RUBYOPT_FLAGS" "$RUBY" -e 'exit(("literal".frozen?) ? 0 : 1)' >/dev/null 2>&1; then
+    record "oracle_frozen_literal=verified"
+  else
+    record "FAIL oracle-frozen-literal: RUBYOPT=$RUBYOPT_FLAGS did not freeze literals"
+    FAIL=1
+  fi
+fi
+
 if [ "$MODE" = native ]; then
   if ! (
     cd "$NATIVE_DIR" || exit 1
@@ -392,6 +401,9 @@ run_capture() {
   if [ "$rc" -ne "$expected" ]; then
     echo "FAIL $name: rc=$rc expected=$expected" >> "$OUTDIR/leg.txt"
     FAIL=1
+  elif [ "$expected" -ne 0 ] && [ -s "$OUTDIR/$name.stdout" ]; then
+    echo "FAIL $name: failure scenario wrote stdout bytes" >> "$OUTDIR/leg.txt"
+    FAIL=1
   elif [ -s "$OUTDIR/$name.stderr" ] && [ "$expected" -eq 0 ]; then
     echo "FAIL $name: unexpected stderr bytes" >> "$OUTDIR/leg.txt"
     FAIL=1
@@ -455,7 +467,9 @@ PY
   then
     echo "FAIL $name: selector response contract failed" >> "$OUTDIR/leg.txt"
     FAIL=1
+    return 1
   fi
+  return 0
 }
 
 run_capture validate-config 0 \
@@ -497,6 +511,40 @@ run_capture explain 0 \
 cp "$OUTDIR/select.stdout" "$STAGE/record.json"
 run_capture replay 0 "${DAN_CMD[@]}" replay --record "$STAGE/record.json"
 
+if ! python3 - "$OUTDIR" <<'PY'
+import json, os, sys
+outdir = sys.argv[1]
+def load(name):
+    with open(os.path.join(outdir, name + ".stdout")) as f:
+        return json.load(f)
+sel = load("select")
+if sel.get("schema") != "dan.selection-record/v1":
+    print("unexpected select schema", file=sys.stderr)
+    sys.exit(1)
+cands = sel.get("candidates") or []
+if [c.get("display_number") for c in cands] != [101, 102]:
+    print("unexpected select candidates: %r" % ([c.get("display_number") for c in cands],), file=sys.stderr)
+    sys.exit(1)
+if sel.get("coverage") != {"dependencies": "complete", "in_flight": "complete", "issues": "complete"}:
+    print("unexpected select coverage: %r" % (sel.get("coverage"),), file=sys.stderr)
+    sys.exit(1)
+exp = load("explain")
+ev = exp.get("evaluation") or {}
+if (ev.get("issue") or {}).get("display_number") != 101 or (ev.get("readiness") or {}).get("outcome") != "READY":
+    print("unexpected explain evaluation", file=sys.stderr)
+    sys.exit(1)
+rep = load("replay")
+if rep != sel:
+    print("replay output differs from select record", file=sys.stderr)
+    sys.exit(1)
+PY
+then
+  echo "FAIL select/explain/replay: output content contract failed" >> "$OUTDIR/leg.txt"
+  FAIL=1
+else
+  echo "PASS select/explain/replay-content" >> "$OUTDIR/leg.txt"
+fi
+
 for rule in echo crash malformed hang stubborn; do
   started=$(date +%s)
   run_capture "custom-$rule" 0 \
@@ -529,8 +577,9 @@ else
   fi
   cp "$STAGE/selector-sidecar.json" "$OUTDIR/selector-sidecar.stdout"
   chmod 0644 "$OUTDIR/selector-sidecar.stdout"
-  check_selector_response selector ok ""
-  echo "PASS selector (rc=$rc)" >> "$OUTDIR/leg.txt"
+  if check_selector_response selector ok ""; then
+    echo "PASS selector (rc=$rc)" >> "$OUTDIR/leg.txt"
+  fi
 fi
 
 rm -f "$STAGE/selector-invalid-policy-sidecar.json"
@@ -545,8 +594,9 @@ if [ "$rc" -ne 0 ] || [ -s "$OUTDIR/selector-invalid-policy.stderr" ] || [ -e "$
   echo "FAIL selector-invalid-policy: rc=$rc" >> "$OUTDIR/leg.txt"
   FAIL=1
 else
-  check_selector_response selector-invalid-policy error invalid_request
-  echo "PASS selector-invalid-policy (rc=$rc)" >> "$OUTDIR/leg.txt"
+  if check_selector_response selector-invalid-policy error invalid_request; then
+    echo "PASS selector-invalid-policy (rc=$rc)" >> "$OUTDIR/leg.txt"
+  fi
 fi
 
 for scenario in expired-deadline deadline-beyond-bound; do
@@ -565,8 +615,9 @@ for scenario in expired-deadline deadline-beyond-bound; do
     echo "FAIL selector-$scenario: rc=$rc" >> "$OUTDIR/leg.txt"
     FAIL=1
   else
-    check_selector_response "selector-$scenario" error "$expected_code"
-    echo "PASS selector-$scenario (rc=$rc)" >> "$OUTDIR/leg.txt"
+    if check_selector_response "selector-$scenario" error "$expected_code"; then
+      echo "PASS selector-$scenario (rc=$rc)" >> "$OUTDIR/leg.txt"
+    fi
   fi
 done
 

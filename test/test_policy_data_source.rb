@@ -570,4 +570,55 @@ class TestPolicyDataSource < Minitest::Test
     assert_operator src.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
     assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml(src))
   end
+
+  # Shadow review M03: blank lines inside a multiline plain scalar fold to
+  # newlines (one per blank line), matching YAML/Psych.
+  def test_yaml_plain_scalar_multiline_blank_lines_fold_to_newlines
+    assert_equal({ "a" => "one\ntwo" }, Dan::Policy::DataSource.load_yaml("a: one\n\n  two\n"))
+    assert_equal({ "a" => "one\n\ntwo" }, Dan::Policy::DataSource.load_yaml("a: one\n\n\n  two\n"))
+  end
+
+  # Shadow review M04: folded block scalars keep the break adjacent to a
+  # more-indented line even when blank lines surround it.
+  def test_yaml_folded_block_scalar_preserves_newline_around_more_indented_lines
+    assert_equal({ "a" => "x\n\n  y\n" }, Dan::Policy::DataSource.load_yaml("a: >\n  x\n\n    y\n"))
+    assert_equal({ "a" => "x\n  y\n\nz\n" }, Dan::Policy::DataSource.load_yaml("a: >\n  x\n    y\n\n  z\n"))
+    assert_equal({ "a" => "x\n\n\n  y\n" }, Dan::Policy::DataSource.load_yaml("a: >\n  x\n\n\n    y\n"))
+  end
+
+  # Shadow review m03: merge keys are rejected (documented contract).
+  def test_yaml_merge_keys_are_rejected
+    ["<<: {b: 2}\n", "a: {<<: {b: 2}}\n", "a:\n  <<: {b: 2}\n"].each do |src|
+      error = assert_raises(Dan::Schema::Error, "expected rejection: #{src.inspect}") do
+        Dan::Policy::DataSource.load_yaml(src)
+      end
+      assert_includes error.violations.map(&:code), "YAML merge key is not permitted"
+    end
+  end
+
+  # Shadow review m06: a block sequence at the mapping key's indentation
+  # still counts as a node against the node bound.
+  def test_yaml_same_indent_block_sequence_counts_toward_node_bound
+    src = (0...4095).map { |i| "k#{i}:\n- x\n" }.join
+    assert_operator src.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml(src)
+    end
+    assert_includes error.violations.map(&:code), "exceeds YAML node bound"
+  end
+
+  # Shadow review m05: multibyte content is parsed by character-indexed
+  # scans without quadratic behavior; values survive intact.
+  def test_yaml_multibyte_scalars_and_quoted_values
+    doc = Dan::Policy::DataSource.load_yaml(
+      "plain: あいう\nquoted: \"えお\\u304b\"\nsingle: 'きく'\nflow: [あ, \"い\"]\n"
+    )
+    assert_equal "あいう", doc["plain"]
+    assert_equal "えおか", doc["quoted"]
+    assert_equal "きく", doc["single"]
+    assert_equal ["あ", "い"], doc["flow"]
+    long = "a: " + ("あ" * 32_000) + "\n"
+    assert_operator long.bytesize, :<, Dan::Policy::DataSource::MAX_SOURCE_BYTES
+    assert_equal 32_000, Dan::Policy::DataSource.load_yaml(long)["a"].length
+  end
 end

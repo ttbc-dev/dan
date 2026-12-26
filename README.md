@@ -55,7 +55,7 @@ Native compilation with the pinned Spinel is verified on **macOS arm64**
 and **Linux x86-64** by issue #20: artifacts, build logs, exact SHA256
 hashes, dynamic-library policy, clean-runtime parity and live GitHub smoke
 evidence are recorded in
-[docs/results/2026-12-24-native-artifacts.md](docs/results/2026-12-24-native-artifacts.md)
+[docs/results/2026-12-26-native-artifacts.md](docs/results/2026-12-26-native-artifacts.md)
 and pinned in [docs/pins/native-artifacts.json](docs/pins/native-artifacts.json).
 The native artifacts ship the frozen `schemas/` beside their executables and
 need no Ruby runtime; approved dynamic libraries are documented there.

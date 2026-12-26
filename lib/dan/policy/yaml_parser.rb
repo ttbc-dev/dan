@@ -125,10 +125,10 @@ module Dan
           end
           tab_in_indent = line[/\A[ \t]*/].include?("\t")
           indent = 0
-          while indent < line.length && line.getbyte(indent) == 0x20
+          while indent < line.bytesize && line.getbyte(indent) == 0x20
             indent += 1
           end
-          rest = line[indent..] || ""
+          rest = line.byteslice(indent..-1) || ""
           # Document markers only at column zero. Marker text must be
           # followed by whitespace/EOL (with an optional comment), never
           # silently discard trailing content or malformed marker forms.
@@ -204,7 +204,7 @@ module Dan
       end
 
       def seq_item?(text)
-        text == "-" || (text.length > 1 && text.start_with?("- ") ) || (text.length > 1 && text.start_with?("-\t"))
+        text == "-" || text.start_with?("- ", "-\t")
       end
 
       def parse_sequence(indent, depth)
@@ -233,13 +233,13 @@ module Dan
 
           after_dash = text[1..] || ""
           spaces = 0
-          while spaces < after_dash.length && after_dash.getbyte(spaces) == 0x20
+          while spaces < after_dash.bytesize && after_dash.getbyte(spaces) == 0x20
             spaces += 1
           end
-          if spaces < after_dash.length && after_dash.getbyte(spaces) == 0x09
+          if spaces < after_dash.bytesize && after_dash.getbyte(spaces) == 0x09
             invalid_yaml!("tab after sequence indicator")
           end
-          rest = after_dash[spaces..] || ""
+          rest = after_dash.byteslice(spaces..-1) || ""
           content_indent = indent + 1 + spaces
           @pos += 1
 
@@ -265,10 +265,10 @@ module Dan
         bump_node!(depth)
         after = text[1..] || ""
         spaces = 0
-        while spaces < after.length && after.getbyte(spaces) == 0x20
+        while spaces < after.bytesize && after.getbyte(spaces) == 0x20
           spaces += 1
         end
-        rest = after[spaces..] || ""
+        rest = after.byteslice(spaces..-1) || ""
         stripped = strip_inline_comment(rest).strip
         child_indent = content_indent + 1 + spaces
         if stripped.empty?
@@ -329,6 +329,7 @@ module Dan
           key_text = text[0...colon].strip
           invalid_yaml!("empty mapping key") if key_text.empty?
           key = parse_key(key_text, depth + 1)
+          raise_error("YAML merge key is not permitted", nil) if key == "<<"
           if entries.key?(key)
             raise_error("duplicate mapping key", key)
           end
@@ -344,6 +345,7 @@ module Dan
               if nxt && nxt[1] > indent
                 parse_block(nxt[1], depth + 1)
               elsif nxt && nxt[1] == indent && seq_item?(nxt[2])
+                bump_node!(depth + 1)
                 parse_sequence(indent, depth + 1)
               else
                 bump_node!(depth + 1)
@@ -408,6 +410,7 @@ module Dan
         # them with a folded space to match YAML's plain multiline rule.
         if plain_scalar_continuation?(stripped)
           value_text = stripped
+          prev_raw = raw_index
           while @pos < @lines.length
             nxt = @lines[@pos]
             check_tab_indent!(nxt)
@@ -416,7 +419,15 @@ module Dan
             if block_scalar_header(value_text) || value_text.start_with?("[", "{", "|", ">")
               break
             end
-            value_text = value_text + " " + strip_inline_comment(nxt[2]).strip
+            blank_lines = 0
+            raw = prev_raw + 1
+            while raw < nxt[0]
+              blank_lines += 1 if @raw_lines[raw].strip.empty?
+              raw += 1
+            end
+            separator = blank_lines.positive? ? "\n" * blank_lines : " "
+            value_text = value_text + separator + strip_inline_comment(nxt[2]).strip
+            prev_raw = nxt[0]
             @pos += 1
           end
           return parse_inline_fragment(value_text, depth)
@@ -433,13 +444,14 @@ module Dan
 
       def strip_properties(text)
         s = text
+        chars = s.chars
         pos = 0
-        while pos < s.length
-          if s.getbyte(pos) == 0x26
+        while pos < chars.length
+          if chars[pos] == "&"
             m = /\G&[^\s\[\]{},]+/.match(s, pos)
             break unless m
             pos = m.end(0)
-            pos += 1 while pos < s.length && s.getbyte(pos) <= 0x20
+            pos += 1 while pos < chars.length && chars[pos].ord <= 0x20
           else
             break
           end
@@ -449,13 +461,14 @@ module Dan
 
       def gather_flow(first)
         text = first.dup
+        chars = text.chars
         quote = nil
         escape = false
         depth = 0
         i = 0
         loop do
-          while i < text.length
-            ch = text[i]
+          while i < chars.length
+            ch = chars[i]
             if quote
               if quote == "\""
                 if escape
@@ -466,7 +479,7 @@ module Dan
                   quote = nil
                 end
               elsif ch == "'"
-                if text[i + 1] == "'"
+                if chars[i + 1] == "'"
                   i += 1
                 else
                   quote = nil
@@ -475,14 +488,14 @@ module Dan
             else
               case ch
               when "\"", "'"
-                quote = ch if quote_start?(text, i)
+                quote = ch if quote_start_chars?(chars, i)
               when "[", "{"
                 depth += 1
               when "]", "}"
                 depth -= 1
                 invalid_yaml!("unexpected flow delimiter") if depth < 0
               when "#"
-                if i == 0 || text[i - 1].match?(/\s/)
+                if i == 0 || chars[i - 1].match?(/\s/)
                   break
                 end
               end
@@ -497,6 +510,7 @@ module Dan
           @pos += 1
           addition = " " + strip_inline_comment(nxt[2]).strip
           text << addition
+          chars.concat(addition.chars)
         end
         text
       end
@@ -514,16 +528,17 @@ module Dan
 
         tag_name = nil
         pos = 0
-        while pos < s.length
-          case s.getbyte(pos)
-          when 0x26 # &
+        chars = s.chars
+        while pos < chars.length
+          case chars[pos]
+          when "&"
             m = /\G&([^\s\[\]{},]+)\s*/.match(s, pos)
             invalid_yaml!("invalid anchor") unless m
             pos = m.end(0)
-          when 0x2A # *
+          when "*"
             m = /\G\*([^\s\[\]{},]+)/.match(s, pos)
             raise_error("YAML alias is not permitted", m ? m[1] : nil)
-          when 0x21 # !
+          when "!"
             m = /\G(!\S+)\s*/.match(s, pos)
             invalid_yaml!("invalid tag") unless m
             tag_name = normalize_tag(m[1])
@@ -594,18 +609,19 @@ module Dan
       def parse_double_quoted(text)
         invalid_yaml!("unterminated double-quoted scalar") unless text.start_with?("\"")
         out = +""
+        chars = text.chars
         i = 1
         closed = false
-        while i < text.length
-          ch = text[i]
+        while i < chars.length
+          ch = chars[i]
           if ch == "\""
             i += 1
             closed = true
             break
           elsif ch == "\\"
             i += 1
-            invalid_yaml!("unterminated escape") if i >= text.length
-            esc = text[i]
+            invalid_yaml!("unterminated escape") if i >= chars.length
+            esc = chars[i]
             if YAML_ESCAPES.key?(esc)
               out << YAML_ESCAPES[esc]
               i += 1
@@ -653,12 +669,13 @@ module Dan
       def parse_single_quoted(text)
         invalid_yaml!("unterminated single-quoted scalar") unless text.start_with?("'")
         out = +""
+        chars = text.chars
         i = 1
         closed = false
-        while i < text.length
-          ch = text[i]
+        while i < chars.length
+          ch = chars[i]
           if ch == "'"
-            if text[i + 1] == "'"
+            if chars[i + 1] == "'"
               out << "'"
               i += 2
             else
@@ -681,19 +698,20 @@ module Dan
         out
       end
 
-      def quote_start?(text, i)
+      def quote_start_chars?(chars, i)
         return true if i.zero?
-        prev = text[i - 1]
+        prev = chars[i - 1]
         prev.match?(/\s/) || prev == ":" || prev == "-" || prev == "[" || prev == "{" || prev == ","
       end
 
       def find_mapping_colon(text)
+        chars = text.chars
         quote = nil
         escape = false
         depth = 0
         i = 0
-        while i < text.length
-          ch = text[i]
+        while i < chars.length
+          ch = chars[i]
           if quote
             if quote == "\""
               if escape
@@ -704,7 +722,7 @@ module Dan
                 quote = nil
               end
             elsif ch == "'"
-              if text[i + 1] == "'"
+              if chars[i + 1] == "'"
                 i += 1
               else
                 quote = nil
@@ -713,18 +731,18 @@ module Dan
           else
             case ch
             when "\"", "'"
-              quote = ch if quote_start?(text, i)
+              quote = ch if quote_start_chars?(chars, i)
             when "[", "{"
               depth += 1
             when "]", "}"
               depth -= 1
             when "#"
-              if i == 0 || text[i - 1].match?(/\s/)
+              if i == 0 || chars[i - 1].match?(/\s/)
                 break
               end
             when ":"
               if depth == 0
-                nxt = text[i + 1]
+                nxt = chars[i + 1]
                 return i if nxt.nil? || nxt == " " || nxt == "\t"
               end
             end
@@ -735,11 +753,12 @@ module Dan
       end
 
       def strip_inline_comment(text)
+        chars = text.chars
         quote = nil
         escape = false
         i = 0
-        while i < text.length
-          ch = text[i]
+        while i < chars.length
+          ch = chars[i]
           if quote
             if quote == "\""
               if escape
@@ -750,7 +769,7 @@ module Dan
                 quote = nil
               end
             elsif ch == "'"
-              if text[i + 1] == "'"
+              if chars[i + 1] == "'"
                 i += 1
               else
                 quote = nil
@@ -759,9 +778,9 @@ module Dan
           else
             case ch
             when "\"", "'"
-              quote = ch if quote_start?(text, i)
+              quote = ch if quote_start_chars?(chars, i)
             when "#"
-              return text[0...i] if i == 0 || text[i - 1].match?(/\s/)
+              return text[0...i] if i == 0 || chars[i - 1].match?(/\s/)
             end
           end
           i += 1
@@ -796,7 +815,7 @@ module Dan
             invalid_yaml!("tab in indentation")
           end
           indent = 0
-          while indent < line.length && line.getbyte(indent) == 0x20
+          while indent < line.bytesize && line.getbyte(indent) == 0x20
             indent += 1
           end
           break if indent <= parent_indent
@@ -804,7 +823,7 @@ module Dan
             content_indent = indent
           end
           break if indent < content_indent
-          collected << (line[content_indent..] || "")
+          collected << (line.byteslice(content_indent..-1) || "")
           raw += 1
         end
         trailing_blanks = 0
@@ -851,8 +870,11 @@ module Dan
             next
           end
           kind = line.start_with?(" ", "\t") ? :more : :text
-          if prev_kind.nil? || pending_blank > 0
+          if prev_kind.nil?
             out << ("\n" * pending_blank)
+          elsif pending_blank > 0
+            out << ("\n" * pending_blank)
+            out << "\n" if prev_kind == :more || kind == :more
           elsif prev_kind == :text && kind == :text
             out << " "
           else
@@ -880,10 +902,11 @@ module Dan
       class FlowParser
         def initialize(text, owner, depth)
           @text = text
+          @chars = text.chars
           @owner = owner
           @depth = depth
           @i = 0
-          @len = text.length
+          @len = @chars.length
         end
 
         def parse
@@ -914,7 +937,7 @@ module Dan
 
         def skip_ws
           while @i < @len
-            ch = @text[@i]
+            ch = @chars[@i]
             break unless ch == " " || ch == "\t" || ch == "\n"
 
             @i += 1
@@ -927,7 +950,7 @@ module Dan
           invalid_yaml!("unexpected end of flow collection") if @i >= @len
           tag_name = nil
           loop do
-            ch = @text[@i]
+            ch = @chars[@i]
             if ch == "&"
               m = /\G&([^\s\[\]{},]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid anchor") unless m
@@ -946,7 +969,7 @@ module Dan
             break
           end
 
-          ch = @text[@i]
+          ch = @chars[@i]
           if ch == "["
             if tag_name && !CONTAINER_TAGS.include?(tag_name)
               error!("unsafe YAML tag", nil)
@@ -975,7 +998,7 @@ module Dan
           @i += 1
           items = []
           skip_ws
-          if @i < @len && @text[@i] == "]"
+          if @i < @len && @chars[@i] == "]"
             @i += 1
             return items
           end
@@ -985,11 +1008,11 @@ module Dan
             items << parse_node(depth + 1)
             skip_ws
             invalid_yaml!("unterminated flow sequence") if @i >= @len
-            ch = @text[@i]
+            ch = @chars[@i]
             if ch == ","
               @i += 1
               skip_ws
-              if @i < @len && @text[@i] == "]"
+              if @i < @len && @chars[@i] == "]"
                 @i += 1
                 break
               end
@@ -1008,7 +1031,7 @@ module Dan
           @i += 1
           out = {}
           skip_ws
-          if @i < @len && @text[@i] == "}"
+          if @i < @len && @chars[@i] == "}"
             @i += 1
             return out
           end
@@ -1022,12 +1045,13 @@ module Dan
             if out.key?(key)
               error!("duplicate mapping key", key)
             end
+            error!("YAML merge key is not permitted", nil) if key == "<<"
             skip_ws
-            invalid_yaml!("expected ':' in flow mapping") unless @i < @len && @text[@i] == ":"
+            invalid_yaml!("expected ':' in flow mapping") unless @i < @len && @chars[@i] == ":"
             @i += 1
             skip_ws
             value =
-              if @i < @len && (@text[@i] == "," || @text[@i] == "}")
+              if @i < @len && (@chars[@i] == "," || @chars[@i] == "}")
                 bump_node!(depth + 1)
                 nil
               else
@@ -1036,11 +1060,11 @@ module Dan
             out[key] = value
             skip_ws
             invalid_yaml!("unterminated flow mapping") if @i >= @len
-            ch = @text[@i]
+            ch = @chars[@i]
             if ch == ","
               @i += 1
               skip_ws
-              if @i < @len && @text[@i] == "}"
+              if @i < @len && @chars[@i] == "}"
                 @i += 1
                 break
               end
@@ -1061,7 +1085,7 @@ module Dan
           invalid_yaml!("unexpected end in flow mapping key") if @i >= @len
           tag_name = nil
           loop do
-            ch = @text[@i]
+            ch = @chars[@i]
             if ch == "&"
               m = /\G&([^\s\[\]{},:]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid anchor") unless m
@@ -1093,7 +1117,7 @@ module Dan
 
         def parse_scalar_token
           skip_ws
-          ch = @text[@i]
+          ch = @chars[@i]
           if ch == "\""
             return [parse_double, true]
           elsif ch == "'"
@@ -1101,8 +1125,8 @@ module Dan
           end
           start = @i
           while @i < @len
-            ch = @text[@i]
-            if ch == "#" && (@i == start || @text[@i - 1].match?(/\s/))
+            ch = @chars[@i]
+            if ch == "#" && (@i == start || @chars[@i - 1].match?(/\s/))
               break
             end
             break if ch == "," || ch == "]" || ch == "}" || ch == "["
@@ -1110,7 +1134,7 @@ module Dan
               break
             end
             if ch == ":"
-              nxt = @text[@i + 1]
+              nxt = @chars[@i + 1]
               break if nxt.nil? || nxt == " " || nxt == "\t" || nxt == "," || nxt == "]" || nxt == "}"
             end
             @i += 1
@@ -1126,7 +1150,7 @@ module Dan
           out = +""
           closed = false
           while @i < @len
-            ch = @text[@i]
+            ch = @chars[@i]
             if ch == "\""
               @i += 1
               closed = true
@@ -1134,7 +1158,7 @@ module Dan
             elsif ch == "\\"
               @i += 1
               invalid_yaml!("unterminated escape") if @i >= @len
-              esc = @text[@i]
+              esc = @chars[@i]
               if YAML_ESCAPES.key?(esc)
                 out << YAML_ESCAPES[esc]
                 @i += 1
@@ -1180,9 +1204,9 @@ module Dan
           out = +""
           closed = false
           while @i < @len
-            ch = @text[@i]
+            ch = @chars[@i]
             if ch == "'"
-              if @text[@i + 1] == "'"
+              if @chars[@i + 1] == "'"
                 out << "'"
                 @i += 2
               else

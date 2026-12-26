@@ -193,7 +193,7 @@ The probed primitives (`Process.spawn` + `unsetenv_others`, bounded pipes,
 are verified on CRuby 3.4.13 / 4.0.10 (including the frozen-string oracle)
 and on the pinned Spinel native artifacts for macOS arm64 and Linux x86-64
 (clean-runtime slow/crashed/malformed/stubborn custom-rule legs) by
-[docs/results/2026-12-24-native-artifacts.md](results/2026-12-24-native-artifacts.md).
+[docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).
 The default `SystemProcess` collaborator is the explicit native-compilable
 boundary wrapper; injected test collaborators remain supported.
 

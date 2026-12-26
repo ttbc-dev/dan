@@ -24,8 +24,8 @@ validate_safe_scratch_dir() {
     /tmp/?*|/private/tmp/?*) ;;
     *) echo "$label must be a non-root path under /tmp (got '$path')" >&2; exit 64 ;;
   esac
-  case "$path" in
-    */..|*/../*|*/.) echo "$label must not contain '..' or '.' path segments" >&2; exit 64 ;;
+  case "/$path/" in
+    */../*|*/./*) echo "$label must not contain '..' or '.' path segments" >&2; exit 64 ;;
   esac
   case "$path" in
     *//*|*/) echo "$label must not have empty or trailing separators" >&2; exit 64 ;;

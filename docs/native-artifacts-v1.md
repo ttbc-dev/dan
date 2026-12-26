@@ -6,7 +6,7 @@ the approved outer host dependencies, dynamic-library policy and the
 clean-runtime verification matrix. The machine-readable evidence/hash record
 is [docs/pins/native-artifacts.json](pins/native-artifacts.json) and the
 executed results are in
-[docs/results/2026-12-24-native-artifacts.md](results/2026-12-24-native-artifacts.md).
+[docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).
 Source pins live in [toolchain.json](../toolchain.json).
 
 ## Toolchain pin
@@ -55,7 +55,7 @@ The only non-system dependency admitted is OpenSSL 3 for HTTPS/TLS:
 | `linux-x86_64` | `libc.so.6`, `libm.so.6`, `/lib64/ld-linux-x86-64.so.2`, `libssl.so.3`, `libcrypto.so.3` | Ubuntu 24.04 glibc plus system OpenSSL 3 pair; custom-rule fixtures link only libc/libm/ld-linux. |
 
 `otool -L` / `ldd` output is recorded per target beside the artifacts in
-`docs/results/2026-12-24-native-artifacts/`. Any new dynamic library requires
+`docs/results/2026-12-26-native-artifacts/`. Any new dynamic library requires
 an explicit policy update and evidence.
 
 ## Clean-runtime verification contract
@@ -87,4 +87,4 @@ Cross-compilation, Windows and other architectures are out of scope.
 See
 [experiments/native-artifacts/README.md](../experiments/native-artifacts/README.md)
 and the exact commands in
-[docs/results/2026-12-24-native-artifacts.md](results/2026-12-24-native-artifacts.md).
+[docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).
