@@ -232,8 +232,8 @@
       "runtime": "CRuby 4.0.10 with pinned ruby-mcp",
       "log": "docs/results/2026-12-26-native-artifacts/cruby-4.0.10-full-tests.log",
       "result": "PASS",
-      "runs": 696,
-      "assertions": 11496,
+      "runs": 700,
+      "assertions": 11582,
       "failures": 0,
       "errors": 0,
       "skips": 7
@@ -242,8 +242,8 @@
       "runtime": "CRuby 3.4.13 with pinned ruby-mcp",
       "log": "docs/results/2026-12-26-native-artifacts/cruby-3.4.13-full-tests.log",
       "result": "PASS",
-      "runs": 696,
-      "assertions": 11496,
+      "runs": 700,
+      "assertions": 11582,
       "failures": 0,
       "errors": 0,
       "skips": 7
@@ -252,8 +252,8 @@
       "runtime": "CRuby 4.0.10 frozen-string oracle with pinned ruby-mcp",
       "log": "docs/results/2026-12-26-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log",
       "result": "PASS",
-      "runs": 696,
-      "assertions": 11496,
+      "runs": 700,
+      "assertions": 11582,
       "failures": 0,
       "errors": 0,
       "skips": 7
