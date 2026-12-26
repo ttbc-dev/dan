@@ -19,12 +19,12 @@ NOT RUN (see bottom).
 
 ## Reproduction
 
-- Date: 2026-12-24 (UTC). Source tree: git HEAD `2ed9787e8101fe521e897ccc4d4bcfab337d8ab3` (base `origin/main`
-  `8c5feb56dc9e0b956ea04e1d2fe7179a9fd77da5`) with `source_dirty=0` (clean committed source tree at capture; the following
+- Date: 2026-12-24 (UTC). Source tree: git HEAD `a4f57da9d9afaac595e2c61eae404dbca51d5d83` (base `origin/main`
+  `e0e1bd1222c62df51a1f0a9d3b4d41f1c772f8ce`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-24-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `6da7c8f5ab90bebe48423b4bece9c831e4c3961e27bc40bec1f5201c23d27030`), recorded by every target build
+  (`source-manifest.sha256` digest `c9a58bbd3ed49155fc22df3effe6ff4e656ecf4c25f3c359dcab5a0442c80f99`), recorded by every target build
   and matrix leg and recomputable from the committed tree. Artifact SHA256
   binds the exact executed binaries; source manifest + artifact hashes
   establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
@@ -87,12 +87,12 @@ gh auth token | experiments/native-artifacts/run_matrix.sh \
 # the HEAD/dirty state that the synced copy cannot read from git.
 rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-20-src/
 ssh taisan-vps 'cd /tmp/dan-issue-20-src && \
-  SOURCE_COMMIT=2ed9787e8101fe521e897ccc4d4bcfab337d8ab3 SOURCE_DIRTY=0 \
+  SOURCE_COMMIT=a4f57da9d9afaac595e2c61eae404dbca51d5d83 SOURCE_DIRTY=0 \
   experiments/native-artifacts/build_artifacts.sh \
     --spinel /root/.local/spinel-2026.11.29/bin/spinel \
     --outdir /tmp/dan-native-linux'
 gh auth token | ssh taisan-vps \
-  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=2ed9787e8101fe521e897ccc4d4bcfab337d8ab3 SOURCE_DIRTY=0 \
+  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=a4f57da9d9afaac595e2c61eae404dbca51d5d83 SOURCE_DIRTY=0 \
    experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 \
      --outdir /tmp/dan-matrix-out/native-linux-x86_64 \
      --native-dir /tmp/dan-native-linux --github'
@@ -198,7 +198,7 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every target build and matrix
 leg records the same source commit, dirty marker and source manifest digest
-(`6da7c8f5ab90bebe48423b4bece9c831e4c3961e27bc40bec1f5201c23d27030`), binding
+(`c9a58bbd3ed49155fc22df3effe6ff4e656ecf4c25f3c359dcab5a0442c80f99`), binding
 both compiled inputs and test/CI sources to the exact tree.
 
 ## Review state
@@ -215,7 +215,7 @@ both compiled inputs and test/CI sources to the exact tree.
   legs are manual pinned-host evidence reproduced by the commands above.
 - Evidence freshness: the matrix legs and full-suite logs above were
   regenerated from the clean source tree recorded by `source-manifest.txt`
-  (`6da7c8f5ab90bebe48423b4bece9c831e4c3961e27bc40bec1f5201c23d27030`, `2ed9787e8101fe521e897ccc4d4bcfab337d8ab3` with `source_dirty=0`); artifact hashes and source
+  (`c9a58bbd3ed49155fc22df3effe6ff4e656ecf4c25f3c359dcab5a0442c80f99`, `a4f57da9d9afaac595e2c61eae404dbca51d5d83` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
 
 ## NOT RUN
