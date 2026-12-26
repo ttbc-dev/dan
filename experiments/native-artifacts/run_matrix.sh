@@ -267,6 +267,24 @@ PY
     echo "packaged native schemas incomplete or differ from repository schemas" >&2
     exit 69
   fi
+  if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PY'
+import json, sys
+toolchain_path, recorded_path, leg = sys.argv[1:4]
+target = leg[len("native-"):]
+try:
+    expected = json.load(open(toolchain_path))["spinel"]["binary_sha256"][target]
+    actual = open(recorded_path).read().strip()
+except Exception as exc:
+    print("missing or unreadable Spinel compiler hash: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if actual != expected:
+    print("Spinel compiler hash mismatch: got %s expected %s" % (actual, expected), file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    echo "missing or mismatched packaged Spinel compiler hash: $NATIVE_DIR/spinel-sha256.txt" >&2
+    exit 69
+  fi
   DAN_CMD=(env -i "$NATIVE_DIR/dan")
   SEL_CMD=(env -i "$NATIVE_DIR/dan-selector")
   RUNTIME_LINE="native artifact $NATIVE_DIR"
@@ -331,6 +349,52 @@ if [ "$LEG" = oracle ]; then
   fi
 fi
 
+validate_dynamic_manifest() {
+  local manifest=$1 platform=$2
+  python3 - "$manifest" "$platform" <<'PY'
+import sys
+path, platform = sys.argv[1], sys.argv[2]
+if platform == "macos":
+    main_allow = ["libSystem", "libssl.3", "libcrypto.3"]
+    rule_allow = ["libSystem"]
+else:
+    main_allow = ["libc.so", "libm.so", "ld-linux", "libssl.so.3", "libcrypto.so.3"]
+    rule_allow = ["libc.so", "libm.so", "ld-linux"]
+current = None
+seen = set()
+deps = 0
+with open(path) as f:
+    for line in f:
+        line = line.rstrip("\n")
+        if line.startswith("== "):
+            current = line[3:]
+            seen.add(current)
+            continue
+        if not line.strip() or "linux-vdso.so.1" in line:
+            continue
+        if current is None:
+            print("dependency line before artifact header", file=sys.stderr)
+            sys.exit(1)
+        allow = rule_allow if current.startswith("rules/") else main_allow
+        if not any(lib in line for lib in allow):
+            print("%s: unapproved dynamic library: %s" % (current, line), file=sys.stderr)
+            sys.exit(1)
+        lowered = line.lower()
+        if "ruby" in lowered or "gem" in lowered:
+            print("%s: ruby/gem library linked: %s" % (current, line), file=sys.stderr)
+            sys.exit(1)
+        deps += 1
+if deps == 0:
+    print("no dependency lines checked", file=sys.stderr)
+    sys.exit(1)
+for art in ["dan", "dan-selector", "github-smoke", "rules/echo_rule", "rules/crash_rule",
+            "rules/malformed_rule", "rules/hang_rule", "rules/stubborn_rule"]:
+    if art not in seen:
+        print("missing dynamic library block for %s" % art, file=sys.stderr)
+        sys.exit(1)
+PY
+}
+
 if [ "$MODE" = native ]; then
   if ! (
     cd "$NATIVE_DIR" || exit 1
@@ -357,6 +421,10 @@ if [ "$MODE" = native ]; then
       echo "== ${f#$NATIVE_DIR/}" >> "$OUTDIR/dylib-manifest.txt"
       otool -L "$f" | tail -n +2 | sed 's/^[[:space:]]*//' >> "$OUTDIR/dylib-manifest.txt"
     done
+    if ! validate_dynamic_manifest "$OUTDIR/dylib-manifest.txt" macos; then
+      record "FAIL dynamic-library-manifest: unapproved or missing library dependency"
+      FAIL=1
+    fi
     record "artifact_sha256_file=artifact-sha256.txt"
     record "dynamic_library_manifest=dylib-manifest.txt"
     record "dynamic_library_policy=macos: allowed system libSystem + Homebrew openssl@3 libssl.3/libcrypto.3 (explicitly documented)"
@@ -367,6 +435,10 @@ if [ "$MODE" = native ]; then
       echo "== ${f#$NATIVE_DIR/}" >> "$OUTDIR/ldd-manifest.txt"
       ldd "$f" | sed 's/^[[:space:]]*//' >> "$OUTDIR/ldd-manifest.txt"
     done
+    if ! validate_dynamic_manifest "$OUTDIR/ldd-manifest.txt" linux; then
+      record "FAIL dynamic-library-manifest: unapproved or missing library dependency"
+      FAIL=1
+    fi
     record "artifact_sha256_file=artifact-sha256.txt"
     record "dynamic_library_manifest=ldd-manifest.txt"
     record "dynamic_library_policy=linux: allowed glibc libc/libm/ld-linux + system OpenSSL 3 libssl.so.3/libcrypto.so.3 (documented)"
@@ -604,6 +676,33 @@ for rule in echo crash malformed hang stubborn; do
     echo "FAIL custom-$rule: elapsed ${elapsed}s exceeds bounded budget" >> "$OUTDIR/leg.txt"
     FAIL=1
   fi
+  if ! python3 - "$STAGE/rules/$rule" "$REPO/test/fixtures/custom_rules/$rule.rb" <<'PY'
+import os, subprocess, sys
+markers = sys.argv[1:]
+out = subprocess.run(["ps", "-eo", "pid=,command="], capture_output=True, text=True).stdout
+own = str(os.getpid())
+leaked = []
+for line in out.splitlines():
+    parts = line.strip().split(None, 1)
+    if len(parts) != 2:
+        continue
+    pid, cmd = parts
+    if pid == own:
+        continue
+    if "ps -eo pid=,command=" in cmd:
+        continue
+    if any(marker in cmd for marker in markers):
+        leaked.append(line.strip())
+if leaked:
+    print("leaked rule process: %s" % leaked, file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    echo "FAIL custom-$rule: leaked rule process after bounded cleanup" >> "$OUTDIR/leg.txt"
+    FAIL=1
+  else
+    echo "PASS custom-$rule-no-leak" >> "$OUTDIR/leg.txt"
+  fi
 done
 
 run_bounded selector "$STAGE/fixtures/taisan/request.json" \
@@ -736,11 +835,16 @@ if [ "$DO_GITHUB" -eq 1 ]; then
     fi
     rc=$?
     if [ -n "${TOKEN:-}" ]; then
-      if grep -R -l -F -- "$TOKEN" "$OUTDIR" >/dev/null 2>&1; then
+      token_scan_rc=0
+      grep -R -l -F -- "$TOKEN" "$OUTDIR" >/dev/null 2>&1 || token_scan_rc=$?
+      if [ "$token_scan_rc" -eq 0 ]; then
         echo "FAIL github-smoke: credential token appears in recorded outputs" >> "$OUTDIR/leg.txt"
         FAIL=1
-      else
+      elif [ "$token_scan_rc" -eq 1 ]; then
         echo "PASS github-smoke-token-scan" >> "$OUTDIR/leg.txt"
+      else
+        echo "FAIL github-smoke: credential token scan failed (grep rc=$token_scan_rc)" >> "$OUTDIR/leg.txt"
+        FAIL=1
       fi
     fi
     unset TOKEN

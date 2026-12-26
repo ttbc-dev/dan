@@ -48,6 +48,26 @@ expected = "spinel %s (%s)" % (tag, commit[:8])
 if not re.fullmatch(re.escape(expected) + r"(?: \[[^\]]*\])?", line):
     sys.exit("unpinned spinel: got %r, expected %r" % (line, expected))
 PY
+UNAME_SM=$(uname -sm)
+case "$UNAME_SM" in
+  "Darwin arm64") SPINEL_TARGET=macos-arm64 ;;
+  "Linux x86_64") SPINEL_TARGET=linux-x86_64 ;;
+  *) echo "unsupported build host for pinned Spinel compiler hash: $UNAME_SM" >&2; exit 69 ;;
+esac
+SPINEL_SHA256=$(python3 - "$SPINEL" <<'PY'
+import hashlib, sys
+with open(sys.argv[1], "rb") as f:
+    print(hashlib.sha256(f.read()).hexdigest())
+PY
+) || { echo "cannot hash spinel binary" >&2; exit 69; }
+python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" <<'PY' || { echo "unpinned spinel binary: got $SPINEL_SHA256" >&2; exit 69; }
+import json, sys
+data = json.load(open(sys.argv[1]))
+expected = data["spinel"]["binary_sha256"][sys.argv[2]]
+if sys.argv[3] != expected:
+    sys.exit("unpinned spinel binary: got %s, expected %s" % (sys.argv[3], expected))
+PY
+printf '%s\n' "$SPINEL_SHA256" > "$OUTDIR/spinel-sha256.txt"
 printf '%s\n' "$SPINEL_VERSION" > "$OUTDIR/spinel.txt"
 write_source_provenance "$REPO" "$OUTDIR" || { echo "source provenance failed" >&2; exit 69; }
 compile_one() {

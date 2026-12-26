@@ -251,11 +251,24 @@ module Dan
           elsif mapping_entry_text?(rest)
             bump_node!(depth + 1)
             items << parse_mapping(content_indent, depth + 1, [rest, content_indent, raw_index])
-          elsif block_scalar_header(strip_inline_comment(rest).strip)
-            items << parse_block_scalar(strip_inline_comment(rest).strip, indent, depth + 1, raw_index)
-            advance_past_block(raw_index)
           else
-            items << parse_inline_block(rest, depth + 1, content_indent - 1)
+            stripped_rest = strip_inline_comment(rest).strip
+            tag_name, remainder, had_props = parse_properties(stripped_rest)
+            if had_props && remainder.empty?
+              nxt = @lines[@pos]
+              if nxt && nxt[1] > indent
+                items << apply_tag(tag_name, parse_block(nxt[1], depth + 1, indent))
+              else
+                bump_node!(depth + 1)
+                items << apply_tag(tag_name, nil)
+              end
+            elsif block_scalar_header(remainder)
+              value = parse_block_scalar(remainder, indent, depth + 1, raw_index)
+              advance_past_block(raw_index)
+              items << apply_tag(tag_name, value)
+            else
+              items << parse_inline_block(rest, depth + 1, indent)
+            end
           end
         end
         if @pos < @lines.length && @lines[@pos][1] > indent
@@ -339,9 +352,6 @@ module Dan
 
           rest_text = text[(colon + 1)..] || ""
           rest = strip_inline_comment(rest_text).strip
-          if properties_only?(rest)
-            rest = ""
-          end
           value =
             if rest.empty?
               nxt = @lines[@pos]
@@ -354,32 +364,74 @@ module Dan
                 bump_node!(depth + 1)
                 nil
               end
-            elsif block_scalar_header(rest)
-              value = parse_block_scalar(rest, indent, depth + 1, raw_index)
-              advance_past_block(raw_index)
-              value
             else
-              parse_inline_block(rest, depth + 1, indent, raw_index)
+              tag_name, remainder, had_props = parse_properties(rest)
+              if had_props && remainder.empty?
+                nxt = @lines[@pos]
+                if nxt && nxt[1] > indent
+                  apply_tag(tag_name, parse_block(nxt[1], depth + 1, indent))
+                elsif nxt && nxt[1] == indent && seq_item?(nxt[2])
+                  bump_node!(depth + 1)
+                  apply_tag(tag_name, parse_sequence(indent, depth + 1))
+                else
+                  bump_node!(depth + 1)
+                  apply_tag(tag_name, nil)
+                end
+              elsif block_scalar_header(remainder)
+                value = parse_block_scalar(remainder, indent, depth + 1, raw_index)
+                advance_past_block(raw_index)
+                apply_tag(tag_name, value)
+              else
+                parse_inline_block(rest, depth + 1, indent, raw_index)
+              end
             end
           entries[key] = value
         end
         entries
       end
 
-      def properties_only?(text)
-        s = text.strip
-        return false if s.empty?
-        chars = s.chars
+      def parse_properties(text)
+        chars = text.chars
         pos = 0
-        saw = false
+        tag_name = nil
+        anchor_seen = false
         while pos < chars.length
-          m = /\G&[^\s\[\]{},]+\s*/.match(s, pos)
-          break unless m
-          invalid_yaml!("multiple YAML anchors") if saw
-          pos = m.end(0)
-          saw = true
+          case chars[pos]
+          when "&"
+            m = /\G&([^\s\[\]{},]+)\s*/.match(text, pos)
+            invalid_yaml!("invalid anchor") unless m
+            invalid_yaml!("multiple YAML anchors") if anchor_seen
+            anchor_seen = true
+            pos = m.end(0)
+          when "*"
+            m = /\G\*([^\s\[\]{},]+)/.match(text, pos)
+            raise_error("YAML alias is not permitted", m ? m[1] : nil)
+          when "!"
+            m = /\G(![^\s\[\]{},]+)\s*/.match(text, pos)
+            invalid_yaml!("invalid tag") unless m
+            invalid_yaml!("multiple YAML tags") unless tag_name.nil?
+            tag_name = normalize_tag(m[1])
+            pos = m.end(0)
+          else
+            break
+          end
         end
-        saw && pos >= chars.length
+        remainder = pos.zero? ? text : (text[pos..] || "")
+        [tag_name, remainder, !pos.zero?]
+      end
+
+      def apply_tag(tag_name, value)
+        return value if tag_name.nil?
+
+        return value if CONTAINER_TAGS.include?(tag_name)
+        unless SCALAR_TAGS.include?(tag_name)
+          raise_error("unsupported YAML scalar tag", nil)
+        end
+        if value.is_a?(Hash) || value.is_a?(Array)
+          invalid_yaml!("scalar tag requires a scalar value")
+        end
+        scalar = value.is_a?(String) ? value : value.to_s
+        DataSource.resolve_tagged(scalar, tag_name)
       end
 
       def parse_key(text, depth)
@@ -422,11 +474,18 @@ module Dan
             break unless nxt[1] > parent_indent
             break if mapping_entry_text?(nxt[2]) || seq_item?(nxt[2]) || nxt[2].start_with?("#")
             blank_lines = 0
+            comment_between = false
             raw = prev_raw + 1
             while raw < nxt[0]
-              blank_lines += 1 if @raw_lines[raw].strip.empty?
+              between = @raw_lines[raw]
+              if between.strip.empty?
+                blank_lines += 1
+              elsif between.lstrip.start_with?("#")
+                comment_between = true
+              end
               raw += 1
             end
+            break if comment_between
             value_text << (blank_lines.positive? ? "\n" * blank_lines : " ")
             value_text << strip_inline_comment(nxt[2]).strip
             prev_raw = nxt[0]
@@ -506,7 +565,7 @@ module Dan
                 token_start = false
               when "!"
                 if token_start
-                  m = /\G!\S+/.match(text, i)
+                  m = /\G![^\s\[\]{},]+/.match(text, i)
                   if m
                     i = m.end(0)
                     next
@@ -563,32 +622,7 @@ module Dan
         s = text.strip
         return nil if s.empty?
 
-        tag_name = nil
-        anchor_seen = false
-        pos = 0
-        chars = s.chars
-        while pos < chars.length
-          case chars[pos]
-          when "&"
-            m = /\G&([^\s\[\]{},]+)\s*/.match(s, pos)
-            invalid_yaml!("invalid anchor") unless m
-            invalid_yaml!("multiple YAML anchors") if anchor_seen
-            anchor_seen = true
-            pos = m.end(0)
-          when "*"
-            m = /\G\*([^\s\[\]{},]+)/.match(s, pos)
-            raise_error("YAML alias is not permitted", m ? m[1] : nil)
-          when "!"
-            m = /\G(!\S+)\s*/.match(s, pos)
-            invalid_yaml!("invalid tag") unless m
-            invalid_yaml!("multiple YAML tags") unless tag_name.nil?
-            tag_name = normalize_tag(m[1])
-            pos = m.end(0)
-          else
-            break
-          end
-        end
-        s = pos.zero? ? s : (s[pos..] || "")
+        tag_name, s, = parse_properties(s)
 
         if s.start_with?("[") || s.start_with?("{")
           if tag_name && !CONTAINER_TAGS.include?(tag_name)
@@ -773,7 +807,7 @@ module Dan
               end
             when "&", "!"
               if token_start
-                pattern = ch == "&" ? /\G&[^\s\[\]{},]+/ : /\G!\S+/
+                pattern = ch == "&" ? /\G&[^\s\[\]{},]+/ : /\G![^\s\[\]{},]+/
                 m = pattern.match(text, i)
                 if m
                   i = m.end(0)
@@ -850,7 +884,7 @@ module Dan
               end
             when "&", "!"
               if token_start
-                pattern = ch == "&" ? /\G&[^\s\[\]{},]+/ : /\G!\S+/
+                pattern = ch == "&" ? /\G&[^\s\[\]{},]+/ : /\G![^\s\[\]{},]+/
                 m = pattern.match(text, i)
                 if m
                   i = m.end(0)
@@ -1066,7 +1100,7 @@ module Dan
               m = /\G\*([^\s\[\]{},]+)/.match(@text, @i)
               raise_error("YAML alias is not permitted", m ? m[1] : nil)
             elsif ch == "!"
-              m = /\G(!\S+)\s*/.match(@text, @i)
+              m = /\G(![^\s\[\]{},]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid tag") unless m
               invalid_yaml!("multiple YAML tags") unless tag_name.nil?
               tag_name = @owner.flow_normalize_tag(m[1])
@@ -1205,7 +1239,7 @@ module Dan
               m = /\G\*([^\s\[\]{},:]+)/.match(@text, @i)
               raise_error("YAML alias is not permitted", m ? m[1] : nil)
             elsif ch == "!"
-              m = /\G(!\S+)\s*/.match(@text, @i)
+              m = /\G(![^\s\[\]{},]+)\s*/.match(@text, @i)
               invalid_yaml!("invalid tag") unless m
               invalid_yaml!("multiple YAML tags") unless tag_name.nil?
               tag_name = @owner.flow_normalize_tag(m[1])

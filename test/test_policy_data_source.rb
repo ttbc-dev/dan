@@ -690,4 +690,35 @@ class TestPolicyDataSource < Minitest::Test
       assert_includes error.violations.map(&:code), "invalid JSON"
     end
   end
+
+  # Shadow review R1-01: block-context container tags and anchored/tagged
+  # block scalars are supported, and flow tags stop before flow indicators.
+  def test_yaml_block_container_tags_and_property_block_scalars
+    assert_equal({ "a" => { "b" => 1 } }, Dan::Policy::DataSource.load_yaml("a: !!map\n  b: 1\n"))
+    assert_equal({ "a" => [1] }, Dan::Policy::DataSource.load_yaml("a: !!seq\n  - 1\n"))
+    assert_equal({ "a" => "text\n" }, Dan::Policy::DataSource.load_yaml("a: &x |\n  text\n"))
+    assert_equal({ "a" => "text\n" }, Dan::Policy::DataSource.load_yaml("a: !!str |\n  text\n"))
+    assert_equal({ "a" => "true" }, Dan::Policy::DataSource.load_yaml("a: !!str\n  true\n"))
+    assert_equal({ "a" => 1 }, Dan::Policy::DataSource.load_yaml("a: !!int\n  1\n"))
+    assert_equal [{ "a" => 1 }], Dan::Policy::DataSource.load_yaml("- !!map\n  a: 1\n")
+    assert_equal ["text\n"], Dan::Policy::DataSource.load_yaml("- &x |\n  text\n")
+    assert_equal({ "a" => ["x"] }, Dan::Policy::DataSource.load_yaml("a: [!!str x]\n"))
+    error = assert_raises(Dan::Schema::Error) { Dan::Policy::DataSource.load_yaml("a: [!!str]\n") }
+    assert_includes error.violations.map(&:code), "invalid YAML"
+  end
+
+  # Shadow review R1-02: a comment line ends a multiline plain scalar instead
+  # of being silently dropped from the continuation.
+  def test_yaml_comment_line_ends_plain_scalar_continuation
+    error = assert_raises(Dan::Schema::Error) do
+      Dan::Policy::DataSource.load_yaml("a: foo\n  # c\n  bar\n")
+    end
+    assert_includes error.violations.map(&:code), "invalid YAML"
+  end
+
+  # Shadow review R1-06: a block sequence item plain scalar accepts a
+  # continuation line indented by one space (YAML node indent n+1).
+  def test_yaml_sequence_item_plain_scalar_continuation_indent_one
+    assert_equal ["foo bar"], Dan::Policy::DataSource.load_yaml("- foo\n bar\n")
+  end
 end

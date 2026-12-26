@@ -36,7 +36,10 @@ NOT RUN (see bottom).
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
   `6.8.0-147-generic`, glibc 2.39 (Ubuntu 2.39-0ubuntu8.13), gcc 13.3.0.
 - Spinel pin (repository `toolchain.json`): tag `2026.11.29`, commit
-  `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`.
+  `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`. `build_artifacts.sh` computes
+  the compiler binary SHA256 and compares it with `toolchain.json`
+  `spinel.binary_sha256` for the host target, writing `spinel-sha256.txt`; the
+  native legs re-check the packaged hash against the same toolchain pin.
   - macOS arm64: `$HOME/.local/spinel-2026.11.29/bin/spinel`, version
     `spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]`, sha256
     `884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c`.
@@ -117,10 +120,12 @@ complete `schemas/` first (then a repository-layout fallback), never the cwd;
 a partial schema directory is ignored. `build_artifacts.sh` copies the frozen
 schema set; the matrix byte-compares every packaged schema with the repository
 schema and records the per-file SHA256 hashes in `schema-sha256.txt` (bound in
-the evidence pin). Native legs run from `cwd=/` where the source-tree fallback
-path does not exist, so a passing validation proves the executable-sibling
-`schemas/` were used. No source checkout and no Ruby runtime are needed on the
-clean runtime.
+the evidence pin). Executable-sibling schema usage is guaranteed by
+`Dan::Schema.schema_root` candidate order (a complete sibling first), the
+matrix requiring a complete sibling set that is byte-identical to the
+repository schemas, and unit tests covering PATH/symlink/fallback resolution;
+native legs run from `cwd=/` (no cwd dependence). No source checkout and no
+Ruby runtime are needed on the clean runtime.
 
 Approved outer host dependencies (explicitly documented, not vendored):
 
@@ -185,8 +190,8 @@ all five legs (`parity.txt`).
 | CLI selection/explain/replay | exit 0, canonical record/replay/explain; replay recomputes retained record | byte-identical across CRuby 3.4.13/4.0.10/oracle/macOS native/Linux native | PASS | `select.stdout`, `explain.stdout`, `replay.stdout` in every leg dir |
 | Custom rules: working echo + slow/crashed/malformed/stubborn | echo selected non-empty candidates with custom/echo PASS; crash exit 3, malformed output, hang 150 ms limit, stubborn TERM-ignoring 100 ms limit all fail closed to UNKNOWN/no candidate with bounded cleanup | byte-identical records across all 5 legs; echo validated as PASS with candidates; each failure scenario selected zero candidates and readiness UNKNOWN; elapsed <= 10 s bound | PASS | `custom-{echo,crash,malformed,hang,stubborn}.stdout` in every leg dir |
 | Taisan selector binary wire + sidecar | valid ok response with candidates + mode-0600 sidecar; invalid policy revision (invalid_request) and expired/out-of-bound deadlines (deadline_exceeded / invalid_request) rejected with no sidecar | mode checked pre-copy; JSON status/error code and sidecar absence validated; byte-identical response, sidecar and failure responses across all 5 legs | PASS | `selector.stdout`, `selector-sidecar.stdout`, `selector-invalid-policy.stdout`, `selector-expired-deadline.stdout`, `selector-deadline-beyond-bound.stdout` + `.rc`/`.stderr` in every leg dir |
-| Clean-runtime execution (native legs) | `env -i`, no Ruby on PATH, recorded `cwd=/`, packaged sibling schemas byte-identical to repository schemas | all commands pass from `cwd=/` (fallback path absent); packaged schema hashes bound in `schema-sha256.txt`; PATH/symlink/executable-sibling schema resolution covered by unit tests; no Ruby dependency | PASS | `native-macos-arm64/leg.txt`, `native-linux-x86_64/leg.txt`, `macos-arm64/schema-sha256.txt`, `linux-x86_64/schema-sha256.txt`, `test/test_cli.rb` |
-| Dynamic library policy | only approved system + OpenSSL 3 dependencies; custom-rule fixtures only libSystem / libc-libm-ld; no CRuby/libruby | manifests checked per artifact class against allowed libraries on both targets | PASS | target `dylib-manifest.txt` / `ldd-manifest.txt` |
+| Clean-runtime execution (native legs) | `env -i`, no Ruby on PATH, recorded `cwd=/`, packaged sibling schemas byte-identical to repository schemas | all commands pass from `cwd=/` (no cwd dependence); complete sibling schemas byte-verified and hashed in `schema-sha256.txt`; PATH/symlink/fallback schema resolution covered by unit tests; no Ruby dependency | PASS | `native-macos-arm64/leg.txt`, `native-linux-x86_64/leg.txt`, `macos-arm64/schema-sha256.txt`, `linux-x86_64/schema-sha256.txt`, `test/test_cli.rb` |
+| Dynamic library policy | only approved system + OpenSSL 3 dependencies; custom-rule fixtures only libSystem / libc-libm-ld; no CRuby/libruby | manifests checked per artifact class against allowed libraries on both targets, both in the harness (fail-closed) and by tests | PASS | target `dylib-manifest.txt` / `ldd-manifest.txt` |
 | Live GitHub HTTPS/TLS read-only smoke | complete non-empty schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `eaf6b464050e91a49ba4a6c985f1d7b325153d80bc64cf738bca27c14af5b997` identical on all 5 legs; harness independently scans all recorded outputs for the credential | PASS | `github-smoke.json` in every leg dir, `leg.txt` (`PASS github-smoke-token-scan`) |
 | Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files per leg (22 stdout + 22 stderr + 22 rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-26-native-artifacts/parity.txt), leg dirs |
 | Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 696 runs, 11496 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-full-tests.log) |

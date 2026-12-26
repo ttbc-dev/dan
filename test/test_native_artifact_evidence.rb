@@ -138,6 +138,9 @@ class TestNativeArtifactEvidence < Minitest::Test
         File.write(path, "#!/bin/sh\nexit 0\n")
         File.chmod(0o755, path)
       end
+      toolchain = JSON.parse(File.read(File.join(ROOT, "toolchain.json")))
+      File.write(File.join(native, "spinel-sha256.txt"),
+                 toolchain.dig("spinel", "binary_sha256", "macos-arm64") + "\n")
       outdir = File.join(dir, "out")
       stage = File.join(dir, "stage")
       run = lambda do
@@ -385,12 +388,12 @@ class TestNativeArtifactEvidence < Minitest::Test
     File.join(ROOT, "experiments/native-artifacts/source_provenance.sh")
   end
 
-  def computed_provenance(dir)
+  def computed_provenance(dir, repo = ROOT)
     _out, err, status = Open3.capture3(
       { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
       "bash", "-c",
       'set -e; . "$1"; write_source_provenance "$2" "$3"',
-      "_", source_provenance_script, ROOT, dir
+      "_", source_provenance_script, repo, dir
     )
     assert status.success?, "provenance helper failed: #{err}"
     {
@@ -492,23 +495,63 @@ class TestNativeArtifactEvidence < Minitest::Test
         exit 0
       SH
       File.chmod(0o755, fake)
+
+      repo = File.join(dir, "repo")
+      FileUtils.mkdir_p(repo)
+      %w[lib exe schemas test experiments .github].each do |d|
+        src = File.join(ROOT, d)
+        next unless File.exist?(src)
+        FileUtils.cp_r(src, File.join(repo, d))
+      end
+      %w[Rakefile Gemfile dan.gemspec].each do |f|
+        FileUtils.cp(File.join(ROOT, f), File.join(repo, f))
+      end
+      FileUtils.mkdir_p(File.join(repo, "docs"))
+      FileUtils.cp(File.join(ROOT, "docs/dan.config.example.yaml"),
+                   File.join(repo, "docs/dan.config.example.yaml"))
+      toolchain = JSON.parse(File.read(File.join(ROOT, "toolchain.json")))
+      fake_sha = Digest::SHA256.file(fake).hexdigest
+      toolchain["spinel"]["binary_sha256"] = {
+        "macos-arm64" => fake_sha, "linux-x86_64" => fake_sha
+      }
+      File.write(File.join(repo, "toolchain.json"),
+                 JSON.pretty_generate(toolchain) + "\n")
+      _o, err, st = Open3.capture3("git", "-C", repo, "init", "-q")
+      assert st.success?, err
+      _o, err, st = Open3.capture3("git", "-C", repo, "add", "-A")
+      assert st.success?, err
+      _o, err, st = Open3.capture3(
+        "git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+        "commit", "-q", "-m", "base"
+      )
+      assert st.success?, err
+
       out_dir = File.join(dir, "out")
       _out, err, status = Open3.capture3(
         { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
-        script, "--spinel", fake, "--outdir", out_dir, "--repo", ROOT
+        script, "--spinel", fake, "--outdir", out_dir, "--repo", repo
       )
       assert status.success?, "build harness failed: #{err}"
-      expected = computed_provenance(File.join(dir, "expected"))
+      expected = computed_provenance(File.join(dir, "expected"), repo)
       assert_equal expected[:commit], File.read(File.join(out_dir, "source-commit.txt")).strip
       assert_equal expected[:dirty], File.read(File.join(out_dir, "source-dirty.txt")).strip
       assert_equal expected[:manifest], File.read(File.join(out_dir, "source-manifest.txt"))
       assert_equal expected[:digest], File.read(File.join(out_dir, "source-manifest.sha256")).strip
+      assert_equal fake_sha, File.read(File.join(out_dir, "spinel-sha256.txt")).strip
+
+      unpinned = File.join(dir, "unpinned-spinel")
+      File.write(unpinned, File.read(fake) + "# extra\n")
+      File.chmod(0o755, unpinned)
+      _out, err, status = Open3.capture3(
+        script, "--spinel", unpinned, "--outdir", File.join(dir, "unpinned-out"), "--repo", repo
+      )
+      assert_equal 69, status.exitstatus, "unpinned spinel binary must fail: #{err}"
 
       wrong = File.join(dir, "wrong-spinel")
       File.write(wrong, "#!/bin/sh\necho 'spinel 2026.01.01 (deadbeef) wrong'\n")
       File.chmod(0o755, wrong)
       _out, err, status = Open3.capture3(
-        script, "--spinel", wrong, "--outdir", File.join(dir, "wrong-out"), "--repo", ROOT
+        script, "--spinel", wrong, "--outdir", File.join(dir, "wrong-out"), "--repo", repo
       )
       assert_equal 69, status.exitstatus, "wrong spinel version must fail: #{err}"
 
@@ -516,7 +559,7 @@ class TestNativeArtifactEvidence < Minitest::Test
       File.write(trailing, "#!/bin/sh\necho 'spinel 2026.11.29 (355f03cb) fake'\n")
       File.chmod(0o755, trailing)
       _out, err, status = Open3.capture3(
-        script, "--spinel", trailing, "--outdir", File.join(dir, "trailing-out"), "--repo", ROOT
+        script, "--spinel", trailing, "--outdir", File.join(dir, "trailing-out"), "--repo", repo
       )
       assert_equal 69, status.exitstatus, "trailing spinel version text must fail: #{err}"
     end
@@ -727,16 +770,33 @@ class TestNativeArtifactEvidence < Minitest::Test
     end
   end
 
-  # Shadow review m03/n02/m11: leg logs record the independent content and
-  # credential-scan checks added to the harness.
+  # Shadow review m03/n02/m11/R1-07: leg logs record the independent content,
+  # credential-scan and process-cleanup checks added to the harness.
   def test_leg_logs_record_content_and_token_scan_checks
     pin.fetch("legs").each do |leg|
       log = File.read(File.join(ROOT, leg.fetch("log")))
       assert_includes log, "PASS validate-config-content", leg.fetch("name")
       assert_includes log, "PASS select/explain/replay-content", leg.fetch("name")
       assert_includes log, "PASS github-smoke-token-scan", leg.fetch("name")
+      %w[echo crash malformed hang stubborn].each do |rule|
+        assert_includes log, "PASS custom-#{rule}-no-leak", leg.fetch("name")
+      end
     end
     oracle = pin.fetch("legs").find { |l| l["name"] == "oracle" }
     assert_includes File.read(File.join(ROOT, oracle.fetch("log"))), "oracle_frozen_literal=verified"
+  end
+
+  # Shadow review R1-08: the compiler binary hash is computed at build time,
+  # bound in the toolchain pin, and recorded with each target's evidence.
+  def test_target_compiler_hashes_match_toolchain_and_pin
+    toolchain = JSON.parse(File.read(File.join(ROOT, "toolchain.json")))
+    pin.fetch("targets").each do |target, entry|
+      expected = toolchain.dig("spinel", "binary_sha256", target)
+      assert_match(/\A[0-9a-f]{64}\z/, expected, target)
+      assert_equal expected, pin.dig("pins", "spinel", "binary_sha256", target), target
+      path = File.join(ROOT, entry.fetch("spinel_sha256_file"))
+      assert File.file?(path), "missing compiler hash file: #{path}"
+      assert_equal expected, File.read(path).strip, target
+    end
   end
 end
