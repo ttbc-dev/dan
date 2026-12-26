@@ -35,6 +35,7 @@ class TestToolchainManifest < Minitest::Test
     assert_equal "2026.11.29", spinel.fetch("tag")
     assert_equal "355f03cb3c2b2fa2ce345dce8986419a0e8b815d", spinel.fetch("commit")
     assert_equal spinel.fetch("commit"), spinel.dig("source", "revision")
+    assert_equal "https://github.com/matz/spinel", spinel.dig("source", "repository")
     assert_equal ["linux-x86_64", "macos-arm64"], spinel.fetch("targets").sort
     assert_equal "verified", spinel.fetch("status"),
                  "issue #20 must record verified native support with its evidence pin"
@@ -42,6 +43,22 @@ class TestToolchainManifest < Minitest::Test
     results = File.expand_path("../#{spinel.dig("verification", "results")}", __dir__)
     assert File.file?(pin), "native artifact evidence pin missing: #{pin}"
     assert File.file?(results), "native artifact results document missing: #{results}"
+  end
+
+  def test_docs_record_the_corrected_spinel_source_repository
+    repository = manifest.dig("spinel", "source", "repository")
+    docs_dir = File.expand_path("../docs", __dir__)
+
+    %w[adapter-boundary-notes.md spinel-upstream-tracker.md].each do |name|
+      doc = File.read(File.join(docs_dir, name))
+      assert_includes doc, repository, "docs/#{name} does not record #{repository}"
+    end
+
+    tracker = File.read(File.join(docs_dir, "spinel-upstream-tracker.md"))
+    row = tracker.lines.find { |line| line.include?("`toolchain.json` source repository") }
+    refute_nil row, "upstream tracker lacks the toolchain source repository row"
+    refute_includes row, "for the manifest owner",
+                    "upstream tracker still describes the source repository as unresolved"
   end
 
   def test_ci_matrix_matches_toolchain_manifest

@@ -26,7 +26,7 @@
     "tag": "2026.11.29",
     "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
     "source": {
-      "repository": "https://github.com/ttbc-dev/spinel",
+      "repository": "https://github.com/matz/spinel",
       "revision": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d"
     },
     "targets": ["macos-arm64", "linux-x86_64"],

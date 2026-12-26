@@ -123,16 +123,15 @@ exact-equality.
 | `Integer(EXPR || "default")` inline | COMPILE-FAIL (codegen emits `sp_String*` for `const char*`) | two-step form compiles; note for adapter authors, not a semantic gap |
 | TERM during child startup | can land before `trap` registers (observed flake) | handshake (READY/ARMED) before deadline accounting, or accept early-TERM death — both verified patterns |
 
-### 6. Toolchain manifest note (no edit made — per scope)
+### 6. Toolchain manifest note
 
 `toolchain.json` records `spinel.source.repository` as
-`https://github.com/ttbc-dev/spinel`; the pinned commit is fetched and
-built from `https://github.com/matz/spinel` (the upstream the ruby-mcp
-build recipe uses — `ttbc-dev/spinel` is presumably a mirror). The
+`https://github.com/matz/spinel`, the upstream the ruby-mcp build recipe
+uses and the repository the pinned commit is fetched and built from. The
 manifest should also gain a `probes`/`native-api` section if the probe
 set is to be re-run against future pins: exact probe list, legs, and the
-`run_probes.sh` contract. Both are described here for the manifest owner
-rather than edited under this issue.
+`run_probes.sh` contract. That part is described here for the manifest
+owner rather than edited under this issue.
 
 ## NOT RUN / open evidence
 
