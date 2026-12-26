@@ -361,6 +361,23 @@ def check_native_example_parity(ruby, native_bin)
   end
 end
 
+def check_design_guard_example(ruby)
+  %w[
+    docs/examples/custom-rule/rules/design_guard.rb
+    docs/examples/custom-rule/test_design_guard.rb
+  ].each do |relpath|
+    stdout, stderr, status = Open3.capture3(ruby, "-c", relpath, chdir: ROOT)
+    assert!(status.success? && stdout.include?("Syntax OK"),
+            "#{relpath}: ruby -c failed: #{stderr}")
+  end
+  stdout, stderr, status = Open3.capture3(
+    ruby, "docs/examples/custom-rule/test_design_guard.rb", chdir: ROOT
+  )
+  assert!(status.success?, "design_guard regression failed: #{stderr}")
+  assert_includes_str(stdout, "PASS (9 cases)", "design_guard regression output")
+  stdout.strip
+end
+
 def check_examples(ruby)
   # 1. Main selection example: profile switching, priority vs Filter, overrides.
   validate = run_dan(ruby, "validate-config", "--config", "docs/examples/selection/config.yaml").first
@@ -556,6 +573,7 @@ def main
   native_status.each { |target, status| puts "native #{target}: #{status}" }
   digest = check_examples(options.fetch(:ruby))
   puts "PASS documented clean-start examples (#{options.fetch(:ruby)})"
+  puts "PASS " + check_design_guard_example(options.fetch(:ruby))
   puts "PASS retained replay byte identity (selection and custom-rule records)"
   puts "observed open-ended record digest: #{digest}"
   native_run = options.fetch(:native_run)

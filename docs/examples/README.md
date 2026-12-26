@@ -166,6 +166,10 @@ Observed results:
 
 - `feature` selects only `I_design_ok`; `I_design_missing` fails
   `custom/design-approved` with `section_missing` and is not selected.
+- Bounded Markdown regression test:
+  `ruby docs/examples/custom-rule/test_design_guard.rb` (9 cases; a closing
+  fence is only the marker plus optional spaces/tabs, so a trailing-info
+  fence line such as ```` ```ruby ```` inside a fence never closes it).
 - `open-ended` selects `I_design_ok` and `I_design_bug`; on the bug,
   `custom/design-approved` is recorded `SKIP` (`not_applicable`), not an
   implicit pass.

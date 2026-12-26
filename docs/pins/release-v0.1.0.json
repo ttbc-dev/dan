@@ -26,14 +26,15 @@
     "root": "docs/examples",
     "documented_in": "docs/examples/README.md",
     "files": {
-      "docs/examples/README.md": "87705892d4e9e97471b935bf2124b6dffee077d2197b501a7fc9d612a4cdc6ad",
+      "docs/examples/README.md": "96e18cdfcd4bb33831e02ab7f0630dc786e072a84866c912e34b42d3e260c415",
       "docs/examples/alternate-format/backlog.json": "ececc83c0b98b3667351937abb2d00d69925142c387667b44ec4cad4eaff81d0",
       "docs/examples/alternate-format/config.yaml": "1df1ea38231e6ddf5bcc3ae6a26eb103cc1933cf11ab96b3b8be4f744b99a559",
       "docs/examples/custom-rule/backlog.json": "72d36f8ccb2fd7ab1b6b8559837fb42d111c41b35fb49d7e5a9f5f45aa5a2a97",
       "docs/examples/custom-rule/config.yaml": "3b4c575374f08e2fef5634d37673758845537b37f1236ee75438ec24565060bd",
-      "docs/examples/custom-rule/rules/design_guard.rb": "36cc2918fafa5c79689c39f8a159292595c38cc82eff5178eb06bc4e56007c22",
+      "docs/examples/custom-rule/rules/design_guard.rb": "bcc0c733043b5c7ba3683892d10235c4b14901cde895016178d66d6ce408df0a",
       "docs/examples/selection/backlog.json": "091668bac487a975f6e3e10752dca4aacb99ea2abf23fc5988f603013f193d3d",
-      "docs/examples/selection/config.yaml": "4f27785f1b1dde18c5d432e77ca72060649ffe52a7efb1fed9bb29dc503aaaa0"
+      "docs/examples/selection/config.yaml": "4f27785f1b1dde18c5d432e77ca72060649ffe52a7efb1fed9bb29dc503aaaa0",
+      "docs/examples/custom-rule/test_design_guard.rb": "875665770675643afd206165fc4d5611e81fe3b128be50e93dcdecb18e70c2cf"
     }
   },
   "decisions": [

@@ -197,7 +197,7 @@ all five legs (`parity.txt`).
 | Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 700 runs, 11582 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-full-tests.log) |
 | Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 700 runs, 11582 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-26-native-artifacts/cruby-3.4.13-full-tests.log) |
 | Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 700 runs, 11582 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |
-| Syntax check all shipped Ruby files | every `ruby -c` clean | all 119 shipped Ruby files (lib/exe/test/experiments) + Rakefile/Gemfile/gemspec clean (122 `ruby -c` checks) | PASS | [`syntax-check.log`](2026-12-26-native-artifacts/syntax-check.log) |
+| Syntax check (`rake syntax` task scope) | every file in Rakefile's syntax globs clean | all 119 shipped Ruby/experiment files (lib/exe/test/experiments) + Rakefile/Gemfile/gemspec clean (122 `ruby -c` checks); `docs/examples` is outside that task scope | PASS | [`syntax-check.log`](2026-12-26-native-artifacts/syntax-check.log) |
 
 The clean-runtime native legs also prove fail-closed retention of the
 frozen contracts: duplicate YAML keys/aliases/unsafe tags/duplicate JSON keys,

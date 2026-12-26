@@ -45,7 +45,11 @@ end
 # with the same shell as Dan's built-in Markdown contract. Untrusted body text
 # inside a fence or comment must never become a heading or approval marker.
 heading_re = /\A {0,3}(\#{1,6})[ \t]+(.+?)[ \t]*\#*[ \t]*\z/
-fence_re = /\A {0,3}(`{3,}|~{3,})(.*)\z/
+# Same fence open/close shapes as Dan::Readiness::Markdown::FENCE_OPEN /
+# FENCE_CLOSE: a closing fence is only the marker plus optional spaces/tabs,
+# never a marker with trailing info text (e.g. ```ruby inside a fence).
+fence_open_re = /\A {0,3}(`{3,}|~{3,})(.*)\z/
+fence_close_re = /\A {0,3}(`{3,}|~{3,})[ \t]*\z/
 comment_re = /\A {0,3}<!--/
 structural = []
 fence = nil
@@ -55,25 +59,21 @@ body.split(/\r?\n/, -1).each do |line|
     in_comment = false if line.include?("-->")
     next
   end
-  if (match = fence_re.match(line))
+  if fence
+    if (closing = fence_close_re.match(line)) &&
+       closing[1][0] == fence[0] && closing[1].length >= fence.length
+      fence = nil
+    end
+    next
+  end
+  if (match = fence_open_re.match(line))
     marker_text = match[1]
     info = match[2]
-    if fence.nil?
-      if marker_text.start_with?("`") && info.include?("`")
-        structural << line
-        next
-      end
+    unless marker_text.start_with?("`") && info.include?("`")
       fence = marker_text
-      next
-    elsif marker_text[0] == fence[0] && marker_text.length >= fence.length
-      fence = nil
-      next
-    else
       next
     end
   end
-  next unless fence.nil?
-
   if comment_re.match?(line)
     in_comment = !line.include?("-->")
     next
