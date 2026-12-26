@@ -430,8 +430,19 @@ module Dan
         if value.is_a?(Hash) || value.is_a?(Array)
           invalid_yaml!("scalar tag requires a scalar value")
         end
-        scalar = value.is_a?(String) ? value : value.to_s
-        DataSource.resolve_tagged(scalar, tag_name)
+        if tag_name == "str"
+          return value if value.is_a?(String)
+          return "true" if value == true
+          return "false" if value == false
+          return "" if value.nil?
+          if value.is_a?(Integer)
+            digits = value.abs.digits.reverse.join
+            return value.negative? ? "-" + digits : digits
+          end
+          invalid_yaml!("invalid tagged string")
+        end
+        return value unless value.is_a?(String)
+        DataSource.resolve_tagged(value, tag_name)
       end
 
       def parse_key(text, depth)
