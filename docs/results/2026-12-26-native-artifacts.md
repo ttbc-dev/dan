@@ -20,12 +20,12 @@ NOT RUN (see bottom).
 
 ## Reproduction
 
-- Date: 2026-12-26 (UTC). Source tree: git HEAD `00405617ef36e9377df6ae6f144492c8eb8d5b9c` (base `origin/main`
+- Date: 2026-12-26 (UTC). Source tree: git HEAD `db5ea5e9b074ab734902216231056f9cf2212483` (base `origin/main`
   `e0e1bd1222c62df51a1f0a9d3b4d41f1c772f8ce`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `2d617f7b525fb70b53e71e457f1e769cdfe56247a54b647c64abdd7921507893`), recorded by every target build
+  (`source-manifest.sha256` digest `f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`), recorded by every target build
   and matrix leg and recomputable from the committed tree. Artifact SHA256
   binds the exact executed binaries; source manifest + artifact hashes
   establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
@@ -91,12 +91,12 @@ gh auth token | experiments/native-artifacts/run_matrix.sh \
 # the HEAD/dirty state that the synced copy cannot read from git.
 rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-20-src/
 ssh taisan-vps 'cd /tmp/dan-issue-20-src && \
-  SOURCE_COMMIT=00405617ef36e9377df6ae6f144492c8eb8d5b9c SOURCE_DIRTY=0 \
+  SOURCE_COMMIT=db5ea5e9b074ab734902216231056f9cf2212483 SOURCE_DIRTY=0 \
   experiments/native-artifacts/build_artifacts.sh \
     --spinel /root/.local/spinel-2026.11.29/bin/spinel \
     --outdir /tmp/dan-native-linux'
 gh auth token | ssh taisan-vps \
-  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=00405617ef36e9377df6ae6f144492c8eb8d5b9c SOURCE_DIRTY=0 \
+  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=db5ea5e9b074ab734902216231056f9cf2212483 SOURCE_DIRTY=0 \
    experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 \
      --outdir /tmp/dan-matrix-out/native-linux-x86_64 \
      --native-dir /tmp/dan-native-linux --github'
@@ -152,9 +152,9 @@ macOS arm64 (macOS 26.7.1 arm64, Spinel 2026.11.29 / 355f03cb):
 
 | Artifact | SHA256 |
 | --- | --- |
-| `dan` | `58e23faeb1913032d9f744a421ea04f68307c688b3b454748b555feae966fcce` |
-| `dan-selector` | `ee7f2a103a3ae0cfc3c64eccbf3d3bb96a63df8da96b7eb737d2b23919377a7a` |
-| `github-smoke` | `0c0ba0e2b54140075cd0b54af4be258f538ed671561bafcbdd04e0bf88147e19` |
+| `dan` | `eab8e7c246f006e0e9980948a83b7ecc7bb250fe8e767e9c754ef27b9e3c78d0` |
+| `dan-selector` | `6a163f45040bbd4683370a88b16548a5d61e2ad9a68bd6ccd874f3124d86d639` |
+| `github-smoke` | `584986ed29bc3220db3b381f0be4c5274e189feaf4764814e0d81c66d00bc793` |
 | `rules/echo_rule` | `655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6` |
 | `rules/crash_rule` | `b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b` |
 | `rules/malformed_rule` | `a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657` |
@@ -165,14 +165,14 @@ Linux x86-64 (Ubuntu 24.04.5 x86-64, Spinel 2026.11.29 / 355f03cb):
 
 | Artifact | SHA256 |
 | --- | --- |
-| `dan` | `8b8f39be884d5270283402d196b25ffdf92a004dd9a6c82dda3a6fc26684af3b` |
-| `dan-selector` | `1ac6bcd794748e6f6a965145e5ea986ba8674a0736fc53971b0836079b45927a` |
-| `github-smoke` | `0a15fe4c9230f09d23f4c5d1de89d8da963f0eda2ea1a5f9e835c657592b2c1a` |
-| `rules/echo_rule` | `272fad3fac114315e0a528c463d9faa3a5d5d3637e005ab78282a9740ce9911c` |
-| `rules/crash_rule` | `ed9d23353a2f4208ff7da636dca47caf095c946735466104232ef39d6be8ac80` |
-| `rules/malformed_rule` | `9568e85c246bf1fc33cc77d9c1d4adb729664f0259d3f132c6fa3497be283c3b` |
-| `rules/hang_rule` | `973905abff9ec5ee55edde0d483c086c4dfdcca001e99727e9a54f7fc3d3fba5` |
-| `rules/stubborn_rule` | `9f5e9e42f46562f86ebe1354893c0784ab1fc30aebcf90880054715b08ddf023` |
+| `dan` | `352e3c8c081fd70cecb2141c59066778b222e35393121840f4022a4b4332cbcf` |
+| `dan-selector` | `6ca231354cd6a515ac2a9bdf475884fd0164981b57db7d49a6e0176d9d132619` |
+| `github-smoke` | `17fb049e1a15c1344368999f62f48434ed1215cca16eb9b90ef322f3dc0d01a2` |
+| `rules/echo_rule` | `e1aa1f0666aa9088fbc674f8b9a8a5b47ea71b7906755c3b8e0657671bf153a6` |
+| `rules/crash_rule` | `28d9c8baeea7a5e3d8219ef6be93e1be1bb1dc52d1c95acd1d0a577d20265019` |
+| `rules/malformed_rule` | `e9ca7c66cb36cb3a69e3456bca51a74e9db358ab8fb75f28043b87ea27d07a53` |
+| `rules/hang_rule` | `eb40fdbd722b948e2300b2ca585e1ad9fe40bae1448981b050b583dfba8a8de1` |
+| `rules/stubborn_rule` | `afd9c3665bdb6b30d2476a15f275e766feac16a8926b0c8c2e1af27284303bd7` |
 
 ## Observed results
 
@@ -209,14 +209,14 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every target build and matrix
 leg records the same source commit, dirty marker and source manifest digest
-(`2d617f7b525fb70b53e71e457f1e769cdfe56247a54b647c64abdd7921507893`), binding
+(`f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`), binding
 both compiled inputs and test/CI sources to the exact tree.
 
 ## Review state
 
 - Independent manifest/self-review: `/pr-review-v2` quick at head `318796db`
   (1 independent reviewer; 8 verified findings) completed; findings were
-  addressed in `0040561` (block container tags and property block scalars,
+  addressed in `0040561`/`db5ea5e` (block container tags and property block scalars,
   comment-line/quote/continuation fixes, harness dynamic-library allowlist,
   token-scan exit codes, process-leak checks, compiler binary hash binding,
   docs/tests) and artifacts were rebuilt + evidence regenerated in the
@@ -231,7 +231,7 @@ both compiled inputs and test/CI sources to the exact tree.
   legs are manual pinned-host evidence reproduced by the commands above.
 - Evidence freshness: the matrix legs and full-suite logs above were
   regenerated from the clean source tree recorded by `source-manifest.txt`
-  (`2d617f7b525fb70b53e71e457f1e769cdfe56247a54b647c64abdd7921507893`, `00405617ef36e9377df6ae6f144492c8eb8d5b9c` with `source_dirty=0`); artifact hashes and source
+  (`f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`, `db5ea5e9b074ab734902216231056f9cf2212483` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
 
 ## NOT RUN

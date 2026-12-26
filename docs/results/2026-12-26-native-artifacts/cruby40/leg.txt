@@ -1,11 +1,11 @@
 leg=cruby40
 mode=cruby
-date=2026-12-26T04:55:05Z
+date=2026-12-26T05:19:38Z
 uname=Darwin arm64
 runtime=ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]
-source_commit=00405617ef36e9377df6ae6f144492c8eb8d5b9c
+source_commit=db5ea5e9b074ab734902216231056f9cf2212483
 source_dirty=0
-source_manifest_sha256=2d617f7b525fb70b53e71e457f1e769cdfe56247a54b647c64abdd7921507893
+source_manifest_sha256=f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76
 cwd=/
 stage=/tmp/dan-native-matrix
 runtime_sha256_file=runtime-sha256.txt
