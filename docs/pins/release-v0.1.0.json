@@ -26,12 +26,12 @@
     "root": "docs/examples",
     "documented_in": "docs/examples/README.md",
     "files": {
-      "docs/examples/README.md": "5fef1ff41482bdbcf879f9aed138fc30453a6c3fe19fc69cb27cb70a739dff85",
+      "docs/examples/README.md": "87705892d4e9e97471b935bf2124b6dffee077d2197b501a7fc9d612a4cdc6ad",
       "docs/examples/alternate-format/backlog.json": "ececc83c0b98b3667351937abb2d00d69925142c387667b44ec4cad4eaff81d0",
       "docs/examples/alternate-format/config.yaml": "1df1ea38231e6ddf5bcc3ae6a26eb103cc1933cf11ab96b3b8be4f744b99a559",
       "docs/examples/custom-rule/backlog.json": "72d36f8ccb2fd7ab1b6b8559837fb42d111c41b35fb49d7e5a9f5f45aa5a2a97",
       "docs/examples/custom-rule/config.yaml": "3b4c575374f08e2fef5634d37673758845537b37f1236ee75438ec24565060bd",
-      "docs/examples/custom-rule/rules/design_guard.rb": "cd5de2024af3649282965c977673338b9a7dc9181791737805608694526c602d",
+      "docs/examples/custom-rule/rules/design_guard.rb": "36cc2918fafa5c79689c39f8a159292595c38cc82eff5178eb06bc4e56007c22",
       "docs/examples/selection/backlog.json": "091668bac487a975f6e3e10752dca4aacb99ea2abf23fc5988f603013f193d3d",
       "docs/examples/selection/config.yaml": "4f27785f1b1dde18c5d432e77ca72060649ffe52a7efb1fed9bb29dc503aaaa0"
     }
@@ -42,6 +42,7 @@
       "summary": "Single explicit Ruby Core on CRuby 3.4.x/4.0.x and the fixed pinned Spinel toolchain.",
       "status": "CLOSED — PASS",
       "evidence": [
+        "docs/spinel-upstream-tracker.md",
         "toolchain.json",
         "docs/pins/probe-environment.json",
         "docs/results/2026-12-19-native-api-probe.md",
@@ -61,7 +62,8 @@
         "docs/pins/ruby-mcp.json",
         "docs/results/2026-12-23-mcp-consumer.md",
         "test/test_mcp_adapter.rb",
-        "test/test_mcp_stdio.rb"
+        "test/test_mcp_stdio.rb",
+        "docs/spinel-upstream-tracker.md"
       ]
     },
     {
@@ -96,7 +98,7 @@
     {
       "id": "D-05",
       "summary": "GitHub-native and Markdown-section dependency extraction reconciled into one normalized graph.",
-      "status": "CLOSED — PASS (non-empty live native dependency list NOT RUN; pinned from OpenAPI/fixtures)",
+      "status": "CLOSED for v0.1 — mapping/fixtures PASS; live non-empty native dependency list NOT RUN (schema pinned from OpenAPI/fixtures)",
       "evidence": [
         "docs/dependency-extraction-v1.md",
         "docs/github-observation-v1.md",
@@ -139,7 +141,7 @@
     {
       "id": "D-08",
       "summary": "Exact Taisan Selector Protocol v1 with singleton single-issue proposals and bounded sidecar evidence.",
-      "status": "CLOSED — PASS (protocol pin schema-matched; live launcher integration upstream-unverifiable, NOT RUN against 482ce118)",
+      "status": "CLOSED for v0.1 — protocol schema/fixtures match 482ce118; live launcher E2E recorded from local-only f09179d1 (upstream-unverifiable), NOT RUN against 482ce118",
       "evidence": [
         "docs/taisan-selector-v1.md",
         "docs/taisan-wire-mapping-v1.md",
@@ -359,7 +361,7 @@
     {
       "id": "S-14",
       "summary": "Contract tests and live integration demonstrate that Taisan accepts single-issue candidates.",
-      "status": "PASS (live integration recorded from upstream-unverifiable local Taisan commit; not re-run against 482ce118)",
+      "status": "CONTRACT PASS; recorded live launcher E2E upstream-unverifiable (local-only f09179d1), NOT RUN against 482ce118",
       "evidence": [
         "docs/taisan-selector-v1.md",
         "docs/taisan-wire-mapping-v1.md",
@@ -373,16 +375,16 @@
   ],
   "native_artifacts": {
     "pin": "docs/pins/native-artifacts.json",
-    "pin_sha256": "733be9c3901c975805207b274561a3556b82db398e6b3a501de3a86a1fc7212d",
+    "pin_sha256": "f860ab19ceda803f5686050c5d6111b0cfa7ec089c2177022bbb29f562cf788f",
     "results": "docs/results/2026-12-26-native-artifacts.md",
     "targets": {
       "macos-arm64": {
-        "dan": "eab8e7c246f006e0e9980948a83b7ecc7bb250fe8e767e9c754ef27b9e3c78d0",
-        "dan-selector": "6a163f45040bbd4683370a88b16548a5d61e2ad9a68bd6ccd874f3124d86d639"
+        "dan": "668eca6e3e965ea77571377e3f39b39c3c90c0adfa65d81c3c5ef19d0b161c50",
+        "dan-selector": "90c196c4d4d838f39cd77195dbd5b3da858d387f72d9799c496a831c0d17671d"
       },
       "linux-x86_64": {
-        "dan": "352e3c8c081fd70cecb2141c59066778b222e35393121840f4022a4b4332cbcf",
-        "dan-selector": "6ca231354cd6a515ac2a9bdf475884fd0164981b57db7d49a6e0176d9d132619"
+        "dan": "d6a9e3a0cc0eb45364a472aaa209945acb800dc06de22d7a95ad5e630c3d42ee",
+        "dan-selector": "e3a6431dc227df57732af9a9de86b7ea282b2af8696db1dda228b75f72ea35c8"
       }
     },
     "legs": [
@@ -437,10 +439,16 @@
       ]
     },
     "independent_review": {
-      "state": "PENDING_PR_REVIEW",
-      "summary": "Independent review of the issue #21 docs/examples contracts will be recorded here and in the results document before completion.",
+      "state": "COMPLETE — 12 findings addressed; no unclosed release blocker",
+      "reviewer": "independent read-only pr-reviewer subagent",
+      "findings": 12,
+      "addressed": 12,
+      "artifact": "docs/results/2026-12-26-v0.1-release-evidence/issue-21-independent-review.md",
+      "summary": "Reviewed resolver change, examples/contracts, release docs/pin, native evidence consistency and fail-closed semantics; all 12 findings fixed or documented (stale Linux command, Taisan/status overclaims, native example parity scope, gate review state capture, missing limitations, README bootstrap text, custom-rule fence/comment scan, CWD/env/line-ref nits).",
       "evidence": [
-        "docs/results/2026-12-26-v0.1-release-evidence.md"
+        "docs/results/2026-12-26-v0.1-release-evidence/issue-21-independent-review.md",
+        "docs/results/2026-12-26-v0.1-release-evidence.md",
+        "docs/pins/gate-review-state.json"
       ]
     }
   },
@@ -465,5 +473,10 @@
       "result": "NOT RUN",
       "reason": "Issue #21 prepares packaging/checklist and evidence; publication is a separate release action after human approval."
     }
-  ]
+  ],
+  "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
+  "gate_review_state": {
+    "path": "docs/pins/gate-review-state.json",
+    "sha256": "5a7340a833f72ddaf2cb053899478efa6e6c961cca75d3f7c03b6a33abb1d86e"
+  }
 }

@@ -17,6 +17,7 @@ rule DSL or other tracker support in v0.1.
 | --- | --- |
 | Version | `0.1.0` (`lib/dan/version.rb`, `dan.gemspec`) |
 | Base source commit | `a36060fb1d732907432d22972cc9e3ba20840e24` (PR #49 merge, base for issue #21) |
+| Product/examples source commit | `6ee8e137be64b2836f9115d2176576c476077dcc` (resolver D-01 fix + issue #21 examples) |
 | Examples tree | `docs/examples/` (per-file SHA256 bound in the release pin) |
 | Toolchain manifest | `toolchain.json` — SHA256 `99206c9dbdf5bd260a17fd1fa054d2287ba5aec2aec7c92efaf8caf558487e01` |
 | Development runtime | CRuby `4.0.10` (`ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]` on the recorded host) |
@@ -47,10 +48,19 @@ other architecture are **NOT RUN**.
   an equivalent strict encoding.
 - Custom rules are explicit external processes, **not a security sandbox**.
   They inherit ordinary local-user OS permissions; the host clears the child
-  environment and forwards only allowlisted non-credential names. A native
-  release bundle does not ship Ruby; a custom rule supplies its own executable
-  or runtime. Replay reuses retained external results; re-running the process
-  is a new evaluation.
+  environment and forwards only allowlisted non-credential names. The OS may
+  still inject platform variables such as `__CF_USER_TEXT_ENCODING` on macOS;
+  the contract asserts absence of Dan-held secrets and presence of allowlisted
+  values, not exact environment equality. A native release bundle does not
+  ship Ruby; a custom rule supplies its own executable or runtime. Replay
+  reuses retained external results; re-running the process is a new
+  evaluation.
+- Non-default `repository_policy.dependencies.completed_state_reasons` are
+  rejected fail-closed by `Selection::Service` until the frozen record
+  verification fold supports them (`docs/selection-service-v1.md`).
+- The retained effective policy is bounded by the record `boundedJson` limit
+  (16 KiB / scalar 1024 chars); a config exceeding it is rejected by record
+  validation, never truncated.
 - Retained replay requires the inline snapshot payload and the effective
   policy in the `dan.selection-record/v1` record. Facts passed only to custom
   rules are invocation inputs and are not retained in the record schema;
@@ -99,28 +109,40 @@ Mandatory runtime artifact hashes (exact executed binaries; the full
 
 | Target | Artifact | SHA256 |
 | --- | --- | --- |
-| `macos-arm64` | `dan` | `eab8e7c246f006e0e9980948a83b7ecc7bb250fe8e767e9c754ef27b9e3c78d0` |
-| `macos-arm64` | `dan-selector` | `6a163f45040bbd4683370a88b16548a5d61e2ad9a68bd6ccd874f3124d86d639` |
-| `linux-x86_64` | `dan` | `352e3c8c081fd70cecb2141c59066778b222e35393121840f4022a4b4332cbcf` |
-| `linux-x86_64` | `dan-selector` | `6ca231354cd6a515ac2a9bdf475884fd0164981b57db7d49a6e0176d9d132619` |
+| `macos-arm64` | `dan` | `668eca6e3e965ea77571377e3f39b39c3c90c0adfa65d81c3c5ef19d0b161c50` |
+| `macos-arm64` | `dan-selector` | `90c196c4d4d838f39cd77195dbd5b3da858d387f72d9799c496a831c0d17671d` |
+| `linux-x86_64` | `dan` | `d6a9e3a0cc0eb45364a472aaa209945acb800dc06de22d7a95ad5e630c3d42ee` |
+| `linux-x86_64` | `dan-selector` | `e3a6431dc227df57732af9a9de86b7ea282b2af8696db1dda228b75f72ea35c8` |
 
 `docs/pins/release-v0.1.0.json` additionally binds the SHA256 of
 `docs/pins/native-artifacts.json`, every example file, the toolchain
 manifest, the D-01–D-10 evidence index, the Product §12 success-criteria
 index, the review results and the NOT RUN list. The committed native
 artifact evidence binds the exact compiled source tree at
-`db5ea5e9b074ab734902216231056f9cf2212483` (`source_dirty=0`) with
-`source-manifest.sha256`
-`f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`,
+`6ee8e137be64b2836f9115d2176576c476077dcc` (`source_dirty=0`, rebuilt after
+the resolver D-01 fix) with `source-manifest.sha256`
+`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`,
 per-target compile logs, all five parity legs and both target/leg artifact
-manifests.
+manifests. Issue #21's clean-start verification found that Spinel `355f03cb`
+mis-dispatched `profile&.filter` for an open-ended profile with `filter: null`
+(native origin `profile` versus CRuby `default`); replacing the two
+safe-navigation calls in `lib/dan/policy/resolver.rb` with explicit nil
+branches (same semantic behavior) and rebuilding both targets restores byte
+parity: all documented CLI commands and retained-replay/explain paths match
+CRuby on the macOS arm64 native artifact; the Linux x86-64 native artifact
+matches CRuby byte-for-byte for every selection/alternate-format command under
+`env -i` and for the custom-rule commands with a user-supplied Ruby 3.2.3 rule
+process (see the release results document).
 
 ## Release checklist
 
 - [x] Mandatory gate issues #2–#20 complete; each mandatory gate PR is merged
-      with independent review state (automated shadow review comments on the
-      merged PRs and recorded review notes; #20 records the `/pr-review-v2`
-      rounds and addressed findings in `docs/results/2026-12-26-native-artifacts.md`).
+      with independent shadow review present. The observed external GitHub PR
+      review state is captured per issue in
+      [docs/pins/gate-review-state.json](pins/gate-review-state.json)
+      (`coding-worker-shadow-review` reviews/comments; #20 additionally records
+      the `/pr-review-v2` rounds and addressed findings in
+      `docs/results/2026-12-26-native-artifacts.md`).
 - [x] D-01–D-10 have concrete closure evidence in the index below; D-02 is
       optional MCP and explicitly not a release blocker.
 - [x] Every Product §12 success criterion has linked executable or example
@@ -149,10 +171,10 @@ manifests.
 | D-02 | MCP outside Core, optional v0.1 | OPTIONAL — not a release blocker | [mcp-v1](mcp-v1.md); [ruby-mcp pin](pins/ruby-mcp.json); [MCP consumer result](results/2026-12-23-mcp-consumer.md); `test/test_mcp_adapter.rb`, `test/test_mcp_stdio.rb` |
 | D-03 | External-process custom rules with bounded JSON | CLOSED — PASS | [custom rule host](custom-rule-host-v1.md); [adapter boundary notes](adapter-boundary-notes.md); [native API probe](results/2026-12-19-native-api-probe.md); [native artifacts](results/2026-12-26-native-artifacts.md); [custom-rule example](examples/README.md); `test/test_custom_rule_host.rb`, `test/test_readiness_engine.rb` |
 | D-04 | YAML safe-data config, versioned structural predicates | CLOSED — PASS | [adapter boundary notes](adapter-boundary-notes.md); [native artifacts](results/2026-12-26-native-artifacts.md); `schemas/dan.config.v1.schema.json`; [config example](dan.config.example.yaml); `test/test_policy_loader.rb`, `test/test_policy_condition.rb`, `test/test_schema_validator.rb` |
-| D-05 | GitHub native + Markdown dependency extractors | CLOSED — PASS (live non-empty native list NOT RUN) | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
+| D-05 | GitHub native + Markdown dependency extractors | CLOSED for v0.1 — mapping/fixtures PASS; live non-empty native dependency list NOT RUN | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
 | D-06 | closed/completed only is completed by default | CLOSED — PASS | [dependency resolution](dependency-resolution-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [selection example](examples/selection/backlog.json); `test/test_dependency_resolver.rb`, `test/test_github_mapping.rb` |
 | D-07 | Explicit completeness, unknown never promotes | CLOSED — PASS | [selection service](selection-service-v1.md); [dependency extraction](dependency-extraction-v1.md); [availability](availability-v1.md); [GitHub source adapter](github-source-adapter-v1.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_selection_service.rb`, `test/test_availability.rb`, `test/test_snapshot_loader.rb` |
-| D-08 | Exact Taisan protocol v1, singleton proposals | CLOSED — PASS (launcher integration upstream-unverifiable) | [Taisan selector](taisan-selector-v1.md); [wire mapping](taisan-wire-mapping-v1.md); [protocol pin](pins/taisan-selector-protocol.json); [integration result](results/2026-12-24-taisan-selector-integration.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_taisan_wire.rb`, `test/test_taisan_selector.rb`, `test/test_taisan_integration.rb` |
+| D-08 | Exact Taisan protocol v1, singleton proposals | CLOSED for v0.1 — protocol schema/fixtures match 482ce118; live launcher E2E recorded from local-only f09179d1 (upstream-unverifiable), NOT RUN against 482ce118 | [Taisan selector](taisan-selector-v1.md); [wire mapping](taisan-wire-mapping-v1.md); [protocol pin](pins/taisan-selector-protocol.json); [integration result](results/2026-12-24-taisan-selector-integration.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_taisan_wire.rb`, `test/test_taisan_selector.rb`, `test/test_taisan_integration.rb` |
 | D-09 | Stable semantic digests, full snapshot replay | CLOSED — PASS | [selection service](selection-service-v1.md); [CLI](cli-v1.md); [native artifacts](results/2026-12-26-native-artifacts.md); [release results](results/2026-12-26-v0.1-release-evidence.md); `test/test_canonical_json.rb`, `test/test_selection_record.rb`, `test/test_selection_service.rb`, `test/test_cli_selection.rb` |
 | D-10 | Deterministic priority and tie-breaking | CLOSED — PASS | [priority ranking](priority-ranking-v1.md); [selection example](examples/README.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_priority.rb`, `test/test_selection_service.rb`, `test/test_cli_selection.rb` |
 
@@ -177,7 +199,7 @@ clean-start examples (exact test names and paths are also in
 | S-11 | Dependencies outside Filter, cycles, invalid refs, retrieval failures and in-flight distinct | [selection example](examples/selection/backlog.json); `test_cycles_unknown_and_inflight_distinct`, `test_resolve_unobserved_identity_is_unknown`, `test_active_fact_with_unknown_coverage_keeps_both_reasons`, `test_extraction_unresolved_marks_dependency_coverage_incomplete` |
 | S-12 | All mandatory use cases work without an LLM | [technical spec](technical-spec-v0.1.md); this document and [examples](examples/README.md); `test_core_loads_without_network_credentials_or_mcp`, `test_core_has_no_runtime_branches_or_metaprogramming`, `test_adapter_boundary_carve_out` |
 | S-13 | Records explain reasons/effective config; retained inputs reproduce selection | [selection service](selection-service-v1.md), [CLI](cli-v1.md), [examples](examples/README.md); `test_record_decodes_and_verifies_digest`, `test_record_retains_replay_inputs`, `test_retained_snapshot_replay`, `test_replay_is_offline_and_does_not_rerun_external_rules` |
-| S-14 | Contract tests and live integration show Taisan accepts single-issue candidates | [Taisan integration result](results/2026-12-24-taisan-selector-integration.md), [native artifacts](results/2026-12-26-native-artifacts.md); `test_golden_singleton_mapping_matches_wire_fixture`, `test_proposal_key_vectors`, `test_valid_intake_maps_sources_tasks_order_and_sidecar` (live leg upstream-unverifiable; CI NOT RUN without `TAISAN_BIN`) |
+| S-14 | Contract tests and live integration show Taisan accepts single-issue candidates | CONTRACT PASS: `test_golden_singleton_mapping_matches_wire_fixture`, `test_proposal_key_vectors`; recorded live E2E [Taisan integration result](results/2026-12-24-taisan-selector-integration.md) `test_valid_intake_maps_sources_tasks_order_and_sidecar` is upstream-unverifiable (local-only f09179d1, NOT RUN against 482ce118); CI integration leg NOT RUN without `TAISAN_BIN` |
 
 ## Core purity, read-only authority, fail-closed behavior and native dependencies
 
@@ -224,11 +246,15 @@ release blocker was found.
 
 ## Review state
 
-- Independent review of the issue #21 changes is recorded in
+- Independent static review of the issue #21 changes is preserved verbatim in
+  [the issue #21 independent review](results/2026-12-26-v0.1-release-evidence/issue-21-independent-review.md)
+  and its findings/resolutions are listed in
   [the release results document](results/2026-12-26-v0.1-release-evidence.md)
   (`## Review state`); it covers this document, the release pin, the examples
   and their contracts, Core purity/read-only/fail-closed review notes and
   artifact-hash cross-checks.
+- Mandatory gate issue PR review state observed on GitHub on 2026-12-26 is
+  captured in [docs/pins/gate-review-state.json](pins/gate-review-state.json).
 - Mandatory gate issues #2–#20 are closed/merged with independent shadow
   review comments on their PRs; the most detailed recorded review state is
   `docs/results/2026-12-26-native-artifacts.md` (`## Review state`, including

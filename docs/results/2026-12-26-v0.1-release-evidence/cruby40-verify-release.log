@@ -7,4 +7,5 @@ native linux-x86_64: PASS (8 artifacts matched)
 PASS documented clean-start examples (/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby)
 PASS retained replay byte identity (selection and custom-rule records)
 observed open-ended record digest: fdb9504de90a8cfb7768db38c90302c17273f795431dabd9a502883fc9d4142c
+PASS native artifact clean-start example parity (/tmp/dan-native-macos)
 RESULT: PASS

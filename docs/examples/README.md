@@ -65,7 +65,8 @@ $RUBY exe/dan select --snapshot docs/examples/selection/backlog.json \
   --config docs/examples/selection/config.yaml --profile milestone \
   --filter '{"all":[]}'
 
-# Add a milestone Filter to the open-ended profile's Priority.
+# Override the open-ended profile's Filter with a milestone condition;
+# the profile's Priority still ranks the filtered candidates.
 $RUBY exe/dan select --snapshot docs/examples/selection/backlog.json \
   --config docs/examples/selection/config.yaml --profile open-ended \
   --filter '{"milestone":"v0.5"}'
@@ -168,7 +169,7 @@ Observed results:
 - `open-ended` selects `I_design_ok` and `I_design_bug`; on the bug,
   `custom/design-approved` is recorded `SKIP` (`not_applicable`), not an
   implicit pass.
-- The retainer/replay path works because the rule uses no auxiliary facts
+- The retained/replay path works because the rule uses no auxiliary facts
   (`inputs: []`): replay reuses the retained external result and does not
   spawn the rule again.
 
@@ -185,11 +186,15 @@ rm -rf "$TMP"
 Custom-rule boundary notes:
 
 - `argv` is literal (no shell); `./docs/examples/custom-rule/rules/design_guard.rb`
-  is resolved relative to the repository root, and `argv[0]` contains `/`.
+  is resolved by the OS relative to the process **current working directory**
+  (run these examples from the repository root), and `argv[0]` contains `/`.
 - `env_allowlist: [PATH]` is present only so the `/usr/bin/env ruby` shebang
   can resolve the example interpreter. The host clears the child environment
   and forwards only allowlisted names; `GITHUB_TOKEN`, `GH_TOKEN` and other
-  credential names remain denied.
+  credential names remain denied. The OS may still inject platform variables
+  such as `__CF_USER_TEXT_ENCODING` on macOS; the contract asserts absence of
+  Dan-held secrets and presence of allowlisted values, not exact environment
+  equality.
 - This mechanism is **not** a security sandbox: the executable inherits the
   ordinary OS permissions of the local user. A native release bundle does not
   ship a Ruby runtime; a user-authored custom rule supplies its own runtime

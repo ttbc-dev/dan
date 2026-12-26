@@ -41,21 +41,55 @@ unless body.is_a?(String)
   exit 0
 end
 
-# Minimal ATX-heading section scan; the engine already bounded the body.
-heading_re = /\A\s{0,3}(\#{1,6})\s+(.+?)\s*#*\s*\z/
-lines = body.split(/\r?\n/, -1)
+# Bounded structural lines: ignore fenced code blocks and HTML comment blocks
+# with the same shell as Dan's built-in Markdown contract. Untrusted body text
+# inside a fence or comment must never become a heading or approval marker.
+heading_re = /\A {0,3}(\#{1,6})[ \t]+(.+?)[ \t]*\#*[ \t]*\z/
+fence_re = /\A {0,3}(`{3,}|~{3,})(.*)\z/
+comment_re = /\A {0,3}<!--/
+structural = []
+fence = nil
+in_comment = false
+body.split(/\r?\n/, -1).each do |line|
+  if in_comment
+    in_comment = false if line.include?("-->")
+    next
+  end
+  if (match = fence_re.match(line))
+    marker_text = match[1]
+    info = match[2]
+    if fence.nil?
+      if marker_text.start_with?("`") && info.include?("`")
+        structural << line
+        next
+      end
+      fence = marker_text
+      next
+    elsif marker_text[0] == fence[0] && marker_text.length >= fence.length
+      fence = nil
+      next
+    else
+      next
+    end
+  end
+  next unless fence.nil?
+
+  if comment_re.match?(line)
+    in_comment = !line.include?("-->")
+    next
+  end
+  structural << line
+end
+
 in_section = false
 section_level = nil
 section_found = false
 marker_found = false
-
-lines.each do |line|
+structural.each do |line|
   if (match = heading_re.match(line))
     level = match[1].length
     title = match[2].strip
-    if in_section && level <= section_level
-      in_section = false
-    end
+    in_section = false if in_section && level <= section_level
     if title.casecmp(section).zero?
       section_found = true
       in_section = true

@@ -99,6 +99,25 @@ def check_pin_shape(pin)
     path = pin.dig("release_docs", key)
     assert!(path && File.file?(File.join(ROOT, path)), "missing release doc #{key}: #{path.inspect}")
   end
+  gate = pin.fetch("gate_review_state")
+  gate_path = File.join(ROOT, gate.fetch("path"))
+  assert!(File.file?(gate_path), "missing gate review state #{gate['path']}")
+  assert_equal!(gate.fetch("sha256"), sha256_file(gate_path), "gate review state hash")
+  gate_doc = JSON.parse(File.read(gate_path))
+  assert_equal!("dan.gate-review-state/v1", gate_doc.fetch("schema"), "gate review state schema")
+  assert_equal!((2..20).to_a, gate_doc.fetch("mandatory_gate_issues").sort, "mandatory gate issues")
+  gate_doc.fetch("entries").each do |entry|
+    assert!(entry.fetch("review_state").start_with?("MERGED;"),
+            "gate issue #{entry['issue']} review state must be MERGED")
+    assert!(entry.fetch("shadow_review_reviews") + entry.fetch("shadow_review_comments") > 0,
+            "gate issue #{entry['issue']} has no shadow review record")
+  end
+  independent = pin.dig("review", "independent_review")
+  assert!(independent.fetch("state").include?("COMPLETE"), "independent review must be complete")
+  independent.fetch("evidence").each do |relpath|
+    path = relpath.split("#", 2).first
+    assert!(File.file?(File.join(ROOT, path)), "missing independent review evidence #{relpath}")
+  end
 end
 
 def check_example_hashes(pin)
@@ -268,15 +287,35 @@ def check_native_example_parity(ruby, native_bin)
     ["select", "--snapshot", "docs/examples/selection/backlog.json",
      "--config", "docs/examples/selection/config.yaml", "--profile", "open-ended"],
     ["select", "--snapshot", "docs/examples/selection/backlog.json",
+     "--config", "docs/examples/selection/config.yaml", "--profile", "milestone",
+     "--filter", "{\"all\":[]}"],
+    ["select", "--snapshot", "docs/examples/selection/backlog.json",
      "--config", "docs/examples/selection/config.yaml", "--profile", "open-ended",
      "--filter", "{\"milestone\":\"v0.5\"}"],
-    ["select", "--snapshot", "docs/examples/alternate-format/backlog.json",
-     "--config", "docs/examples/alternate-format/config.yaml", "--profile", "open-ended"],
-    ["select", "--snapshot", "docs/examples/custom-rule/backlog.json",
-     "--config", "docs/examples/custom-rule/config.yaml", "--profile", "open-ended"],
     ["explain", "--issue", "acme/widgets#108",
      "--snapshot", "docs/examples/selection/backlog.json",
-     "--config", "docs/examples/selection/config.yaml", "--profile", "open-ended"]
+     "--config", "docs/examples/selection/config.yaml", "--profile", "open-ended"],
+    ["explain", "--issue", "acme/widgets#113",
+     "--snapshot", "docs/examples/selection/backlog.json",
+     "--config", "docs/examples/selection/config.yaml", "--profile", "open-ended"],
+    ["validate-config", "--config", "docs/examples/alternate-format/config.yaml"],
+    ["select", "--snapshot", "docs/examples/alternate-format/backlog.json",
+     "--config", "docs/examples/alternate-format/config.yaml", "--profile", "triage"],
+    ["select", "--snapshot", "docs/examples/alternate-format/backlog.json",
+     "--config", "docs/examples/alternate-format/config.yaml", "--profile", "changes"],
+    ["select", "--snapshot", "docs/examples/alternate-format/backlog.json",
+     "--config", "docs/examples/alternate-format/config.yaml", "--profile", "open-ended"],
+    ["validate-config", "--config", "docs/examples/custom-rule/config.yaml"],
+    ["select", "--snapshot", "docs/examples/custom-rule/backlog.json",
+     "--config", "docs/examples/custom-rule/config.yaml", "--profile", "feature"],
+    ["select", "--snapshot", "docs/examples/custom-rule/backlog.json",
+     "--config", "docs/examples/custom-rule/config.yaml", "--profile", "open-ended"],
+    ["explain", "--issue", "acme/widgets#202",
+     "--snapshot", "docs/examples/custom-rule/backlog.json",
+     "--config", "docs/examples/custom-rule/config.yaml", "--profile", "feature"],
+    ["explain", "--issue", "acme/widgets#203",
+     "--snapshot", "docs/examples/custom-rule/backlog.json",
+     "--config", "docs/examples/custom-rule/config.yaml", "--profile", "open-ended"]
   ]
   commands.each do |args|
     cruby_out, cruby_err, cruby_st = Open3.capture3(ruby, "exe/dan", *args, chdir: ROOT)
@@ -287,16 +326,38 @@ def check_native_example_parity(ruby, native_bin)
 
     assert_equal!(cruby_out, native_out, label)
   end
-  Dir.mktmpdir("dan-release-native", "/tmp") do |dir|
-    record = File.join(dir, "native-record.json")
-    selected = Open3.capture3(ruby, "exe/dan", "select",
-                              "--snapshot", "docs/examples/custom-rule/backlog.json",
-                              "--config", "docs/examples/custom-rule/config.yaml",
-                              "--profile", "feature",
-                              "--sidecar", record, chdir: ROOT).first
-    native_replay = Open3.capture3(native_bin, "replay", "--record", record, chdir: ROOT)
-    assert!(native_replay[2].success?, "native replay failed: #{native_replay[1]}")
-    assert_equal!(selected, native_replay[0], "native replay bytes")
+
+  [
+    ["selection", "docs/examples/selection/backlog.json", "docs/examples/selection/config.yaml", "open-ended", "acme/widgets#108"],
+    ["custom", "docs/examples/custom-rule/backlog.json", "docs/examples/custom-rule/config.yaml", "feature", "acme/widgets#202"]
+  ].each do |label, snapshot, config, profile, issue|
+    Dir.mktmpdir("dan-release-native", "/tmp") do |dir|
+      cr_record = File.join(dir, "cr-#{label}.json")
+      nat_record = File.join(dir, "nat-#{label}.json")
+      common = ["select", "--snapshot", snapshot, "--config", config, "--profile", profile]
+      cr_select = Open3.capture3(ruby, "exe/dan", *common, "--sidecar", cr_record, chdir: ROOT)
+      nat_select = Open3.capture3(native_bin, *common, "--sidecar", nat_record, chdir: ROOT)
+      raise VerificationError, "native #{label} select failed: #{nat_select[1]}" unless nat_select[2].success?
+      raise VerificationError, "CRuby #{label} select failed: #{cr_select[1]}" unless cr_select[2].success?
+
+      assert_equal!(cr_select[0], nat_select[0], "native #{label} select bytes")
+      cr_replay = Open3.capture3(ruby, "exe/dan", "replay", "--record", cr_record, chdir: ROOT)
+      nat_replay_own = Open3.capture3(native_bin, "replay", "--record", nat_record, chdir: ROOT)
+      nat_replay_cr = Open3.capture3(native_bin, "replay", "--record", cr_record, chdir: ROOT)
+      assert!(nat_replay_own[2].success?, "native #{label} replay own failed: #{nat_replay_own[1]}")
+      assert!(nat_replay_cr[2].success?, "native #{label} replay CRuby record failed: #{nat_replay_cr[1]}")
+      assert_equal!(cr_select[0], nat_replay_own[0], "native #{label} own replay bytes")
+      assert_equal!(cr_select[0], nat_replay_cr[0], "native #{label} CRuby-record replay bytes")
+      assert_equal!(cr_select[0], cr_replay[0], "CRuby #{label} replay bytes")
+      [cr_record, nat_record].each do |record|
+        cr_explain = Open3.capture3(ruby, "exe/dan", "explain", "--issue", issue,
+                                    "--record", record, chdir: ROOT)
+        nat_explain = Open3.capture3(native_bin, "explain", "--issue", issue,
+                                      "--record", record, chdir: ROOT)
+        assert!(nat_explain[2].success?, "native #{label} explain record failed: #{nat_explain[1]}")
+        assert_equal!(cr_explain[0], nat_explain[0], "native #{label} explain record bytes")
+      end
+    end
   end
 end
 

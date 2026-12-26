@@ -1,11 +1,11 @@
 leg=oracle
 mode=cruby
-date=2026-12-26T05:20:19Z
+date=2026-12-26T07:40:02Z
 uname=Darwin arm64
 runtime=ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25] RUBYOPT=--enable-frozen-string-literal
-source_commit=db5ea5e9b074ab734902216231056f9cf2212483
+source_commit=6ee8e137be64b2836f9115d2176576c476077dcc
 source_dirty=0
-source_manifest_sha256=f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76
+source_manifest_sha256=37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787
 cwd=/
 stage=/tmp/dan-native-matrix
 oracle_frozen_literal=verified

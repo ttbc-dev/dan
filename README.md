@@ -4,10 +4,21 @@ Dan is a deterministic, read-only **Work Selection Engine**. It returns an order
 list of single-issue candidates plus explainable decisions; it neither authorizes
 work nor mutates issues.
 
-This repository currently contains the **M0 bootstrap**: the module skeleton,
-executable entry point, dependency manifest, test runner, toolchain pins, and CI.
-The selection pipeline itself is implemented in later milestones per
-[docs/technical-spec-v0.1.md](docs/technical-spec-v0.1.md) §12.
+This repository contains **Dan v0.1 (`0.1.0`)**: the deterministic selection
+Core, versioned schemas, strict configuration and policy resolution, built-in
+and external-process custom readiness rules, dependency extraction and graph
+resolution, availability, ordered priority/ranking, immutable selection
+records with retained-snapshot replay, read-only GitHub observation, the CLI,
+the bounded Taisan selector executable and the optional ruby-mcp adapter.
+Mandatory selection works without an LLM, grouping, fairness, execution
+management or network access inside Core.
+
+- Clean-start examples: [docs/examples/README.md](docs/examples/README.md)
+- Release packaging, evidence index and checklist:
+  [docs/release-v0.1.md](docs/release-v0.1.md)
+- Release verification results:
+  [docs/results/2026-12-26-v0.1-release-evidence.md](docs/results/2026-12-26-v0.1-release-evidence.md)
+- Technical specification: [docs/technical-spec-v0.1.md](docs/technical-spec-v0.1.md)
 
 ## Requirements
 
@@ -52,15 +63,21 @@ network access, reads no credentials, and does not touch MCP.
   Ruby pins with source and target metadata.
 
 Native compilation with the pinned Spinel is verified on **macOS arm64**
-and **Linux x86-64** by issue #20: artifacts, build logs, exact SHA256
-hashes, dynamic-library policy, clean-runtime parity and live GitHub smoke
-evidence are recorded in
+and **Linux x86-64**: artifacts, build logs, exact SHA256 hashes,
+dynamic-library policy, clean-runtime parity and live GitHub smoke evidence
+are recorded in
 [docs/results/2026-12-26-native-artifacts.md](docs/results/2026-12-26-native-artifacts.md)
 and pinned in [docs/pins/native-artifacts.json](docs/pins/native-artifacts.json).
 The native artifacts ship the frozen `schemas/` beside their executables and
-need no Ruby runtime; approved dynamic libraries are documented there.
-Unrun/optional checks (such as the optional MCP native artifact) remain
-NOT RUN, never PASS.
+need no Ruby runtime; approved dynamic libraries are the platform system
+libraries plus OpenSSL 3 for HTTPS/TLS, documented there.
+Other targets (Windows, Linux arm64, macOS x86-64) and other unrun checks are
+**NOT RUN**, never PASS. Known v0.1 limitations include non-default
+`completed_state_reasons` being rejected fail-closed, bounded YAML subset
+config, non-sandbox custom rules, and retained replay requiring the inline
+snapshot/effective policy (custom-rule facts are invocation inputs); see
+[docs/release-v0.1.md](docs/release-v0.1.md). The optional MCP adapter does
+not block v0.1 and its native artifact is NOT RUN.
 
 The optional ruby-mcp MCP consumer pin is recorded separately in
 [docs/pins/ruby-mcp.json](docs/pins/ruby-mcp.json); the MCP adapter remains

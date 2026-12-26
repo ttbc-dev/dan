@@ -20,12 +20,12 @@ NOT RUN (see bottom).
 
 ## Reproduction
 
-- Date: 2026-12-26 (UTC). Source tree: git HEAD `db5ea5e9b074ab734902216231056f9cf2212483` (base `origin/main`
-  `e0e1bd1222c62df51a1f0a9d3b4d41f1c772f8ce`) with `source_dirty=0` (clean committed source tree at capture; the following
+- Date: 2026-12-26 (UTC). Source tree: git HEAD `6ee8e137be64b2836f9115d2176576c476077dcc` (base `origin/main`
+  `a36060fb1d732907432d22972cc9e3ba20840e24`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`), recorded by every target build
+  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), recorded by every target build
   and matrix leg and recomputable from the committed tree. Artifact SHA256
   binds the exact executed binaries; source manifest + artifact hashes
   establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
@@ -62,7 +62,7 @@ NOT RUN (see bottom).
   and no Ruby on PATH.
 
 Exact commands (run from the Dan checkout root on macOS, and from the rsynced
-checkout `/tmp/dan-issue-20-src` on Linux):
+checkout `/tmp/dan-issue-21-src` on Linux):
 
 ```sh
 # Build pinned-Spinel artifacts + packaged schemas + compile logs + source manifest
@@ -89,14 +89,14 @@ gh auth token | experiments/native-artifacts/run_matrix.sh \
 # Native Linux x86-64 clean-runtime leg: sync the same source tree (no .git),
 # build and run with the Linux pinned Spinel; explicit provenance env supplies
 # the HEAD/dirty state that the synced copy cannot read from git.
-rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-20-src/
-ssh taisan-vps 'cd /tmp/dan-issue-20-src && \
-  SOURCE_COMMIT=db5ea5e9b074ab734902216231056f9cf2212483 SOURCE_DIRTY=0 \
+rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-21-src/
+ssh taisan-vps 'cd /tmp/dan-issue-21-src && \
+  SOURCE_COMMIT=6ee8e137be64b2836f9115d2176576c476077dcc SOURCE_DIRTY=0 \
   experiments/native-artifacts/build_artifacts.sh \
     --spinel /root/.local/spinel-2026.11.29/bin/spinel \
     --outdir /tmp/dan-native-linux'
 gh auth token | ssh taisan-vps \
-  'cd /tmp/dan-issue-20-src && SOURCE_COMMIT=db5ea5e9b074ab734902216231056f9cf2212483 SOURCE_DIRTY=0 \
+  'cd /tmp/dan-issue-21-src && SOURCE_COMMIT=6ee8e137be64b2836f9115d2176576c476077dcc SOURCE_DIRTY=0 \
    experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 \
      --outdir /tmp/dan-matrix-out/native-linux-x86_64 \
      --native-dir /tmp/dan-native-linux --github'
@@ -152,9 +152,9 @@ macOS arm64 (macOS 26.7.1 arm64, Spinel 2026.11.29 / 355f03cb):
 
 | Artifact | SHA256 |
 | --- | --- |
-| `dan` | `eab8e7c246f006e0e9980948a83b7ecc7bb250fe8e767e9c754ef27b9e3c78d0` |
-| `dan-selector` | `6a163f45040bbd4683370a88b16548a5d61e2ad9a68bd6ccd874f3124d86d639` |
-| `github-smoke` | `584986ed29bc3220db3b381f0be4c5274e189feaf4764814e0d81c66d00bc793` |
+| `dan` | `668eca6e3e965ea77571377e3f39b39c3c90c0adfa65d81c3c5ef19d0b161c50` |
+| `dan-selector` | `90c196c4d4d838f39cd77195dbd5b3da858d387f72d9799c496a831c0d17671d` |
+| `github-smoke` | `88e0f7c6649ea9727304d4612b900565d86a664308c385b0bc49fa2b408c5b30` |
 | `rules/echo_rule` | `655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6` |
 | `rules/crash_rule` | `b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b` |
 | `rules/malformed_rule` | `a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657` |
@@ -165,14 +165,14 @@ Linux x86-64 (Ubuntu 24.04.5 x86-64, Spinel 2026.11.29 / 355f03cb):
 
 | Artifact | SHA256 |
 | --- | --- |
-| `dan` | `352e3c8c081fd70cecb2141c59066778b222e35393121840f4022a4b4332cbcf` |
-| `dan-selector` | `6ca231354cd6a515ac2a9bdf475884fd0164981b57db7d49a6e0176d9d132619` |
-| `github-smoke` | `17fb049e1a15c1344368999f62f48434ed1215cca16eb9b90ef322f3dc0d01a2` |
-| `rules/echo_rule` | `e1aa1f0666aa9088fbc674f8b9a8a5b47ea71b7906755c3b8e0657671bf153a6` |
-| `rules/crash_rule` | `28d9c8baeea7a5e3d8219ef6be93e1be1bb1dc52d1c95acd1d0a577d20265019` |
-| `rules/malformed_rule` | `e9ca7c66cb36cb3a69e3456bca51a74e9db358ab8fb75f28043b87ea27d07a53` |
-| `rules/hang_rule` | `eb40fdbd722b948e2300b2ca585e1ad9fe40bae1448981b050b583dfba8a8de1` |
-| `rules/stubborn_rule` | `afd9c3665bdb6b30d2476a15f275e766feac16a8926b0c8c2e1af27284303bd7` |
+| `dan` | `d6a9e3a0cc0eb45364a472aaa209945acb800dc06de22d7a95ad5e630c3d42ee` |
+| `dan-selector` | `e3a6431dc227df57732af9a9de86b7ea282b2af8696db1dda228b75f72ea35c8` |
+| `github-smoke` | `ac1a5d726be8a4aa1b50f4279ce2964745ad5452ac234153c0690aad242a6a6f` |
+| `rules/echo_rule` | `3b690c7c10b9ef907caed76192db7e2fd2cb6e4b16d4f0c4d79ecacba5e7d704` |
+| `rules/crash_rule` | `15e703ac4beb2751e8ba1aacc1f8c9405982921f479a89a776ac2f3120b8c504` |
+| `rules/malformed_rule` | `95b84e0b1751cfcf0523a3bc96f23a9e43da148c6f84cd2931f67cdec2d97040` |
+| `rules/hang_rule` | `19e8cc9c02b9a7419b3a7054e75d5e2ca73ed94f866f67d253e42096d37c0c99` |
+| `rules/stubborn_rule` | `30c66c5a975e345abc65a1d2e8d25d43e2509081dfb4c26a5a54267ce905a63c` |
 
 ## Observed results
 
@@ -192,12 +192,12 @@ all five legs (`parity.txt`).
 | Taisan selector binary wire + sidecar | valid ok response with candidates + mode-0600 sidecar; invalid policy revision (invalid_request) and expired/out-of-bound deadlines (deadline_exceeded / invalid_request) rejected with no sidecar | mode checked pre-copy; JSON status/error code and sidecar absence validated; byte-identical response, sidecar and failure responses across all 5 legs | PASS | `selector.stdout`, `selector-sidecar.stdout`, `selector-invalid-policy.stdout`, `selector-expired-deadline.stdout`, `selector-deadline-beyond-bound.stdout` + `.rc`/`.stderr` in every leg dir |
 | Clean-runtime execution (native legs) | `env -i`, no Ruby on PATH, recorded `cwd=/`, packaged sibling schemas byte-identical to repository schemas | all commands pass from `cwd=/` (no cwd dependence); complete sibling schemas byte-verified and hashed in `schema-sha256.txt`; PATH/symlink/fallback schema resolution covered by unit tests; no Ruby dependency | PASS | `native-macos-arm64/leg.txt`, `native-linux-x86_64/leg.txt`, `macos-arm64/schema-sha256.txt`, `linux-x86_64/schema-sha256.txt`, `test/test_cli.rb` |
 | Dynamic library policy | only approved system + OpenSSL 3 dependencies; custom-rule fixtures only libSystem / libc-libm-ld; no CRuby/libruby | manifests checked per artifact class against allowed libraries on both targets, both in the harness (fail-closed) and by tests | PASS | target `dylib-manifest.txt` / `ldd-manifest.txt` |
-| Live GitHub HTTPS/TLS read-only smoke | complete non-empty schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `eaf6b464050e91a49ba4a6c985f1d7b325153d80bc64cf738bca27c14af5b997` identical on all 5 legs; harness independently scans all recorded outputs for the credential | PASS | `github-smoke.json` in every leg dir, `leg.txt` (`PASS github-smoke-token-scan`) |
+| Live GitHub HTTPS/TLS read-only smoke | complete non-empty schema-valid snapshot; same semantic digest; token not leaked | issue count 26, dependency count 35, coverage complete, schema valid, token_leaked=false, semantic digest `2c0d5e27fb8f9bc03509b4fea4945f6bdf7a267e6bc500a5b2aaa63134dd1473` identical on all 5 legs; harness independently scans all recorded outputs for the credential | PASS | `github-smoke.json` in every leg dir, `leg.txt` (`PASS github-smoke-token-scan`) |
 | Byte parity matrix (CRuby 3.4.13 / 4.0.10 / oracle / macOS native / Linux native) | every canonical file identical across legs (file set + bytes) | all 67 files per leg (22 stdout + 22 stderr + 22 rc + `github-smoke.json`) × 5 legs match: 268 MATCH / 0 DIFF; `compare_legs.sh` exit 0 | PASS | [`parity.txt`](2026-12-26-native-artifacts/parity.txt), leg dirs |
 | Full suite CRuby 4.0.10 + pinned ruby-mcp | 0 failures/errors | 700 runs, 11582 assertions | PASS | [`cruby-4.0.10-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-full-tests.log) |
 | Full suite CRuby 3.4.13 + pinned ruby-mcp | 0 failures/errors | 700 runs, 11582 assertions | PASS | [`cruby-3.4.13-full-tests.log`](2026-12-26-native-artifacts/cruby-3.4.13-full-tests.log) |
 | Full suite CRuby 4.0.10 frozen-string oracle + pinned ruby-mcp | 0 failures/errors | 700 runs, 11582 assertions | PASS | [`cruby-4.0.10-frozen-oracle-full-tests.log`](2026-12-26-native-artifacts/cruby-4.0.10-frozen-oracle-full-tests.log) |
-| Syntax check all shipped Ruby files | every `ruby -c` clean | all 118 shipped Ruby files (lib/exe/test/experiments) + Rakefile/Gemfile/gemspec clean (121 `ruby -c` checks) | PASS | [`syntax-check.log`](2026-12-26-native-artifacts/syntax-check.log) |
+| Syntax check all shipped Ruby files | every `ruby -c` clean | all 119 shipped Ruby files (lib/exe/test/experiments) + Rakefile/Gemfile/gemspec clean (122 `ruby -c` checks) | PASS | [`syntax-check.log`](2026-12-26-native-artifacts/syntax-check.log) |
 
 The clean-runtime native legs also prove fail-closed retention of the
 frozen contracts: duplicate YAML keys/aliases/unsafe tags/duplicate JSON keys,
@@ -209,7 +209,7 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every target build and matrix
 leg records the same source commit, dirty marker and source manifest digest
-(`f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`), binding
+(`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
 both compiled inputs and test/CI sources to the exact tree.
 
 ## Review state
@@ -224,14 +224,17 @@ both compiled inputs and test/CI sources to the exact tree.
   addressed in `46bbac1`), `9c2c420e` (19 findings, addressed in
   `a699b85`/`632413c`), `a284af66` (26 findings, addressed in `2ed9787`) and
   `04501eb3` (29 findings, addressed in `30b1906`/`a8dc973`) are posted on
-  PR #49.
+  PR #49. Issue #21 rebuilt the artifacts and re-executed all matrix legs
+  after the resolver D-01 fix; independent review of issue #21 is recorded in
+  docs/results/2026-12-26-v0.1-release-evidence.md.
 - Automated PR review and CI status are tracked in the pull request after this
   evidence capture; unrun checks are NOT RUN, never PASS. CI runs the CRuby
   syntax + unit suites (3 jobs); native Spinel builds and clean-runtime matrix
   legs are manual pinned-host evidence reproduced by the commands above.
 - Evidence freshness: the matrix legs and full-suite logs above were
   regenerated from the clean source tree recorded by `source-manifest.txt`
-  (`f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76`, `db5ea5e9b074ab734902216231056f9cf2212483` with `source_dirty=0`); artifact hashes and source
+  (issue #21 rebuild at `6ee8e13`)
+  (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
 
 ## NOT RUN
