@@ -1,11 +1,11 @@
 leg=native-macos-arm64
 mode=native
-date=2026-12-26T04:09:50Z
+date=2026-12-26T04:57:03Z
 uname=Darwin arm64
 runtime=native artifact /tmp/dan-native-macos
-source_commit=46bbac1ac63adc213fe5f7d43d6a144d72f5ecf5
+source_commit=00405617ef36e9377df6ae6f144492c8eb8d5b9c
 source_dirty=0
-source_manifest_sha256=c0b81097d4f49a28654b1e1e6a128e9c5cba25a8a2c2a5a8767d7c00428eb9b8
+source_manifest_sha256=2d617f7b525fb70b53e71e457f1e769cdfe56247a54b647c64abdd7921507893
 cwd=/
 stage=/tmp/dan-native-matrix
 schema_sha256_file=schema-sha256.txt
@@ -27,10 +27,15 @@ PASS explain (rc=0)
 PASS replay (rc=0)
 PASS select/explain/replay-content
 PASS custom-echo (rc=0)
+PASS custom-echo-no-leak
 PASS custom-crash (rc=0)
+PASS custom-crash-no-leak
 PASS custom-malformed (rc=0)
+PASS custom-malformed-no-leak
 PASS custom-hang (rc=0)
+PASS custom-hang-no-leak
 PASS custom-stubborn (rc=0)
+PASS custom-stubborn-no-leak
 PASS selector (rc=0)
 PASS selector-invalid-policy (rc=0)
 PASS selector-expired-deadline (rc=0)
