@@ -292,6 +292,7 @@ class TestBootstrap < Minitest::Test
     /copy\s*=\s*String\.new\s*\(\s*value\s*\)(?=$|\n)/,
     /copy\s*=\s*\[\s*\*\s*values\s*\]\s*\.map\s*\{\s*\|\s*element\s*\|\s*frozen_string\s*\(\s*element\s*,\s*field\s*\)\s*\}(?=$|\n)/,
     /@process\s*=\s*process(?=$|\n)/,
+    /@process\s*=\s*process\s*\|\|\s*SystemProcess\.new(?=$|\n)/,
     /@registrations\s*=\s*index\.freeze(?=$|\n)/,
     /@deadline_monotonic\s*=\s*deadline_monotonic(?=$|\n)/
   ].freeze
@@ -303,7 +304,11 @@ class TestBootstrap < Minitest::Test
   # (pi K-R2), or a `def name` the ENV lookup would resolve — is
   # off-contract, and so is any extra `def` on top of this list.
   ADAPTER_DEF_SIGNATURES = [
-    /def\s+initialize\s*\(\s*registrations\s*:\s*,\s*process\s*:\s*Process\s*,\s*deadline_monotonic\s*:\s*nil\s*\)/,
+    /def\s+initialize\s*\(\s*registrations\s*:\s*,\s*process\s*:\s*nil\s*,\s*deadline_monotonic\s*:\s*nil\s*\)/,
+    /def\s+spawn\s*\(\s*env\s*,\s*command\s*,\s*(?:\*\s*arguments\s*,|,)\s*\*\*\s*options\s*\)/,
+    /def\s+waitpid2\s*\(\s*pid\s*,\s*flags\s*\)/,
+    /def\s+kill\s*\(\s*signal\s*,\s*pid\s*\)/,
+    /def\s+clock_gettime\s*\(\s*clock_id\s*\)/,
     /def\s+observe\s*\(\s*request\s*\)/,
     /def\s+freeze_registration\s*\(\s*registration\s*\)/,
     /def\s+frozen_string\s*\(\s*value\s*,\s*field\s*\)/,
@@ -342,7 +347,12 @@ class TestBootstrap < Minitest::Test
   ADAPTER_CANONICAL_CALLS = [
     /module\s+Dan\b/,
     /module\s+Adapters\b/,
+    /class\s+SystemProcess\b/,
     /class\s+RuleHost\b/,
+    /Process\.spawn\(\s*env\s*,\s*command\s*,\s*(?:\*\s*arguments\s*,|,)\s*\*\*\s*options\s*\)/,
+    /Process\.waitpid2\(\s*pid\s*,\s*flags\s*\)/,
+    /Process\.kill\(\s*signal\s*,\s*pid\s*\)/,
+    /Process\.clock_gettime\(\s*clock_id\s*\)/,
     /require\s*"(?:json|digest)"/,
     /require_relative\s*"\.\.\/(?:domain\/freeze|policy\/config|readiness\/contract|schema\/canonical_json|schema\/validator)"/,
     /sleep\s*\(\s*POLL_INTERVAL_SECONDS\s*\)/,

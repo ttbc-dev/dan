@@ -6,6 +6,7 @@ require "rbconfig"
 require "timeout"
 require "json"
 require "tmpdir"
+require "fileutils"
 
 class TestCli < Minitest::Test
   EXE = File.expand_path("../exe/dan", __dir__)
@@ -157,5 +158,88 @@ class TestCli < Minitest::Test
     )
     assert_equal Dan::CLI::EXIT_USAGE, status.exitstatus
     assert_includes stderr, "conflicting_options"
+  end
+
+  # INV-004: a packaged artifact resolves schemas from its sibling directory
+  # independent of cwd; a partial directory is ignored in favor of the
+  # complete repository fallback.
+  def test_schema_root_resolves_sibling_packaged_schemas
+    repo_schemas = File.expand_path("../schemas", __dir__)
+    Dir.mktmpdir("dan-schema-stage") do |dir|
+      stage = File.join(dir, "stage")
+      schemas = File.join(stage, "schemas")
+      FileUtils.mkdir_p(schemas)
+      Dir[File.join(repo_schemas, "*.json")].each do |src|
+        FileUtils.cp(src, File.join(schemas, File.basename(src)))
+      end
+      assert_equal schemas,
+                   Dan::Schema.schema_root(
+                     program_name: File.join(stage, "dan"),
+                     source_dir: File.join(dir, "missing", "lib", "dan")
+                   )
+
+      partial = File.join(dir, "partial")
+      partial_schemas = File.join(partial, "schemas")
+      FileUtils.mkdir_p(partial_schemas)
+      FileUtils.cp(File.join(repo_schemas, "dan.config.v1.schema.json"), partial_schemas)
+      assert_equal repo_schemas,
+                   Dan::Schema.schema_root(
+                     program_name: File.join(partial, "dan"),
+                     source_dir: File.expand_path("../lib/dan", __dir__)
+                   )
+    end
+  end
+
+  # Bare program names (`-e`, PATH-style `dan`) must never expand into
+  # cwd-relative schema candidates, even when the cwd contains a complete
+  # attacker-supplied schemas/ set.
+  def test_schema_root_ignores_bare_program_name
+    repo_schemas = File.expand_path("../schemas", __dir__)
+    source_dir = File.expand_path("../lib/dan", __dir__)
+    Dir.mktmpdir("dan-schema-cwd") do |dir|
+      schemas = File.join(dir, "schemas")
+      FileUtils.mkdir_p(schemas)
+      Dir[File.join(repo_schemas, "*.json")].each do |src|
+        FileUtils.cp(src, File.join(schemas, File.basename(src)))
+      end
+      Dir.chdir(dir) do
+        assert_equal repo_schemas, Dan::Schema.schema_root(program_name: "-e", source_dir: source_dir)
+        assert_equal repo_schemas, Dan::Schema.schema_root(program_name: "dan", source_dir: source_dir)
+      end
+    end
+  end
+
+  # Review M05: packaged sibling schemas resolve for PATH-invoked bare names
+  # and symlinked executables, without using the process cwd.
+  def test_schema_root_resolves_path_bare_and_symlink_sibling
+    repo_schemas = File.expand_path("../schemas", __dir__)
+    source_dir = File.join(Dir.mktmpdir("dan-schema-missing"), "lib", "dan")
+    Dir.mktmpdir("dan-schema-path") do |dir|
+      bundle = File.join(dir, "bundle")
+      schemas = File.join(bundle, "schemas")
+      bin = File.join(dir, "bin")
+      FileUtils.mkdir_p(schemas)
+      FileUtils.mkdir_p(bin)
+      Dir[File.join(repo_schemas, "*.json")].each do |src|
+        FileUtils.cp(src, File.join(schemas, File.basename(src)))
+      end
+      exe = File.join(bundle, "dan")
+      File.write(exe, "#!/bin/sh\nexit 0\n")
+      File.chmod(0o755, exe)
+      link = File.join(bin, "dan")
+      File.symlink(exe, link)
+
+      canonical_schemas = File.realpath(schemas)
+      assert_equal canonical_schemas, Dan::Schema.schema_root(program_name: link, source_dir: source_dir)
+
+      assert_equal canonical_schemas,
+                   Dan::Schema.schema_root(program_name: "dan", source_dir: source_dir, search_path: bin)
+      Dan::Schema.configure_executable(program_name: "dan", search_path: bin)
+      begin
+        assert_equal canonical_schemas, Dan::Schema.schema_root(source_dir: source_dir)
+      ensure
+        Dan::Schema.configure_executable(program_name: nil, search_path: nil)
+      end
+    end
   end
 end

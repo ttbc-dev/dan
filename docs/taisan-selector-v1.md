@@ -291,8 +291,11 @@ source adapter maps its auth failures to that code.
   selector stubs under the real launcher.
   The optional integration leg runs only when `TAISAN_BIN` is set; CI has no
   `taisan` binary, so the CI leg is **NOT RUN** there and skips explicitly.
-- Native/Spinel artifact build and clean-runtime parity are issue #20:
-  **NOT RUN** here.
+- Native/Spinel artifact build and clean-runtime parity are recorded in
+  [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md):
+  the actual compiled `dan-selector` and `dan` artifacts run on clean
+  runtimes (no Ruby on PATH) on macOS arm64 and Linux x86-64, with selector
+  wire/sidecar bytes matching the CRuby matrix and oracle.
 - Live GitHub source-read authentication/pagination through the selector is
   not exercised here; this executable's source adapter is the configured
   `dan.snapshot/v1` observation file (the GitHub observation adapter is

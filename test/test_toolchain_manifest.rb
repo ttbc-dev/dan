@@ -36,8 +36,17 @@ class TestToolchainManifest < Minitest::Test
     assert_equal "355f03cb3c2b2fa2ce345dce8986419a0e8b815d", spinel.fetch("commit")
     assert_equal spinel.fetch("commit"), spinel.dig("source", "revision")
     assert_equal "https://github.com/matz/spinel", spinel.dig("source", "repository")
-    refute_empty spinel.fetch("targets")
-    refute_equal "verified", spinel.fetch("status"), "M0 scaffold must not claim verified native support"
+    assert_equal %w[linux-x86_64 macos-arm64], spinel.fetch("binary_sha256").keys.sort
+    spinel.fetch("binary_sha256").each do |target, sha|
+      assert_match(/\A[0-9a-f]{64}\z/, sha, target)
+    end
+    assert_equal ["linux-x86_64", "macos-arm64"], spinel.fetch("targets").sort
+    assert_equal "verified", spinel.fetch("status"),
+                 "issue #20 must record verified native support with its evidence pin"
+    pin = File.expand_path("../#{spinel.dig("verification", "pin")}", __dir__)
+    results = File.expand_path("../#{spinel.dig("verification", "results")}", __dir__)
+    assert File.file?(pin), "native artifact evidence pin missing: #{pin}"
+    assert File.file?(results), "native artifact results document missing: #{results}"
   end
 
   def test_docs_record_the_corrected_spinel_source_repository

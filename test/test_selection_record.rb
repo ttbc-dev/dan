@@ -803,4 +803,25 @@ class TestSelectionRecord < Minitest::Test
     )
     data["digest"] = semantic_digest(data)
   end
+
+  # FIND-004 closure: dependency blocker validation sorts and compares whole
+  # IssueIdentity objects; IssueIdentity equality is exactly the scoped
+  # (host, repository, issue) triple, so no unvalidated extra field exists.
+  def test_issue_identity_equality_is_exactly_scoped_triple
+    repo = Dan::Domain::RepositoryRef.new(host: "github.com", repository: "R_x")
+    a = Dan::Domain::IssueIdentity.new(repository: repo, issue: "I_1")
+    b = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(host: "github.com", repository: "R_x"), issue: "I_1"
+    )
+    c = Dan::Domain::IssueIdentity.new(repository: repo, issue: "I_2")
+    d = Dan::Domain::IssueIdentity.new(
+      repository: Dan::Domain::RepositoryRef.new(host: "github.com", repository: "R_y"), issue: "I_1"
+    )
+    assert_equal a, b
+    assert_equal a.hash, b.hash
+    refute_equal a, c
+    refute_equal a, d
+    assert_equal a.to_h.keys.sort, %i[issue repository]
+  end
+
 end

@@ -51,8 +51,16 @@ network access, reads no credentials, and does not touch MCP.
   `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`), recorded independently of the
   Ruby pins with source and target metadata.
 
-**Native compilation via Spinel is pinned but not yet verified** — the scaffold
-makes no native-support claim; unrun checks are recorded as NOT RUN, never PASS.
+Native compilation with the pinned Spinel is verified on **macOS arm64**
+and **Linux x86-64** by issue #20: artifacts, build logs, exact SHA256
+hashes, dynamic-library policy, clean-runtime parity and live GitHub smoke
+evidence are recorded in
+[docs/results/2026-12-26-native-artifacts.md](docs/results/2026-12-26-native-artifacts.md)
+and pinned in [docs/pins/native-artifacts.json](docs/pins/native-artifacts.json).
+The native artifacts ship the frozen `schemas/` beside their executables and
+need no Ruby runtime; approved dynamic libraries are documented there.
+Unrun/optional checks (such as the optional MCP native artifact) remain
+NOT RUN, never PASS.
 
 The optional ruby-mcp MCP consumer pin is recorded separately in
 [docs/pins/ruby-mcp.json](docs/pins/ruby-mcp.json); the MCP adapter remains
@@ -68,6 +76,7 @@ lib/dan.rb         Core entry point (requires every module below)
 lib/dan/
   domain.rb        IssueRef, Issue, Snapshot, DependencyEdge, decisions
   policy.rb        strict config schema, merging, predicate evaluator
+  policy/data_source.rb, policy/yaml_parser.rb  strict bounded JSON/YAML safe-data decoders
   eligibility.rb   standing exclusions + Filter eligibility gate
   readiness/       engine, builtin rules, bounded Markdown contract, custom adapter
   dependency.rb    extraction strategies + deterministic resolver

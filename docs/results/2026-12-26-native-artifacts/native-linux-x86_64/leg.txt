@@ -1,0 +1,45 @@
+leg=native-linux-x86_64
+mode=native
+date=2026-12-26T05:34:22Z
+uname=Linux x86_64
+runtime=native artifact /tmp/dan-native-linux
+source_commit=db5ea5e9b074ab734902216231056f9cf2212483
+source_dirty=0
+source_manifest_sha256=f7dd2c72447386a7970cc2b85bcdaa6cb33c8ef259f251906b979d5b9378ea76
+cwd=/
+stage=/tmp/dan-native-matrix
+schema_sha256_file=schema-sha256.txt
+artifact_sha256_file=artifact-sha256.txt
+dynamic_library_manifest=ldd-manifest.txt
+dynamic_library_policy=linux: allowed glibc libc/libm/ld-linux + system OpenSSL 3 libssl.so.3/libcrypto.so.3 (documented)
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-dup-yaml-key (rc=65)
+PASS validate-unsafe-tag (rc=65)
+PASS validate-dup-json-key (rc=65)
+PASS validate-multi-doc (rc=65)
+PASS validate-tagged-scalar (rc=65)
+PASS validate-surrogate (rc=65)
+PASS validate-nested-mapping (rc=65)
+PASS select (rc=0)
+PASS explain (rc=0)
+PASS replay (rc=0)
+PASS select/explain/replay-content
+PASS custom-echo (rc=0)
+PASS custom-echo-no-leak
+PASS custom-crash (rc=0)
+PASS custom-crash-no-leak
+PASS custom-malformed (rc=0)
+PASS custom-malformed-no-leak
+PASS custom-hang (rc=0)
+PASS custom-hang-no-leak
+PASS custom-stubborn (rc=0)
+PASS custom-stubborn-no-leak
+PASS selector (rc=0)
+PASS selector-invalid-policy (rc=0)
+PASS selector-expired-deadline (rc=0)
+PASS selector-deadline-beyond-bound (rc=0)
+PASS github-smoke-token-scan
+PASS github-smoke (rc=0)
+exit=0

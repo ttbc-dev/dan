@@ -41,8 +41,12 @@ custom_rules:
 - `limits` are the hard numeric bounds (schema: request/response 1–16,777,216
   bytes, wall 1–300,000 ms, stderr 1–1,048,576 bytes).
 
-`RuleHost.new(registrations:, process: Process, deadline_monotonic: nil)`:
+`RuleHost.new(registrations:, process: nil, deadline_monotonic: nil)`:
 
+- `process` — optional Process-compatible collaborator; when `nil` the host
+  uses the built-in `SystemProcess` wrapper (an instance object that calls
+  `Process.spawn`/`waitpid2`/`kill`/`clock_gettime`, compilable by the pinned
+  Spinel build). Tests inject their own collaborator.
 - `registrations` — `Policy::CustomRule` values; indexed by `(id, version)`
   (a repeated `(id, version)` pair is rejected at construction).
   Every registration boundary is an exact-class contract: the registration
@@ -187,10 +191,11 @@ features (JSON/digest are lazy requires inside the adapter).
 The probed primitives (`Process.spawn` + `unsetenv_others`, bounded pipes,
 `CLOCK_MONOTONIC` deadline, `pgroup` TERM→KILL cleanup, ESRCH verification)
 are verified on CRuby 3.4.13 / 4.0.10 (including the frozen-string oracle)
-by this PR. Spinel native full-matrix verification is **NOT RUN** here and is
-owned by the release gate (issue #20); the probe evidence in
-`docs/results/2026-12-19-native-api-probe.md` covers the underlying
-primitives.
+and on the pinned Spinel native artifacts for macOS arm64 and Linux x86-64
+(clean-runtime slow/crashed/malformed/stubborn custom-rule legs) by
+[docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).
+The default `SystemProcess` collaborator is the explicit native-compilable
+boundary wrapper; injected test collaborators remain supported.
 
 ## Fixtures
 

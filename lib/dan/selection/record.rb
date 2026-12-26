@@ -436,8 +436,15 @@ module Dan
         if payload
           expected = dependency_blockers(ident, payload, observed, cycle_members)
           recorded = evaluation.dependency.blockers
-          key = ->(b) { [b.repository.host, b.repository.repository, b.issue] }
-          unless recorded.sort_by(&key) == expected.sort_by(&key)
+          recorded_sorted = recorded.sort do |a, b|
+            [a.repository.host, a.repository.repository, a.issue] <=>
+              [b.repository.host, b.repository.repository, b.issue]
+          end
+          expected_sorted = expected.sort do |a, b|
+            [a.repository.host, a.repository.repository, a.issue] <=>
+              [b.repository.host, b.repository.repository, b.issue]
+          end
+          unless recorded_sorted == expected_sorted
             raise Schema::Error.new(
               Schema::Violation.new(path: ["evaluations", index, "dependency", "blockers"], code: "blockers do not match observed edges", detail: nil)
             )

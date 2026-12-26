@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 
 require_relative "../schema"
+require_relative "yaml_parser"
 
 module Dan
   module Policy
     # Bounded safe parsing of configuration text into plain Ruby data
-    # (technical-spec section 5). YAML is decoded by walking the Psych
-    # syntax tree — never by object construction — so aliases, anchors
+    # (technical-spec section 5). YAML is decoded by the pure-Ruby
+    # YamlParser below — never by object construction — so aliases, anchors
     # pulling in foreign objects, executable tags and implicit code
     # loading cannot fire. Only scalars, sequences and mappings survive;
     # duplicate mapping keys are ambiguous and rejected. Scalars resolve
@@ -28,36 +29,26 @@ module Dan
       BOOL_WORDS = { "true" => true, "false" => false }.freeze
       INT_SHAPE = /\A[-+]?(0|[1-9][0-9]*(?:_[0-9]+)*)\z/
       FLOAT_SHAPE = /\A[-+]?(0|[1-9][0-9]*(?:_[0-9]+)*)(\.[0-9]+(?:_[0-9]+)*)?([eE][-+]?[0-9]+)?\z/
-      TAG_PREFIX = "tag:yaml.org,2002:"
 
       module_function
 
       def load_json(text, max_bytes: MAX_SOURCE_BYTES, max_nodes: JsonParser::MAX_NODES)
+        unless text.is_a?(String)
+          raise Schema::Error.new(
+            Schema::Violation.new(path: ["$"], code: "invalid JSON", detail: "input must be a String")
+          )
+        end
         check_bound(text, max_bytes)
         JsonParser.new(text, max_nodes: max_nodes).parse
       end
 
       def load_yaml(text)
-        check_bound(text)
-        require "psych"
-        stream =
-          begin
-            Psych.parse_stream(text)
-          rescue Psych::Exception, EncodingError => e
-            raise Schema::Error.new(
-              Schema::Violation.new(path: ["$"], code: "invalid YAML", detail: e.message)
-            )
-          end
-        return nil if stream.children.empty?
-
-        unless stream.children.size == 1
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["$"], code: "expected exactly one YAML document", detail: stream.children.size)
-          )
-        end
-
-        budget = [0]
-        convert_node(stream.children.first.children.first, budget)
+        YamlParser.new(
+          text,
+          max_bytes: MAX_SOURCE_BYTES,
+          max_nodes: MAX_YAML_NODES,
+          max_depth: MAX_YAML_DEPTH
+        ).parse
       end
 
       def check_bound(text, max_bytes = MAX_SOURCE_BYTES)
@@ -68,99 +59,10 @@ module Dan
         )
       end
 
-      # Standard collection tags that may annotate non-scalar nodes
-      # without changing their plain-data construction.
-      CONTAINER_TAGS = %w[seq map].freeze
-
-      def convert_node(node, budget, depth = 0)
-        if depth > MAX_YAML_DEPTH
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["$"], code: "exceeds maximum nesting depth", detail: MAX_YAML_DEPTH)
-          )
-        end
-        budget[0] += 1
-        if budget[0] > MAX_YAML_NODES
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["$"], code: "exceeds YAML node bound", detail: MAX_YAML_NODES)
-          )
-        end
-
-        case node
-        when nil
-          nil
-        when Psych::Nodes::Scalar
-          resolve_scalar(node)
-        when Psych::Nodes::Sequence
-          check_container_tag!(node)
-          node.children.map { |child| convert_node(child, budget, depth + 1) }
-        when Psych::Nodes::Mapping
-          check_container_tag!(node)
-          convert_mapping(node, budget, depth)
-        when Psych::Nodes::Alias
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["$"], code: "YAML alias is not permitted", detail: node.anchor)
-          )
-        else
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["$"], code: "unsupported YAML node", detail: node.class.name)
-          )
-        end
-      end
-
-      def check_container_tag!(node)
-        tag = node.tag
-        return if tag.nil?
-
-        name = tag.start_with?(TAG_PREFIX) ? tag[TAG_PREFIX.length..] : nil
-        return if CONTAINER_TAGS.include?(name)
-
-        raise Schema::Error.new(
-          Schema::Violation.new(path: ["$"], code: "unsafe YAML tag", detail: nil)
-        )
-      end
-
-      def convert_mapping(node, budget, depth)
-        out = {}
-        node.children.each_slice(2) do |key_node, value_node|
-          key = convert_node(key_node, budget, depth + 1)
-          unless key.is_a?(String)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: ["$"], code: "YAML mapping key must be a plain string", detail: nil)
-            )
-          end
-          if out.key?(key)
-            raise Schema::Error.new(
-              Schema::Violation.new(path: ["$"], code: "duplicate mapping key", detail: key)
-            )
-          end
-          out[key] = convert_node(value_node, budget, depth + 1)
-        end
-        out
-      end
-
-      # Explicit tags resolve only through the standard scalar tags; any
-      # other tag — including executable class tags — is refused, and an
-      # explicit tag applies even to a quoted scalar. Plain untagged
-      # scalars resolve through a strict core-schema subset; untagged
-      # quoted scalars are always strings.
-      def resolve_scalar(node)
-        tag = node.tag
-        if tag && !tag.start_with?(TAG_PREFIX)
-          raise Schema::Error.new(
-            Schema::Violation.new(path: ["$"], code: "unsafe YAML tag", detail: nil)
-          )
-        end
-
-        explicit = tag && tag.length > TAG_PREFIX.length ? tag[TAG_PREFIX.length..] : nil
-        return node.value if explicit == "str"
-        return resolve_tagged(node.value, explicit) unless explicit.nil?
-        return node.value if node.quoted
-
-        implicit_scalar(node.value)
-      end
-
       def resolve_tagged(value, name)
         case name
+        when "str"
+          value
         when "null"
           unless NULL_WORDS.include?(value)
             raise Schema::Error.new(

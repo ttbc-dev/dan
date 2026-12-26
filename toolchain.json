@@ -9,12 +9,20 @@
     },
     "oracle": {
       "version": "4.0.10",
-      "flags": ["--enable-frozen-string-literal"],
+      "flags": [
+        "--enable-frozen-string-literal"
+      ],
       "role": "language-level semantic oracle (technical-spec §3); not a substitute for cross-runtime conformance"
     },
     "compatibility_matrix": [
-      { "version": "3.4.13", "role": "required compatibility check" },
-      { "version": "4.0.10", "role": "required compatibility check" }
+      {
+        "version": "3.4.13",
+        "role": "required compatibility check"
+      },
+      {
+        "version": "4.0.10",
+        "role": "required compatibility check"
+      }
     ],
     "constraints": [
       "no runtime engine branches or unsupported metaprogramming",
@@ -29,8 +37,19 @@
       "repository": "https://github.com/matz/spinel",
       "revision": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d"
     },
-    "targets": ["macos-arm64", "linux-x86_64"],
-    "status": "pinned-not-yet-verified",
-    "note": "Pin inherited from ruby-mcp M0. Compiler upgrades require their own cross-runtime regression evidence (technical-spec §3). Native compilation is NOT claimed by the M0 scaffold."
+    "targets": [
+      "macos-arm64",
+      "linux-x86_64"
+    ],
+    "status": "verified",
+    "verification": {
+      "pin": "docs/pins/native-artifacts.json",
+      "results": "docs/results/2026-12-26-native-artifacts.md"
+    },
+    "note": "Pin inherited from ruby-mcp M0; native compilation and clean-runtime parity are verified on macOS arm64 and Linux x86-64 by issue #20. Compiler upgrades require their own cross-runtime regression evidence (technical-spec §3).",
+    "binary_sha256": {
+      "macos-arm64": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
+      "linux-x86_64": "388ae403cb4ad6f5cc13682ee3baa84300e5815e4c49ec4af7711bb93a8b5f6c"
+    }
   }
 }
