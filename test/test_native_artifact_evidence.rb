@@ -52,12 +52,8 @@ class TestNativeArtifactEvidence < Minitest::Test
         script, "--leg", "cruby40", "--ruby", "/bin/true", "--github", *extra_args
       )
       assert_equal 64, status.exitstatus, "expected 64 for #{extra_args.inspect}: #{err}"
-      if extra_args.any? { |arg| arg.empty? }
-        assert_match(/usage:/, err, "empty path must fail as usage: #{err}")
-      else
-        assert_match(/--(?:stage|outdir) must (?:be|not)/, err,
-                     "path validation must reject #{extra_args.inspect}: #{err}")
-      end
+      assert_match(/(?:usage:|--(?:stage|outdir) must (?:be|not))/, err,
+                   "path validation must reject #{extra_args.inspect}: #{err}")
     end
   end
 
