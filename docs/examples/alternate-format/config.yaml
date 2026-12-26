@@ -1,0 +1,91 @@
+# dan.config/v1 — alternate issue format and label convention
+#
+# This repository uses "Problem" / "Definition of Done" / "Design decisions"
+# headings and kind:/priority: labels. The same built-in rules adapt through
+# configuration only; Core is unchanged.
+schema: dan.config/v1
+repository_policy:
+  exclusions:
+    labels:
+      - priority:wontfix
+    issues: []
+  readiness:
+    allow_empty: false
+    rules:
+      - type: builtin/required_section
+        version: 1
+        params:
+          section: Definition of Done
+        when: ~
+      - type: builtin/non_empty_section
+        version: 1
+        params:
+          section: Problem
+        when: ~
+      - type: builtin/required_label
+        version: 1
+        params:
+          label: kind:bug
+        when:
+          label: priority:critical
+      - type: builtin/checklist_resolved
+        version: 1
+        params:
+          section: Definition of Done
+        when:
+          label: kind:change
+      - type: builtin/decisions_resolved
+        version: 1
+        params:
+          section: Design decisions
+          allow_missing: true
+          require_rationale: true
+        when:
+          label: kind:change
+  dependencies:
+    strategies:
+      - type: markdown_section
+        section: Dependencies
+        absent: empty
+    completed_state_reasons:
+      - completed
+  availability:
+    selectable_states:
+      - open
+  custom_rules: []
+selection_profiles:
+  triage:
+    filter:
+      label: kind:bug
+    priority:
+      rules:
+        - when:
+            label: priority:critical
+        - when:
+            label: kind:bug
+      order_by:
+        field: created_at
+        direction: asc
+  changes:
+    filter:
+      label: kind:change
+    priority:
+      rules:
+        - when:
+            label: kind:change
+      order_by:
+        field: created_at
+        direction: asc
+  open-ended:
+    filter: null
+    priority:
+      rules:
+        - when:
+            label: priority:critical
+        - when:
+            label: kind:bug
+        - when:
+            label: kind:change
+      order_by:
+        field: created_at
+        direction: asc

@@ -234,6 +234,8 @@ Syntax OK
 Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-artifacts/github_smoke_support.rb
 Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/release/verify_release.rb
+Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c Rakefile
 Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c Gemfile

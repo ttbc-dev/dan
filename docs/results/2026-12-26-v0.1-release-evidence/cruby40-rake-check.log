@@ -1,0 +1,322 @@
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/github/http.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/github/mapping.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/github/pagination.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/github/source.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/mcp.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/rule_host.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/snapshot_file.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/adapters/taisan_selector.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/availability.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/availability/evaluate.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/cli.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/cli/options.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/dependency.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/dependency/extract.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/dependency/reference.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/dependency/resolver.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/dependency_edge.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/freeze.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/identity.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/issue.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/loader.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/results.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/rule_contract.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/domain/snapshot.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/eligibility.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy/condition.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy/config.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy/data_source.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy/loader.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy/resolver.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/policy/yaml_parser.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/priority.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/priority/rank.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/readiness.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/readiness/builtins.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/readiness/contract.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/readiness/engine.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/readiness/markdown.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/schema.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/schema/canonical_json.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/schema/validator.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/selection.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/selection/record.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/selection/service.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/taisan.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/taisan/selector.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/taisan/wire.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c lib/dan/version.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c exe/dan
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c exe/dan-mcp
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c exe/dan-selector
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/array_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/bad_identity_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/binary_out_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/crash_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/early_stderr_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/echo_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/env_probe_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/forking_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/hang_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/malformed_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/marker_hang_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/oversize_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/stderr_flood_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/stderr_small_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/stubborn_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/fixtures/custom_rules/utf8_out_rule.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_availability.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_bootstrap.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_canonical_json.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_cli.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_cli_selection.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_custom_rule_host.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_dependency_extract.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_dependency_resolver.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_eligibility.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_fixture_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_github_http.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_github_mapping.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_github_source.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_helper.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_mcp_adapter.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_mcp_stdio.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_native_artifact_evidence.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_policy_condition.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_policy_data_source.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_policy_loader.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_policy_resolver.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_priority.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_readiness_builtins.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_readiness_engine.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_rule_contract.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_schema_validator.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_selection_record.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_selection_service.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_snapshot_loader.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_taisan_integration.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_taisan_selector.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_taisan_wire.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c test/test_toolchain_manifest.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/github-api/source_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/mcp/sdk_client_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p01_yaml_safe.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p02_json_canonical.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p03_https_tls.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p04_file_io.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p05_spawn_env.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p06_pipes_bounded.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p07_deadline.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/probes/p08_pgroup_cleanup.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/tools/ign_term.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-api/tools/rule_tool.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-artifacts/github_smoke.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/native-artifacts/github_smoke_support.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c experiments/release/verify_release.rb
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c Rakefile
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c Gemfile
+Syntax OK
+/Users/shin/.local/share/mise/installs/ruby/4.0.10/bin/ruby -c dan.gemspec
+Syntax OK
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/canonical_json.rb:3: warning: /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/canonical_json.rb:3: warning: loading in progress, circular require considered harmful - /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/gems/4.0.0/gems/rake-13.4.2/lib/rake/rake_test_loader.rb:6:in  '<main>'
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/gems/4.0.0/gems/rake-13.4.2/lib/rake/rake_test_loader.rb:6:in  'select'
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/gems/4.0.0/gems/rake-13.4.2/lib/rake/rake_test_loader.rb:21:in  'block in <main>'
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'block (2 levels) in replace_require'
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'require'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_availability.rb:3:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_availability.rb:3:in  'require_relative'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_helper.rb:6:in  '<top (required)>'
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'block (2 levels) in replace_require'
+	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'require'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan.rb:4:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan.rb:4:in  'require_relative'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/domain.rb:16:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/domain.rb:16:in  'require_relative'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/domain/loader.rb:3:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/domain/loader.rb:3:in  'require_relative'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema.rb:3:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema.rb:3:in  'require_relative'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:3:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:3:in  'require_relative'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/canonical_json.rb:3:in  '<top (required)>'
+	from /Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/canonical_json.rb:3:in  'require_relative'
+
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_cli.rb:120: warning: assigned but unused variable - stdout
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_cli_selection.rb:1155: warning: assigned but unused variable - out
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_cli_selection.rb:1155: warning: assigned but unused variable - status
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_cli_selection.rb:1194: warning: assigned but unused variable - stdout
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_dependency_extract.rb:601: warning: assigned but unused variable - inputs
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_github_source.rb:1321: warning: assigned but unused variable - follow
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_readiness_engine.rb:1151: warning: assigned but unused variable - target
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_readiness_engine.rb:1515: warning: assigned but unused variable - target
+Run options: --seed 57188
+
+# Running:
+
+.........................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_selection_service.rb:1375: warning: method redefined; discarding old resolve
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/dependency/resolver.rb:69: warning: previous definition of resolve was here
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_selection_service.rb:1376: warning: method redefined; discarding old build_context
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/dependency/resolver.rb:78: warning: previous definition of build_context was here
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_selection_service.rb:1388: warning: method redefined; discarding old resolve
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_selection_service.rb:1375: warning: previous definition of resolve was here
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_selection_service.rb:1389: warning: method redefined; discarding old build_context
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_selection_service.rb:1376: warning: previous definition of build_context was here
+.......................<internal:kernel>:196: warning: Float 1e9999 out of range
+<internal:kernel>:196: warning: Float 1.0e9999 out of range
+<internal:kernel>:196: warning: Float -1.0e9999 out of range
+<internal:kernel>:196: warning: Float 1.0e9999 out of range
+<internal:kernel>:196: warning: Float 1e9999 out of range
+<internal:kernel>:196: warning: Float -1e9999 out of range
+<internal:kernel>:196: warning: Float 1.5e9999 out of range
+<internal:kernel>:196: warning: Float 1e9999 out of range
+<internal:kernel>:196: warning: Float 1e-9999 out of range
+................................................................SSSS......../Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+......................................................................................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_policy_loader.rb:337: warning: method redefined; discarding old check_condition!
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/policy/loader.rb:213: warning: previous definition of check_condition! was here
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_policy_loader.rb:341: warning: method redefined; discarding old check_recorded_params!
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/policy/loader.rb:240: warning: previous definition of check_recorded_params! was here
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_policy_loader.rb:350: warning: method redefined; discarding old check_condition!
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_policy_loader.rb:337: warning: previous definition of check_condition! was here
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_policy_loader.rb:351: warning: method redefined; discarding old check_recorded_params!
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_policy_loader.rb:341: warning: previous definition of check_recorded_params! was here
+......................................SSSSSSS............................................................./Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_custom_rule_host.rb:654: warning: method redefined; discarding old pipe
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_custom_rule_host.rb:663: warning: method redefined; discarding old pipe
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_custom_rule_host.rb:654: warning: previous definition of pipe was here
+.........................................................................../Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_cli_selection.rb:1008: warning: setting Encoding.default_external
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/test/test_cli_selection.rb:1011: warning: setting Encoding.default_external
+.................
+
+Finished in 183.829900s, 3.8079 runs/s, 61.7038 assertions/s.
+
+700 runs, 11343 assertions, 0 failures, 0 errors, 11 skips
+
+You have skipped tests. Run with --verbose for details.

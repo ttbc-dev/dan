@@ -1,0 +1,223 @@
+{
+  "schema": "dan.gate-review-state/v1",
+  "recorded_at": "2026-12-26",
+  "repository": "ttbc-dev/dan",
+  "method": "gh pr view <pr> --json number,mergedAt,reviews,comments for merged implementation PRs at 2026-12-26 (external GitHub observation; shadow reviewer login coding-worker-shadow-review)",
+  "mandatory_gate_issues": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "entries": [
+    {
+      "issue": 2,
+      "title": "M0: Bootstrap Ruby project skeleton, toolchain manifest and CI",
+      "pr": 24,
+      "merged_at": "2026-12-19T01:37:38Z",
+      "shadow_review_reviews": 9,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 3,
+      "title": "M0: Freeze versioned domain, snapshot, rule, and selection-record schemas",
+      "pr": 28,
+      "merged_at": "2026-12-20T21:38:15Z",
+      "shadow_review_reviews": 7,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 4,
+      "title": "Freeze dan.config/v1 schema, typed predicates and profile resolution (#4)",
+      "pr": 29,
+      "merged_at": "2026-12-20T21:38:16Z",
+      "shadow_review_reviews": 15,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 5,
+      "title": "M0: Probe Dan's native API surface and record the adapter-boundary decision (#5)",
+      "pr": 26,
+      "merged_at": "2026-12-19T01:37:39Z",
+      "shadow_review_reviews": 7,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 6,
+      "title": "M1: Implement eligibility and mandatory readiness aggregation",
+      "pr": 31,
+      "merged_at": "2026-12-21T07:54:46Z",
+      "shadow_review_reviews": 11,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 7,
+      "title": "M1: Implement initial built-in readiness rules",
+      "pr": 32,
+      "merged_at": "2026-12-21T06:18:43Z",
+      "shadow_review_reviews": 1,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 8,
+      "title": "M1: Implement dependency extraction contracts and Markdown strategy (#8)",
+      "pr": 33,
+      "merged_at": "2026-12-21T09:58:56Z",
+      "shadow_review_reviews": 2,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 9,
+      "title": "M1: Implement deterministic dependency graph resolution (#9)",
+      "pr": 37,
+      "merged_at": "2026-12-21T09:58:57Z",
+      "shadow_review_reviews": 1,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 10,
+      "title": "M1: Implement availability and scoped caller exclusions (#10)",
+      "pr": 35,
+      "merged_at": "2026-12-21T20:14:34Z",
+      "shadow_review_reviews": 2,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 11,
+      "title": "M1: Implement first-match priority and deterministic ranking (#11)",
+      "pr": 34,
+      "merged_at": "2026-12-21T07:46:23Z",
+      "shadow_review_reviews": 0,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present as PR issue comments (0 review objects + 2 shadow comments)"
+    },
+    {
+      "issue": 12,
+      "title": "M1: Compose pure selection pipeline, SelectionRecord and replay (#12)",
+      "pr": 40,
+      "merged_at": "2026-12-22T06:25:07Z",
+      "shadow_review_reviews": 27,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 13,
+      "title": "M2: Verify GitHub dependency and active-work coverage against real APIs (#13)",
+      "pr": 41,
+      "merged_at": "2026-12-21T20:14:31Z",
+      "shadow_review_reviews": 9,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 14,
+      "title": "M2: Implement read-only GitHub snapshot observation (#14)",
+      "pr": 44,
+      "merged_at": "2026-12-23T04:24:05Z",
+      "shadow_review_reviews": 18,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 15,
+      "title": "M2: Implement bounded external custom-rule host adapter (#15)",
+      "pr": 39,
+      "merged_at": "2026-12-22T07:14:34Z",
+      "shadow_review_reviews": 11,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 16,
+      "title": "M2: Implement CLI selection, explanation, replay and validation (#16)",
+      "pr": 42,
+      "merged_at": "2026-12-22T14:17:37Z",
+      "shadow_review_reviews": 2,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 17,
+      "title": "M3: Freeze Taisan wire mapping and semantic golden vectors (#17)",
+      "pr": 36,
+      "merged_at": "2026-12-21T19:39:05Z",
+      "shadow_review_reviews": 6,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 18,
+      "title": "M3: Add bounded Taisan selector executable (#18)",
+      "pr": 45,
+      "merged_at": "2026-12-24T01:13:05Z",
+      "shadow_review_reviews": 13,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present"
+    },
+    {
+      "issue": 19,
+      "title": "Verify actual Taisan launcher and admission integration (#19)",
+      "pr": 48,
+      "merged_at": "2026-12-24T03:16:19Z",
+      "shadow_review_reviews": 5,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review present; integration evidence upstream-unverifiable caveat retained"
+    },
+    {
+      "issue": 20,
+      "title": "Build Spinel native artifacts and verify runtime parity on both targets (#20)",
+      "pr": 49,
+      "merged_at": "2026-12-26T06:58:50Z",
+      "shadow_review_reviews": 1,
+      "shadow_review_comments": 2,
+      "review_state": "MERGED; shadow review and /pr-review-v2 review state recorded in docs/results/2026-12-26-native-artifacts.md; evidence rebuilt for issue #21"
+    }
+  ],
+  "optional_entries": [
+    {
+      "issue": 22,
+      "prs": [
+        46,
+        47
+      ],
+      "merged_at": [
+        "2026-12-23T07:45:53Z",
+        "2026-12-23T20:31:19Z"
+      ],
+      "shadow_review_reviews": [
+        3,
+        1
+      ],
+      "shadow_review_comments": [
+        2,
+        2
+      ],
+      "review_state": "MERGED; optional MCP does not block v0.1"
+    }
+  ],
+  "note": "#20's artifacts were rebuilt and re-executed for issue #21; issue #21's own independent review is recorded in docs/results/2026-12-26-v0.1-release-evidence.md and its attached review artifact."
+}

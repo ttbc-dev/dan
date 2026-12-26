@@ -1,77 +1,15 @@
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/canonical_json.rb:3: warning: /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/canonical_json.rb:3: warning: loading in progress, circular require considered harmful - /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/gems/4.0.0/gems/rake-13.4.2/lib/rake/rake_test_loader.rb:6:in  '<main>'
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/gems/4.0.0/gems/rake-13.4.2/lib/rake/rake_test_loader.rb:6:in  'select'
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/gems/4.0.0/gems/rake-13.4.2/lib/rake/rake_test_loader.rb:21:in  'block in <main>'
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'block (2 levels) in replace_require'
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'require'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_availability.rb:3:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_availability.rb:3:in  'require_relative'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_helper.rb:6:in  '<top (required)>'
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'block (2 levels) in replace_require'
-	from /Users/shin/.local/share/mise/installs/ruby/4.0.10/lib/ruby/4.0.0/bundled_gems.rb:60:in  'require'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan.rb:4:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan.rb:4:in  'require_relative'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/domain.rb:16:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/domain.rb:16:in  'require_relative'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/domain/loader.rb:3:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/domain/loader.rb:3:in  'require_relative'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema.rb:3:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema.rb:3:in  'require_relative'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:3:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:3:in  'require_relative'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/canonical_json.rb:3:in  '<top (required)>'
-	from /Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/canonical_json.rb:3:in  'require_relative'
-
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli.rb:120: warning: assigned but unused variable - stdout
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1155: warning: assigned but unused variable - out
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1155: warning: assigned but unused variable - status
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1194: warning: assigned but unused variable - stdout
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_dependency_extract.rb:601: warning: assigned but unused variable - inputs
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_github_source.rb:1321: warning: assigned but unused variable - follow
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_readiness_engine.rb:1151: warning: assigned but unused variable - target
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_readiness_engine.rb:1515: warning: assigned but unused variable - target
-Run options: --seed 43121
+Run options: --seed 44765
 
 # Running:
 
-............................................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1375: warning: method redefined; discarding old resolve
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/dependency/resolver.rb:69: warning: previous definition of resolve was here
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1376: warning: method redefined; discarding old build_context
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/dependency/resolver.rb:78: warning: previous definition of build_context was here
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1388: warning: method redefined; discarding old resolve
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1375: warning: previous definition of resolve was here
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1389: warning: method redefined; discarding old build_context
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_selection_service.rb:1376: warning: previous definition of build_context was here
-.............................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-.............................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:337: warning: method redefined; discarding old check_condition!
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/policy/loader.rb:213: warning: previous definition of check_condition! was here
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:341: warning: method redefined; discarding old check_recorded_params!
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/lib/dan/policy/loader.rb:240: warning: previous definition of check_recorded_params! was here
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:350: warning: method redefined; discarding old check_condition!
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:337: warning: previous definition of check_condition! was here
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:351: warning: method redefined; discarding old check_recorded_params!
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_policy_loader.rb:341: warning: previous definition of check_recorded_params! was here
-.......SSSSSSS........................................................................................................................................................................<internal:kernel>:196: warning: Float 1e9999 out of range
-<internal:kernel>:196: warning: Float 1.0e9999 out of range
-<internal:kernel>:196: warning: Float -1.0e9999 out of range
-<internal:kernel>:196: warning: Float 1.0e9999 out of range
-<internal:kernel>:196: warning: Float 1e9999 out of range
-<internal:kernel>:196: warning: Float -1e9999 out of range
-<internal:kernel>:196: warning: Float 1.5e9999 out of range
-<internal:kernel>:196: warning: Float 1e9999 out of range
-<internal:kernel>:196: warning: Float 1e-9999 out of range
-................................................................................................../Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1008: warning: setting Encoding.default_external
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_cli_selection.rb:1011: warning: setting Encoding.default_external
-......................................................................./Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:654: warning: method redefined; discarding old pipe
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:663: warning: method redefined; discarding old pipe
-/Users/shin/.herdr/worktrees/dan/issue-20-agent/test/test_custom_rule_host.rb:654: warning: previous definition of pipe was here
-.................................................................................................
+...........................................................................SSSSSSS................................................................................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-21-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+........................................................................................................................................................................................................................................................................................................................................................................................................
 
-Finished in 168.174838s, 4.1623 runs/s, 68.8688 assertions/s.
+Finished in 78.976129s, 8.8634 runs/s, 146.6519 assertions/s.
 
 700 runs, 11582 assertions, 0 failures, 0 errors, 7 skips
 
