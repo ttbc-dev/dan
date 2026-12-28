@@ -2,11 +2,13 @@
 
 Status: **PASS on every executed integration leg against GitHub-verifiable
 Taisan revisions `482ce118` (the formal protocol pin) and current main
-`3d32c17c`**, using CRuby 4.0.10, CRuby 3.4.13 and the frozen-string oracle
-for the launcher/admission scenarios, and the released native `dan-selector`
-artifact (macOS arm64, SHA256
+`3d32c17c`**: `482ce118` ran on CRuby 4.0.10, CRuby 3.4.13, the
+frozen-string oracle and the released native `dan-selector` artifact (macOS
+arm64, SHA256
 `90c196c4d4d838f39cd77195dbd5b3da858d387f72d9799c496a831c0d17671d`, matching
-`docs/pins/native-artifacts.json`) as the actual selector launched by Taisan.
+`docs/pins/native-artifacts.json`), while `3d32c17c` ran on CRuby 4.0.10 and
+the released native `dan-selector` artifact, launched by Taisan in each
+case.
 The protocol pin stays at `482ce118` because both Taisan revisions carry
 byte-identical protocol documents and schema (and current main passes the
 same live integration scenarios). Linux x86-64 native launcher integration is
@@ -175,15 +177,20 @@ new Work. The test now asserts that upstream behavior. The test also accepts
 `DAN_SELECTOR_BIN` to invoke a built native selector executable instead of
 `RbConfig.ruby exe/dan-selector`; default CRuby behavior is unchanged.
 
-Because `test/test_taisan_integration.rb` is part of the issue #20
-source-manifest input set, the committed native-artifact evidence
-`source-manifest.txt`/`.sha256` and `docs/pins/native-artifacts.json`
-(plus the release pin's `native_artifacts.pin_sha256`) were refreshed to the
-test-only tree digest
-`afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`
-(superseding `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`;
-the only manifest diff is `test/test_taisan_integration.rb`; compiled
-inputs, artifact hashes and the pinned Spinel version are unchanged).
+`test/test_taisan_integration.rb` is part of the issue #20 source-manifest
+input set. Its issue #59 update is test-only: captured compiled inputs
+(`lib/`, `exe/`, `schemas/`), artifact hashes and the pinned Spinel version
+are unchanged. The historical native-artifact evidence
+(`source-manifest.txt`/`.sha256`, target/leg copies, leg logs and
+`docs/pins/native-artifacts.json`) is therefore left bound to the actual
+built tree at `6ee8e13` (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`,
+with the then-current test source digest `e7581e04...`); it was not
+post-hoc rewritten to a later tree digest that did not exist at the declared
+`source_commit`/`source_dirty=0`. The provenance test validates the
+committed manifest against the git tree at the recorded source commit. The
+native `dan-selector` binary rebuilt for this run is byte-identical (SHA256
+`90c196c4d4d838f39cd77195dbd5b3da858d387f72d9799c496a831c0d17671d`) to the
+recorded release artifact.
 
 ## Observed results
 

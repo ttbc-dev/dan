@@ -142,7 +142,7 @@
     {
       "id": "D-08",
       "summary": "Exact Taisan Selector Protocol v1 with singleton single-issue proposals and bounded sidecar evidence.",
-      "status": "CLOSED — PASS: protocol schema/fixtures match upstream pin 482ce118; live launcher/admission E2E PASS against GitHub-verifiable 482ce118 and current main 3d32c17c (CRuby 4.0.10/3.4.13/oracle and released native macOS dan-selector); pin retained because current main protocol docs/schema are byte-identical; historical local-only f09179d1 evidence retained as upstream-unverifiable",
+      "status": "CLOSED — PASS: protocol schema/fixtures match upstream pin 482ce118; live launcher/admission E2E PASS against GitHub-verifiable 482ce118 on CRuby 4.0.10, CRuby 3.4.13, frozen oracle and released native macOS dan-selector, and against current main 3d32c17c on CRuby 4.0.10 and released native macOS dan-selector; pin retained because current main protocol docs/schema are byte-identical; historical local-only f09179d1 evidence retained as upstream-unverifiable",
       "evidence": [
         "docs/taisan-selector-v1.md",
         "docs/taisan-wire-mapping-v1.md",
@@ -363,7 +363,7 @@
     {
       "id": "S-14",
       "summary": "Contract tests and live integration demonstrate that Taisan accepts single-issue candidates.",
-      "status": "PASS: contract tests plus live launcher/admission E2E PASS against 482ce118 and current main 3d32c17c on CRuby 4.0.10/3.4.13/oracle and released native macOS dan-selector; historical f09179d1 evidence retained as upstream-unverifiable; CI integration leg NOT RUN without TAISAN_BIN",
+      "status": "PASS: contract tests plus live launcher/admission E2E PASS against 482ce118 on CRuby 4.0.10, CRuby 3.4.13, frozen oracle and released native macOS dan-selector, and against current main 3d32c17c on CRuby 4.0.10 and released native macOS dan-selector; historical f09179d1 evidence retained as upstream-unverifiable; CI integration leg NOT RUN without TAISAN_BIN",
       "evidence": [
         "docs/taisan-selector-v1.md",
         "docs/taisan-wire-mapping-v1.md",
@@ -378,7 +378,7 @@
   ],
   "native_artifacts": {
     "pin": "docs/pins/native-artifacts.json",
-    "pin_sha256": "29575bdd076e01224073289a319e83c0079a3153bc25ddefd266137c172f773d",
+    "pin_sha256": "3412861d119798a1488e5752bcc98ef8c48813cc78781cdb9f86826a5f0ac261",
     "results": "docs/results/2026-12-26-native-artifacts.md",
     "targets": {
       "macos-arm64": {

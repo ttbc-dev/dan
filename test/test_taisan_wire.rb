@@ -74,16 +74,16 @@ class TestTaisanWire < Minitest::Test
     refute_nil Dan::Schema.document("taisan.selector-protocol/v1")
   end
 
-  # INV-011: recorded live integration evidence identifies its local-only
-  # commit/binary and is marked upstream-unverifiable, without claiming
-  # f09179d1 is an upstream commit or presenting it as verified against the pin.
+  # INV-011: recorded historical live integration evidence identifies its
+  # local-only commit/binary and is marked upstream-unverifiable, without
+  # claiming f09179d1 is an upstream commit or presenting it as verified
+  # against the pin.
   def test_integration_provenance_docs_are_consistent
     results = File.read(File.join(ROOT, "docs", "results",
                                   "2026-12-24-taisan-selector-integration.md"))
     selector = File.read(File.join(ROOT, "docs", "taisan-selector-v1.md"))
     mapping = File.read(File.join(ROOT, "docs", "taisan-wire-mapping-v1.md"))
     integration = File.read(File.join(ROOT, "test", "test_taisan_integration.rb"))
-    pin = JSON.parse(File.read(PIN_PATH))
 
     [results, selector, mapping, integration].each do |doc|
       assert_includes doc, "upstream-unverifiable"
@@ -96,9 +96,62 @@ class TestTaisanWire < Minitest::Test
     assert_includes results,
                     "a4fe4cc6177b543dadd50312bcd5dc5258106ad50027c8303732de81294e087b"
     assert_includes results, "/tmp/taisan-verify-f09179d1"
-    assert(pin["unrun_gates"].any? do |gate|
-      gate.include?("upstream-unverifiable") && gate.include?("f09179d1")
-    end)
+  end
+
+  # INV-001: release status claims must state the exact upstream revision x
+  # runtime/artifact leg matrix; 3d32c17c ran only on CRuby 4.0.10 and the
+  # released native macOS dan-selector, while 3.4.13/oracle ran on 482ce118.
+  def test_upstream_integration_claims_match_executed_leg_matrix
+    release_pin = JSON.parse(File.read(File.join(ROOT, "docs", "pins",
+                                                 "release-v0.1.0.json")))
+    d08 = release_pin.fetch("decisions").find { |entry| entry["id"] == "D-08" }
+    s14 = release_pin.fetch("success_criteria").find { |entry| entry["id"] == "S-14" }
+    docs = {
+      "release pin D-08" => d08.fetch("status"),
+      "release pin S-14" => s14.fetch("status"),
+      "release checklist" => File.read(File.join(ROOT, "docs", "release-v0.1.md")),
+      "selector contract" => File.read(File.join(ROOT, "docs", "taisan-selector-v1.md")),
+      "wire mapping" => File.read(File.join(ROOT, "docs", "taisan-wire-mapping-v1.md")),
+      "upstream integration result" => File.read(File.join(
+        ROOT, "docs", "results", "2026-12-28-taisan-upstream-integration.md"
+      )),
+      "release results" => File.read(File.join(
+        ROOT, "docs", "results", "2026-12-26-v0.1-release-evidence.md"
+      )),
+      "historical integration result" => File.read(File.join(
+        ROOT, "docs", "results", "2026-12-24-taisan-selector-integration.md"
+      ))
+    }
+    docs.each do |label, raw|
+      text = raw.gsub(/\s+/, " ")
+      assert_match(/482ce118[^;.\n]*4\.0\.10[^;.\n]*3\.4\.13[^;.\n]*oracle[^;.\n]*native/,
+                   text, "#{label}: 482ce118 leg matrix must include 4.0.10/3.4.13/oracle/native")
+      assert_match(/3d32c17c[^;.\n]*4\.0\.10[^;.\n]*native/,
+                   text, "#{label}: 3d32c17c leg matrix must include 4.0.10 and native")
+      refute_match(/3d32c17c[^;.\n]*(?:3\.4\.13|oracle)/,
+                   text, "#{label}: 3d32c17c was not exercised on 3.4.13/oracle")
+    end
+  end
+
+  # INV-002: the protocol pin must not contradict the upstream integration
+  # result by claiming live launcher/admission integration was never re-run
+  # against 482ce118, and must point at the reproducible evidence.
+  def test_pin_unrun_gates_matches_upstream_integration_evidence
+    pin = JSON.parse(File.read(PIN_PATH))
+    upstream = File.read(File.join(
+      ROOT, "docs", "results", "2026-12-28-taisan-upstream-integration.md"
+    ))
+    release_pin = JSON.parse(File.read(File.join(ROOT, "docs", "pins",
+                                                 "release-v0.1.0.json")))
+
+    assert_includes upstream, "482ce118"
+    assert_includes upstream, "3d32c17c"
+    assert(pin.fetch("unrun_gates").none? do |gate|
+      gate.include?("launcher") && gate.include?("not re-run against 482ce118")
+    end, "protocol pin unrun_gates still claims live integration was not re-run against 482ce118")
+    assert_includes pin.fetch("note"), "docs/results/2026-12-28-taisan-upstream-integration.md"
+    d08 = release_pin.fetch("decisions").find { |entry| entry["id"] == "D-08" }
+    assert_includes d08.fetch("status"), "CLOSED — PASS"
   end
 
   # INV-001, INV-010: every wire fixture validates against the pinned

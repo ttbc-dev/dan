@@ -7,11 +7,11 @@
   "source_dirty": 0,
   "source_manifest": {
     "path": "docs/results/2026-12-26-native-artifacts/source-manifest.txt",
-    "sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21",
+    "sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
     "sha256_file": "docs/results/2026-12-26-native-artifacts/source-manifest.sha256",
     "commit_file": "docs/results/2026-12-26-native-artifacts/source-commit.txt",
     "dirty_file": "docs/results/2026-12-26-native-artifacts/source-dirty.txt",
-    "capture_policy": "Clean capture of the committed source tree at source_commit before the evidence-only commit: source_dirty=0. The per-file manifest digest covers compiled sources, tests, fixtures, harness scripts, toolchain and CI workflow and is recomputed from the current tree by tests; the following evidence commit changes only docs/evidence and preserves the digest. Any later source/test change requires evidence regeneration and artifact rebuild.",
+    "capture_policy": "Clean capture of the committed source tree at source_commit before the evidence-only commit: source_dirty=0. The per-file manifest digest covers compiled sources, tests, fixtures, harness scripts, toolchain and CI workflow and is validated against the recorded commit tree by tests; the following evidence commit changes only docs/evidence and preserves the digest. Later test-only changes that postdate this capture are recorded in the issue results without rewriting this historical manifest; any later change to captured compiled inputs requires a new evidence capture and artifact rebuild.",
     "note": "Sorted \"<sha256>  <relative path>\" manifest of every compiled source input; the same manifest and digest are recorded by every target build and matrix leg and can be recomputed from the committed tree using experiments/native-artifacts/source_provenance.sh."
   },
   "note": "Evidence for the pinned-Spinel native artifacts and clean-runtime parity legs. Source tree: clean git HEAD 6ee8e137be64b2836f9115d2176576c476077dcc (source_dirty=0); provenance is bound by source-manifest.txt (per-file SHA256 digest) plus artifact SHA256 hashes of the exact executed binaries. Rebuilt for issue #21 after replacing profile safe-navigation dispatch in lib/dan/policy/resolver.rb (Spinel D-01 behavior difference). Every leg records command/pins/OS/result/log/review state and NOT RUN never means PASS.",
@@ -76,7 +76,7 @@
       "build_dir": "/tmp/dan-native-macos",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21",
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
       "schemas": {
         "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
         "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
@@ -117,7 +117,7 @@
       "build_dir": "/tmp/dan-native-linux",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21",
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
       "schemas": {
         "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
         "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
@@ -144,7 +144,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "cruby40",
@@ -159,7 +159,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "oracle",
@@ -174,7 +174,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "native-macos-arm64",
@@ -199,7 +199,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "native-linux-x86_64",
@@ -224,7 +224,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     }
   ],
   "full_suites": [

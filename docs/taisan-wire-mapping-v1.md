@@ -283,9 +283,10 @@ raising.
 - **Live launcher behavior**: reproducible upstream launcher/admission E2E
   is recorded in
   [docs/results/2026-12-28-taisan-upstream-integration.md](results/2026-12-28-taisan-upstream-integration.md)
-  against GitHub-verifiable Taisan `482ce118` and current main `3d32c17c`
-  (identical protocol docs/schema; CRuby 4.0.10, CRuby 3.4.13, frozen oracle
-  and the released native macOS `dan-selector` metadata): all 7
+  against GitHub-verifiable Taisan `482ce118` (CRuby 4.0.10, CRuby 3.4.13,
+  frozen oracle and the released native macOS `dan-selector`) and current
+  main `3d32c17c` (CRuby 4.0.10 and the released native macOS `dan-selector`;
+  identical protocol docs/schema): all 7
   `test/test_taisan_integration.rb` scenarios pass, including valid
   singleton mapping/re-observation, dedup exclusions, sidecar correlation,
   Dan failure responses, malformed/wrong-key whole-response rejection,
@@ -295,7 +296,8 @@ raising.
   commit and binary SHA-256 in
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
   absent from ttbc-dev/taisan on GitHub) and is **upstream-unverifiable**
-  history; it was not re-run against `482ce118` before issue #59. The
+  history; issue #59 later re-ran the reproducible upstream integration
+  against `482ce118` and `3d32c17c`. The
   optional `test/test_taisan_integration.rb` leg skips unless `TAISAN_BIN` is
   set, so CI does not execute a live launcher.
 

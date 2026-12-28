@@ -25,16 +25,19 @@ NOT RUN (see bottom).
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`;
-  issue #59 refreshed this test-only manifest from `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
-  after updating `test/test_taisan_integration.rb`; compiled inputs, artifact
-  hashes and the Spinel pin are unchanged), recorded by every target build
-  and matrix leg and recomputable from the committed tree. Artifact SHA256
-  binds the exact executed binaries; source manifest + artifact hashes
-  establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
-  the current/merged tree by tests; the following evidence commit only updates
-  docs/evidence and preserves it (any later compiled-source change requires
-  rebuild and evidence regeneration).
+  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`),
+  recorded by every target build and matrix leg and recomputable from the
+  committed source tree at `6ee8e13`. Artifact SHA256 binds the exact
+  executed binaries; source manifest + artifact hashes establish
+  source-to-binary provenance. The manifest digest is the authoritative
+  historical source binding for the built tree and is validated against the
+  recorded source commit by tests; the following evidence commit only updates
+  docs/evidence and preserves it. Issue #59 later updated
+  `test/test_taisan_integration.rb` only (`lib/`, `exe/`, `schemas/`,
+  compiled inputs, artifact hashes and the Spinel pin are unchanged) and did
+  not rewrite this historical manifest (its `test/test_taisan_integration.rb`
+  entry stays at the `6ee8e13` source digest `e7581e04...`). Any later change
+  to captured compiled inputs requires rebuild and evidence regeneration.
 - macOS host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
   `6.8.0-147-generic`, glibc 2.39 (Ubuntu 2.39-0ubuntu8.13), gcc 13.3.0.
@@ -212,7 +215,7 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every target build and matrix
 leg records the same source commit, dirty marker and source manifest digest
-(`afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`), binding
+(`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
 both compiled inputs and test/CI sources to the exact tree.
 
 ## Review state
@@ -237,7 +240,7 @@ both compiled inputs and test/CI sources to the exact tree.
 - Evidence freshness: the matrix legs and full-suite logs above were
   regenerated from the clean source tree recorded by `source-manifest.txt`
   (issue #21 rebuild at `6ee8e13`)
-  (`afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
+  (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
 
 ## NOT RUN
