@@ -206,10 +206,13 @@ mise exec ruby@4.0.10 -- ruby experiments/github-api/source_smoke.rb ttbc-dev/da
 ```
 
 The recorded run and its observed result are in the issue #14 PR body and
-`docs/results/2026-12-22-github-source-smoke.md`. The live check is
-NOT RUN in CI (credentials are unavailable there); fixture and fake
-transport tests cover the failure, pagination, partial-read, secondary-read
-and redaction paths.
+`docs/results/2026-12-22-github-source-smoke.md`. Non-empty GitHub-native
+issue dependency observation is exercised by
+`experiments/github-api/native_dependency_smoke.rb` and recorded in
+`docs/results/2026-12-28-native-dependency-live-verification.md` (issue #62).
+The live checks are NOT RUN in CI (credentials are unavailable there); fixture
+and fake transport tests cover the failure, pagination, partial-read,
+secondary-read and redaction paths.
 
 ## Deliberate limitations (v0.1)
 

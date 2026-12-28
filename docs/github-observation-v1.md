@@ -11,7 +11,9 @@ belong to the GitHubSourceAdapter (issue #14). This contract is verified
 against the live API and frozen with sanitized fixtures
 (`test/fixtures/github/`) plus a pure mapping module
 (`Dan::Adapters::GitHub::Mapping`). Verification record:
-[docs/results/2026-12-21-github-api-verification.md](results/2026-12-21-github-api-verification.md).
+[docs/results/2026-12-21-github-api-verification.md](results/2026-12-21-github-api-verification.md);
+non-empty native issue dependency lists were verified live on 2026-12-28 by
+[docs/results/2026-12-28-native-dependency-live-verification.md](results/2026-12-28-native-dependency-live-verification.md).
 
 ## Verified environment
 
@@ -54,9 +56,10 @@ payload carrying `pull_request`.
 
 Unsupported / not observed live in the authorized scope:
 
-- No authorized repository has native issue dependencies, so the non-empty
-  `blocked_by`/`blocking` item shape is verified from the pinned OpenAPI
-  `issue` schema; the empty-array response was verified live.
+- The non-empty `blocked_by`/`blocking` item array was verified live on
+  2026-12-28 (issue #62, dedicated private scratch repositories) and matches
+  the pinned OpenAPI `issue` schema; the empty-array response was verified
+  earlier. Native-list pagination above one item remains fixture-covered.
 - 410 Gone, 301 renamed-repository redirects, secondary rate limits
   (403 + `Retry-After`) and 5xx were not reproduced live; they are
   classified fail-closed from the pinned OpenAPI responses and rate-limit
@@ -113,7 +116,8 @@ GitHub exposes the closure reason as `state_reason` (REST enum
 `completed | reopened | not_planned | duplicate`) and `stateReason`
 (GraphQL `COMPLETED | NOT_PLANNED | REOPENED | DUPLICATE`). Verified live:
 `completed` (cli/cli#15366), `not_planned` (ruby-mcp#15),
-`duplicate` (cli/cli#15399); open issues carry `null`.
+`duplicate` (cli/cli#15399), `reopened` (an issue reopened during issue #62
+verification, observed on an open issue); other open issues carry `null`.
 
 The mapping retains the value verbatim; it never reinterprets it. The
 frozen resolution contract (#9) decides the meaning:
@@ -296,8 +300,9 @@ All fixtures are sanitized recordings under `test/fixtures/github/`
 
 ## Deliberate limitations (v0.1)
 
-- No live capture of a non-empty native dependency list (none exists in the
-  authorized scope); item shape relies on the pinned OpenAPI schema.
+- Live non-empty native dependency lists are verified for a single item
+  (issue #62); native-list pagination above one item and a live closed issue
+  with an unknown/null closure reason remain fixture-covered.
 - `updated_at` has one-second resolution; ETag/304 is verified but not
   stored.
 - PR associations cover closing-linked and cross-referenced PRs only;

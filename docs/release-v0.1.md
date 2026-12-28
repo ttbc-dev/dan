@@ -39,9 +39,13 @@ other architecture are **NOT RUN**.
   triage, issue creation or LLM fallback.
 - Read-only GitHub observation only: no tracker mutation, no proxy/redirect
   following, no connection pooling; failure and rate-limit paths are covered
-  by recorded fixtures/fake transport. The live authorized scope had no
-  non-empty native issue dependency list; that item shape is pinned from the
-  OpenAPI description and fixtures (recorded as NOT RUN in the M2 evidence).
+  by recorded fixtures/fake transport. Non-empty native issue dependency lists
+  were verified live on 2026-12-28 using dedicated private scratch
+  repositories (issue #62): retrieval, Markdown/native reconciliation,
+  BLOCKED/selectability, out-of-scope UNKNOWN and incomplete-coverage
+  fail-closed behavior all PASS. Live closed unknown/null closure reason and
+  native-list pagination beyond one item remain covered by fixtures (see
+  [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md)).
 - YAML config uses Dan's bounded pure-Ruby safe parser subset, not Psych;
   multiline quoted scalars, `%YAML`/`%TAG` directives and some flow forms are
   rejected rather than accepted (see `docs/adapter-boundary-notes.md`). JSON is
@@ -171,7 +175,7 @@ process (see the release results document).
 | D-02 | MCP outside Core, optional v0.1 | OPTIONAL — not a release blocker | [mcp-v1](mcp-v1.md); [ruby-mcp pin](pins/ruby-mcp.json); [MCP consumer result](results/2026-12-23-mcp-consumer.md); `test/test_mcp_adapter.rb`, `test/test_mcp_stdio.rb` |
 | D-03 | External-process custom rules with bounded JSON | CLOSED — PASS | [custom rule host](custom-rule-host-v1.md); [adapter boundary notes](adapter-boundary-notes.md); [native API probe](results/2026-12-19-native-api-probe.md); [native artifacts](results/2026-12-26-native-artifacts.md); [custom-rule example](examples/README.md); `test/test_custom_rule_host.rb`, `test/test_readiness_engine.rb` |
 | D-04 | YAML safe-data config, versioned structural predicates | CLOSED — PASS | [adapter boundary notes](adapter-boundary-notes.md); [native artifacts](results/2026-12-26-native-artifacts.md); `schemas/dan.config.v1.schema.json`; [config example](dan.config.example.yaml); `test/test_policy_loader.rb`, `test/test_policy_condition.rb`, `test/test_schema_validator.rb` |
-| D-05 | GitHub native + Markdown dependency extractors | CLOSED for v0.1 — mapping/fixtures PASS; live non-empty native dependency list NOT RUN | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
+| D-05 | GitHub native + Markdown dependency extractors | CLOSED — PASS (mapping/fixtures + live non-empty native dependency list, issue #62) | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
 | D-06 | closed/completed only is completed by default | CLOSED — PASS | [dependency resolution](dependency-resolution-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [selection example](examples/selection/backlog.json); `test/test_dependency_resolver.rb`, `test/test_github_mapping.rb` |
 | D-07 | Explicit completeness, unknown never promotes | CLOSED — PASS | [selection service](selection-service-v1.md); [dependency extraction](dependency-extraction-v1.md); [availability](availability-v1.md); [GitHub source adapter](github-source-adapter-v1.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_selection_service.rb`, `test/test_availability.rb`, `test/test_snapshot_loader.rb` |
 | D-08 | Exact Taisan protocol v1, singleton proposals | CLOSED for v0.1 — protocol schema/fixtures match 482ce118; live launcher E2E recorded from local-only f09179d1 (upstream-unverifiable), NOT RUN against 482ce118 | [Taisan selector](taisan-selector-v1.md); [wire mapping](taisan-wire-mapping-v1.md); [protocol pin](pins/taisan-selector-protocol.json); [integration result](results/2026-12-24-taisan-selector-integration.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_taisan_wire.rb`, `test/test_taisan_selector.rb`, `test/test_taisan_integration.rb` |
@@ -263,4 +267,8 @@ release blocker was found.
   follow-ups).
 - Unrun checks remain NOT RUN: optional MCP native artifact, other native
   targets, Taisan live launcher re-run against `482ce118`, release tag and
-  publication.
+  publication. Within the live GitHub native-dependency verification (#62),
+  closed unknown/null closure reasons, native list pagination beyond one item
+  and live multi-repository in-scope native resolution remain NOT RUN
+  (fixture-covered; see
+  [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md)).

@@ -99,12 +99,13 @@
     {
       "id": "D-05",
       "summary": "GitHub-native and Markdown-section dependency extraction reconciled into one normalized graph.",
-      "status": "CLOSED for v0.1 — mapping/fixtures PASS; live non-empty native dependency list NOT RUN (schema pinned from OpenAPI/fixtures)",
+      "status": "CLOSED — PASS (mapping/fixtures + live non-empty native dependency list, issue #62)",
       "evidence": [
         "docs/dependency-extraction-v1.md",
         "docs/github-observation-v1.md",
         "docs/results/2026-12-21-github-api-verification.md",
         "docs/results/2026-12-22-github-source-smoke.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "test/test_dependency_extract.rb",
         "test/test_github_mapping.rb",
         "test/test_github_source.rb"
@@ -118,6 +119,7 @@
         "docs/dependency-resolution-v1.md",
         "docs/github-observation-v1.md",
         "docs/results/2026-12-21-github-api-verification.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "docs/examples/selection/backlog.json",
         "docs/examples/README.md",
         "test/test_dependency_resolver.rb",
@@ -134,6 +136,7 @@
         "docs/availability-v1.md",
         "docs/github-source-adapter-v1.md",
         "docs/results/2026-12-26-native-artifacts.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "test/test_selection_service.rb",
         "test/test_availability.rb",
         "test/test_snapshot_loader.rb"
@@ -297,6 +300,7 @@
       "status": "PASS",
       "evidence": [
         "docs/dependency-extraction-v1.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "test/test_dependency_extract.rb#test_native_and_markdown_fixtures_yield_equivalent_graphs",
         "test/test_selection_service.rb#test_dependency_representations_equivalent",
         "test/test_dependency_resolver.rb#test_fixture_cases"
@@ -308,6 +312,7 @@
       "status": "PASS",
       "evidence": [
         "docs/dependency-resolution-v1.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "docs/examples/README.md",
         "docs/examples/selection/backlog.json",
         "test/test_selection_service.rb#test_end_to_end_milestone_profile",
