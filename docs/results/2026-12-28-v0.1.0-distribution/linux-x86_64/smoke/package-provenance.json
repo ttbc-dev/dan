@@ -6,12 +6,12 @@
   "files": {
     "LICENSE": "dca28a81932125e1cba031e716e84385aa4b8184cb25b646140432def392f8df",
     "README.md": "a03e848a24136be496b220b1490d291c9d922ec1fe6994ab6524964611f29ffa",
-    "USAGE.md": "c2578651c70de7436983a817eef3ccc32cdc63dd7aa3ce9bdc242b1ca77848dc",
+    "USAGE.md": "c7018244e45382671abf2089d37737af4f2abcd8ea49d39c5c74a85013f5657a",
     "dan": "340f271b14239a1fc80f1b393a6cbbb386be07c31eb5590842be039c26943849",
     "dan-selector": "a629c3cbe3cc8f55dd2e7e2a40388712877f7764ed5de479aa8dc838523e1734",
     "docs/cli-v1.md": "370612bb8c56d68b98f4f4f05614d164bcecdd133a6177704c1ed57f5d34a4c3",
     "docs/dan.config.example.yaml": "ca6e5e2a17adca6a1d47bfd231c10a3547985e5212ca11718987f5a3ad41d0c1",
-    "docs/native-artifacts-v1.md": "5451f17ed60f5c20863fabe24a28c126883402af312cec0fe281bf54eef11aca",
+    "docs/native-artifacts-v1.md": "55694f1b0315bc6524c62f35e204bad49914789641823d6f763ec44a32a57671",
     "docs/taisan-selector-v1.md": "a4f9c345befa4ce13e87081159a5ad0c22ecf0619c77403d7cdc7203a5050a0a",
     "schemas/dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
     "schemas/dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
@@ -30,7 +30,7 @@
     "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
     "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
   },
-  "source_commit": "76ac3a8a3d78a9d6a4f0747fab0a2d2c977a4cfa",
+  "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
   "source_dirty": 0,
   "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
   "spinel": {

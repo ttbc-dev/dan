@@ -1,10 +1,14 @@
 PASS source-clean
+PASS archive-deterministic-layout
 PASS package-contents
-PASS package-excludes-verification-only
-PASS package-executable-dan
-PASS package-executable-dan-selector
+PASS package-fixed-modes
+PASS package-fixed-modes-applied
+PASS binary-fixed-compile-path
+PASS binary-absent-developer-checkout-path
 PASS package-provenance
-PASS schema-set-matches-repo
+PASS package-source-matches-commit
+PASS github-driver-provenance
+PASS schema-set-matches-source
 PASS runtime-dependencies
 PASS no-ruby-on-path
 PASS mask-ruby-absent
@@ -35,10 +39,12 @@ PASS schema-sibling-tamper (rc=65)
 PASS schema-sibling-tamper-content
 PASS github-smoke (rc=0)
 PASS github-smoke-content
+PASS github-smoke-schema-tamper (rc=1)
+PASS github-smoke-uses-archive-schemas
 PASS github-smoke-token-scan
 mode=native
 target=macos-arm64
-package_sha256=8dcc417e244f97d2713dc1ce0e3c4b5f0ed9806cf0d3545f8e4344ed669513ab
-source_commit=76ac3a8a3d78a9d6a4f0747fab0a2d2c977a4cfa
+package_sha256=fe9c2c04e667898efd94e082459ee2354f9e7e930f1725c84e0e6f3a6106d414
+source_commit=acdcd03de0522a6a6a812a0e9d9b525c31dba8c5
 source_manifest_sha256=37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787
 exit=0
