@@ -2,16 +2,22 @@
 
 require "minitest/autorun"
 require "json"
-require_relative "native_dependency_smoke_support"
+require "open3"
+require "rbconfig"
 
-# Shadow review verdict ea39278d2e85 findings on PR #65 (issue #62 live
-# GitHub native dependency verification): contract/document consistency,
-# reproducible request evidence, exit-code contract and mixed nil/String
-# edge signature ordering. Kept under experiments/github-api (outside the
-# pinned native-artifact source manifest) so the evidence suite still binds
-# the exact 2026-12-26 artifact source tree.
+EXPERIMENT_DIR = File.dirname(File.realpath(__FILE__))
+require File.join(EXPERIMENT_DIR, "native_dependency_smoke_support")
+
+# Shadow review verdicts on PR #65 (issue #62 live GitHub native dependency
+# verification): contract/document consistency, reproducible request evidence,
+# exit-code contract, mixed nil/String edge signature ordering, request path
+# sanitization and repository argument validation. The implementation lives
+# under experiments/github-api (outside the pinned native-artifact source
+# manifest); test/test_native_dependency_smoke.rb is a symlink so Rake/CI's
+# test/test_*.rb glob discovers it while find -type f skips the symlink and
+# preserves the frozen source manifest.
 class TestNativeDependencySmoke < Minitest::Test
-  ROOT = File.expand_path("../..", __dir__)
+  ROOT = File.expand_path("../..", EXPERIMENT_DIR)
   SCRIPT = File.join(ROOT, "experiments/github-api/native_dependency_smoke.rb")
   OBSERVATION_DOC = File.join(ROOT, "docs/github-observation-v1.md")
   RESULT_DOC = File.join(ROOT, "docs/results/2026-12-28-native-dependency-live-verification.md")
@@ -130,6 +136,25 @@ class TestNativeDependencySmoke < Minitest::Test
     transport.get(url: "https://api.github.com", headers: {})
 
     assert_equal(
+      "/",
+      NativeDependencySmoke.sanitize_request_path(
+        "https://api.github.com?next=/repos/acme/widgets&token=secret-marker"
+      )
+    )
+    assert_equal(
+      "/",
+      NativeDependencySmoke.sanitize_request_path(
+        "https://api.github.com#fragment/repos/acme/widgets?token=secret-marker"
+      )
+    )
+    assert_equal(
+      "/repos/acme/widgets/issues/1",
+      NativeDependencySmoke.sanitize_request_path(
+        "https://api.github.com/repos/acme/widgets/issues/1?token=secret-marker"
+      )
+    )
+
+    assert_equal(
       [
         "/repos/acme/widgets/issues/1",
         "/repos/acme/widgets/issues/2",
@@ -161,5 +186,19 @@ class TestNativeDependencySmoke < Minitest::Test
     refute_includes encoded, "query"
     refute_includes encoded, "per_page"
     assert_equal 5, inner.calls.length
+  end
+
+  def test_regression_suite_is_discoverable_by_rake_and_preserves_source_manifest
+    link = File.join(ROOT, "test/test_native_dependency_smoke.rb")
+    assert File.symlink?(link), "test glob must discover the experiment regression test"
+    assert_equal File.realpath(__FILE__), File.realpath(link)
+  end
+
+  def test_repository_validation_rejects_dot_segments_with_usage_exit
+    ["../repo", "owner/..", "./repo", "owner/.", "#{'a' * 101}/#{'b' * 100}"].each do |invalid|
+      _out, err, status = Open3.capture3(RbConfig.ruby, SCRIPT, invalid)
+      assert_equal 64, status.exitstatus, "#{invalid}: #{err}"
+      assert_includes err, "usage: native_dependency_smoke.rb"
+    end
   end
 end

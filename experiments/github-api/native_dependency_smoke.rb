@@ -43,7 +43,12 @@ until args.empty?
     exit 64
   end
 end
-unless repo.is_a?(String) && REPO_PATTERN.match?(repo)
+unless repo.is_a?(String) && REPO_PATTERN.match?(repo) && repo.length <= 200
+  warn "usage: native_dependency_smoke.rb <owner/name> [--outdir DIR]"
+  exit 64
+end
+owner, name = repo.split("/", 2)
+if owner == "." || owner == ".." || name == "." || name == ".."
   warn "usage: native_dependency_smoke.rb <owner/name> [--outdir DIR]"
   exit 64
 end

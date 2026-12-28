@@ -55,8 +55,11 @@ module NativeDependencySmoke
   module_function
 
   def sanitize_request_path(url)
-    text = url.to_s.sub(%r{\A[a-zA-Z][a-zA-Z0-9+.-]*://[^/]+}, "")
-    path = text.split("?", 2).first
+    text = url.to_s.sub(%r{\A[a-zA-Z][a-zA-Z0-9+.-]*://}, "")
+    first_delimiter = text.index(/[\/?#]/)
+    return "/" if first_delimiter.nil? || text[first_delimiter] != "/"
+
+    path = text[first_delimiter..].split(/[?#]/, 2).first
     path.nil? || path.empty? ? "/" : path
   end
 
