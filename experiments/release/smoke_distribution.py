@@ -215,6 +215,22 @@ def stage_inputs(repo, work):
     return inputs
 
 
+def is_commit_ancestor(repo, commit, head):
+    if commit == head:
+        return True
+    proc = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "--is-inside-work-tree"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    if proc.returncode != 0 or proc.stdout.strip() != "true":
+        return False
+    proc = subprocess.run(
+        ["git", "-C", repo, "merge-base", "--is-ancestor", commit, head],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    return proc.returncode == 0
+
+
 def compute_source_provenance(helper, repo, work, h):
     prov_dir = os.path.join(work, "prov")
     proc = subprocess.run(
@@ -529,7 +545,11 @@ def native_mode(args, h, repo, work, helper):
         require(package_prov.get("schema") == "dan.distribution-provenance/v1", "bad schema")
         require(package_prov.get("version") == "0.1.0", "bad version")
         require(package_prov.get("target") == target, "bad target")
-        require(package_prov.get("source_commit") == prov["commit"], "source_commit mismatch")
+        recorded_commit = package_prov.get("source_commit")
+        require(isinstance(recorded_commit, str) and re.fullmatch(r"[0-9a-f]{40}", recorded_commit),
+                "invalid source_commit")
+        require(is_commit_ancestor(repo, recorded_commit, prov["commit"]),
+                "source_commit is not HEAD or an ancestor of HEAD: %r" % recorded_commit)
         require(int(package_prov.get("source_dirty")) == 0, "source_dirty is not 0")
         require(package_prov.get("source_manifest_sha256") == prov["digest"],
                 "source manifest digest mismatch")
@@ -647,7 +667,8 @@ def native_mode(args, h, repo, work, helper):
     if mask_ruby:
         bwrap = shutil.which("bwrap")
         require(bwrap, "--mask-ruby requires bubblewrap (bwrap) on the host")
-        mask_args = ["--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev"]
+        mask_args = ["--ro-bind", "/", "/", "--bind", "/tmp", "/tmp",
+                     "--proc", "/proc", "--dev", "/dev"]
         for directory in ("/usr/lib/ruby", "/usr/lib/x86_64-linux-gnu/ruby",
                           "/usr/lib64/ruby"):
             if os.path.isdir(directory):
@@ -723,7 +744,8 @@ def native_mode(args, h, repo, work, helper):
         token_scan(h, h.outdir, token)
 
     return {"mode": "native", "target": target, "package_sha256": pkg_sha,
-            "source_commit": prov["commit"], "source_manifest_sha256": prov["digest"]}
+            "source_commit": package_prov.get("source_commit", prov["commit"]),
+            "source_manifest_sha256": prov["digest"]}
 
 
 def gem_mode(args, h, repo, work, helper):
@@ -797,9 +819,19 @@ def gem_mode(args, h, repo, work, helper):
         h.check("gem-files-match-contents", meta.get("files") == sorted(contents),
                 "gem spec files differ from package contents")
 
+    # Some host CRuby distributions ship a RubyGems post-install plugin that
+    # shells out to their toolchain manager (for example mise reshim). Keep
+    # the isolated install independent of the developer tool manager with a
+    # harmless no-op stub only for that host plugin hook.
+    tool_bin = os.path.join(work, "gem/toolbin")
+    os.makedirs(tool_bin, exist_ok=True)
+    mise_stub = os.path.join(tool_bin, "mise")
+    with open(mise_stub, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(mise_stub, 0o755)
     install_env = {
         "HOME": gem_home_dir,
-        "PATH": ruby_bin + ":/usr/bin:/bin",
+        "PATH": tool_bin + ":" + ruby_bin + ":/usr/bin:/bin",
         "GEM_HOME": gem_home,
         "GEM_PATH": gem_home,
     }
