@@ -13,10 +13,9 @@
 # under a minimal valid config. With --outdir, writes each validated
 # snapshot so the CLI can be exercised separately. Each run records the
 # transport requests it issued (sanitized paths and counts only).
-# Exit codes: 0 = all observations succeeded and no unexpected selection
-# failed (the expected incomplete_observation from both_absent_unknown is
-# reported per run, not treated as a failure); 1 = an observation or
-# unexpected selection failed; 64 = usage.
+# Exit codes: 0 = all observations succeeded and selection behaved as
+# expected (both_absent_unknown must fail with incomplete_observation);
+# 1 = an observation or unexpected selection failed; 64 = usage.
 
 $LOAD_PATH.unshift File.expand_path("../../lib", __dir__)
 require "dan"
@@ -142,7 +141,7 @@ def selection_summary(snapshot, strategies)
   if result.failure
     return {
       "failure" => {
-        "reason_code" => result.failure.reason_code,
+        "reason_code" => result.failure.reason_code.to_s,
         "detail" => result.failure.detail
       },
       "record_digest" => nil,
@@ -203,13 +202,10 @@ runs.each do |name, strategies|
   result = observe(token, repo, policy, transport)
   unless result.ok?
     all_ok = false
-    summaries[name] = {
-      "status" => "failed",
-      "failure_code" => result.failure_code,
-      "detail" => result.detail,
-      "requests" => transport.summary,
-      "token_leaked" => result.detail.to_s.include?(token)
-    }
+    summaries[name] = NativeDependencySmoke.failure_summary(
+      failure_code: result.failure_code, detail: result.detail,
+      token: token, requests: transport.summary
+    )
     next
   end
   snapshot = result.value
@@ -219,36 +215,37 @@ runs.each do |name, strategies|
   end
   selection = selection_summary(snapshot, strategies)
   all_ok = false if NativeDependencySmoke.unexpected_selection_failure?(name, selection)
-  summaries[name] = {
-    "status" => "ok",
-    "requests" => transport.summary,
-    "observed_at" => snapshot.observed_at,
-    "scope" => snapshot.scope.map do |repository|
-      { "host" => repository.host, "repository" => repository.repository }
-    end,
-    "complete" => snapshot.complete,
-    "coverage" => {
-      "issues" => snapshot.coverage.issues.to_s,
-      "dependencies" => snapshot.coverage.dependencies.to_s,
-      "in_flight" => snapshot.coverage.in_flight.to_s
-    },
-    "digest" => snapshot.digest,
-    "schema_valid" => Dan::Schema.check_ref("dan.snapshot/v1", snapshot.to_h).empty?,
-    "token_leaked" => JSON.generate(snapshot.to_h).include?(token),
-    "issues" => snapshot.issues.map do |issue|
-      {
-        "display_number" => issue.ref.display_number,
-        "issue" => issue.identity.issue,
-        "state" => issue.state.to_s,
-        "state_reason" => issue.state_reason,
-        "proposal_bound" => issue.proposal_bound?,
-        "missing_facts" => issue.missing_facts.map(&:to_s)
-      }
-    end,
-    "edges" => edge_summary(snapshot),
-    "resolver" => resolver_summary(snapshot, policy),
-    "selection" => selection
-  }
+  summaries[name] = NativeDependencySmoke.run_record(
+    status: "ok", transport: transport,
+    fields: {
+      "observed_at" => snapshot.observed_at,
+      "scope" => snapshot.scope.map do |repository|
+        { "host" => repository.host, "repository" => repository.repository }
+      end,
+      "complete" => snapshot.complete,
+      "coverage" => {
+        "issues" => snapshot.coverage.issues.to_s,
+        "dependencies" => snapshot.coverage.dependencies.to_s,
+        "in_flight" => snapshot.coverage.in_flight.to_s
+      },
+      "digest" => snapshot.digest,
+      "schema_valid" => Dan::Schema.check_ref("dan.snapshot/v1", snapshot.to_h).empty?,
+      "token_leaked" => JSON.generate(snapshot.to_h).include?(token),
+      "issues" => snapshot.issues.map do |issue|
+        {
+          "display_number" => issue.ref.display_number,
+          "issue" => issue.identity.issue,
+          "state" => issue.state.to_s,
+          "state_reason" => issue.state_reason,
+          "proposal_bound" => issue.proposal_bound?,
+          "missing_facts" => issue.missing_facts.map(&:to_s)
+        }
+      end,
+      "edges" => edge_summary(snapshot),
+      "resolver" => resolver_summary(snapshot, policy),
+      "selection" => selection
+    }
+  )
 end
 
 native_summary = summaries["native_only"]

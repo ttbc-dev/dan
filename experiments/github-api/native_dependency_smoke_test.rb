@@ -40,37 +40,67 @@ class TestNativeDependencySmoke < Minitest::Test
     end
   end
 
-  # FIND-001 / INV-001
+  # FIND-001 / INV-001: compare whitespace-normalized contract text so harmless
+  # re-wrapping does not break or mask the section-boundary invariant.
   def test_observation_contract_limitations_section_excludes_verified_scratch_results
     doc = File.read(OBSERVATION_DOC)
     section = doc[/^Unsupported \/ not observed live in the authorized scope:\n(.*?)(?=\n## )/m, 1]
     refute_nil section, "limitation section must exist"
+    normalized_section = section.gsub(/\s+/, " ")
+    normalized_doc = doc.gsub(/\s+/, " ")
     refute_match(
-      /`blocked_by`\/`blocking` item array was (?:observed|verified) live on\n\s+2026-12-28/,
-      section,
+      /`blocked_by`\/`blocking` item array was (?:observed|verified) live on 2026-12-28/,
+      normalized_section,
       "scratch-repository live verification must not be listed under the authorized-scope limitations"
     )
-    assert_match(/Native dependency list pagination above one item/, section)
-    assert_match(/Live verification outside the original authorized scope/, doc)
+    assert_includes normalized_section, "Native dependency list pagination above one item"
+    assert_includes normalized_doc, "Live verification outside the original authorized scope"
   end
 
-  # FIND-002 / INV-002
+  # FIND-002 / INV-002: verify the documented CLI fixtures parse to the
+  # expected configuration/repo-map instead of asserting prose line wrapping.
   def test_result_doc_documents_cli_fixtures_and_script_records_requests
-    script = File.read(SCRIPT)
-    assert_includes script, "require_relative \"native_dependency_smoke_support\""
-    assert_includes script, "NativeDependencySmoke::RecordingTransport.new(Dan::Adapters::GitHub::Http.new)"
-    assert_includes script, "\"requests\" => transport.summary"
-
     doc = File.read(RESULT_DOC)
-    assert_includes doc, "/tmp/issue62-config.json"
-    assert_includes doc, "\"schema\": \"dan.config/v1\""
-    assert_includes doc, "\"allow_empty\": true"
-    assert_includes doc, "\"completed_state_reasons\": [\"completed\"]"
-    assert_includes doc, "/tmp/issue62-repo-map.json"
-    assert_includes doc, "\"repository\": \"R_kgDOWk2BsA\""
-    assert_includes doc, "`requests` summary"
-    assert_includes doc, "rerun against the archived scratch repositories"
-    assert_includes doc, "original 2026-12-28 verification run"
+    config_text = doc[/`\/tmp\/issue62-config\.json`[^\n]*\n\s*```json\n(.*?)\n```/m, 1]
+    repo_map_text = doc[/`\/tmp\/issue62-repo-map\.json`[^\n]*\n\s*```json\n(.*?)\n```/m, 1]
+    refute_nil config_text, "documented CLI config JSON block must exist"
+    refute_nil repo_map_text, "documented CLI repo-map JSON block must exist"
+
+    config = JSON.parse(config_text)
+    assert_equal "dan.config/v1", config["schema"]
+    policy = config["repository_policy"]
+    assert_equal true, policy.dig("readiness", "allow_empty")
+    assert_equal ["completed"], policy.dig("dependencies", "completed_state_reasons")
+    assert_equal ["github_native", "markdown_section"],
+                 policy.dig("dependencies", "strategies").map { |s| s["type"] }
+    assert_equal ["open"], policy.dig("availability", "selectable_states")
+
+    repo_map = JSON.parse(repo_map_text)
+    assert_equal(
+      {"host" => "github.com", "repository" => "R_kgDOWk2BsA"},
+      repo_map["ttbc-dev/dan-native-dep-verify-62"]
+    )
+    normalized_doc = doc.gsub(/\s+/, " ")
+    assert_includes normalized_doc, "rerun against the archived scratch repositories"
+    assert_includes normalized_doc, "original 2026-12-28 verification run"
+  end
+
+  # FIND-016 / INV-002: the run summary builder must expose the recorded
+  # transport request counts under "requests" for both ok and failed runs.
+  def test_run_record_exposes_recording_transport_requests
+    inner = FakeTransport.new
+    transport = NativeDependencySmoke::RecordingTransport.new(inner)
+    transport.get(url: "https://api.github.com/repos/acme/widgets/issues/1", headers: {})
+    transport.get(url: "https://api.github.com/repos/acme/widgets/issues/2", headers: {})
+    record = NativeDependencySmoke.run_record(
+      status: "ok", transport: transport, fields: {"observed_at" => "t", "selection" => nil}
+    )
+    assert_equal "ok", record["status"]
+    assert_equal "t", record["observed_at"]
+    assert_equal(
+      {"total" => 2, "by_target" => {"acme/widgets" => 2}},
+      record["requests"]
+    )
   end
 
   # FIND-003 / INV-003
@@ -79,15 +109,49 @@ class TestNativeDependencySmoke < Minitest::Test
     refute NativeDependencySmoke.unexpected_selection_failure?(
       "both_absent_unknown", expected_incomplete
     )
-    assert NativeDependencySmoke.unexpected_selection_failure?("native_only", expected_incomplete)
+    assert NativeDependencySmoke.unexpected_selection_failure?(
+      "both_absent_unknown", {"failure" => nil}
+    )
     assert NativeDependencySmoke.unexpected_selection_failure?(
       "both_absent_unknown", {"failure" => {"reason_code" => "invalid_config"}}
     )
+    assert NativeDependencySmoke.unexpected_selection_failure?("native_only", expected_incomplete)
     refute NativeDependencySmoke.unexpected_selection_failure?("native_only", {"failure" => nil})
+    refute NativeDependencySmoke.unexpected_selection_failure?(
+      "both_absent_unknown", {"failure" => {"reason_code" => :incomplete_observation}}
+    )
+  end
 
-    script = File.read(SCRIPT)
-    assert_includes script, "1 = an observation or\n# unexpected selection failed"
-    assert_includes script, "all_ok = false if NativeDependencySmoke.unexpected_selection_failure?"
+  def test_script_wires_recording_transport_requests_and_exit_status
+    code = File.readlines(SCRIPT).reject { |line| line.lstrip.start_with?("#") }.join
+    assert_match(/RecordingTransport\.new\(Dan::Adapters::GitHub::Http\.new\)/, code)
+    assert_match(/NativeDependencySmoke\.run_record\(/, code)
+    assert_match(/NativeDependencySmoke\.failure_summary\(/, code)
+    assert_match(/all_ok = false if NativeDependencySmoke\.unexpected_selection_failure\?\(/, code)
+    assert_match(/exit\(all_ok \? 0 : 1\)/, code)
+  end
+
+  def test_failure_summary_redacts_token_and_reports_leak_flag
+    token = "ghp_secret_marker_456"
+    summary = NativeDependencySmoke.failure_summary(
+      failure_code: "source_unavailable",
+      detail: "transport failed with Bearer #{token} and #{token}",
+      token: token,
+      requests: {"total" => 2, "by_target" => {"acme/widgets" => 2}}
+    )
+    assert_equal "failed", summary["status"]
+    assert_equal "source_unavailable", summary["failure_code"]
+    assert summary["token_leaked"]
+    refute_includes summary["detail"], token
+    assert_includes summary["detail"], "[REDACTED]"
+    assert_equal 2, summary.dig("requests", "total")
+
+    clean = NativeDependencySmoke.failure_summary(
+      failure_code: "source_unavailable", detail: "not found", token: token,
+      requests: {"total" => 0, "by_target" => {}}
+    )
+    refute clean["token_leaked"]
+    assert_equal "not found", clean["detail"]
   end
 
   # FIND-004 / INV-004

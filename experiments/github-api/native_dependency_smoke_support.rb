@@ -2,6 +2,8 @@
 
 # Pure helpers and request-recording transport wrapper for the issue #62
 # native dependency smoke script.
+require_relative "../native-artifacts/github_smoke_support"
+
 module NativeDependencySmoke
   REPOSITORY_PATH = %r{\A/repos/([^/]+/[^/]+)(?:/|\z)}
   GRAPHQL_PATH = "/graphql"
@@ -87,14 +89,31 @@ module NativeDependencySmoke
       sorted_signatures(right.map { |edge| edge_signature(edge, include_origin: include_origin) })
   end
 
-  # The expected absent: unknown run intentionally fails selection with
-  # incomplete_observation. Any other selection failure is unexpected for
-  # the exit-code contract.
+  # The expected absent: unknown run must fail selection with
+  # incomplete_observation; a success there means the fail-closed behavior
+  # regressed. Any other selection failure is unexpected for the exit-code
+  # contract.
   def unexpected_selection_failure?(run_name, selection)
     failure = selection["failure"]
-    return false if failure.nil?
+    if run_name == EXPECTED_INCOMPLETE_RUN
+      return failure.nil? || failure["reason_code"].to_s != "incomplete_observation"
+    end
 
-    !(run_name == EXPECTED_INCOMPLETE_RUN &&
-      failure["reason_code"] == "incomplete_observation")
+    !failure.nil?
+  end
+
+  def failure_summary(failure_code:, detail:, token:, requests:)
+    raw_detail = detail.to_s
+    {
+      "status" => "failed",
+      "failure_code" => failure_code,
+      "detail" => NativeArtifactSmoke.sanitize_failure_detail(raw_detail, token),
+      "requests" => requests,
+      "token_leaked" => raw_detail.include?(token)
+    }
+  end
+
+  def run_record(status:, transport:, fields:)
+    {"status" => status, "requests" => transport.summary}.merge(fields)
   end
 end
