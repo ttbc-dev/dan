@@ -1,186 +1,323 @@
 # Dan
 
-Dan is a deterministic, read-only **Work Selection Engine**. It returns an ordered
-list of single-issue candidates plus explainable decisions; it neither authorizes
-work nor mutates issues.
+![Dan hero illustration](assets/dan-hero.png)
 
-This repository contains **Dan v0.1 (`0.1.0`)**: the deterministic selection
-Core, versioned schemas, strict configuration and policy resolution, built-in
-and external-process custom readiness rules, dependency extraction and graph
-resolution, availability, ordered priority/ranking, immutable selection
-records with retained-snapshot replay, read-only GitHub observation, the CLI,
-the bounded Taisan selector executable and the optional ruby-mcp adapter.
-Mandatory selection works without an LLM, grouping, fairness, execution
-management or network access inside Core.
+**Dan is a deterministic, read-only Work Selection Engine.**
 
-- Clean-start examples: [docs/examples/README.md](docs/examples/README.md)
-- Release packaging, evidence index and checklist:
-  [docs/release-v0.1.md](docs/release-v0.1.md)
-- Release verification results:
-  [docs/results/2026-12-26-v0.1-release-evidence.md](docs/results/2026-12-26-v0.1-release-evidence.md)
-- Technical specification: [docs/technical-spec-v0.1.md](docs/technical-spec-v0.1.md)
+Dan selects actionable issues from a backlog according to explicit policy and
+returns an ordered list of single-issue candidates with explainable decisions.
+It is read-only: Dan never mutates issues, authorizes execution or manages a
+development queue.
 
-## Requirements
+- **Explicit policy drives selection.** Repository policy defines standing
+  rules; named profiles and invocation overrides define the Filter and
+  Priority.
+- **Readiness and Priority are separate concepts.** Readiness, dependencies,
+  availability and eligibility decide whether an issue can be selected;
+  Priority only ranks issues that already passed every gate and can never
+  bypass one.
+- **No LLM is required.** All mandatory selection paths work without an LLM.
+- **Candidates are explainable, not execution authority.** Dan returns
+  candidates and recorded reasons rather than authorizing or executing work.
+- **Ruby and native executables.** Dan is built in Ruby and can be compiled
+  into native executables using Spinel.
 
-- CRuby **3.4.x or 4.0.x** (minimum supported series: 3.4; see `toolchain.json`).
-  Daily development uses **CRuby 4.0.10** (`.ruby-version`).
-- Bundler (`gem install bundler` if your Ruby does not ship it).
+Version `0.1.0` implements the deterministic selection Core, versioned schemas,
+strict configuration and policy resolution, built-in and external-process
+custom readiness rules, dependency extraction and graph resolution,
+availability, deterministic priority and ranking, immutable selection records
+with offline replay, read-only GitHub observation, the CLI, the bounded Taisan
+selector executable and the optional MCP adapter.
 
-## Development commands
+[Quick Start](#quick-start) · [Configuration](#configuration-and-policy) ·
+[Taisan integration](#taisan-integration) · [Limitations](#supported-platforms-and-known-limitations) ·
+[Specs and evidence](#detailed-specifications-and-evidence)
 
-```bash
-# install dependencies (rake + minitest only; Dan has no runtime dependencies)
+> Release status: v0.1.0 packaging, evidence and checklist are prepared in
+> [docs/release-v0.1.md](docs/release-v0.1.md). Tag creation and artifact
+> publication are **not yet performed**.
+
+## Key capabilities
+
+- **Deterministic selection pipeline.** Scope (standing exclusions plus
+  Filter), Readiness, dependency resolution, availability and Priority are
+  evaluated in a fixed order over an immutable snapshot. A valid selection,
+  including a valid-empty selection, emits a canonical
+  `dan.selection-record/v1` document with a semantic digest; repeated runs are
+  byte-identical.
+- **Strict configuration and policy.** `dan.config/v1` separates the
+  non-overridable `repository_policy` from `selection_profiles`. Filter selects
+  scope and Priority ranks candidates. Whole-field invocation overrides record
+  their origin, and malformed input fails closed.
+- **Readiness rules.** Five built-in rules cover required and non-empty
+  sections, required labels, resolved checklists and recorded decisions over a
+  bounded Markdown subset. Custom rules run as explicit external processes
+  speaking the bounded `dan.rule/v1` JSON protocol. `FAIL` and `UNKNOWN` never
+  become Ready, and `SKIP` is not `PASS`.
+- **Dependencies and availability.** GitHub-native dependency records and
+  configurable Markdown sections normalize into one dependency graph resolved
+  deterministically, including cycles and unknown evidence. Availability
+  checks issue state, in-flight pull request facts and caller-supplied
+  exclusions.
+- **Priority and ranking.** Ordered first-match rules assign tiers, followed
+  by deterministic sort (`created_at` or identity) and a canonical identity
+  tiebreaker. Ranking is bounded to 1–32 candidates.
+- **Explain and replay.** `dan explain` shows one issue's selection evidence;
+  `dan replay` reproduces a retained selection record offline without
+  refreshing the snapshot or rerunning external rules.
+- **Read-only GitHub observation.** The Ruby adapter observes GitHub through
+  REST GETs and fixed read-only GraphQL queries using an explicitly supplied
+  credential. It never mutates a tracker.
+- **Interfaces.** A frozen CLI grammar, the bounded Taisan selector executable
+  and an optional stdio MCP adapter all route through the same Core.
+
+## Installation
+
+### Ruby
+
+Dan has no runtime gem dependencies and requires CRuby **3.4.x or 4.0.x**
+(tested: CRuby `3.4.13` and `4.0.10`; see `toolchain.json`). Run it from a
+checkout:
+
+```sh
+git clone https://github.com/ttbc-dev/dan.git
+cd dan
 bundle install
 
-# run every required check: syntax-check all files, then the test suite
-bundle exec rake            # same as `bundle exec rake check`
-bundle exec rake syntax     # ruby -c over lib/, exe/, test/
-bundle exec rake test       # minitest suite
-
-# language-level semantic oracle: run the suite under CRuby 4.0.10
-# with frozen string literals enabled (toolchain.json "oracle")
-RUBYOPT="--enable-frozen-string-literal" bundle exec rake test
-
-# CLI smoke
 ruby exe/dan version
 ruby exe/dan help
 ```
 
-A clean checkout must run `bundle exec rake` successfully on **both** CRuby
-3.4.x and 4.0.x — this is what CI enforces. Loading `lib/dan` performs no
-network access, reads no credentials, and does not touch MCP.
+`bundle install` installs only the development tools (`rake` and `minitest`).
+A local gem can be built with `gem build dan.gemspec`; no RubyGems release has
+been published.
 
-## Toolchain pins
+### Native executable
 
-`toolchain.json` (`dan.toolchain/v1`) is the machine-readable record of:
+Native executables are built with the pinned Spinel compiler (`2026.11.29`,
+commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`) and have been verified on
+**macOS arm64** and **Linux x86-64** only. They need no Ruby runtime; the
+frozen `schemas/` directory is shipped beside the executables. Approved dynamic
+dependencies are the platform system libraries plus OpenSSL 3 for HTTPS/TLS.
 
-- the development/oracle CRuby version and the `--enable-frozen-string-literal`
-  oracle flag,
-- the exact patch versions in the 3.4.x/4.0.x compatibility matrix (kept in sync
-  with the CI matrix),
-- the pinned Spinel compiler (tag `2026.11.29`, commit
-  `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`), recorded independently of the
-  Ruby pins with source and target metadata.
+Prebuilt release bundles are not yet published. Build a bundle from a checkout
+on a supported host with the pinned Spinel binary:
 
-Native compilation with the pinned Spinel is verified on **macOS arm64**
-and **Linux x86-64**: artifacts, build logs, exact SHA256 hashes,
-dynamic-library policy, clean-runtime parity and live GitHub smoke evidence
-are recorded in
-[docs/results/2026-12-26-native-artifacts.md](docs/results/2026-12-26-native-artifacts.md)
-and pinned in [docs/pins/native-artifacts.json](docs/pins/native-artifacts.json).
-The native artifacts ship the frozen `schemas/` beside their executables and
-need no Ruby runtime; approved dynamic libraries are the platform system
-libraries plus OpenSSL 3 for HTTPS/TLS, documented there.
-Other targets (Windows, Linux arm64, macOS x86-64) and other unrun checks are
-**NOT RUN**, never PASS. Known v0.1 limitations include non-default
-`completed_state_reasons` being rejected fail-closed, bounded YAML subset
-config, non-sandbox custom rules, and retained replay requiring the inline
-snapshot/effective policy (custom-rule facts are invocation inputs); see
-[docs/release-v0.1.md](docs/release-v0.1.md). The optional MCP adapter does
-not block v0.1 and its native artifact is NOT RUN.
+```sh
+experiments/native-artifacts/build_artifacts.sh \
+  --spinel /path/to/spinel-2026.11.29/bin/spinel \
+  --outdir /tmp/dan-native
 
-The optional ruby-mcp MCP consumer pin is recorded separately in
-[docs/pins/ruby-mcp.json](docs/pins/ruby-mcp.json); the MCP adapter remains
-optional and does not make ruby-mcp a Dan runtime dependency.
-
-## Layout
-
-```text
-exe/dan            CLI executable entry point
-exe/dan-selector   bounded Taisan selector executable (docs/taisan-selector-v1.md)
-exe/dan-mcp        optional ruby-mcp stdio MCP entry point (docs/mcp-v1.md)
-lib/dan.rb         Core entry point (requires every module below)
-lib/dan/
-  domain.rb        IssueRef, Issue, Snapshot, DependencyEdge, decisions
-  policy.rb        strict config schema, merging, predicate evaluator
-  policy/data_source.rb, policy/yaml_parser.rb  strict bounded JSON/YAML safe-data decoders
-  eligibility.rb   standing exclusions + Filter eligibility gate
-  readiness/       engine, builtin rules, bounded Markdown contract, custom adapter
-  dependency.rb    extraction strategies + deterministic resolver
-  availability.rb  closed/in-flight/caller exclusion checks
-  priority.rb      ordered rules, stable sort
-  selection.rb     immutable pipeline and records
-  adapters.rb      github source, snapshot file, custom-rule host, optional mcp
-  adapters/mcp.rb  optional ruby-mcp consumer adapter (not loaded by require "dan")
-  cli.rb           command dispatch and rendering
-  cli/options.rb   pure frozen CLI argv grammar (docs/cli-v1.md)
-  taisan/          Taisan protocol v1 wire mapping and selector semantics
-  adapters/taisan_selector.rb  bounded selector executable boundary
-test/              minitest suite + fixtures
-toolchain.json     machine-readable toolchain manifest
+/tmp/dan-native/dan version
 ```
 
-Core code is explicit Ruby: no `eval`/`exec`-family or `send`-family dynamic
-dispatch, `method_missing`, `define_method`, `const_missing`, `binding`, or
-`RUBY_ENGINE`/`RUBY_VERSION` runtime branching, and no `Hash#inspect`
-serialization (enforced by `test/test_bootstrap.rb`, including evasion-form
-coverage).
+The resulting bundle contains `dan`, `dan-selector`, `schemas/` and verification
+fixtures. Packaging, hashes and the dynamic-library policy are documented in
+[docs/native-artifacts-v1.md](docs/native-artifacts-v1.md).
 
-## CI
+### Development checks
 
-`.github/workflows/ci.yml` runs syntax checks and the test suite on the CRuby
-3.4.x/4.0.x matrix plus a 4.0.10 frozen-string-literal oracle leg. While the
-repository is private, jobs run on Blacksmith runners; when public, on standard
-GitHub-hosted runners — the runner is selected from repository visibility.
+```sh
+bundle exec rake          # syntax check + minitest suite
+bundle exec rake syntax
+bundle exec rake test
+```
 
-## CLI
+CI runs `bundle exec rake check` on CRuby `3.4.13` and `4.0.10`, plus a
+`4.0.10` leg with `RUBYOPT=--enable-frozen-string-literal`.
 
-Frozen grammar, JSON stream contract and exit taxonomy: [docs/cli-v1.md](docs/cli-v1.md).
+## Quick start
 
-## Taisan selector executable
+The repository includes a clean-start example with no network access,
+credentials, LLM or MCP required. Run these commands from the repository root:
 
-The bounded Taisan Selector Protocol v1 entry point is `exe/dan-selector`:
+```sh
+ruby exe/dan validate-config --config docs/examples/selection/config.yaml
 
-```bash
+ruby exe/dan select --snapshot docs/examples/selection/backlog.json \
+  --config docs/examples/selection/config.yaml --profile milestone
+```
+
+The `milestone` profile returns the ordered candidates `I_crit`, `I_feat` and
+`I_ready_dep`. The output is one canonical `dan.selection-record/v1` JSON
+document containing candidates, per-issue evaluations and reasons, coverage and
+a semantic digest.
+
+Try other profiles, inspect a non-selected issue, and replay a retained record:
+
+```sh
+ruby exe/dan select --snapshot docs/examples/selection/backlog.json \
+  --config docs/examples/selection/config.yaml --profile bug-fix
+
+ruby exe/dan explain --issue acme/widgets#108 \
+  --snapshot docs/examples/selection/backlog.json \
+  --config docs/examples/selection/config.yaml --profile open-ended
+
+TMP=$(mktemp -d)
+ruby exe/dan select --snapshot docs/examples/selection/backlog.json \
+  --config docs/examples/selection/config.yaml --profile open-ended \
+  --sidecar "$TMP/selection-record.json" > "$TMP/select.json"
+ruby exe/dan replay --record "$TMP/selection-record.json" > "$TMP/replay.json"
+cmp "$TMP/select.json" "$TMP/replay.json"
+```
+
+More examples cover a different issue format and a working external custom rule
+in [docs/examples/README.md](docs/examples/README.md).
+
+## Configuration and policy
+
+A `dan.config/v1` document has two parts:
+
+- `repository_policy` — standing exclusions, mandatory readiness rules,
+  dependency extraction strategies and completion reasons, availability policy
+  and custom-rule registrations. Invocation overrides cannot replace it.
+- `selection_profiles` — named pairs of **Filter** (which issues are in scope)
+  and **Priority** (rank order within the eligible candidates).
+
+```yaml
+schema: dan.config/v1
+repository_policy:
+  exclusions:
+    labels:
+      - status:blocked
+    issues: []
+  readiness:
+    allow_empty: false
+    rules:
+      - type: builtin/required_section
+        version: 1
+        params:
+          section: Acceptance Criteria
+        when: ~
+  dependencies:
+    strategies:
+      - type: github_native
+      - type: markdown_section
+        section: Dependencies
+        absent: unknown
+    completed_state_reasons:
+      - completed
+  availability:
+    selectable_states:
+      - open
+  custom_rules: []
+selection_profiles:
+  milestone:
+    filter:
+      milestone: v0.5
+    priority:
+      rules:
+        - when:
+            label: severity:critical
+        - when:
+            milestone: v0.5
+      order_by:
+        field: created_at
+        direction: asc
+```
+
+Configuration accepts strict JSON or a bounded safe-data YAML subset (not
+Psych). Priority rules are evaluated in order and the first definite match
+assigns the tier; an explicit priority rule never bypasses a selection gate.
+The complete executable example, including a custom-rule registration, is
+[docs/dan.config.example.yaml](docs/dan.config.example.yaml).
+
+## Taisan integration
+
+Dan's primary consumer is the Taisan Selector. The bounded entry point
+`exe/dan-selector` speaks Taisan Selector Protocol v1:
+
+```sh
 ruby exe/dan-selector --policy POLICY.json --snapshot SNAPSHOT.json \
   --sidecar RECORD.json < request.json
 ```
 
 It reads one bounded JSON request through EOF, resolves `policy_revision`
 through the configured `dan.selector-policy/v1` registry, runs the shared
-selection Core within the monotonic request deadline, emits one pinned-schema
-style response on stdout and retains the full selection record only in the
-caller-configured sidecar. Contract: [docs/taisan-selector-v1.md](docs/taisan-selector-v1.md).
+selection Core within the monotonic request deadline, emits one response on
+stdout and retains the full selection record in the caller-configured sidecar.
+Dan emits single-issue candidates only; Taisan owns candidate acceptance,
+queues, execution authorization, deduplication and revalidation.
 
-```bash
-ruby exe/dan select --snapshot test/fixtures/selection/backlog.json \
-  --config test/fixtures/selection/config.json --profile milestone --max-candidates 2
-ruby exe/dan explain --issue acme/widgets#101 \
-  --snapshot test/fixtures/selection/backlog.json --config test/fixtures/selection/config.json --profile milestone
-ruby exe/dan replay --record /tmp/selection-record.json
-ruby exe/dan validate-config --config docs/dan.config.example.yaml
-```
+Contracts: [docs/taisan-selector-v1.md](docs/taisan-selector-v1.md) and
+[docs/taisan-wire-mapping-v1.md](docs/taisan-wire-mapping-v1.md).
 
-| Code | Meaning |
-| --- | --- |
-| 0 | success (including a valid-empty selection) |
-| 64 | usage error / unknown command |
-| 65 | invalid configuration or policy |
-| 66 | source/data failure (snapshot, coverage, scope, issue address) |
-| 67 | invalid retained record |
-| 69 | rule evaluation unknown (top-level mandatory predicate) |
-| 70 | internal error |
-| 74 | sidecar IO failure |
-| 76 | incompatible protocol / schema version |
-| 77 | replay digest mismatch |
+## Optional MCP interface
 
-## Optional MCP interface (ruby-mcp)
+The optional read-only stdio entry point `exe/dan-mcp` exposes `dan.select`,
+`dan.explain` and `dan.validate_config` over the same Core. It works only when
+the pinned `ruby-mcp` library (commit `aa67105`, see
+[docs/pins/ruby-mcp.json](docs/pins/ruby-mcp.json)) is on the load path:
 
-The optional read-only MCP stdio entry point is `exe/dan-mcp`; its tool
-contract, input schemas, error doc and redaction defaults are frozen in
-[docs/mcp-v1.md](docs/mcp-v1.md). It exposes `dan.select`, `dan.explain` and
-`dan.validate_config` over the same Core and works only when the pinned
-`ruby-mcp` library is on the load path (see `docs/pins/ruby-mcp.json`):
-
-```bash
+```sh
 RUBYLIB=/path/to/ruby-mcp/lib ruby exe/dan-mcp
 ```
 
-Loading `lib/dan`, the CLI and the Taisan selector never require ruby-mcp.
-Default `dan.select` output omits the raw snapshot payload (`snapshot.payload`
-is `null` with a derived `snapshot_ref`); `include_snapshot: true` is the
-explicit opt-in, and credentials/environment variables are never echoed.
+MCP is optional and is not required by `require "dan"`, the CLI or the Taisan
+selector. Default `dan.select` output omits the raw snapshot payload
+(`snapshot.payload` is `null` with a derived `snapshot_ref`);
+`include_snapshot: true` is the explicit opt-in. CRuby legs with the pinned
+library are verified; the native MCP artifact is **NOT RUN** (the pinned
+Spinel compiler refuses the pinned `ruby-mcp` surface). Contract:
+[docs/mcp-v1.md](docs/mcp-v1.md).
+
+## Supported platforms and known limitations
+
+| Surface | Verified | NOT RUN |
+| --- | --- | --- |
+| CRuby | `3.4.13`, `4.0.10`; `4.0.10` frozen-string-literal oracle | Ruby series outside 3.4.x/4.0.x |
+| Native executables | `macos-arm64`, `linux-x86_64` | Windows, Linux arm64, macOS x86-64, other targets |
+| Optional MCP | CRuby with pinned `ruby-mcp` commit `aa67105` | Native MCP artifact |
+| Taisan live launcher/admission | Recorded against local-only Taisan commit `f09179d1` (upstream-unverifiable) | Re-run against pinned Taisan `482ce118`; CI integration leg without `TAISAN_BIN` |
+
+Known v0.1 limitations:
+
+- Single-issue candidates only. No grouping, planning, execution management,
+  fairness, weighted scoring, issue creation, PR triage or LLM fallback.
+- Read-only GitHub observation only: no tracker mutation, proxy/redirect
+  following or connection pooling. Live failure and rate-limit statuses and a
+  non-empty native dependency list are covered by fixtures/schema, not live
+  runs.
+- YAML configuration uses a bounded safe parser subset; multiline quoted
+  scalars, `%YAML`/`%TAG` directives and some flow forms are rejected rather
+  than accepted. JSON is an equivalent strict encoding.
+- Custom rules are external processes, **not a security sandbox**. The host
+  clears the child environment and forwards only allowlisted non-credential
+  names, but the process keeps the local user's OS permissions. A native
+  bundle does not ship Ruby; a custom rule supplies its own executable or
+  runtime.
+- Non-default `repository_policy.dependencies.completed_state_reasons` are
+  rejected fail-closed. The retained effective policy is bounded to 16 KiB.
+- Offline replay requires the retained inline snapshot payload and effective
+  policy. Facts passed only to custom rules are invocation inputs and are not
+  retained; CLI replay fails closed when such facts are required.
+- Native artifacts are dynamically linked to the platform system libraries
+  plus OpenSSL 3; a host without the admitted OpenSSL 3 libraries cannot run
+  HTTPS-capable artifacts.
+- Release tag creation and artifact publication are **NOT RUN**; the Taisan
+  live integration has not been re-run against the pinned upstream protocol
+  commit.
+
+## Detailed specifications and evidence
+
+- [Release notes for v0.1.0](docs/release-notes-v0.1.0.md)
+- [Versioning and 0.x compatibility policy](docs/compatibility-policy.md)
+- [Product specification v0.1](docs/dan-v0.1-product-spec.md)
+- [Technical specification v0.1](docs/technical-spec-v0.1.md)
+- [CLI contract v1](docs/cli-v1.md)
+- [Configuration example](docs/dan.config.example.yaml)
+- [Clean-start examples](docs/examples/README.md)
+- [Taisan selector executable](docs/taisan-selector-v1.md)
+- [Taisan wire mapping](docs/taisan-wire-mapping-v1.md)
+- [Optional MCP contract](docs/mcp-v1.md)
+- [Native artifacts contract](docs/native-artifacts-v1.md)
+- [Selection service and record/replay](docs/selection-service-v1.md)
+- [Release packaging, evidence index and checklist](docs/release-v0.1.md)
+- [v0.1 release verification results](docs/results/2026-12-26-v0.1-release-evidence.md)
+- [Native artifact and clean-runtime results](docs/results/2026-12-26-native-artifacts.md)
+- [GitHub observation contract](docs/github-observation-v1.md)
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). The hero illustration has separate usage terms
+in [assets/LICENSE.md](assets/LICENSE.md).
