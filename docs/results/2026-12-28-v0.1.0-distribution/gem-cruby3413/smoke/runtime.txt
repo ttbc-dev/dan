@@ -1,0 +1,2 @@
+ruby=ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]
+ruby_sha256=bcedd026a0c18154594ee23237d94aa1d824fb8d02b97a5026ce0f73009dc3cb
