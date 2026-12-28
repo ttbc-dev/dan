@@ -664,31 +664,60 @@ def native_mode(args, h, repo, work, helper):
 
     prefix = []
     mask_ruby = bool(args.mask_ruby)
+    mask_method = "none"
     if mask_ruby:
-        bwrap = shutil.which("bwrap")
-        require(bwrap, "--mask-ruby requires bubblewrap (bwrap) on the host")
-        mask_args = ["--ro-bind", "/", "/", "--bind", "/tmp", "/tmp",
-                     "--proc", "/proc", "--dev", "/dev"]
-        for directory in ("/usr/lib/ruby", "/usr/lib/x86_64-linux-gnu/ruby",
-                          "/usr/lib64/ruby"):
-            if os.path.isdir(directory):
-                mask_args.extend(["--tmpfs", directory])
-        paths = []
-        for pattern in ("/usr/bin/ruby*", "/usr/bin/gem*", "/usr/bin/irb*",
-                        "/usr/bin/erb*", "/usr/bin/bundle*"):
-            paths.extend(glob.glob(pattern))
-        for path in sorted(set(paths)):
-            if os.path.lexists(path) and not os.path.isdir(path):
-                mask_args.extend(["--ro-bind", "/dev/null", path])
-        prefix = [bwrap] + mask_args
-        proc = subprocess.run(prefix + ["/bin/sh", "-c", "command -v ruby"],
-                              env={"PATH": "/usr/bin:/bin"}, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, text=True)
-        h.check("mask-ruby-absent", proc.returncode != 0 and proc.stdout.strip() == "",
-                "ruby still resolvable under bubblewrap mask: %r" % proc.stdout.strip())
+        if sys.platform == "darwin":
+            sandbox_exec = shutil.which("sandbox-exec")
+            require(sandbox_exec, "--mask-ruby requires sandbox-exec on macOS")
+            ruby_paths = []
+            for pattern in ("/usr/bin/ruby*", "/usr/local/bin/ruby*",
+                            "/opt/homebrew/bin/ruby*"):
+                ruby_paths.extend(glob.glob(pattern))
+            ruby_paths = sorted(set(p for p in ruby_paths
+                                    if os.path.lexists(p) and not os.path.isdir(p)))
+            literals = " ".join('(literal "%s")' % p for p in ruby_paths)
+            profile = "(version 1)(allow default)(deny process-exec %s)" % literals
+            prefix = [sandbox_exec, "-p", profile]
+            probe_ruby = shutil.which("ruby", path="/usr/bin:/bin")
+            if probe_ruby:
+                proc = subprocess.run(prefix + [probe_ruby, "--version"],
+                                      env={"PATH": "/usr/bin:/bin"},
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      text=True)
+                h.check("mask-ruby-absent",
+                        proc.returncode != 0 and "ruby 2" not in proc.stdout.lower(),
+                        "ruby still executable under sandbox-exec mask: %r %r" %
+                        (proc.stdout, proc.stderr))
+            else:
+                h.pass_("mask-ruby-absent")
+            mask_method = "sandbox-exec-process-exec-deny"
+        else:
+            bwrap = shutil.which("bwrap")
+            require(bwrap, "--mask-ruby requires bubblewrap (bwrap) on the host")
+            mask_args = ["--ro-bind", "/", "/", "--bind", "/tmp", "/tmp",
+                         "--proc", "/proc", "--dev", "/dev"]
+            for directory in ("/usr/lib/ruby", "/usr/lib/x86_64-linux-gnu/ruby",
+                              "/usr/lib64/ruby"):
+                if os.path.isdir(directory):
+                    mask_args.extend(["--tmpfs", directory])
+            paths = []
+            for pattern in ("/usr/bin/ruby*", "/usr/bin/gem*", "/usr/bin/irb*",
+                            "/usr/bin/erb*", "/usr/bin/bundle*"):
+                paths.extend(glob.glob(pattern))
+            for path in sorted(set(paths)):
+                if os.path.lexists(path) and not os.path.isdir(path):
+                    mask_args.extend(["--ro-bind", "/dev/null", path])
+            prefix = [bwrap] + mask_args
+            proc = subprocess.run(prefix + ["/bin/sh", "-c", "command -v ruby"],
+                                  env={"PATH": "/usr/bin:/bin"}, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True)
+            h.check("mask-ruby-absent", proc.returncode != 0 and proc.stdout.strip() == "",
+                    "ruby still resolvable under bubblewrap mask: %r" % proc.stdout.strip())
+            mask_method = "bubblewrap-hide-ruby-files"
     with open(os.path.join(h.outdir, "no-ruby.txt"), "w", encoding="utf-8") as f:
         f.write("PATH=%s\n" % empty_bin)
         f.write("mask_ruby=%s\n" % ("1" if mask_ruby else "0"))
+        f.write("mask_ruby_method=%s\n" % mask_method)
 
     env = {"PATH": empty_bin}
     inputs = stage_inputs(repo, work)
