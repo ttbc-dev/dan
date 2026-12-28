@@ -381,7 +381,7 @@
   ],
   "native_artifacts": {
     "pin": "docs/pins/native-artifacts.json",
-    "pin_sha256": "f860ab19ceda803f5686050c5d6111b0cfa7ec089c2177022bbb29f562cf788f",
+    "pin_sha256": "d59dd2ca2a07337d3db3dbfc09b7556a1df9886840ec4db3f37f5f966096841e",
     "results": "docs/results/2026-12-26-native-artifacts.md",
     "targets": {
       "macos-arm64": {
@@ -478,6 +478,26 @@
       "item": "Release tag creation and publishing release artifacts",
       "result": "NOT RUN",
       "reason": "Issue #21 prepares packaging/checklist and evidence; publication is a separate release action after human approval."
+    },
+    {
+      "item": "Live closed issue with unknown/null closure reason (issue #62)",
+      "result": "NOT RUN",
+      "reason": "GitHub close API produces completed/not_planned/duplicate; the reopened enum was observed on an open issue. Covered by recorded fixtures and resolver tests (docs/results/2026-12-28-native-dependency-live-verification.md)."
+    },
+    {
+      "item": "Native dependency list pagination above one item and more than one blocking item (issue #62)",
+      "result": "NOT RUN",
+      "reason": "Single non-empty item shape was verified live in dedicated scratch repositories; pagination loops remain fixture-covered (docs/results/2026-12-28-native-dependency-live-verification.md)."
+    },
+    {
+      "item": "Live multi-repository authorized scope with in-scope cross-repository native target resolution (issue #62)",
+      "result": "NOT RUN",
+      "reason": "Out-of-scope external target verified unresolved and never fetched; in-scope cross-repository resolution remains fixture-covered (docs/results/2026-12-28-native-dependency-live-verification.md)."
+    },
+    {
+      "item": "Live native reverse edge whose blocking source was not in the initial issue list (secondary native read path, issue #62)",
+      "result": "NOT RUN",
+      "reason": "Both endpoints were observed via the issue list; secondary native reverse read remains fixture-covered (docs/results/2026-12-28-native-dependency-live-verification.md)."
     }
   ],
   "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",

@@ -125,7 +125,7 @@ index, the review results and the NOT RUN list. The committed native
 artifact evidence binds the exact compiled source tree at
 `6ee8e137be64b2836f9115d2176576c476077dcc` (`source_dirty=0`, rebuilt after
 the resolver D-01 fix) with `source-manifest.sha256`
-`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`,
+`08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7`,
 per-target compile logs, all five parity legs and both target/leg artifact
 manifests. Issue #21's clean-start verification found that Spinel `355f03cb`
 mis-dispatched `profile&.filter` for an open-ended profile with `filter: null`

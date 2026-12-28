@@ -27,9 +27,14 @@ non-empty native issue dependency lists were verified live on 2026-12-28 by
 | Probe script | [experiments/github-api/probe.sh](../experiments/github-api/probe.sh) (read-only) |
 | Fixture projection | [experiments/github-api/sanitize.py](../experiments/github-api/sanitize.py) |
 
-Every REST probe was a GET; GraphQL probes are read-only queries sent as
-POST /graphql (`gh api graphql -f query`). No mutation operation and no
-tracker mutation was performed.
+Every REST probe in the original 2026-12-21 authorized-scope verification was
+a GET; GraphQL probes are read-only queries sent as POST /graphql
+(`gh api graphql -f query`). No mutation operation was performed and no
+tracker mutation occurred in the authorized scope. The separate 2026-12-28
+scratch-repository verification (issue #62) used explicit `gh issue create`,
+dependency `POST` and state `PATCH` setup mutations only on its dedicated
+private scratch repositories outside the authorized scope; Dan's own API
+calls remained read-only GET/GraphQL reads.
 
 ## Endpoint surface
 
