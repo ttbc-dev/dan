@@ -21,7 +21,12 @@ require "fileutils"
 # docs/results/2026-12-24-taisan-selector-integration.md for the recorded run
 # from the local-only f09179d1 commit/binary; that evidence is
 # upstream-unverifiable because f09179d1 is absent from ttbc-dev/taisan on
-# GitHub.
+# GitHub. The reproducible upstream integration run is recorded in
+# docs/results/2026-12-28-taisan-upstream-integration.md.
+#
+# By default the launcher drives `RbConfig.ruby exe/dan-selector`; set
+# `DAN_SELECTOR_BIN` to an executable built `dan-selector` artifact to drive
+# the native selector instead (same wire exchange, no CRuby on its argv).
 class TestTaisanIntegration < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
   DAN_SELECTOR = File.join(ROOT, "exe", "dan-selector")
@@ -50,6 +55,16 @@ class TestTaisanIntegration < Minitest::Test
     raise "TAISAN_BIN=#{value.inspect} is not an executable" unless File.executable?(path)
 
     path
+  end
+
+  def selector_command
+    value = ENV["DAN_SELECTOR_BIN"]
+    return [RbConfig.ruby, DAN_SELECTOR] if value.nil? || value.empty?
+
+    path = File.expand_path(value)
+    raise "DAN_SELECTOR_BIN=#{value.inspect} is not an executable" unless File.executable?(path)
+
+    [path]
   end
 
   def setup
@@ -116,8 +131,7 @@ class TestTaisanIntegration < Minitest::Test
 
   def selector_argv(dir, snapshot: File.join(dir, "snapshot.json"),
                     policy: File.join(dir, "policy-revision.json"), sidecar: nil)
-    argv = [
-      RbConfig.ruby, DAN_SELECTOR,
+    argv = selector_command + [
       "--policy", policy,
       "--snapshot", snapshot
     ]
@@ -447,7 +461,7 @@ class TestTaisanIntegration < Minitest::Test
     request = fixture(REQUEST)
     request["deadline_unix_ms"] = now_ms - 1
     out, err, status = Open3.capture3(
-      RbConfig.ruby, DAN_SELECTOR,
+      *selector_command,
       "--policy", POLICY,
       "--snapshot", SNAPSHOT,
       stdin_data: JSON.generate(request)
@@ -514,7 +528,7 @@ class TestTaisanIntegration < Minitest::Test
       wrapper = write_script(dir, "race.rb", <<~RUBY)
         require "json"
         require "open3"
-        taisan, config, db, state, inner, ruby, dan, policy, snapshot = ARGV
+        taisan, config, db, state, inner, policy, snapshot, *selector = ARGV
         request = $stdin.binmode.read
         out, err, status = Open3.capture3(
           taisan, "--db", db, "--config", config, "--state-dir", state,
@@ -527,7 +541,7 @@ class TestTaisanIntegration < Minitest::Test
           abort "inner propose did not accept: \#{out}"
         end
         resp_out, resp_err, resp_status = Open3.capture3(
-          ruby, dan, "--policy", policy, "--snapshot", snapshot,
+          *selector, "--policy", policy, "--snapshot", snapshot,
           stdin_data: request
         )
         $stderr.write(resp_err) unless resp_err.empty?
@@ -538,8 +552,9 @@ class TestTaisanIntegration < Minitest::Test
       argv = [
         RbConfig.ruby, wrapper,
         taisan_bin, config_path, File.join(dir, "workloop.db"), dir,
-        propose_snapshot, RbConfig.ruby, DAN_SELECTOR,
-        File.join(dir, "policy-revision.json"), File.join(dir, "snapshot.json")
+        propose_snapshot,
+        File.join(dir, "policy-revision.json"), File.join(dir, "snapshot.json"),
+        *selector_command
       ]
       profile = write_profile(dir, argv: argv)
 
@@ -550,13 +565,17 @@ class TestTaisanIntegration < Minitest::Test
       candidates = result.fetch("candidates")
       assert_equal 2, candidates.length
       assert_equal [0, 1], candidates.map { |c| c["ordinal"] }
-      assert_equal %w[rejected rejected], candidates.map { |c| c["status"] }
+      # Upstream Taisan admission treats a live issue-claim conflict over a
+      # newly acquired source as a transient condition refusal: the
+      # candidate is `capacity_deferred` with the `ineligible` reason and no
+      # persisted command decision (no command_id), so a later run decides
+      # it fresh once ownership clears (docs/selector-protocol.md).
+      assert_equal %w[capacity_deferred capacity_deferred],
+                   candidates.map { |c| c["status"] }
       assert_equal %w[ineligible ineligible], candidates.map { |c| c["status_reason"] }
       assert_equal GOLDEN_KEYS, candidates.map { |c| c["proposal_key"] }
       assert candidates.all? { |c| c["work_id"].nil? }
-      candidates.each do |candidate|
-        assert candidate["command_id"].is_a?(String), candidate.inspect
-      end
+      assert candidates.all? { |c| c["command_id"].nil? }
 
       # Only the inner propose claims exist; the race added no Work.
       assert_equal 2, works(dir).length

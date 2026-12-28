@@ -1,0 +1,16 @@
+recorded_at_utc=2026-12-28T11:50:05Z
+host=Darwin 25.6.0 arm64
+os=macOS 26.7.1 (25G241) arm64
+dan_base_commit=1ed57235ba8cfc96e1311b319fc1bdecd3dd00d9
+ruby_4_0_10=ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]
+ruby_3_4_13=ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]
+cargo=cargo 1.99.1 (5f94df478 2026-08-27)
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+spinel=spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]
+spinel_sha256=884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c
+taisan_482ce118_binary=/tmp/taisan-issue59-bin/taisan-482ce118
+taisan_482ce118_sha256=cb46a0904ca9a18d8c374b0d33a1a2a15bec8b0a2fa2c1347c23f19983eade7b
+taisan_3d32c17c_binary=/tmp/taisan-issue59-bin/taisan-3d32c17c
+taisan_3d32c17c_sha256=498f400ab9347547cad6665c397fb5817f1dfeb9f40b228f6222f9502f4fb29e
+native_dan_selector=/tmp/dan-issue59-native-macos/dan-selector
+native_dan_selector_sha256=90c196c4d4d838f39cd77195dbd5b3da858d387f72d9799c496a831c0d17671d

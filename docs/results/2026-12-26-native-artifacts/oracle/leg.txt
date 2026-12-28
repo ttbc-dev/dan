@@ -5,7 +5,7 @@ uname=Darwin arm64
 runtime=ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25] RUBYOPT=--enable-frozen-string-literal
 source_commit=6ee8e137be64b2836f9115d2176576c476077dcc
 source_dirty=0
-source_manifest_sha256=37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787
+source_manifest_sha256=afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21
 cwd=/
 stage=/tmp/dan-native-matrix
 oracle_frozen_literal=verified

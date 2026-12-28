@@ -280,24 +280,24 @@ raising.
   selector derives its own intent from its own policy — Dan's values are
   not expected to match the reference selector's, only to satisfy the
   protocol.
-- **Live launcher behavior**: the recorded run exercised an actual Taisan
-  launcher binary built from a local-only commit `f09179d1` (the source
-  commit and binary SHA-256 are identified in
+- **Live launcher behavior**: reproducible upstream launcher/admission E2E
+  is recorded in
+  [docs/results/2026-12-28-taisan-upstream-integration.md](results/2026-12-28-taisan-upstream-integration.md)
+  against GitHub-verifiable Taisan `482ce118` and current main `3d32c17c`
+  (identical protocol docs/schema; CRuby 4.0.10, CRuby 3.4.13, frozen oracle
+  and the released native macOS `dan-selector` metadata): all 7
+  `test/test_taisan_integration.rb` scenarios pass, including valid
+  singleton mapping/re-observation, dedup exclusions, sidecar correlation,
+  Dan failure responses, malformed/wrong-key whole-response rejection,
+  monotonic timeout, expired-deadline wire rejection and the ownership race
+  (`capacity_deferred`/`ineligible`, no new Work).
+  The earlier issue #19 run used a local-only commit `f09179d1` (source
+  commit and binary SHA-256 in
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
-  that commit is absent from ttbc-dev/taisan on GitHub, so this evidence is
-  **upstream-unverifiable**). It was not re-run after the pin refresh to
-  `482ce118` (the new optional members are covered by schema/fixture/wire
-  tests). The actual Dan executable was launched through it for valid
-  singleton mapping/re-observation, Dan adapter failure responses and the
-  ownership-race response: valid singletons map to the expected sources, task
-  fields and preserved candidate order, while policy/staleness failures and
-  ownership conflicts admit zero Work. A direct invocation of the actual Dan
-  executable (without the launcher) verified bounded expired-deadline
-  rejection. Malformed JSON, a forged proposal key and launcher monotonic
-  timeout were exercised with small adversarial Ruby selector stubs under the
-  same real launcher, and each admitted zero Work. The optional
-  `test/test_taisan_integration.rb` leg skips unless `TAISAN_BIN` is set, so
-  CI does not execute a live launcher.
+  absent from ttbc-dev/taisan on GitHub) and is **upstream-unverifiable**
+  history; it was not re-run against `482ce118` before issue #59. The
+  optional `test/test_taisan_integration.rb` leg skips unless `TAISAN_BIN` is
+  set, so CI does not execute a live launcher.
 
 ## Fixtures
 

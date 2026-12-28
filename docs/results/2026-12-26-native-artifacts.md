@@ -25,7 +25,10 @@ NOT RUN (see bottom).
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), recorded by every target build
+  (`source-manifest.sha256` digest `afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`;
+  issue #59 refreshed this test-only manifest from `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
+  after updating `test/test_taisan_integration.rb`; compiled inputs, artifact
+  hashes and the Spinel pin are unchanged), recorded by every target build
   and matrix leg and recomputable from the committed tree. Artifact SHA256
   binds the exact executed binaries; source manifest + artifact hashes
   establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
@@ -209,7 +212,7 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every target build and matrix
 leg records the same source commit, dirty marker and source manifest digest
-(`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
+(`afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`), binding
 both compiled inputs and test/CI sources to the exact tree.
 
 ## Review state
@@ -234,7 +237,7 @@ both compiled inputs and test/CI sources to the exact tree.
 - Evidence freshness: the matrix legs and full-suite logs above were
   regenerated from the clean source tree recorded by `source-manifest.txt`
   (issue #21 rebuild at `6ee8e13`)
-  (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
+  (`afd779c15a114940f00c09a324c2cd36e934b1c5c57a7185c755620355378e21`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
 
 ## NOT RUN
@@ -244,11 +247,14 @@ both compiled inputs and test/CI sources to the exact tree.
   `355f03cb` (recorded in
   [2026-12-23-mcp-consumer.md](2026-12-23-mcp-consumer.md)); MCP is optional
   for v0.1 and is not claimed as a native PASS here.
-- Taisan launcher/admission E2E rerun: NOT RUN for this issue. Actual Taisan
+- Taisan launcher/admission E2E rerun: NOT RUN for issue #20. Actual Taisan
   integration is recorded in
   [2026-12-24-taisan-selector-integration.md](2026-12-24-taisan-selector-integration.md);
   this issue re-runs the compiled Dan selector binary clean-runtime wire and
-  sidecar paths only.
+  sidecar paths only. Issue #59 separately re-verified live launcher/admission
+  E2E against upstream `482ce118`/`3d32c17c` with the released macOS
+  `dan-selector` artifact in
+  [2026-12-28-taisan-upstream-integration.md](2026-12-28-taisan-upstream-integration.md).
 - Windows, Linux arm64, macOS x86-64 or any target beyond the two technical
   spec §3 initial targets: NOT RUN.
 - Optional `TAISAN_BIN` integration tests in the full suites skip explicitly

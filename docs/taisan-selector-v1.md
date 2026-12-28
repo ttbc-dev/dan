@@ -7,11 +7,15 @@ frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
 normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`
 (Taisan main `482ce118`, including the optional
 `additional_verification_argv` and `verification_writable_paths` members).
-Live Taisan launcher/admission integration evidence is recorded in
-[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
-it is upstream-unverifiable because that run used a local-only Taisan commit
+Reproducible live Taisan launcher/admission integration evidence against
+upstream `482ce118` and current main `3d32c17c` (CRuby matrix/oracle and the
+released native macOS `dan-selector`) is recorded in
+[docs/results/2026-12-28-taisan-upstream-integration.md](results/2026-12-28-taisan-upstream-integration.md).
+The earlier issue #19 run in
+[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md)
+is upstream-unverifiable because it used a local-only Taisan commit
 `f09179d1` absent from ttbc-dev/taisan on GitHub (see that results doc for the
-recorded source/binary).
+recorded source/binary); it is retained as historical evidence.
 
 ## Entry point and configured argv
 
@@ -291,6 +295,14 @@ source adapter maps its auth failures to that code.
   selector stubs under the real launcher.
   The optional integration leg runs only when `TAISAN_BIN` is set; CI has no
   `taisan` binary, so the CI leg is **NOT RUN** there and skips explicitly.
+- Reproducible upstream launcher/admission E2E (issue #59) is recorded in
+  [docs/results/2026-12-28-taisan-upstream-integration.md](results/2026-12-28-taisan-upstream-integration.md):
+  `test/test_taisan_integration.rb` passes all 7 scenarios against
+  GitHub-verifiable Taisan `482ce118` (CRuby 4.0.10, CRuby 3.4.13, frozen
+  oracle) and current main `3d32c17c` (protocol docs/schema byte-identical),
+  and against the released native `dan-selector` macOS arm64 artifact
+  (SHA256 `90c196c4…`, selected through optional `DAN_SELECTOR_BIN`).
+  Linux x86-64 native launcher integration remains NOT RUN.
 - Native/Spinel artifact build and clean-runtime parity are recorded in
   [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md):
   the actual compiled `dan-selector` and `dan` artifacts run on clean

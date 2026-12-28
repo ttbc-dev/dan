@@ -1,5 +1,13 @@
 # Result: M3 — Taisan launcher and admission integration (issue #19)
 
+> Historical issue #19 record. This run remains **upstream-unverifiable**
+> because it used the local-only Taisan commit `f09179d1`; it is retained
+> unchanged as history. Issue #59 re-verified the same launcher/admission
+> scenarios against GitHub-verifiable Taisan `482ce118` (the protocol pin)
+> and current main `3d32c17c` with CRuby and the released native
+> `dan-selector` artifact: see
+> [2026-12-28-taisan-upstream-integration.md](2026-12-28-taisan-upstream-integration.md).
+
 Status: **PASS on every executed integration scenario and every required
 locale/test leg; the optional integration leg is NOT RUN in CI because no
 `taisan` binary is installed there.** The launcher scenarios use an actual
