@@ -4,7 +4,11 @@
 # Verification-only GitHub read-only observation smoke for the installed
 # Dan gem. Unlike experiments/native-artifacts/github_smoke.rb this file has
 # no source-checkout load path: it activates and loads the installed gem so
-# the run exercises the actual packaged Ruby distribution.
+# the run exercises the actual packaged Ruby distribution. The script is run
+# through Ruby with an explicit script path, so `$PROGRAM_NAME` already
+# carries a separator and Dan::Schema.schema_root would use it as-is; the
+# explicit configure_executable call records the same schema-resolution
+# inputs as the native driver.
 #
 #   ruby gem_github_smoke.rb [owner/name] < token-file
 #
@@ -15,6 +19,11 @@
 gem "dan", "= 0.1.0"
 require "dan"
 require "json"
+
+Dan::Schema.configure_executable(
+  program_name: $PROGRAM_NAME,
+  search_path: ENV.fetch("PATH", "")
+)
 
 repo = ARGV[0] || "ttbc-dev/dan"
 unless ARGV.length <= 1 &&

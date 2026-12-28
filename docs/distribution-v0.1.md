@@ -48,7 +48,15 @@ archive.
 Spinel version/binary hash, and the SHA256 of every packaged file including
 `dan`, `dan-selector` and the frozen `schemas/` set. The source manifest is
 the same per-file manifest used by the #20 native evidence
-(`experiments/native-artifacts/source_provenance.sh`).
+(`experiments/native-artifacts/source_provenance.sh`). The distribution
+smoke test also compares every non-binary packaged file byte-for-byte with
+its blob at the recorded `source_commit`.
+
+The `USAGE.md` in the archive is the user-facing guide
+[usage-v0.1.md](usage-v0.1.md), and `docs/native-artifacts-v1.md` in the
+archive is the self-contained user runtime contract
+[native-artifacts-v0.1-user.md](native-artifacts-v0.1-user.md). The
+repository release procedure in this file is not shipped in user archives.
 
 ## Native runtime and dynamic-library dependencies
 
@@ -58,7 +66,7 @@ HTTPS/TLS:
 | Target | Approved libraries | Host requirement |
 | --- | --- | --- |
 | `macos-arm64` | `/usr/lib/libSystem.B.dylib`, `/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib`, `/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib` | macOS arm64 with Homebrew `openssl@3` installed; a host without the OpenSSL 3 pair cannot run the HTTPS-capable artifact |
-| `linux-x86_64` | `libc.so.6`, `libm.so.6`, `/lib64/ld-linux-x86-64.so.2`, `libssl.so.3`, `libcrypto.so.3` | Ubuntu 24.04 x86-64 with glibc and system OpenSSL 3 |
+| `linux-x86_64` | `/lib/x86_64-linux-gnu/libc.so.6`, `/lib/x86_64-linux-gnu/libm.so.6`, `/lib/x86_64-linux-gnu/libssl.so.3`, `/lib/x86_64-linux-gnu/libcrypto.so.3`, `/lib64/ld-linux-x86-64.so.2` | Ubuntu 24.04 x86-64 with glibc and system OpenSSL 3 |
 
 No other dynamic library is admitted. Exact per-archive `otool -L` / `ldd`
 output is recorded with the issue #60 evidence and checked fail-closed by the
@@ -110,15 +118,21 @@ source revision and pinned Spinel (excluded from the user archive).
 
 ## Reproducible release build and packaging procedure
 
-All local build/test commands run from a clean committed source tree on the
-target host (or a synced copy with explicit `SOURCE_COMMIT`/`SOURCE_DIRTY`
-matching the committed revision; `source_dirty=0` is required for packaging).
-`build_native_distribution.sh` copies the clean tree (without `.git`) to the
-fixed compile path `/tmp/dan-release-src-v0.1.0` and compiles there, so the
-pinned Spinel compiler's embedded source paths are stable and independent of
-the developer checkout location; `SOURCE_COMMIT`/`SOURCE_DIRTY` bind the
-staged copy to the original clean tree. The tar/gzip writer is deterministic
-(sorted entries, uid/gid 0, mtime 0, fixed modes).
+All local build/test commands run from a clean committed git checkout on the
+target host (`source_dirty=0` is required for packaging). The native build
+requires `--repo` to be a git worktree root at the build commit; it refuses
+to reuse an existing `/tmp/dan-release-src-v0.1.0` directory, stages the
+exact committed tree with `git archive` (never untracked/ignored working
+files) at that fixed compile path, and verifies that the staged source
+manifest digest equals the clean repository provenance digest. The pinned
+Spinel compiler's embedded source paths are therefore stable and independent
+of the developer checkout location. The tar/gzip writer is deterministic
+(sorted entries, uid/gid 0, mtime 0, fixed 0644/0755 modes, gzip mtime 0 and
+no filename); the smoke test verifies these archive metadata properties.
+
+On a host without GitHub credentials, transfer the committed repository with
+`git bundle` (or a normal clone) so the build still runs on a real git
+checkout at the exact commit.
 
 ```sh
 DIST=/tmp/dan-release-v0.1.0
@@ -133,21 +147,26 @@ experiments/release/build_native_distribution.sh \
   --outdir "$DIST" \
   --verification-outdir /tmp/dan-release-verification-v0.1.0
 
-# 3. Native Linux x86-64 archive from the same committed source tree
-rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-60-src/
-ssh taisan-vps 'cd /tmp/dan-issue-60-src && \
-  SOURCE_COMMIT=<clean-commit> SOURCE_DIRTY=0 \
+# 3. Native Linux x86-64 archive from the same committed source tree.
+#    Use a real git checkout at the same commit on the Linux host.
+COMMIT=$(git rev-parse HEAD)
+git bundle create /tmp/dan-issue-60.bundle HEAD
+scp /tmp/dan-issue-60.bundle taisan-vps:/tmp/
+ssh taisan-vps "rm -rf /tmp/dan-issue-60-src && \
+  git clone -q /tmp/dan-issue-60.bundle /tmp/dan-issue-60-src && \
+  git -C /tmp/dan-issue-60-src checkout -q $COMMIT && \
+  cd /tmp/dan-issue-60-src && \
   experiments/release/build_native_distribution.sh \
     --spinel /root/.local/spinel-2026.11.29/bin/spinel \
     --outdir /tmp/dan-release-v0.1.0 \
-    --verification-outdir /tmp/dan-release-verification-v0.1.0'
+    --verification-outdir /tmp/dan-release-verification-v0.1.0"
 scp taisan-vps:/tmp/dan-release-v0.1.0/dan-v0.1.0-linux-x86_64.tar.gz "$DIST/"
 
 # 4. Record checksums of the actual built files
 python3 - "$DIST" <<'PY'
 import hashlib, os, sys
 d = sys.argv[1]
-names = ["dan-0.1.0.gem", "dan-v0.1.0-macos-arm64.tar.gz", "dan-v0.1.0-linux-x86_64.tar.gz"]
+names = ["dan-0.1.0.gem", "dan-v0.1.0-linux-x86_64.tar.gz", "dan-v0.1.0-macos-arm64.tar.gz"]
 lines = []
 for name in names:
     h = hashlib.sha256(open(os.path.join(d, name), "rb").read()).hexdigest()
@@ -155,6 +174,10 @@ for name in names:
 with open(os.path.join(d, "SHA256SUMS"), "w") as f:
     f.write("\n".join(lines) + "\n")
 PY
+
+# 5. Record the SHA256SUMS verification output
+(cd "$DIST" && (sha256sum -c SHA256SUMS 2>/dev/null || shasum -a 256 -c SHA256SUMS) \
+  | tee "$DIST/SHA256SUMS.check.txt")
 ```
 
 The archive builder intentionally requires a clean tree; the source commit
@@ -169,28 +192,45 @@ runs the actual built package from `/` with a minimal environment, no
 development checkout on the load path/PATH, and no `BUNDLE_GEMFILE`:
 
 ```sh
-# Native clean-runtime smoke (no Ruby needed; on Linux add --mask-ruby to
-# additionally hide the host Ruby executable/stdlib with bubblewrap)
+# Native clean-runtime smoke (no Ruby needed). Use --mask-ruby on both
+# platforms: macOS denies process-exec of host Ruby candidates with
+# sandbox-exec; Linux hides/masks Ruby files with bubblewrap. The build
+# wrote verification-provenance.json beside the verification-only driver
+# and the smoke test checks the driver SHA/pin against the archive
+# PROVENANCE.json. --outdir must be a new or empty directory.
 gh auth token | python3 experiments/release/smoke_distribution.py \
-  --mode native --target macos-arm64 \
+  --mode native --target macos-arm64 --mask-ruby \
   --package "$DIST/dan-v0.1.0-macos-arm64.tar.gz" \
   --github-driver /tmp/dan-release-verification-v0.1.0/macos-arm64/github-smoke \
   --outdir /tmp/dan-release-smoke/native-macos-arm64 --repo "$PWD"
 
-# Ruby gem smoke (clean isolated GEM_HOME/HOME, installed from the local .gem)
+# Linux native smoke on the Linux host (after transferring the archive and
+# verification-only driver directory from /tmp/dan-release-verification-v0.1.0)
+# uses the same command with --target linux-x86_64 --mask-ruby.
+
+# Ruby gem smoke (clean isolated GEM_HOME/HOME, installed from the local .gem).
+# --source-commit is the clean git commit the gem was built from; the smoke
+# test compares every installed gem file with that commit's gemspec file set.
 gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode gem --package "$DIST/dan-0.1.0.gem" \
   --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby" \
+  --source-commit "$(git rev-parse HEAD)" \
   --outdir /tmp/dan-release-smoke/gem-cruby40 --repo "$PWD"
 ```
 
 Each leg verifies: version/help, `validate-config`, `select`, `explain`,
 retained `replay`, GitHub read-only observation (token never logged and
-independently scanned from outputs), Taisan selector protocol (wire response
-and mode-0600 sidecar), schema discovery (sibling schemas for native /
-installed gem schema path), runtime dependencies (approved dynamic libraries
-plus OpenSSL 3 for native; empty runtime-dependency list and optional MCP for
-gem), package contents, and source provenance.
+independently scanned from outputs; core summary values compared with
+`docs/pins/distribution-v0.1.0.json`), Taisan selector protocol (wire
+response and mode-0600 sidecar), schema discovery (sibling schemas for native
+with a tampered-schema negative control / installed gem schema path),
+runtime dependencies (exact approved dynamic-library paths plus OpenSSL 3 for
+native; empty runtime-dependency list and optional MCP for gem), package
+contents and fixed modes, archive determinism metadata, provenance bound to
+the recorded source commit (including comparison of packaged non-binary
+files with that commit), the fixed compile path in native binaries and
+absence of the developer checkout path, and the gem payload bidirectionally
+against the explicit build commit's gemspec file set.
 
 ## NOT RUN
 

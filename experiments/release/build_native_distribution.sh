@@ -42,6 +42,22 @@ done
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
+REPO_REAL=$(CDPATH='' cd -- "$REPO" && pwd -P) || {
+  echo "cannot resolve repository path: $REPO" >&2
+  exit 69
+}
+TOP_REAL=$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null) || {
+  echo "distribution build requires a git checkout at the repository root: $REPO" >&2
+  exit 69
+}
+TOP_REAL=$(CDPATH='' cd -- "$TOP_REAL" && pwd -P) || {
+  echo "cannot resolve repository toplevel" >&2
+  exit 69
+}
+[ "$TOP_REAL" = "$REPO_REAL" ] || {
+  echo "distribution build requires --repo to be the git worktree toplevel: $REPO" >&2
+  exit 69
+}
 . "$REPO/experiments/native-artifacts/source_provenance.sh" || {
   echo "cannot load source provenance helper from $REPO" >&2
   exit 69
@@ -63,7 +79,18 @@ WORK=$(mktemp -d /tmp/dan-release-build.XXXXXX)
 validate_safe_scratch_dir --workdir "$WORK" "$REPO"
 SRC_STAGE=/tmp/dan-release-src-v0.1.0
 validate_safe_scratch_dir --src-stage "$SRC_STAGE" "$REPO"
-trap 'rm -rf -- "$WORK" "$SRC_STAGE"' EXIT
+CREATED_SRC_STAGE=0
+cleanup() {
+  rm -rf -- "$WORK"
+  if [ "$CREATED_SRC_STAGE" -eq 1 ]; then
+    rm -rf -- "$SRC_STAGE"
+  fi
+}
+trap cleanup EXIT
+if [ -e "$SRC_STAGE" ] || [ -L "$SRC_STAGE" ]; then
+  echo "refusing to remove or reuse existing staging path: $SRC_STAGE" >&2
+  exit 69
+fi
 
 mkdir -p "$WORK/prov"
 write_source_provenance "$REPO" "$WORK/prov"
@@ -80,11 +107,13 @@ esac
 
 # Compile from a fixed staging path (without .git) so the pinned Spinel
 # compiler's embedded source paths are stable and independent of the
-# developer checkout location. Explicit SOURCE_* binds the staged copy to
-# the clean original tree and its recorded source manifest digest.
-rm -rf -- "$SRC_STAGE"
-mkdir -p "$SRC_STAGE"
-( cd "$REPO" && tar -cf - --exclude='./.git' --exclude='./.tmp' . ) | ( cd "$SRC_STAGE" && tar -xf - )
+# developer checkout location. Stage the exact committed tree with
+# `git archive` (never the working directory, which could contain ignored
+# files), and require the staged source manifest to match the clean original
+# repository provenance.
+mkdir -- "$SRC_STAGE"
+CREATED_SRC_STAGE=1
+git -C "$REPO" archive --format=tar "$C" | tar -xf - -C "$SRC_STAGE"
 export SOURCE_COMMIT="$C" SOURCE_DIRTY="$D"
 
 BUNDLE="$WORK/bundle"
@@ -94,6 +123,10 @@ BUNDLE="$WORK/bundle"
 
 [ "$(cat "$BUNDLE/source-commit.txt")" = "$C" ] || { echo "source commit changed during build" >&2; exit 69; }
 [ "$(cat "$BUNDLE/source-dirty.txt")" = "$D" ] || { echo "source dirty marker changed during build" >&2; exit 69; }
+[ "$(cat "$BUNDLE/source-manifest.sha256")" = "$(cat "$WORK/prov/source-manifest.sha256")" ] || {
+  echo "staged source manifest digest differs from the clean repository provenance" >&2
+  exit 69
+}
 
 PKG_NAME="dan-v0.1.0-$TARGET"
 STAGE="$WORK/stage/$PKG_NAME"
@@ -103,17 +136,17 @@ install -m 0755 "$BUNDLE/dan" "$STAGE/dan"
 install -m 0755 "$BUNDLE/dan-selector" "$STAGE/dan-selector"
 cp "$BUNDLE"/schemas/*.json "$STAGE/schemas/"
 chmod 0644 "$STAGE"/schemas/*.json
-install -m 0644 "$REPO/LICENSE" "$STAGE/LICENSE"
-install -m 0644 "$REPO/README.md" "$STAGE/README.md"
-install -m 0644 "$REPO/docs/distribution-v0.1.md" "$STAGE/USAGE.md"
-install -m 0644 "$REPO/docs/cli-v1.md" "$STAGE/docs/cli-v1.md"
-install -m 0644 "$REPO/docs/taisan-selector-v1.md" "$STAGE/docs/taisan-selector-v1.md"
-install -m 0644 "$REPO/docs/native-artifacts-v1.md" "$STAGE/docs/native-artifacts-v1.md"
-install -m 0644 "$REPO/docs/dan.config.example.yaml" "$STAGE/docs/dan.config.example.yaml"
+install -m 0644 "$SRC_STAGE/LICENSE" "$STAGE/LICENSE"
+install -m 0644 "$SRC_STAGE/README.md" "$STAGE/README.md"
+install -m 0644 "$SRC_STAGE/docs/usage-v0.1.md" "$STAGE/USAGE.md"
+install -m 0644 "$SRC_STAGE/docs/cli-v1.md" "$STAGE/docs/cli-v1.md"
+install -m 0644 "$SRC_STAGE/docs/taisan-selector-v1.md" "$STAGE/docs/taisan-selector-v1.md"
+install -m 0644 "$SRC_STAGE/docs/native-artifacts-v0.1-user.md" "$STAGE/docs/native-artifacts-v1.md"
+install -m 0644 "$SRC_STAGE/docs/dan.config.example.yaml" "$STAGE/docs/dan.config.example.yaml"
 
 # Verify the packaged schema set is the complete frozen repository set,
 # byte for byte, before writing provenance.
-python3 - "$REPO/schemas" "$STAGE/schemas" <<'PY'
+python3 - "$SRC_STAGE/schemas" "$STAGE/schemas" <<'PY'
 import os, sys
 repo_dir, pkg_dir = sys.argv[1], sys.argv[2]
 repo_files = sorted(f for f in os.listdir(repo_dir) if f.endswith(".json"))
@@ -128,7 +161,7 @@ PY
 
 # Embed deterministic provenance: source revision, source manifest digest,
 # compiler pin/hash, artifact/schema/file SHA256 hashes.
-python3 - "$STAGE" "$BUNDLE" "$REPO/toolchain.json" "$TARGET" <<'PY'
+python3 - "$STAGE" "$BUNDLE" "$SRC_STAGE/toolchain.json" "$TARGET" <<'PY'
 import hashlib, json, os, sys
 stage, bundle, toolchain_path, target = sys.argv[1:5]
 
@@ -225,6 +258,40 @@ if [ -n "$VERIFY_OUTDIR" ]; then
     install -m 0755 "$BUNDLE/rules/$rule" "$VERIFY_OUTDIR/$TARGET/rules/$rule"
   done
   cp "$BUNDLE/compile-logs/"*.log "$VERIFY_OUTDIR/$TARGET/compile-logs/"
+  python3 - "$VERIFY_OUTDIR/$TARGET" "$BUNDLE" "$SRC_STAGE/toolchain.json" "$TARGET" <<'PYV'
+import hashlib, json, os, sys
+outdir, bundle, toolchain_path, target = sys.argv[1:5]
+
+def read_text(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read().strip()
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+toolchain = json.load(open(toolchain_path, encoding="utf-8"))
+spinel = toolchain["spinel"]
+doc = {
+    "schema": "dan.distribution-verification/v1",
+    "target": target,
+    "source_commit": read_text(os.path.join(bundle, "source-commit.txt")),
+    "source_dirty": int(read_text(os.path.join(bundle, "source-dirty.txt"))),
+    "source_manifest_sha256": read_text(os.path.join(bundle, "source-manifest.sha256")),
+    "spinel": {
+        "tag": spinel["tag"],
+        "commit": spinel["commit"],
+        "binary_sha256": read_text(os.path.join(bundle, "spinel-sha256.txt")),
+        "version": read_text(os.path.join(bundle, "spinel.txt")),
+    },
+    "github_smoke_driver_sha256": sha256(os.path.join(outdir, "github-smoke")),
+}
+with open(os.path.join(outdir, "verification-provenance.json"), "w", encoding="utf-8") as f:
+    f.write(json.dumps(doc, sort_keys=True, indent=2) + "\n")
+PYV
 fi
 
 SHA=$(python3 - "$ARCHIVE" <<'PY'

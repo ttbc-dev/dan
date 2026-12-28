@@ -11,11 +11,11 @@
 require "json"
 require "rubygems/package"
 
-path, mode = ARGV
-unless path && %w[metadata contents].include?(mode)
+unless ARGV.length == 2 && %w[metadata contents].include?(ARGV[1])
   warn "usage: gem_inspect.rb GEM_FILE metadata|contents"
   exit 64
 end
+path, mode = ARGV
 
 package = Gem::Package.new(path)
 spec = package.spec
