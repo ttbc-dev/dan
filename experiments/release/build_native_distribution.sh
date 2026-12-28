@@ -61,23 +61,39 @@ esac
 
 WORK=$(mktemp -d /tmp/dan-release-build.XXXXXX)
 validate_safe_scratch_dir --workdir "$WORK" "$REPO"
-trap 'rm -rf -- "$WORK"' EXIT
+SRC_STAGE=/tmp/dan-release-src-v0.1.0
+validate_safe_scratch_dir --src-stage "$SRC_STAGE" "$REPO"
+trap 'rm -rf -- "$WORK" "$SRC_STAGE"' EXIT
 
-BUNDLE="$WORK/bundle"
-# Reuse the verified native build harness unchanged.
-"$REPO/experiments/native-artifacts/build_artifacts.sh" \
-  --spinel "$SPINEL" --outdir "$BUNDLE" --repo "$REPO"
-
-D="$(cat "$BUNDLE/source-dirty.txt")"
+mkdir -p "$WORK/prov"
+write_source_provenance "$REPO" "$WORK/prov"
+C="$(cat "$WORK/prov/source-commit.txt")"
+D="$(cat "$WORK/prov/source-dirty.txt")"
 if [ "$D" != "0" ]; then
   echo "release packaging requires a clean source tree (source_dirty=$D)" >&2
   exit 69
 fi
-C="$(cat "$BUNDLE/source-commit.txt")"
 case "$C" in
   *[!0-9a-f]*|"") echo "invalid source commit: $C" >&2; exit 69 ;;
 esac
 [ "${#C}" -eq 40 ] || { echo "invalid source commit length: $C" >&2; exit 69; }
+
+# Compile from a fixed staging path (without .git) so the pinned Spinel
+# compiler's embedded source paths are stable and independent of the
+# developer checkout location. Explicit SOURCE_* binds the staged copy to
+# the clean original tree and its recorded source manifest digest.
+rm -rf -- "$SRC_STAGE"
+mkdir -p "$SRC_STAGE"
+( cd "$REPO" && tar -cf - --exclude='./.git' --exclude='./.tmp' . ) | ( cd "$SRC_STAGE" && tar -xf - )
+export SOURCE_COMMIT="$C" SOURCE_DIRTY="$D"
+
+BUNDLE="$WORK/bundle"
+# Reuse the verified native build harness unchanged.
+"$REPO/experiments/native-artifacts/build_artifacts.sh" \
+  --spinel "$SPINEL" --outdir "$BUNDLE" --repo "$SRC_STAGE"
+
+[ "$(cat "$BUNDLE/source-commit.txt")" = "$C" ] || { echo "source commit changed during build" >&2; exit 69; }
+[ "$(cat "$BUNDLE/source-dirty.txt")" = "$D" ] || { echo "source dirty marker changed during build" >&2; exit 69; }
 
 PKG_NAME="dan-v0.1.0-$TARGET"
 STAGE="$WORK/stage/$PKG_NAME"

@@ -113,6 +113,12 @@ source revision and pinned Spinel (excluded from the user archive).
 All local build/test commands run from a clean committed source tree on the
 target host (or a synced copy with explicit `SOURCE_COMMIT`/`SOURCE_DIRTY`
 matching the committed revision; `source_dirty=0` is required for packaging).
+`build_native_distribution.sh` copies the clean tree (without `.git`) to the
+fixed compile path `/tmp/dan-release-src-v0.1.0` and compiles there, so the
+pinned Spinel compiler's embedded source paths are stable and independent of
+the developer checkout location; `SOURCE_COMMIT`/`SOURCE_DIRTY` bind the
+staged copy to the original clean tree. The tar/gzip writer is deterministic
+(sorted entries, uid/gid 0, mtime 0, fixed modes).
 
 ```sh
 DIST=/tmp/dan-release-v0.1.0
