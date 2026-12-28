@@ -7,14 +7,16 @@
   "source_dirty": 0,
   "source_manifest": {
     "path": "docs/results/2026-12-26-native-artifacts/source-manifest.txt",
-    "sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7",
+    "sha256": "703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6",
     "sha256_file": "docs/results/2026-12-26-native-artifacts/source-manifest.sha256",
     "commit_file": "docs/results/2026-12-26-native-artifacts/source-commit.txt",
     "dirty_file": "docs/results/2026-12-26-native-artifacts/source-dirty.txt",
-    "capture_policy": "Clean capture of the committed source tree at source_commit before the evidence-only commit: source_dirty=0. The per-file manifest digest covers compiled sources, tests, fixtures, harness scripts, toolchain and CI workflow and is recomputed from the current tree by tests. The manifest was refreshed on 2026-12-28 for issue #62 to include the new issue #62 smoke/test sources (test/*.rb and experiments/github-api/*.rb); recorded artifact binaries remain the issue #21 rebuild from source_commit 6ee8e13. Any future compiled-source change requires artifact rebuild and evidence regeneration.",
-    "note": "Sorted \"<sha256>  <relative path>\" manifest of every compiled/tested source input, including experiments/github-api smoke/test helpers; the same manifest and digest are recorded by every target build and matrix leg and can be recomputed from the committed tree using experiments/native-artifacts/source_provenance.sh."
+    "capture_policy": "Clean capture of the committed source tree at source_commit before the evidence-only commit: source_dirty=0. The historical per-file manifest (recorded_sha256) covers compiled sources, tests, fixtures, harness scripts, toolchain and CI workflow and is recomputed from the tree at source_commit for tests. The top-level manifest (sha256) is recomputed from the current tree by tests and additionally includes issue #62 test/experiment additions; compiled sources are unchanged from source_commit. Any future compiled-source change requires artifact rebuild and evidence regeneration.",
+    "note": "Sorted \"<sha256>  <relative path>\" manifest of compiled/tested source inputs. Per-target/per-leg recorded copies and leg.txt hold the run-time digest (recorded_sha256); the top-level file is the current-tree manifest (sha256). Recomputable using experiments/native-artifacts/source_provenance.sh.",
+    "recorded_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
+    "recorded_note": "recorded_sha256 is the historical digest emitted at run time by every target build and matrix leg at source_commit 6ee8e13; its per-target/per-leg copies and leg.txt files preserve 37206a0a... . On 2026-12-28 the top-level source-manifest.txt was refreshed for issue #62 to include its added test/experiment sources (current-tree digest recorded in sha256); compiled inputs are unchanged from 6ee8e13 and recorded artifacts/logs remain from that rebuild."
   },
-  "note": "Evidence for the pinned-Spinel native artifacts and clean-runtime parity legs. Source tree: clean git HEAD 6ee8e137be64b2836f9115d2176576c476077dcc (source_dirty=0); provenance is bound by source-manifest.txt (per-file SHA256 digest) plus artifact SHA256 hashes of the exact executed binaries. Rebuilt for issue #21 after replacing profile safe-navigation dispatch in lib/dan/policy/resolver.rb (Spinel D-01 behavior difference). Every leg records command/pins/OS/result/log/review state and NOT RUN never means PASS.",
+  "note": "Evidence for the pinned-Spinel native artifacts and clean-runtime parity legs. Source tree: clean git HEAD 6ee8e137be64b2836f9115d2176576c476077dcc (source_dirty=0); recorded artifacts and runs are bound by the historical per-file manifest (recorded_sha256 37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787) plus artifact SHA256 hashes of the exact executed binaries; the top-level current-tree manifest (sha256) additionally covers issue #62 test/experiment additions without changing compiled inputs. Rebuilt for issue #21 after replacing profile safe-navigation dispatch in lib/dan/policy/resolver.rb (Spinel D-01 behavior difference). Every leg records command/pins/OS/result/log/review state and NOT RUN never means PASS.",
   "toolchain_manifest": {
     "path": "toolchain.json",
     "sha256": "99206c9dbdf5bd260a17fd1fa054d2287ba5aec2aec7c92efaf8caf558487e01",
@@ -76,7 +78,7 @@
       "build_dir": "/tmp/dan-native-macos",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7",
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
       "schemas": {
         "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
         "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
@@ -117,7 +119,7 @@
       "build_dir": "/tmp/dan-native-linux",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7",
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
       "schemas": {
         "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
         "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
@@ -144,7 +146,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "cruby40",
@@ -159,7 +161,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "oracle",
@@ -174,7 +176,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "native-macos-arm64",
@@ -199,7 +201,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     },
     {
       "name": "native-linux-x86_64",
@@ -224,7 +226,7 @@
       "review_state": "independent self-review (/pr-review-v2 quick) at 318796db completed; 8 verified findings addressed in 0040561/db5ea5e (block container tags/property block scalars, quote/comment/continuation fixes, harness dynamic-library/token-scan/process-leak/compiler-hash guards, docs/tests) and artifacts rebuilt + evidence regenerated in the following evidence commit; rebuilt and re-executed at 6ee8e137be64b2836f9115d2176576c476077dcc for issue #21 after resolver D-01 workaround (independent review recorded in docs/results/2026-12-26-v0.1-release-evidence.md)",
       "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",
       "source_dirty": 0,
-      "source_manifest_sha256": "08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7"
+      "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
     }
   ],
   "full_suites": [

@@ -102,6 +102,15 @@ module NativeDependencySmoke
     !failure.nil?
   end
 
+  # The native/markdown consistency gate is resolved-edge equality ignoring
+  # origin. all_edges_equal_ignoring_origin stays diagnostic: native-only can
+  # legitimately observe unresolved out-of-scope edges that markdown
+  # absent: empty does not emit (documented live fixture). An empty hash means
+  # a comparison run itself failed, which already clears all_ok.
+  def consistency_ok?(consistency)
+    consistency.empty? || consistency["resolved_edges_equal_ignoring_origin"] == true
+  end
+
   def failure_summary(failure_code:, detail:, token:, requests:)
     raw_detail = detail.to_s
     {

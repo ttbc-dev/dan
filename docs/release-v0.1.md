@@ -124,10 +124,15 @@ manifest, the D-01–D-10 evidence index, the Product §12 success-criteria
 index, the review results and the NOT RUN list. The committed native
 artifact evidence binds the exact compiled source tree at
 `6ee8e137be64b2836f9115d2176576c476077dcc` (`source_dirty=0`, rebuilt after
-the resolver D-01 fix) with `source-manifest.sha256`
-`08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7`,
-per-target compile logs, all five parity legs and both target/leg artifact
-manifests. Issue #21's clean-start verification found that Spinel `355f03cb`
+the resolver D-01 fix) with the recorded run-time manifest digest
+`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
+(per-target/per-leg copies and leg logs), per-target compile logs, all five
+parity legs and both target/leg artifact manifests. Issue #62 refreshed the
+top-level `source-manifest.txt` to digest
+`703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`
+so it also binds the added test/experiment sources in the current tree
+(compiled inputs are unchanged from `6ee8e13`). Issue #21's clean-start
+verification found that Spinel `355f03cb`
 mis-dispatched `profile&.filter` for an open-ended profile with `filter: null`
 (native origin `profile` versus CRuby `default`); replacing the two
 safe-navigation calls in `lib/dan/policy/resolver.rb` with explicit nil

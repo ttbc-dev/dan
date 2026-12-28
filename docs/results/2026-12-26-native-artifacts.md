@@ -23,18 +23,26 @@ NOT RUN (see bottom).
 - Date: 2026-12-26 (UTC). Source tree: git HEAD `6ee8e137be64b2836f9115d2176576c476077dcc` (base `origin/main`
   `a36060fb1d732907432d22972cc9e3ba20840e24`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
-  Source provenance is bound by the per-file manifest
+  Source provenance for the recorded builds, matrix legs and full-suite logs
+  is the historical per-file manifest recorded at run time
+  (`source-manifest.sha256` digest
+  `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), whose
+  copies under `macos-arm64/`, `linux-x86_64/`, `cruby3413/`, `cruby40/`,
+  `oracle/`, `native-macos-arm64/` and `native-linux-x86_64/` and in every
+  `leg.txt` remain the historical run-time values. Artifact SHA256 binds the
+  exact executed binaries; the historical manifest + artifact hashes
+  establish source-to-binary provenance for the recorded runs.
+  On 2026-12-28 issue #62 refreshed only the top-level
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7`), recorded by every target build
-  and matrix leg and recomputable from the committed tree. Artifact SHA256
-  binds the exact executed binaries; source manifest + artifact hashes
-  establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
-  the current/merged tree by tests; the following evidence commit only updates
-  docs/evidence and preserves it (any later compiled-source change requires
-  rebuild and evidence regeneration). On 2026-12-28 the manifest was refreshed
-  for issue #62 to include its new test/CI sources (`test/*.rb` and
-  `experiments/github-api/*.rb`); the recorded artifact binaries remain the
-  issue #21 rebuild from `6ee8e13`.
+  (`source-manifest.sha256` digest
+  `703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`,
+  recomputed from the current tree by tests) to include issue #62's added
+  test/experiment sources (`test/test_native_dependency_smoke.rb`,
+  `experiments/github-api/*.rb`); compiled inputs (`lib/`, `exe/`, `schemas/`
+  and rule fixtures) are unchanged from `6ee8e13`. The refreshed top-level
+  manifest binds the current tree, not the recorded run logs; the recorded
+  artifacts and logs remain the issue #21 rebuild from `6ee8e13`. Any future
+  compiled-source change requires rebuild and evidence regeneration.
 - macOS host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
   `6.8.0-147-generic`, glibc 2.39 (Ubuntu 2.39-0ubuntu8.13), gcc 13.3.0.
@@ -210,10 +218,15 @@ failure/UNKNOWN never selects candidates; selector policy mismatch and invalid
 deadlines emit only validated failure responses; no token appears in any
 output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
-records intentional deviations from full Psych. Every target build and matrix
-leg records the same source commit, dirty marker and source manifest digest
-(`08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7`), binding
-both compiled inputs and test/CI sources to the exact tree.
+records intentional deviations from full Psych. Every recorded target build and matrix
+leg records the same source commit (`6ee8e13`), dirty marker (`0`) and
+run-time historical manifest digest
+(`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
+the compiled inputs and the test/CI sources that existed at `6ee8e13` to
+that exact tree. The current top-level manifest
+(`703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`)
+additionally binds issue #62's added test/experiment sources and is checked
+against the current tree; compiled inputs are unchanged from `6ee8e13`.
 
 ## Review state
 
@@ -235,10 +248,18 @@ both compiled inputs and test/CI sources to the exact tree.
   syntax + unit suites (3 jobs); native Spinel builds and clean-runtime matrix
   legs are manual pinned-host evidence reproduced by the commands above.
 - Evidence freshness: the matrix legs and full-suite logs above were
-  regenerated from the clean source tree recorded by `source-manifest.txt`
-  (issue #21 rebuild at `6ee8e13`)
-  (`08b2a89423543c3e74c4f83bc4173f46b7b97fc08e046c87a084f7dd17de54c7`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
-  fields in `docs/pins/native-artifacts.json` match every executed leg.
+  generated from the clean `6ee8e13` source tree and record the historical
+  run-time manifest digest
+  `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
+  (`source_dirty=0`) emitted at run time. The top-level `source-manifest.txt`
+  was refreshed on 2026-12-28 for issue #62
+  (digest `703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`)
+  to include the new test/experiment sources; it binds the current tree and
+  does not change the recorded artifacts, full-suite logs or leg logs.
+  Artifact hashes and source fields in `docs/pins/native-artifacts.json`
+  match every executed leg (`source_manifest_sha256` records the historical
+  run-time digest; `source_manifest.sha256`/`recorded_sha256` distinguish the
+  current tree from the recorded tree).
 
 ## NOT RUN
 

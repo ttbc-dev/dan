@@ -13,9 +13,10 @@
 # under a minimal valid config. With --outdir, writes each validated
 # snapshot so the CLI can be exercised separately. Each run records the
 # transport requests it issued (sanitized paths and counts only).
-# Exit codes: 0 = all observations succeeded and selection behaved as
-# expected (both_absent_unknown must fail with incomplete_observation);
-# 1 = an observation or unexpected selection failed; 64 = usage.
+# Exit codes: 0 = all observations succeeded, selection behaved as expected
+# (both_absent_unknown must fail with incomplete_observation), and the
+# resolved native/markdown edge sets agree ignoring origin; 1 = an
+# observation, consistency gate or unexpected selection failed; 64 = usage.
 
 $LOAD_PATH.unshift File.expand_path("../../lib", __dir__)
 require "dan"
@@ -266,6 +267,10 @@ if native_summary["status"] == "ok" && markdown_summary["status"] == "ok"
         native_edges, markdown_edges, include_origin: false
       )
   }
+  # resolved edge equality is the consistency gate; all_edges is diagnostic
+  # because native-only can observe unresolved out-of-scope edges that the
+  # markdown absent: empty strategy does not emit.
+  all_ok = false unless NativeDependencySmoke.consistency_ok?(consistency)
 end
 
 puts JSON.pretty_generate({

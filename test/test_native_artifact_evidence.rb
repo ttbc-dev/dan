@@ -404,11 +404,39 @@ class TestNativeArtifactEvidence < Minitest::Test
     }
   end
 
+  # Recompute the manifest from the historical source_commit tree using the
+  # source_provenance.sh committed at that tree. Returns nil when the commit
+  # object is absent (shallow CI checkout).
+  def historical_provenance(commit, dir)
+    return nil unless system(
+      "git", "-C", ROOT, "cat-file", "-e", "#{commit}^{commit}",
+      out: File::NULL, err: File::NULL
+    )
+
+    tree_dir = File.join(dir, "historical-tree")
+    out_dir = File.join(dir, "historical-out")
+    FileUtils.mkdir_p(tree_dir)
+    _out, err, status = Open3.capture3(
+      "bash", "-c",
+      'set -e; git -C "$1" archive "$2" | tar -x -C "$3"; cd "$3"; ' \
+      '. experiments/native-artifacts/source_provenance.sh; ' \
+      'SOURCE_COMMIT="$2" SOURCE_DIRTY=0 write_source_provenance "$3" "$4"',
+      "_", ROOT, commit, tree_dir, out_dir
+    )
+    assert status.success?, "historical provenance computation failed: #{err}"
+    {
+      manifest: File.read(File.join(out_dir, "source-manifest.txt")),
+      digest: File.read(File.join(out_dir, "source-manifest.sha256")).strip
+    }
+  end
+
   # Shadow review FIND (data): the committed evidence must bind the exact
-  # compiled source tree, not merely claim a commit while build metadata
-  # records the base commit/no dirty marker. Recomputing the manifest from
-  # the current tree must match the committed manifest/digest and every
-  # target/leg must record that same provenance.
+  # source tree that produced the recorded artifacts and logs, not merely
+  # claim a commit while build metadata records a refreshed manifest or
+  # hand-edited leg digests. The top-level manifest is recomputed from the
+  # current tree (it covers issue #62's added test/experiment sources), while
+  # every recorded target/leg copy and leg.txt must preserve the historical
+  # run-time digest recomputed from the source_commit tree.
   def test_evidence_source_provenance_matches_current_tree
     assert_match(/\A[0-9a-f]{40}\z/, pin.fetch("source_commit"))
     assert_includes [0, 1], pin.fetch("source_dirty")
@@ -422,8 +450,16 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert_equal computed[:manifest], File.read(File.join(ROOT, manifest_rel))
       assert_equal computed[:digest], File.read(File.join(ROOT, digest_rel)).strip
       assert_equal computed[:digest], pin.dig("source_manifest", "sha256")
+      recorded_digest_rel = pin.dig("source_manifest", "recorded_sha256")
+      assert_match(/\A[0-9a-f]{64}\z/, recorded_digest_rel)
       assert_equal pin.fetch("source_commit"), File.read(File.join(ROOT, commit_rel)).strip
       assert_equal pin.fetch("source_dirty").to_s, File.read(File.join(ROOT, dirty_rel)).strip
+
+      historical = historical_provenance(pin.fetch("source_commit"), dir)
+      if historical
+        assert_equal historical[:digest], recorded_digest_rel
+      end
+
       # Bind the recorded commit to the real git history rather than only
       # comparing recorded files with each other. A pre-commit capture may
       # record HEAD with dirty=1; after the caller commits, the recorded
@@ -434,13 +470,8 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert_match(/\A[0-9a-f]{40}\z/, recorded_commit)
       # Shallow CI checkouts contain only the checked-out head commit, so the
       # recorded commit object may be absent. When present, require it to be
-      # HEAD or an ancestor of HEAD; the manifest comparison above already
-      # binds the exact current source content in both cases.
-      object_present = system(
-        "git", "-C", ROOT, "cat-file", "-e", "#{recorded_commit}^{commit}",
-        out: File::NULL, err: File::NULL
-      )
-      if object_present
+      # HEAD or an ancestor of HEAD.
+      if historical
         ancestor = system(
           "git", "-C", ROOT, "merge-base", "--is-ancestor", recorded_commit, "HEAD",
           out: File::NULL, err: File::NULL
@@ -453,18 +484,57 @@ class TestNativeArtifactEvidence < Minitest::Test
       targets.each do |target, entry|
         assert_equal pin.fetch("source_commit"), entry.fetch("source_commit"), target
         assert_equal pin.fetch("source_dirty"), entry.fetch("source_dirty"), target
-        assert_equal computed[:digest], entry.fetch("source_manifest_sha256"), target
+        assert_equal recorded_digest_rel, entry.fetch("source_manifest_sha256"), target
+        recorded_dir = File.dirname(entry.fetch("artifact_manifest"))
+        assert_equal recorded_digest_rel,
+                     File.read(File.join(ROOT, recorded_dir, "source-manifest.sha256")).strip,
+                     target
+        if historical
+          assert_equal historical[:manifest],
+                       File.read(File.join(ROOT, recorded_dir, "source-manifest.txt")),
+                       target
+        end
       end
 
       pin.fetch("legs").each do |leg|
-        log = File.read(File.join(ROOT, leg.fetch("log")))
+        log_rel = leg.fetch("log")
+        log = File.read(File.join(ROOT, log_rel))
         assert_includes log, "source_commit=#{pin.fetch('source_commit')}", leg.fetch("name")
         assert_includes log, "source_dirty=#{pin.fetch('source_dirty')}", leg.fetch("name")
-        assert_includes log, "source_manifest_sha256=#{computed[:digest]}", leg.fetch("name")
+        assert_includes log, "source_manifest_sha256=#{recorded_digest_rel}", leg.fetch("name")
+        refute_includes log, "source_manifest_note",
+                        "#{leg.fetch('name')}: run_matrix.sh never emits source_manifest_note"
         assert_equal pin.fetch("source_commit"), leg.fetch("source_commit"), leg.fetch("name")
         assert_equal pin.fetch("source_dirty"), leg.fetch("source_dirty"), leg.fetch("name")
-        assert_equal computed[:digest], leg.fetch("source_manifest_sha256"), leg.fetch("name")
+        assert_equal recorded_digest_rel, leg.fetch("source_manifest_sha256"), leg.fetch("name")
+        recorded_dir = File.dirname(log_rel)
+        assert_equal recorded_digest_rel,
+                     File.read(File.join(ROOT, recorded_dir, "source-manifest.sha256")).strip,
+                     leg.fetch("name")
+        if historical
+          assert_equal historical[:manifest],
+                       File.read(File.join(ROOT, recorded_dir, "source-manifest.txt")),
+                       leg.fetch("name")
+        end
       end
+    end
+  end
+
+  # Shadow review FIND (docs): the evidence documents must distinguish the
+  # historical run-time manifest digest from the refreshed current-tree
+  # manifest digest instead of citing a stale one as if both were the same.
+  def test_release_evidence_docs_distinguish_recorded_and_current_manifest_digests
+    recorded = pin.dig("source_manifest", "recorded_sha256")
+    current = pin.dig("source_manifest", "sha256")
+    refute_equal recorded, current
+    [
+      RESULTS_PATH,
+      File.join(ROOT, "docs/results/2026-12-26-v0.1-release-evidence.md"),
+      File.join(ROOT, "docs/release-v0.1.md")
+    ].each do |path|
+      doc = File.read(path)
+      assert_includes doc, recorded, "#{path}: missing recorded run-time digest"
+      assert_includes doc, current, "#{path}: missing current-tree digest"
     end
   end
 

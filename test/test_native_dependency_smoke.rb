@@ -153,6 +153,67 @@ class TestNativeDependencySmoke < Minitest::Test
     assert_equal "not found", clean["detail"]
   end
 
+  def test_consistency_result_is_folded_into_exit_status
+    good = {
+      "resolved_edges_equal_ignoring_origin" => true,
+      "all_edges_equal_ignoring_origin" => true
+    }
+    assert NativeDependencySmoke.consistency_ok?(good)
+    # all-edges disagreement alone is diagnostic, see the documented fixture
+    # test below; resolved-edge disagreement must fail the run.
+    assert NativeDependencySmoke.consistency_ok?(
+      good.merge("all_edges_equal_ignoring_origin" => false)
+    )
+    refute NativeDependencySmoke.consistency_ok?(
+      {"resolved_edges_equal_ignoring_origin" => false}
+    )
+    refute NativeDependencySmoke.consistency_ok?(
+      {"resolved_edges_equal_ignoring_origin" => false,
+       "all_edges_equal_ignoring_origin" => false}
+    )
+    assert NativeDependencySmoke.consistency_ok?({})
+    code = File.readlines(SCRIPT).reject { |line| line.lstrip.start_with?("#") }.join
+    assert_match(
+      /all_ok = false unless NativeDependencySmoke\.consistency_ok\?\(consistency\)/,
+      code
+    )
+  end
+
+  def test_consistency_gating_matches_documented_out_of_scope_fixture
+    # Documented scratch fixture: #2 -> #1 resolved in both strategies, while
+    # native-only also observes #3 -> external unresolved out-of-scope edge
+    # and markdown absent: empty emits no edge for #3.
+    native_edges = [
+      {"origin" => "github_native", "source_issue" => "I2",
+       "target_issue" => "I1", "target_ref" => nil},
+      {"origin" => "github_native", "source_issue" => "I3",
+       "target_issue" => nil,
+       "target_ref" => "ttbc-dev/dan-native-dep-verify-62-external#1"}
+    ]
+    markdown_edges = [
+      {"origin" => "markdown_section:Dependencies", "source_issue" => "I2",
+       "target_issue" => "I1", "target_ref" => nil}
+    ]
+    native_resolved = native_edges.reject { |edge| edge["target_issue"].nil? }
+    markdown_resolved = markdown_edges.reject { |edge| edge["target_issue"].nil? }
+    consistency = {
+      "resolved_edges_equal_ignoring_origin" =>
+        NativeDependencySmoke.signatures_equal?(
+          native_resolved, markdown_resolved, include_origin: false
+        ),
+      "all_edges_equal_ignoring_origin" =>
+        NativeDependencySmoke.signatures_equal?(
+          native_edges, markdown_edges, include_origin: false
+        )
+    }
+    assert_equal true, consistency["resolved_edges_equal_ignoring_origin"]
+    assert_equal false, consistency["all_edges_equal_ignoring_origin"]
+    assert NativeDependencySmoke.consistency_ok?(consistency)
+
+    mismatched = consistency.merge("resolved_edges_equal_ignoring_origin" => false)
+    refute NativeDependencySmoke.consistency_ok?(mismatched)
+  end
+
   # FIND-004 / INV-004
   def test_consistency_comparison_orders_mixed_nil_and_string_targets
     native_edges = [
