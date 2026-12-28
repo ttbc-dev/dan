@@ -1,0 +1,16 @@
+Run options: --seed 42652
+
+# Running:
+
+........................................................................................./Users/shin/.herdr/worktrees/dan/issue-59-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-59-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-59-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-59-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-59-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+................................................................................................................................................................................................................................................................................SSSSSSS............................................................................................................................................................................................................................................................................................................................................
+
+Finished in 213.536515s, 3.2781 runs/s, 54.2390 assertions/s.
+
+700 runs, 11582 assertions, 0 failures, 0 errors, 7 skips
+
+You have skipped tests. Run with --verbose for details.

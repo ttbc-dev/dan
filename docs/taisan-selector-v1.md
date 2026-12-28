@@ -7,11 +7,16 @@ frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
 normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`
 (Taisan main `482ce118`, including the optional
 `additional_verification_argv` and `verification_writable_paths` members).
-Live Taisan launcher/admission integration evidence is recorded in
-[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
-it is upstream-unverifiable because that run used a local-only Taisan commit
+Reproducible live Taisan launcher/admission integration evidence against
+upstream `482ce118` (CRuby 4.0.10, CRuby 3.4.13, frozen oracle and the
+released native macOS `dan-selector`) and current main `3d32c17c` (CRuby
+4.0.10 and the released native macOS `dan-selector`) is recorded in
+[docs/results/2026-12-28-taisan-upstream-integration.md](results/2026-12-28-taisan-upstream-integration.md).
+The earlier issue #19 run in
+[docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md)
+is upstream-unverifiable because it used a local-only Taisan commit
 `f09179d1` absent from ttbc-dev/taisan on GitHub (see that results doc for the
-recorded source/binary).
+recorded source/binary); it is retained as historical evidence.
 
 ## Entry point and configured argv
 
@@ -282,8 +287,9 @@ source adapter maps its auth failures to that code.
   That evidence is **upstream-unverifiable**: it was produced from a
   local-only Taisan commit `f09179d1` and its recorded binary (local-only
   commit absent from ttbc-dev/taisan on GitHub; source/binary identified in
-  that results doc), before the issue #50 pin refresh to `482ce118`, and
-  was not re-run against `482ce118`.
+  that results doc), before the issue #50 pin refresh to `482ce118`; the
+  separate issue #59 rerun against reproducible upstream revisions is
+  recorded below.
   The mapping/re-observation, Dan failure-response and ownership-race
   scenarios launch the actual Dan executable through Taisan; the expired
   deadline check invokes the actual Dan executable directly;
@@ -291,6 +297,15 @@ source adapter maps its auth failures to that code.
   selector stubs under the real launcher.
   The optional integration leg runs only when `TAISAN_BIN` is set; CI has no
   `taisan` binary, so the CI leg is **NOT RUN** there and skips explicitly.
+- Reproducible upstream launcher/admission E2E (issue #59) is recorded in
+  [docs/results/2026-12-28-taisan-upstream-integration.md](results/2026-12-28-taisan-upstream-integration.md):
+  `test/test_taisan_integration.rb` passes all 7 scenarios against
+  GitHub-verifiable Taisan `482ce118` (CRuby 4.0.10, CRuby 3.4.13, frozen
+  oracle) and the released native `dan-selector` macOS arm64 artifact
+  (SHA256 `90c196c4…`, selected through optional `DAN_SELECTOR_BIN`), and
+  against current main `3d32c17c` (CRuby 4.0.10 and the same released native
+  `dan-selector`; protocol docs/schema byte-identical).
+  Linux x86-64 native launcher integration remains NOT RUN.
 - Native/Spinel artifact build and clean-runtime parity are recorded in
   [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md):
   the actual compiled `dan-selector` and `dan` artifacts run on clean

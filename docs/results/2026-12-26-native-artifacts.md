@@ -25,13 +25,19 @@ NOT RUN (see bottom).
   evidence commit changes only docs/evidence).
   Source provenance is bound by the per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), recorded by every target build
-  and matrix leg and recomputable from the committed tree. Artifact SHA256
-  binds the exact executed binaries; source manifest + artifact hashes
-  establish source-to-binary provenance. The manifest digest is the authoritative source binding and is recomputed from
-  the current/merged tree by tests; the following evidence commit only updates
-  docs/evidence and preserves it (any later compiled-source change requires
-  rebuild and evidence regeneration).
+  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`),
+  recorded by every target build and matrix leg and recomputable from the
+  committed source tree at `6ee8e13`. Artifact SHA256 binds the exact
+  executed binaries; source manifest + artifact hashes establish
+  source-to-binary provenance. The manifest digest is the authoritative
+  historical source binding for the built tree and is validated against the
+  recorded source commit by tests; the following evidence commit only updates
+  docs/evidence and preserves it. Issue #59 later updated
+  `test/test_taisan_integration.rb` only (`lib/`, `exe/`, `schemas/`,
+  compiled inputs, artifact hashes and the Spinel pin are unchanged) and did
+  not rewrite this historical manifest (its `test/test_taisan_integration.rb`
+  entry stays at the `6ee8e13` source digest `e7581e04...`). Any later change
+  to captured compiled inputs requires rebuild and evidence regeneration.
 - macOS host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
   `6.8.0-147-generic`, glibc 2.39 (Ubuntu 2.39-0ubuntu8.13), gcc 13.3.0.
@@ -244,11 +250,14 @@ both compiled inputs and test/CI sources to the exact tree.
   `355f03cb` (recorded in
   [2026-12-23-mcp-consumer.md](2026-12-23-mcp-consumer.md)); MCP is optional
   for v0.1 and is not claimed as a native PASS here.
-- Taisan launcher/admission E2E rerun: NOT RUN for this issue. Actual Taisan
+- Taisan launcher/admission E2E rerun: NOT RUN for issue #20. Actual Taisan
   integration is recorded in
   [2026-12-24-taisan-selector-integration.md](2026-12-24-taisan-selector-integration.md);
   this issue re-runs the compiled Dan selector binary clean-runtime wire and
-  sidecar paths only.
+  sidecar paths only. Issue #59 separately re-verified live launcher/admission
+  E2E against upstream `482ce118`/`3d32c17c` with the released macOS
+  `dan-selector` artifact in
+  [2026-12-28-taisan-upstream-integration.md](2026-12-28-taisan-upstream-integration.md).
 - Windows, Linux arm64, macOS x86-64 or any target beyond the two technical
   spec §3 initial targets: NOT RUN.
 - Optional `TAISAN_BIN` integration tests in the full suites skip explicitly

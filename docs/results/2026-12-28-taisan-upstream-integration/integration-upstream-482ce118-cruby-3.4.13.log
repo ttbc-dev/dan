@@ -1,0 +1,17 @@
+=== integration-upstream-482ce118-cruby-3.4.13.log
+Run options: -v --seed 45142
+
+# Running:
+
+TestTaisanIntegration#test_malformed_response_admits_zero_work = 0.66 s = .
+TestTaisanIntegration#test_expired_deadline_is_bounded_wire_rejection = 0.23 s = .
+TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work = 0.26 s = .
+TestTaisanIntegration#test_dan_failure_responses_admit_zero_work = 0.90 s = .
+TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar = 0.92 s = .
+TestTaisanIntegration#test_ownership_race_rejects_candidates_with_zero_new_work = 0.44 s = .
+TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work = 1.15 s = .
+
+Finished in 4.567386s, 1.5326 runs/s, 29.1195 assertions/s.
+
+7 runs, 133 assertions, 0 failures, 0 errors, 0 skips
+exit=0

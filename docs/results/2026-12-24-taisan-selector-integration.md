@@ -1,5 +1,14 @@
 # Result: M3 — Taisan launcher and admission integration (issue #19)
 
+> Historical issue #19 record. This run remains **upstream-unverifiable**
+> because it used the local-only Taisan commit `f09179d1`; it is retained
+> unchanged as history. Issue #59 re-verified the same launcher/admission
+> scenarios against GitHub-verifiable Taisan `482ce118` on CRuby 4.0.10,
+> CRuby 3.4.13, the frozen oracle and the released native macOS
+> `dan-selector`, and against current main `3d32c17c` on CRuby 4.0.10 and
+> the released native macOS `dan-selector`: see
+> [2026-12-28-taisan-upstream-integration.md](2026-12-28-taisan-upstream-integration.md).
+
 Status: **PASS on every executed integration scenario and every required
 locale/test leg; the optional integration leg is NOT RUN in CI because no
 `taisan` binary is installed there.** The launcher scenarios use an actual
