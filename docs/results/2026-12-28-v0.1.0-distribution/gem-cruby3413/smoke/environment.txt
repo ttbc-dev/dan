@@ -1,0 +1,5 @@
+date=2026-12-28T12:09:05Z
+uname=Darwin arm64
+mode=gem
+target=ruby-gem
+package=/tmp/dan-release-v0.1.0/dan-0.1.0.gem

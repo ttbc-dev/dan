@@ -1,0 +1,50 @@
+PASS source-clean
+PASS gem-inspect-metadata (rc=0)
+PASS gem-metadata
+PASS gem-contents
+PASS gem-files-match-contents
+PASS gem-install (rc=0)
+PASS gem-installed-executables
+PASS schema-set-matches-repo
+PASS gem-source-match
+PASS gem-schema-root (rc=0)
+PASS schema-discovery
+PASS installed-gem-dependencies (rc=0)
+PASS installed-gem-dependencies-content
+PASS optional-mcp-absent (rc=0)
+PASS dan-mcp-optional (rc=1)
+PASS optional-mcp-not-mandatory
+PASS version (rc=0)
+PASS version-content
+PASS help (rc=0)
+PASS help-content
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-invalid-alias-content
+PASS select (rc=0)
+PASS select-content
+PASS select-sidecar-bytes
+PASS select-sidecar-mode
+PASS explain (rc=0)
+PASS explain-content
+PASS explain-record (rc=0)
+PASS explain-record-content
+PASS replay (rc=0)
+PASS replay-byte-identity
+PASS replay-content
+PASS selector (rc=0)
+PASS selector-content
+PASS selector-sidecar-mode
+PASS selector-sidecar-content
+PASS github-smoke (rc=0)
+PASS github-smoke-content
+PASS github-smoke-schema-root
+PASS github-smoke-token-scan
+mode=gem
+target=ruby-gem
+package_sha256=f88636a1cbee86eeac5cc241b6017d375461d07ffb0a886d740f61c9e3c60f9a
+source_commit=da712445a4637395980710620833d2ade51e032e
+source_manifest_sha256=37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787
+runtime=ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]
+exit=0

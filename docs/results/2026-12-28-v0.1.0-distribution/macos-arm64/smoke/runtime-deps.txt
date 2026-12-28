@@ -1,0 +1,2 @@
+policy=macos: allowed system libSystem + Homebrew openssl@3 libssl.3/libcrypto.3 (explicitly documented)
+artifacts=dan,dan-selector

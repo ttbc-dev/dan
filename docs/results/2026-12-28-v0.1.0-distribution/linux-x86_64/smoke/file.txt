@@ -1,0 +1,2 @@
+/tmp/dan-release-smoke.wllt0etj/extract/dan-v0.1.0-linux-x86_64/dan:          ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=14df4eeffc842c95805f338f95ae101549c03b62, for GNU/Linux 3.2.0, not stripped
+/tmp/dan-release-smoke.wllt0etj/extract/dan-v0.1.0-linux-x86_64/dan-selector: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=238f968e31fd50fec160b4aff75740cd7f952869, for GNU/Linux 3.2.0, not stripped

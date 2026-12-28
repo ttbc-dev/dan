@@ -1,0 +1,7 @@
+{
+  "mode": "native",
+  "package_sha256": "8dcc417e244f97d2713dc1ce0e3c4b5f0ed9806cf0d3545f8e4344ed669513ab",
+  "source_commit": "76ac3a8a3d78a9d6a4f0747fab0a2d2c977a4cfa",
+  "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
+  "target": "macos-arm64"
+}

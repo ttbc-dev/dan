@@ -1,0 +1,1 @@
+fb77eba7e6dd40fe3f0f6d8cb9c93d23680a361f4e9e2ce085da7c4799f53c42  dan-v0.1.0-linux-x86_64.tar.gz

@@ -1,0 +1,44 @@
+{
+  "artifacts": {
+    "dan": "77fdac83ac6f7242519d5b6b72f050949abd97773024ec25953e573855d36d8d",
+    "dan-selector": "08862a8860ac0bbc5a633f3b00907d67d230e62ed2ce4d98325fb77709d60e2e"
+  },
+  "files": {
+    "LICENSE": "dca28a81932125e1cba031e716e84385aa4b8184cb25b646140432def392f8df",
+    "README.md": "a03e848a24136be496b220b1490d291c9d922ec1fe6994ab6524964611f29ffa",
+    "USAGE.md": "c2578651c70de7436983a817eef3ccc32cdc63dd7aa3ce9bdc242b1ca77848dc",
+    "dan": "77fdac83ac6f7242519d5b6b72f050949abd97773024ec25953e573855d36d8d",
+    "dan-selector": "08862a8860ac0bbc5a633f3b00907d67d230e62ed2ce4d98325fb77709d60e2e",
+    "docs/cli-v1.md": "370612bb8c56d68b98f4f4f05614d164bcecdd133a6177704c1ed57f5d34a4c3",
+    "docs/dan.config.example.yaml": "ca6e5e2a17adca6a1d47bfd231c10a3547985e5212ca11718987f5a3ad41d0c1",
+    "docs/native-artifacts-v1.md": "5451f17ed60f5c20863fabe24a28c126883402af312cec0fe281bf54eef11aca",
+    "docs/taisan-selector-v1.md": "a4f9c345befa4ce13e87081159a5ad0c22ecf0619c77403d7cdc7203a5050a0a",
+    "schemas/dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
+    "schemas/dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
+    "schemas/dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
+    "schemas/dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
+    "schemas/dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
+    "schemas/taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
+  },
+  "name": "dan",
+  "schema": "dan.distribution-provenance/v1",
+  "schemas": {
+    "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
+    "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
+    "dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
+    "dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
+    "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
+    "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
+  },
+  "source_commit": "76ac3a8a3d78a9d6a4f0747fab0a2d2c977a4cfa",
+  "source_dirty": 0,
+  "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
+  "spinel": {
+    "binary_sha256": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
+    "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "tag": "2026.11.29",
+    "version": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]"
+  },
+  "target": "macos-arm64",
+  "version": "0.1.0"
+}
