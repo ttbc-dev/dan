@@ -11,14 +11,18 @@
 # Prints a sanitized JSON summary (no token, headers or issue bodies) with
 # normalized dependency edges, resolver outcomes and selection outcomes
 # under a minimal valid config. With --outdir, writes each validated
-# snapshot so the CLI can be exercised separately.
-# Exit codes: 0 = all observations succeeded, 1 = an observation/selection
-# failed, 64 = usage.
+# snapshot so the CLI can be exercised separately. Each run records the
+# transport requests it issued (sanitized paths and counts only).
+# Exit codes: 0 = all observations succeeded and no unexpected selection
+# failed (the expected incomplete_observation from both_absent_unknown is
+# reported per run, not treated as a failure); 1 = an observation or
+# unexpected selection failed; 64 = usage.
 
 $LOAD_PATH.unshift File.expand_path("../../lib", __dir__)
 require "dan"
 require "json"
 require "open3"
+require_relative "native_dependency_smoke_support"
 
 REPO_PATTERN = %r{\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z}
 
@@ -108,15 +112,6 @@ def edge_summary(snapshot)
   end
 end
 
-def edge_signature(edge, include_origin:)
-  base = [
-    edge["source_issue"],
-    edge["target_issue"],
-    edge["target_ref"]
-  ]
-  include_origin ? base + [edge["origin"]] : base
-end
-
 def resolver_summary(snapshot, policy)
   outcomes = Dan::Dependency::Resolver.resolve_all(snapshot, policy)
   snapshot.issues.map do |issue|
@@ -171,10 +166,10 @@ def selection_summary(snapshot, strategies)
   }
 end
 
-def observe(token, repo, policy)
+def observe(token, repo, policy, transport)
   source = Dan::Adapters::GitHub::Source.new(
     token: token, repositories: [repo], dependency_policy: policy,
-    max_requests: 500, max_retries: 1
+    transport: transport, max_requests: 500, max_retries: 1
   )
   source.observe
 end
@@ -199,13 +194,15 @@ all_ok = true
 
 runs.each do |name, strategies|
   policy = dependency_policy(strategies)
-  result = observe(token, repo, policy)
+  transport = NativeDependencySmoke::RecordingTransport.new(Dan::Adapters::GitHub::Http.new)
+  result = observe(token, repo, policy, transport)
   unless result.ok?
     all_ok = false
     summaries[name] = {
       "status" => "failed",
       "failure_code" => result.failure_code,
       "detail" => result.detail,
+      "requests" => transport.summary,
       "token_leaked" => result.detail.to_s.include?(token)
     }
     next
@@ -215,8 +212,11 @@ runs.each do |name, strategies|
     path = File.join(outdir, "snapshot-#{name}.json")
     File.write(path, Dan::Schema::CanonicalJson.emit(snapshot.to_h) + "\n")
   end
+  selection = selection_summary(snapshot, strategies)
+  all_ok = false if NativeDependencySmoke.unexpected_selection_failure?(name, selection)
   summaries[name] = {
     "status" => "ok",
+    "requests" => transport.summary,
     "observed_at" => snapshot.observed_at,
     "scope" => snapshot.scope.map do |repository|
       { "host" => repository.host, "repository" => repository.repository }
@@ -242,7 +242,7 @@ runs.each do |name, strategies|
     end,
     "edges" => edge_summary(snapshot),
     "resolver" => resolver_summary(snapshot, policy),
-    "selection" => selection_summary(snapshot, strategies)
+    "selection" => selection
   }
 end
 
@@ -256,11 +256,13 @@ if native_summary["status"] == "ok" && markdown_summary["status"] == "ok"
   markdown_resolved = markdown_edges.reject { |edge| edge["target_issue"].nil? }
   consistency = {
     "resolved_edges_equal_ignoring_origin" =>
-      native_resolved.map { |edge| edge_signature(edge, include_origin: false) }.sort ==
-      markdown_resolved.map { |edge| edge_signature(edge, include_origin: false) }.sort,
+      NativeDependencySmoke.signatures_equal?(
+        native_resolved, markdown_resolved, include_origin: false
+      ),
     "all_edges_equal_ignoring_origin" =>
-      native_edges.map { |edge| edge_signature(edge, include_origin: false) }.sort ==
-      markdown_edges.map { |edge| edge_signature(edge, include_origin: false) }.sort
+      NativeDependencySmoke.signatures_equal?(
+        native_edges, markdown_edges, include_origin: false
+      )
   }
 end
 

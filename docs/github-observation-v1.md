@@ -54,12 +54,19 @@ only. For a PR number (`dan#1`, PR #1) GraphQL returns `NOT_FOUND`
 payload. The adapter therefore reads issues through REST and rejects any
 payload carrying `pull_request`.
 
+Live verification outside the original authorized scope (issue #62,
+dedicated private scratch repositories): the non-empty
+`blocked_by`/`blocking` item array was observed live on 2026-12-28 and
+matches the pinned OpenAPI `issue` schema; the empty-array response was
+verified earlier. Record:
+[docs/results/2026-12-28-native-dependency-live-verification.md](results/2026-12-28-native-dependency-live-verification.md).
+
 Unsupported / not observed live in the authorized scope:
 
-- The non-empty `blocked_by`/`blocking` item array was verified live on
-  2026-12-28 (issue #62, dedicated private scratch repositories) and matches
-  the pinned OpenAPI `issue` schema; the empty-array response was verified
-  earlier. Native-list pagination above one item remains fixture-covered.
+- Native dependency list pagination above one item (and more than one
+  blocking item) remains fixture-covered; the single non-empty item shape
+  was verified live only in the dedicated private scratch repositories
+  above, not in the authorized scope.
 - 410 Gone, 301 renamed-repository redirects, secondary rate limits
   (403 + `Retry-After`) and 5xx were not reproduced live; they are
   classified fail-closed from the pinned OpenAPI responses and rate-limit

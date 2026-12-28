@@ -83,10 +83,54 @@ $R4 experiments/github-api/native_dependency_smoke.rb \
 The script runs three observations (`github_native`, `markdown_section` with
 `section: Dependencies` / `absent: empty`, and both) plus both strategies with
 `absent: unknown`; it prints sanitized snapshots/edges/resolver/selection
-summaries and optional snapshot files for CLI use. The CLI was also exercised
-with the retained live snapshot, a minimal `dan.config/v1` (both strategies,
+summaries, optional snapshot files for CLI use, and for every run a
+`requests` summary recorded by the transport wrapper (`total` plus
+`by_target` counts derived from request paths only, with no token,
+headers, bodies or query strings). The CLI was also exercised with the
+retained live snapshot, a minimal `dan.config/v1` (both strategies,
 `allow_empty` readiness, default `completed` completion reason) and a
-`--repo-map` binding `ttbc-dev/dan-native-dep-verify-62` to `R_kgDOWk2BsA`:
+`--repo-map` binding `ttbc-dev/dan-native-dep-verify-62` to
+`R_kgDOWk2BsA`. The exact temporary CLI input files were:
+
+`/tmp/issue62-config.json`:
+
+```json
+{
+  "schema": "dan.config/v1",
+  "repository_policy": {
+    "exclusions": { "labels": [], "issues": [] },
+    "readiness": { "allow_empty": true, "rules": [] },
+    "dependencies": {
+      "strategies": [
+        { "type": "github_native" },
+        { "type": "markdown_section", "section": "Dependencies", "absent": "empty" }
+      ],
+      "completed_state_reasons": ["completed"]
+    },
+    "availability": { "selectable_states": ["open"] },
+    "custom_rules": []
+  },
+  "selection_profiles": {
+    "all": { "filter": null, "priority": null }
+  }
+}
+```
+
+`/tmp/issue62-repo-map.json`:
+
+```json
+{
+  "ttbc-dev/dan-native-dep-verify-62": {
+    "host": "github.com",
+    "repository": "R_kgDOWk2BsA"
+  }
+}
+```
+
+The `requests` summaries (and the CLI rerun) were collected in a read-only
+rerun against the archived scratch repositories after adding the recording
+wrapper; the snapshot/selection digests and observed-state tables remain from
+the original 2026-12-28 verification run.
 
 ```sh
 $R4 exe/dan select --snapshot /tmp/issue62-live-blocked/snapshot-both.json \
@@ -108,7 +152,7 @@ $R4 exe/dan explain --issue ttbc-dev/dan-native-dep-verify-62#2 \
 | BLOCKED by incomplete dependency | open prerequisite blocks dependent and prevents selection | while `#1` was open (`state_reason: null`, later live `reopened` after reopen), `#2` dependency result `blocked`, reasons `["incomplete_prerequisite"]`, blockers `[I_kwDOWk2BsM8AAAABtPOJIQ]`, `selected: false`; both-policy selection candidates `[1]`; CLI `select` record digest `c2357d17...` | PASS |
 | Selectability after completion | completed prerequisite makes dependent selectable | after `#1` closed with `state_reason: "completed"`, `#2` dependency result `resolved`, reasons `[]`, blockers `[]`, `selected: true`; both-policy selection candidates `[2]`; CLI `select` record digest `52663773...`; `explain #2` returned `selected: true` with dependency `RESOLVED` | PASS |
 | Observation completeness (complete) | complete snapshot when native deps fully observed | `coverage: {issues: complete, dependencies: complete, in_flight: complete}`, `complete: true` for all three observations with one in-scope native dependency | PASS |
-| UNKNOWN handling (unresolved native target) | unresolved target is UNKNOWN, never selected; foreign repo never fetched | `#3` native `blocked_by` item in repo B mapped to unresolved edge `target_ref: "ttbc-dev/dan-native-dep-verify-62-external#1"` with `target: null`; resolver `#3` = `unknown` reasons `["unresolved_target"]`, `selected: false`; transport wrapper recorded 14 requests, 0 to the external repo (no foreign fetch); complete coverage remained true for resolved-edge UNKNOWN | PASS |
+| UNKNOWN handling (unresolved native target) | unresolved target is UNKNOWN, never selected; foreign repo never fetched | `#3` native `blocked_by` item in repo B mapped to unresolved edge `target_ref: "ttbc-dev/dan-native-dep-verify-62-external#1"` with `target: null`; resolver `#3` = `unknown` reasons `["unresolved_target"]`, `selected: false`; the `native_only` run's `requests` summary recorded `total: 14` (8 in-scope repository REST + 6 GraphQL) with no target entry for the external repository, i.e. 0 requests to it (no foreign fetch); complete coverage remained true for resolved-edge UNKNOWN | PASS |
 | Observation completeness (incomplete fail-closed) | unresolved extraction evidence marks dependencies incomplete and prevents selection | with `markdown_section` `absent: unknown` on issues without a Dependencies section, snapshot `coverage.dependencies = incomplete`, `complete: false`, digest `0fa14cd0...`; resolver returned `unknown` with `incomplete_dependency_coverage` for all issues (`#3` also `unresolved_target`); `Selection::Service.run` returned failure `incomplete_observation` with coverage detail and no record (never silently selected) | PASS |
 | Supplemental — live `reopened` state_reason | open issue reopened retains reason verbatim | after reopening scratch `#1`, REST returned `state: open`, `state_reason: "reopened"`; snapshot mapped it verbatim and open state resolved BLOCKED (never promoted). Previously recorded as not observed live | PASS |
 
