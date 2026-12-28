@@ -1,0 +1,195 @@
+# Dan v0.1.0 distribution packaging and verification
+
+Status: **prepared for v0.1.0 release review by issue #60**.
+Executed results and artifact hashes:
+[docs/results/2026-12-28-v0.1.0-distribution.md](results/2026-12-28-v0.1.0-distribution.md);
+machine-readable pin:
+[docs/pins/distribution-v0.1.0.json](pins/distribution-v0.1.0.json).
+No tag, GitHub release, RubyGems publication or repository visibility change
+is performed by this procedure.
+
+## Distribution artifacts
+
+| Artifact | Form | Contents |
+| --- | --- | --- |
+| GitHub source | repository tree at the recorded source commit | the committed tree; GitHub-generated source archives are created only when a release/tag is published (NOT RUN in #60) |
+| `dan-0.1.0.gem` | RubyGems package built from `dan.gemspec` | `lib/**/*.rb`, `exe/*`, `schemas/**/*.json`, `docs/**/*.md`, `docs/pins/*.json`, `README.md`, `LICENSE`, `toolchain.json` |
+| `dan-v0.1.0-macos-arm64.tar.gz` | user-facing native distribution for macOS arm64 | `dan`, `dan-selector`, `schemas/`, `LICENSE`, `README.md`, `USAGE.md`, `docs/`, `PROVENANCE.json` |
+| `dan-v0.1.0-linux-x86_64.tar.gz` | user-facing native distribution for Linux x86-64 | same layout as macOS arm64 |
+| `SHA256SUMS` | checksums of the actual built distribution files | `dan-0.1.0.gem`, `dan-v0.1.0-macos-arm64.tar.gz`, `dan-v0.1.0-linux-x86_64.tar.gz` |
+
+Native archives are built with the verified Spinel pin in `toolchain.json`
+(tag `2026.11.29`, commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`); the
+compiler binary SHA256 is checked against `toolchain.json` and recorded in
+each archive's `PROVENANCE.json`. The archives are AOT-distributed,
+dynamically linked binaries, not statically linked; they need no Ruby runtime
+and do not link CRuby, libruby, gems or RubyMCP.
+
+### User distribution versus verification-only artifacts
+
+Only the files listed in the `PROVENANCE.json` `files` map are in the user
+archives. Verification-only tooling from the #20 native harness is
+intentionally **not** shipped in the user archives:
+
+- `github-smoke` (compiled clean-runtime GitHub observation driver);
+- compiled custom-rule fixture binaries under `rules/`;
+- compile logs, target/leg manifests, parity logs and other evidence.
+
+The #20 harness (`experiments/native-artifacts/build_artifacts.sh`) still
+builds those verification-only artifacts because the clean-runtime matrix
+needs them. `experiments/release/build_native_distribution.sh` reuses that
+harness unchanged and copies only the user subset into the archive; with
+`--verification-outdir DIR` it writes the verification-only driver, fixtures
+and compile logs to a separate directory that is never packed into the user
+archive.
+
+`PROVENANCE.json` binds each archive to its clean source revision
+(`source_commit`, `source_dirty=0`, `source_manifest_sha256`), the pinned
+Spinel version/binary hash, and the SHA256 of every packaged file including
+`dan`, `dan-selector` and the frozen `schemas/` set. The source manifest is
+the same per-file manifest used by the #20 native evidence
+(`experiments/native-artifacts/source_provenance.sh`).
+
+## Native runtime and dynamic-library dependencies
+
+The native binaries require the platform system libraries plus OpenSSL 3 for
+HTTPS/TLS:
+
+| Target | Approved libraries | Host requirement |
+| --- | --- | --- |
+| `macos-arm64` | `/usr/lib/libSystem.B.dylib`, `/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib`, `/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib` | macOS arm64 with Homebrew `openssl@3` installed; a host without the OpenSSL 3 pair cannot run the HTTPS-capable artifact |
+| `linux-x86_64` | `libc.so.6`, `libm.so.6`, `/lib64/ld-linux-x86-64.so.2`, `libssl.so.3`, `libcrypto.so.3` | Ubuntu 24.04 x86-64 with glibc and system OpenSSL 3 |
+
+No other dynamic library is admitted. Exact per-archive `otool -L` / `ldd`
+output is recorded with the issue #60 evidence and checked fail-closed by the
+distribution smoke test. The full contract is
+[docs/native-artifacts-v1.md](native-artifacts-v1.md).
+
+## User installation and usage
+
+Native archive (no Ruby required):
+
+```sh
+mkdir -p /tmp/dan && tar -xzf dan-v0.1.0-macos-arm64.tar.gz -C /tmp/dan
+/tmp/dan/dan-v0.1.0-macos-arm64/dan version
+/tmp/dan/dan-v0.1.0-macos-arm64/dan help
+/tmp/dan/dan-v0.1.0-macos-arm64/dan validate-config --config /path/to/config.yaml
+```
+
+`Dan::Schema.schema_root` resolves the complete sibling `schemas/` directory
+beside the executable first; no source checkout or working-directory layout
+is used. Run `dan-selector` with
+`--policy POLICY.json --snapshot SNAPSHOT.json [--sidecar RECORD.json] < request.json`
+as documented in [docs/cli-v1.md](cli-v1.md) and
+[docs/taisan-selector-v1.md](taisan-selector-v1.md).
+
+Ruby gem (CRuby 3.4.x or 4.0.x):
+
+```sh
+gem install --local dan-0.1.0.gem
+dan version
+dan select --snapshot SNAPSHOT.json --config CONFIG.yaml
+dan select --snapshot SNAPSHOT.json --config CONFIG.yaml \
+  --sidecar selection-record.json
+dan replay --record selection-record.json
+dan explain --issue OWNER/NAME#N --record selection-record.json
+dan-selector --policy POLICY.json --snapshot SNAPSHOT.json < request.json
+```
+
+The gem has no runtime gem dependency. `ruby-mcp` is optional and is not
+required by the gem: `dan` and `dan-selector` work without it, and `dan-mcp`
+fails with an explicit optional-dependency message when `ruby_mcp` is not on
+the load path. `dan-mcp` is not included in the native archives (its native
+Spinel artifact is NOT RUN and MCP is optional for v0.1).
+
+Read-only GitHub observation is provided by the library adapter
+(`Dan::Adapters::GitHub::Source`); it is not a `dan` CLI subcommand in v0.1.
+The gem smoke test exercises it through the installed gem; the native smoke
+test uses the verification-only `github-smoke` binary compiled from the same
+source revision and pinned Spinel (excluded from the user archive).
+
+## Reproducible release build and packaging procedure
+
+All local build/test commands run from a clean committed source tree on the
+target host (or a synced copy with explicit `SOURCE_COMMIT`/`SOURCE_DIRTY`
+matching the committed revision; `source_dirty=0` is required for packaging).
+
+```sh
+DIST=/tmp/dan-release-v0.1.0
+mkdir -p "$DIST"
+
+# 1. Ruby gem (no publication)
+gem build dan.gemspec --output "$DIST/dan-0.1.0.gem"
+
+# 2. Native macOS arm64 archive from the clean checkout
+experiments/release/build_native_distribution.sh \
+  --spinel "$HOME/.local/spinel-2026.11.29/bin/spinel" \
+  --outdir "$DIST" \
+  --verification-outdir /tmp/dan-release-verification-v0.1.0
+
+# 3. Native Linux x86-64 archive from the same committed source tree
+rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-60-src/
+ssh taisan-vps 'cd /tmp/dan-issue-60-src && \
+  SOURCE_COMMIT=<clean-commit> SOURCE_DIRTY=0 \
+  experiments/release/build_native_distribution.sh \
+    --spinel /root/.local/spinel-2026.11.29/bin/spinel \
+    --outdir /tmp/dan-release-v0.1.0 \
+    --verification-outdir /tmp/dan-release-verification-v0.1.0'
+scp taisan-vps:/tmp/dan-release-v0.1.0/dan-v0.1.0-linux-x86_64.tar.gz "$DIST/"
+
+# 4. Record checksums of the actual built files
+python3 - "$DIST" <<'PY'
+import hashlib, os, sys
+d = sys.argv[1]
+names = ["dan-0.1.0.gem", "dan-v0.1.0-macos-arm64.tar.gz", "dan-v0.1.0-linux-x86_64.tar.gz"]
+lines = []
+for name in names:
+    h = hashlib.sha256(open(os.path.join(d, name), "rb").read()).hexdigest()
+    lines.append("%s  %s" % (h, name))
+with open(os.path.join(d, "SHA256SUMS"), "w") as f:
+    f.write("\n".join(lines) + "\n")
+PY
+```
+
+The archive builder intentionally requires a clean tree; the source commit
+recorded in `PROVENANCE.json` is the commit the archive was built from. Only
+the committed source tree at that revision is distributed as GitHub source
+(no tag/release is created here).
+
+## Distribution smoke tests (clean environments)
+
+The smoke harness stages controlled inputs into a temporary directory and
+runs the actual built package from `/` with a minimal environment, no
+development checkout on the load path/PATH, and no `BUNDLE_GEMFILE`:
+
+```sh
+# Native clean-runtime smoke (no Ruby needed; on Linux add --mask-ruby to
+# additionally hide the host Ruby executable/stdlib with bubblewrap)
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode native --target macos-arm64 \
+  --package "$DIST/dan-v0.1.0-macos-arm64.tar.gz" \
+  --github-driver /tmp/dan-release-verification-v0.1.0/macos-arm64/github-smoke \
+  --outdir /tmp/dan-release-smoke/native-macos-arm64 --repo "$PWD"
+
+# Ruby gem smoke (clean isolated GEM_HOME/HOME, installed from the local .gem)
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode gem --package "$DIST/dan-0.1.0.gem" \
+  --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby" \
+  --outdir /tmp/dan-release-smoke/gem-cruby40 --repo "$PWD"
+```
+
+Each leg verifies: version/help, `validate-config`, `select`, `explain`,
+retained `replay`, GitHub read-only observation (token never logged and
+independently scanned from outputs), Taisan selector protocol (wire response
+and mode-0600 sidecar), schema discovery (sibling schemas for native /
+installed gem schema path), runtime dependencies (approved dynamic libraries
+plus OpenSSL 3 for native; empty runtime-dependency list and optional MCP for
+gem), package contents, and source provenance.
+
+## NOT RUN
+
+- Release tag creation, GitHub release/source archive publication and
+  RubyGems publication: NOT RUN (separate human-approved release actions).
+- Native targets beyond `macos-arm64` and `linux-x86_64`: NOT RUN.
+- Optional MCP native artifact: NOT RUN (same pinned-Spelin limitation as
+  #20; MCP is optional for v0.1).
