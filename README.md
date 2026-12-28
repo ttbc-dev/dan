@@ -1,6 +1,6 @@
 # Dan
 
-![Dan hero illustration](assets/dan-hero.png)
+![Dan hero illustration](https://raw.githubusercontent.com/ttbc-dev/dan/main/assets/dan-hero.png)
 
 **Dan is a deterministic, read-only Work Selection Engine.**
 
@@ -220,7 +220,7 @@ Configuration accepts strict JSON or a bounded safe-data YAML subset (not
 Psych). Priority rules are evaluated in order and the first definite match
 assigns the tier; an explicit priority rule never bypasses a selection gate.
 The complete executable example, including a custom-rule registration, is
-[docs/dan.config.example.yaml](docs/dan.config.example.yaml).
+[docs/dan.config.example.yaml](https://github.com/ttbc-dev/dan/blob/main/docs/dan.config.example.yaml).
 
 ## Taisan integration
 
@@ -305,7 +305,7 @@ Known v0.1 limitations:
 - [Product specification v0.1](docs/dan-v0.1-product-spec.md)
 - [Technical specification v0.1](docs/technical-spec-v0.1.md)
 - [CLI contract v1](docs/cli-v1.md)
-- [Configuration example](docs/dan.config.example.yaml)
+- [Configuration example](https://github.com/ttbc-dev/dan/blob/main/docs/dan.config.example.yaml)
 - [Clean-start examples](docs/examples/README.md)
 - [Taisan selector executable](docs/taisan-selector-v1.md)
 - [Taisan wire mapping](docs/taisan-wire-mapping-v1.md)
@@ -320,4 +320,4 @@ Known v0.1 limitations:
 ## License
 
 MIT — see [LICENSE](LICENSE). The hero illustration has separate usage terms
-in [assets/LICENSE.md](assets/LICENSE.md).
+in [assets/LICENSE.md](https://github.com/ttbc-dev/dan/blob/main/assets/LICENSE.md).

@@ -87,14 +87,18 @@ The release evidence bundle for `0.1.0` consists of:
 
 1. **Source tree** at the release tag: `lib/`, `exe/`, `schemas/`, `docs/`
    (including `docs/examples/`, contracts, pins and results), `test/`,
-   `experiments/`, `toolchain.json`, `Rakefile`, `Gemfile`, `dan.gemspec`,
+   `experiments/`, `assets/` (hero illustration and its separate usage
+   terms), `toolchain.json`, `Rakefile`, `Gemfile`, `dan.gemspec`,
    `README.md`, `LICENSE`, `.github/`.
 2. **Ruby gem**: `gem build dan.gemspec` produces `dan-0.1.0.gem`. The
    gemspec ships `lib/**/*.rb`, `exe/*`, `docs/**/*.md`, `docs/pins/*.json`,
    `schemas/**/*.json`, `README.md`, `LICENSE` and `toolchain.json`; no
-   runtime gems are required. Example data files under `docs/examples/` are
-   shipped in the source/evidence bundle and are byte-bound in the release
-   pin.
+   runtime gems are required. The `assets/` tree, the config example
+   `docs/dan.config.example.yaml` and example data files under
+   `docs/examples/` are shipped in the source/evidence bundle rather than
+   the gem, and README links to them use absolute repository URLs so the
+   packaged README has no dangling references. Example data files are
+   byte-bound in the release pin.
 3. **Native target bundles** for `macos-arm64` and `linux-x86_64`, laid out as
    frozen in `docs/native-artifacts-v1.md`: `dan`, `dan-selector`, the frozen
    `schemas/` directory beside the executables, plus the verification-only
