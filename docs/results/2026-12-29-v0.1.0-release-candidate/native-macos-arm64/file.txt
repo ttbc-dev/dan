@@ -1,2 +1,2 @@
-/tmp/dan-release-smoke.peu9x34w/extract/dan-v0.1.0-macos-arm64/dan:          Mach-O 64-bit executable arm64
-/tmp/dan-release-smoke.peu9x34w/extract/dan-v0.1.0-macos-arm64/dan-selector: Mach-O 64-bit executable arm64
+/tmp/dan-release-smoke.77rbvqxy/extract/dan-v0.1.0-macos-arm64/dan:          Mach-O 64-bit executable arm64
+/tmp/dan-release-smoke.77rbvqxy/extract/dan-v0.1.0-macos-arm64/dan-selector: Mach-O 64-bit executable arm64

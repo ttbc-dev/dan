@@ -151,7 +151,7 @@ and `docs/results/2026-12-29-v0.1.0-release-candidate/`.
 Smoke results: gem clean-install CRuby 3.4.13/4.0.10 **PASS** (48/48 each);
 native clean-runtime macOS arm64 **PASS** (44/44); native clean-runtime Linux
 x86-64 **PASS** (45/45); live GitHub observation fixed/reverified (digest
-`396dac3a...`); CI PR #74 and post-merge `main` push **PASS**.
+`1d399659...`); CI PR #74 and post-merge `main` push **PASS**.
 
 Historical issue #21 native artifact hashes (executed binaries; the full
 8-artifact bundle hashes and manifests are in

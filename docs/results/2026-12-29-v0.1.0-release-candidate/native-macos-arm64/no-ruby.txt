@@ -1,4 +1,4 @@
-PATH=/tmp/dan-release-smoke.peu9x34w/empty-bin
+PATH=/tmp/dan-release-smoke.77rbvqxy/empty-bin
 mask_ruby=1
 mask_ruby_method=sandbox-exec-process-exec-deny
 masked_ruby_candidates=10
