@@ -11,10 +11,12 @@ Each archive extracts to a single `dan-v0.1.0-<target>/` directory:
 
 - `dan`, `dan-selector`: native executables (no Ruby runtime required);
 - `schemas/`: the six frozen `dan.*.v1` JSON schemas;
-- `LICENSE`, `README.md`, `USAGE.md`: license, overview and this guide;
+- `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/`: project
+  licenses and third-party notices;
+- `README.md`, `USAGE.md`: overview and this guide;
 - `docs/cli-v1.md`, `docs/taisan-selector-v1.md`,
-  `docs/native-artifacts-v1.md`: CLI, selector protocol and
-  runtime/platform contracts;
+  `docs/native-artifacts-v1.md`, `docs/licensing.md`: CLI, selector protocol,
+  runtime/platform and licensing contracts;
 - `docs/dan.config.example.yaml`: example configuration;
 - `PROVENANCE.json`: source revision, compiler pin and SHA256 of every
   packaged file.
@@ -64,4 +66,7 @@ supported.
 
 ## License
 
-MIT. See `LICENSE` in the archive.
+Original Dan code and documentation are licensed under **MIT OR
+Apache-2.0** (either license at your option), Copyright (c) 2026 TTBC. See
+`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md` and `licenses/` in
+the archive, and `docs/licensing.md`.

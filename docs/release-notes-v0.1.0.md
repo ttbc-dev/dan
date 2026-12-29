@@ -102,6 +102,15 @@ and [docs/pins/native-artifacts.json](pins/native-artifacts.json).
   CI skips the optional integration tests when `TAISAN_BIN` is absent.
 - Tag creation and artifact publication are NOT RUN.
 
+## License
+
+Original Dan code and documentation are licensed under **MIT OR
+Apache-2.0** (dual licensing; either license at the user's option),
+Copyright (c) 2026 TTBC. See `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`,
+`THIRD_PARTY.md`, [docs/licensing.md](licensing.md) and `licenses/` for the
+vendored Taisan schema and embedded Spinel/mruby runtime notices. The hero
+illustration has separate usage terms in `assets/LICENSE.md`.
+
 ## Compatibility
 
 Dan is pre-1.0. See

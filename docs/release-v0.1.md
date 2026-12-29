@@ -100,22 +100,30 @@ The release evidence bundle for `0.1.0` consists of:
    (including `docs/examples/`, contracts, pins and results), `test/`,
    `experiments/`, `assets/` (hero illustration and its separate usage
    terms), `toolchain.json`, `Rakefile`, `Gemfile`, `dan.gemspec`,
-   `README.md`, `LICENSE`, `.github/`.
+   `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/`, `docs/licensing.md`, `.github/`.
 2. **Ruby gem**: `gem build dan.gemspec` produces `dan-0.1.0.gem`. The
-   gemspec ships `lib/**/*.rb`, `exe/*`, `docs/**/*.md`, `docs/pins/*.json`,
-   `schemas/**/*.json`, `README.md`, `LICENSE` and `toolchain.json`; no
-   runtime gems are required. The `assets/` tree, the config example
-   `docs/dan.config.example.yaml` and example data files under
-   `docs/examples/` are shipped in the source/evidence bundle rather than
-   the gem, and README links to them use absolute repository URLs so the
-   packaged README has no dangling references. Example data files are
-   byte-bound in the release pin.
-3. **Native target bundles** for `macos-arm64` and `linux-x86_64`, laid out as
-   frozen in `docs/native-artifacts-v1.md`: `dan`, `dan-selector`, the frozen
-   `schemas/` directory beside the executables, plus the verification-only
-   `github-smoke` driver and compiled custom-rule fixture binaries
-   (`rules/echo_rule`, `crash_rule`, `malformed_rule`, `hang_rule`,
-   `stubborn_rule`). Every artifact SHA256 and approved dynamic library is
+   gemspec uses a deliberate user-facing allowlist: `lib/**/*.rb`, `exe/*`,
+   `schemas/**/*.json`, `README.md`, `toolchain.json`, `LICENSE-MIT`,
+   `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/**/*`, and the
+   user-facing contract/usage/licensing docs listed in `dan.gemspec`; no
+   runtime gems are required and the gem metadata declares
+   `MIT OR Apache-2.0` (`licenses = ["MIT", "Apache-2.0"]`). Internal audit
+   reports and results (`docs/results/**`), internal pin records including
+   `docs/pins/**` (which contain private-repository references pending
+   B-01), release/packaging working documents, the tracker, tests and
+   examples are excluded from the gem but retained in the source tree for
+   reproducibility. README links to source-only material use absolute
+   repository URLs so the packaged README has no dangling references.
+   Example data files are byte-bound in the release pin.
+3. **Native target bundles** for `macos-arm64` and `linux-x86_64`: the
+   user archives contain `dan`, `dan-selector`, the frozen `schemas/`
+   directory beside the executables, `LICENSE-MIT`, `LICENSE-APACHE`,
+   `NOTICE`, `THIRD_PARTY.md`, `licenses/**`, `README.md`, `USAGE.md`,
+   runtime contracts, example config and `PROVENANCE.json`. The separate
+   verification-only harness bundle additionally has `github-smoke` and
+   compiled custom-rule fixture binaries (`rules/echo_rule`, `crash_rule`,
+   `malformed_rule`, `hang_rule`, `stubborn_rule`) but is never packed into
+   user archives. Every artifact SHA256 and approved dynamic library is
    recorded in `docs/pins/native-artifacts.json` and its target/leg manifests.
 
 Mandatory runtime artifact hashes (exact executed binaries; the full
@@ -180,8 +188,23 @@ process (see the release results document).
       management; optional MCP does not block v0.1.
 - [x] Tested runtimes, targets and limitations documented in this document
       and `README.md`.
+- [x] Project licensing aligned to **MIT OR Apache-2.0** with `LICENSE-MIT`,
+      `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/**`, updated
+      README/gemspec/package docs and vendored Taisan schema attribution
+      (issue #69 B-02). Package and native archive legal-file checks added.
+- [x] User-facing gem scope narrowed to a deliberate allowlist excluding
+      `docs/results/**`, `docs/pins/**` and internal release/evidence working
+      documents from the gem while retaining them in the source tree
+      (issue #69 M-04; source-tree disclosure remains maintainer-owned).
+- [ ] Pre-publication audit gate cleared — see
+      [pre-publication audit addendum](results/2026-12-29-pre-publication-audit-addendum.md):
+      **NOT CLEARED**. B-01 remains blocked on `ruby-mcp` public visibility
+      and on private scratch-repository references; M-01/M-02/M-03/M-06
+      maintainer decisions remain open. Do not publish while this is
+      unchecked.
 - [ ] Release tag creation and artifact publication — **NOT RUN** in issue
-      #21; perform after human approval of this checklist and PR review.
+      #21; perform after human approval of this checklist, PR review and
+      the pre-publication audit gate above.
 
 ## Decision register evidence index (D-01–D-10)
 

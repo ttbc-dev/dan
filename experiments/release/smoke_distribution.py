@@ -51,6 +51,22 @@ SELECTOR_SCHEMA_NAMES = [
     "dan.snapshot.v1.schema.json",
     "taisan.selector-protocol.v1.schema.json",
 ]
+PROJECT_LEGAL_FILES = [
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "NOTICE",
+    "THIRD_PARTY.md",
+]
+THIRD_PARTY_LICENSE_FILES = [
+    "licenses/spinel-MIT.txt",
+    "licenses/mruby-MIT.txt",
+    "licenses/ruby-json-COPYING.txt",
+    "licenses/ruby-json-BSDL.txt",
+    "licenses/ruby-json-LEGAL.txt",
+    "licenses/taisan-MIT.txt",
+    "licenses/taisan-Apache-2.0.txt",
+]
+LEGAL_FILES = PROJECT_LEGAL_FILES + THIRD_PARTY_LICENSE_FILES
 TOOL_TIMEOUT = 60
 
 
@@ -690,10 +706,11 @@ def native_mode(args, h, repo, work, helper):
 
     root_name = "dan-v0.1.0-" + target
     expected_rel = [
-        "LICENSE", "PROVENANCE.json", "README.md", "USAGE.md",
+        "PROVENANCE.json", "README.md", "USAGE.md",
         "dan", "dan-selector", "docs/cli-v1.md", "docs/dan.config.example.yaml",
         "docs/native-artifacts-v1.md", "docs/taisan-selector-v1.md",
-    ] + ["schemas/" + name for name in sorted(SELECTOR_SCHEMA_NAMES)]
+        "docs/licensing.md",
+    ] + LEGAL_FILES + ["schemas/" + name for name in sorted(SELECTOR_SCHEMA_NAMES)]
     fixed_modes = {rel: (0o755 if rel in ("dan", "dan-selector") else 0o644)
                    for rel in expected_rel}
 
@@ -1133,8 +1150,11 @@ def gem_mode(args, h, repo, work, helper):
         lambda m: (
             require(m.get("name") == "dan", "gem name is not dan"),
             require(m.get("version") == "0.1.0", "gem version is not 0.1.0"),
-            require(m.get("license") == "MIT" or "MIT" in (m.get("licenses") or []),
-                    "gem license is not MIT"),
+            require("MIT" in (m.get("licenses") or []) and
+                    "Apache-2.0" in (m.get("licenses") or []),
+                    "gem licenses must declare MIT and Apache-2.0: %r" % (m.get("licenses"),)),
+            require(m.get("license") in ("MIT", "MIT OR Apache-2.0"),
+                    "unexpected primary gem license: %r" % (m.get("license"),)),
             require(sorted(m.get("executables") or []) == ["dan", "dan-mcp", "dan-selector"],
                     "unexpected executables: %r" % (m.get("executables"),)),
             require(m.get("bindir") == "exe", "unexpected bindir"),
@@ -1154,18 +1174,22 @@ def gem_mode(args, h, repo, work, helper):
         contents = meta.get("contents") or []
         with open(os.path.join(h.outdir, "gem-contents.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(contents) + "\n")
-        required_contents = [
-            "LICENSE", "README.md", "toolchain.json",
+        required_contents = ([
+            "README.md", "toolchain.json", "docs/licensing.md",
             "lib/dan.rb", "lib/dan/version.rb", "lib/dan/schema.rb",
             "exe/dan", "exe/dan-selector", "exe/dan-mcp",
             "docs/cli-v1.md", "docs/taisan-selector-v1.md",
-            "docs/native-artifacts-v1.md", "docs/distribution-v0.1.md",
+            "docs/native-artifacts-v1.md",
             "docs/usage-v0.1.md", "docs/native-artifacts-v0.1-user.md",
-            "docs/pins/release-v0.1.0.json",
-        ] + ["schemas/" + name for name in SELECTOR_SCHEMA_NAMES]
+        ] + LEGAL_FILES +
+            ["schemas/" + name for name in SELECTOR_SCHEMA_NAMES])
         missing = [item for item in required_contents if item not in contents]
         forbidden = [item for item in contents
                      if item.startswith("test/") or item.startswith("experiments/") or
+                     item.startswith("docs/results/") or item.startswith("docs/pins/") or
+                     item.startswith("docs/examples/") or
+                     item in ("docs/release-v0.1.md", "docs/distribution-v0.1.md",
+                              "docs/spinel-upstream-tracker.md") or
                      item == "github-smoke" or item.startswith("rules/")]
         h.check("gem-contents", not missing and not forbidden,
                 "missing=%r forbidden=%r" % (missing, forbidden))

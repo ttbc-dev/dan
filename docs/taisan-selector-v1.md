@@ -7,6 +7,13 @@ frozen in [taisan-wire-mapping-v1.md](taisan-wire-mapping-v1.md); the
 normative protocol/schema pin is `docs/pins/taisan-selector-protocol.json`
 (Taisan main `482ce118`, including the optional
 `additional_verification_argv` and `verification_writable_paths` members).
+The vendored schema `schemas/taisan.selector-protocol.v1.schema.json` is a
+byte-identical copy of Taisan `docs/selector-protocol.schema.json` at that
+commit; Taisan licenses the project as **MIT OR Apache-2.0** with no
+schema-specific exception at the pinned revision (`Copyright (c) 2026
+Shimpei Takamatsu`). Attribution and license texts are in `NOTICE`,
+`THIRD_PARTY.md`, `licenses/taisan-MIT.txt`, `licenses/taisan-Apache-2.0.txt`
+and [docs/licensing.md](licensing.md).
 Reproducible live Taisan launcher/admission integration evidence against
 upstream `482ce118` (CRuby 4.0.10, CRuby 3.4.13, frozen oracle and the
 released native macOS `dan-selector`) and current main `3d32c17c` (CRuby

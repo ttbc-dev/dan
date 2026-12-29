@@ -1307,14 +1307,20 @@ class TestBootstrap < Minitest::Test
     end
   end
 
-  def test_license_file_is_shipped_and_referenced
+  def test_dual_license_files_are_shipped_and_referenced
     root = File.expand_path("..", __dir__)
-    license = File.join(root, "LICENSE")
-    assert File.file?(license), "LICENSE file missing at repo root"
-    assert_includes File.read(File.join(root, "dan.gemspec")), "LICENSE",
-                    "LICENSE not shipped via spec.files"
-    assert_includes File.read(File.join(root, "README.md")), "LICENSE",
-                    "README does not reference the LICENSE file"
+    %w[LICENSE-MIT LICENSE-APACHE NOTICE THIRD_PARTY.md].each do |name|
+      assert File.file?(File.join(root, name)), "#{name} missing at repo root"
+    end
+    refute File.exist?(File.join(root, "LICENSE")),
+           "MIT-only LICENSE must be replaced by LICENSE-MIT + LICENSE-APACHE"
+    gemspec = File.read(File.join(root, "dan.gemspec"))
+    readme = File.read(File.join(root, "README.md"))
+    %w[LICENSE-MIT LICENSE-APACHE NOTICE THIRD_PARTY.md].each do |name|
+      assert_includes gemspec, name, "#{name} not shipped via spec.files"
+      assert_includes readme, name, "README does not reference #{name}"
+    end
+    assert_includes readme, "MIT OR Apache-2.0"
   end
 
   def test_docs_referenced_by_readme_and_cli_are_shipped_in_gem

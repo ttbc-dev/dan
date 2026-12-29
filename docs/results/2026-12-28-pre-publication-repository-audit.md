@@ -1,6 +1,13 @@
 # Result: pre-publication repository audit (issue #61)
 
-Status: **audit complete — FAIL on publication readiness**. No real
+Status: **audit complete — FAIL on publication readiness**.
+
+> **Addendum (2026-12-29, issue #69):** see
+> [pre-publication audit addendum](2026-12-29-pre-publication-audit-addendum.md)
+> for remediation status, re-scan results and the updated publication-readiness
+> verdict. B-02 is cleared; B-01 remains NOT CLEARED and publication remains
+> blocked.
+ No real
 credentials, live tokens or private keys were found, and no high-impact action
 (history rewrite, evidence deletion, credential revocation, repository
 visibility change, release/tag creation, webhook/security setting change) was

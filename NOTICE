@@ -1,0 +1,94 @@
+Dan NOTICE
+==========
+
+Project license and copyright
+-----------------------------
+Original Dan code and documentation in this repository are licensed under
+**MIT OR Apache-2.0** (dual licensing; either license at the user's
+option), copyright (c) 2026 TTBC.
+
+The full license texts are in LICENSE-MIT and LICENSE-APACHE. Contributions
+are accepted under the same dual license.
+
+Third-party and vendored components are NOT dual-licensed under the project
+license. They remain under their own copyright and license terms; the
+project notices do not override those terms and this project is not
+affiliated with or endorsed by the upstream projects listed below.
+
+Vendored Taisan selector protocol schema
+----------------------------------------
+File: schemas/taisan.selector-protocol.v1.schema.json
+Source: https://github.com/ttbc-dev/taisan
+Revision: 482ce118eccfb17b48d9b8c754fac2d00c8468f0
+Upstream path: docs/selector-protocol.schema.json
+License: MIT OR Apache-2.0
+Copyright (c) 2026 Shimpei Takamatsu
+Notice texts: licenses/taisan-MIT.txt, licenses/taisan-Apache-2.0.txt
+Modifications: none; the schema is vendored byte-identically. No
+schema-specific license exception was found at the pinned revision.
+
+Embedded native binary components
+---------------------------------
+The native executables `dan` and `dan-selector` are compiled from Dan's Ruby
+source with the pinned Spinel toolchain (tag 2026.11.29, commit
+355f03cb3c2b2fa2ce345dce8986419a0e8b815d). The compiled binaries embed the
+following third-party runtime components. Their required copyright and
+permission notices are reproduced in the referenced files under `licenses/`
+and are shipped with the source repository, the Ruby gem and every user
+native archive.
+
+1. Spinel runtime core and builtins
+   Source: https://github.com/matz/spinel
+   Revision: 355f03cb3c2b2fa2ce345dce8986419a0e8b815d (tag 2026.11.29)
+   Components: libspinel_rt.a runtime objects and Spinel builtins compiled
+   into the generated C.
+   License: MIT
+   Copyright (c) 2024- Yukihiro Matsumoto (matz@ruby.or.jp)
+   Notice text: licenses/spinel-MIT.txt
+
+2. mruby-derived runtime portions
+   Source: https://github.com/mruby/mruby (carried in the pinned Spinel
+   source tree)
+   Components: mruby-regexp engine and Unicode tables under lib/regexp/**,
+   mruby-bigint under lib/sp_bigint.c / lib/sp_bigint.h /
+   lib/mruby_shim.h, mruby's fp_uscale-derived float conversion in
+   lib/sp_dtoa.c / lib/sp_dtoa.h, and mruby-derived Unicode table data in
+   lib/sp_unicase_map.inc.
+   License: MIT
+   Copyright (c) 2010- mruby developers
+   Notice text: licenses/mruby-MIT.txt
+
+3. Spinel bundled json package
+   Source: https://github.com/matz/spinel (packages/json at the pinned
+   revision)
+   Components: Spinel's bundled json binding (packages/json/json.rb) and C
+   implementation (packages/json/sp_json.c, sp_json.h), linked when Dan
+   requires `json`.
+   License: MIT (Spinel)
+   Copyright (c) 2024- Yukihiro Matsumoto (matz@ruby.or.jp)
+   Notice text: licenses/spinel-MIT.txt
+   Note: the pinned Spinel implementation follows ruby/json 2.18.0 parser
+   and generator behavior and layout rules. The ruby/json license and
+   notice texts are included for completeness and attribution:
+   licenses/ruby-json-COPYING.txt, licenses/ruby-json-BSDL.txt and
+   licenses/ruby-json-LEGAL.txt (Copyright (C) 1993-2013 Yukihiro
+   Matsumoto. All rights reserved.; Ruby License or 2-clause BSDL).
+
+External and build-only dependencies (not bundled)
+--------------------------------------------------
+OpenSSL 3 (libssl and libcrypto) is a host-provided external dynamic
+dependency of the native executables for HTTPS/TLS. It is not copied into,
+statically linked against, or redistributed with Dan; a host installation
+supplies it under its own license.
+
+The Spinel compiler binary (with libprism and RBS), CRuby, RubyGems/Bundler,
+minitest and rake are build or verification tools only. They are not
+embedded in or distributed with the Ruby gem or user native archives.
+
+Hero illustration
+-----------------
+The hero illustration `assets/dan-hero.png` is excluded from the project
+licenses and has separate usage terms in assets/LICENSE.md.
+
+Detailed provenance and per-file records are in THIRD_PARTY.md and
+docs/licensing.md.

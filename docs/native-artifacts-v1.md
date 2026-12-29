@@ -38,7 +38,13 @@ rules/stubborn_rule
 
 `experiments/native-artifacts/build_artifacts.sh` builds the bundle with one
 pinned Spinel binary and copies the complete schema set beside the
-executables. `Dan::Schema.schema_root` resolves the executable-sibling
+executables. The user-facing distribution archives built by
+`experiments/release/build_native_distribution.sh` also include
+`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/**`
+and `docs/licensing.md`; the verification-only harness bundle above is not a
+user archive. The compiled binaries embed Spinel and mruby-derived runtime
+code; required notices are in `NOTICE`, `THIRD_PARTY.md` and `licenses/`.
+OpenSSL 3 is an external host dynamic dependency, not bundled. `Dan::Schema.schema_root` resolves the executable-sibling
 `schemas/` first (checking for the complete frozen set), then a repository
 fallback; it never resolves schemas through the current working directory,
 and a partial directory is ignored. Artifacts are AOT-distributed and

@@ -2,7 +2,8 @@
 
 These terms apply only to `dan-hero.png`.
 
-The illustration is not covered by the project's MIT license.
+The illustration is not covered by the project's MIT or Apache-2.0
+licenses.
 
 Permission is granted to:
 
