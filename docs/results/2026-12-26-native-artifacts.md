@@ -23,20 +23,28 @@ NOT RUN (see bottom).
 - Date: 2026-12-26 (UTC). Source tree: git HEAD `6ee8e137be64b2836f9115d2176576c476077dcc` (base `origin/main`
   `a36060fb1d732907432d22972cc9e3ba20840e24`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
-  Source provenance is bound by the per-file manifest
+  Source provenance is bound by the historical per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`),
-  recorded by every target build and matrix leg and recomputable from the
-  committed source tree at `6ee8e13`. Artifact SHA256 binds the exact
-  executed binaries; source manifest + artifact hashes establish
-  source-to-binary provenance. The manifest digest is the authoritative
-  historical source binding for the built tree and is validated against the
-  recorded source commit by tests; the following evidence commit only updates
-  docs/evidence and preserves it. Issue #59 later updated
-  `test/test_taisan_integration.rb` only (`lib/`, `exe/`, `schemas/`,
-  compiled inputs, artifact hashes and the Spinel pin are unchanged) and did
-  not rewrite this historical manifest (its `test/test_taisan_integration.rb`
-  entry stays at the `6ee8e13` source digest `e7581e04...`). Any later change
+  (`source-manifest.sha256` digest
+  `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), recorded
+  by every target build and matrix leg and recomputable from the committed
+  source tree at `6ee8e13` using the `source_provenance.sh` committed at that
+  tree. Artifact SHA256 binds the exact executed binaries; source manifest +
+  artifact hashes establish source-to-binary provenance. The manifest digest
+  is the authoritative historical source binding for the built tree and is
+  validated against the recorded source commit by tests; the following
+  evidence commit only updates docs/evidence and preserves it. Issue #59
+  later updated `test/test_taisan_integration.rb` only (`lib/`, `exe/`,
+  `schemas/`, compiled inputs, artifact hashes and the Spinel pin are
+  unchanged) and did not rewrite this historical manifest (its
+  `test/test_taisan_integration.rb` entry stays at the `6ee8e13` source digest
+  `e7581e04...`). Issue #62 later added live-dependency smoke/test sources
+  (`test/test_native_dependency_smoke.rb`, `experiments/github-api/*.rb`) and
+  extended the current `source_provenance.sh` coverage for
+  `experiments/github-api/*.rb`; compiled inputs are unchanged, the historical
+  manifest is not rewritten, and the current script is used for future
+  captures rather than recomputing the historical digest. All target/leg
+  copies and `leg.txt` retain the historical run-time digest. Any later change
   to captured compiled inputs requires rebuild and evidence regeneration.
 - macOS host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
@@ -213,10 +221,15 @@ failure/UNKNOWN never selects candidates; selector policy mismatch and invalid
 deadlines emit only validated failure responses; no token appears in any
 output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
-records intentional deviations from full Psych. Every target build and matrix
-leg records the same source commit, dirty marker and source manifest digest
+records intentional deviations from full Psych. Every recorded target build and matrix
+leg records the same source commit (`6ee8e13`), dirty marker (`0`) and
+historical source manifest digest
 (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
-both compiled inputs and test/CI sources to the exact tree.
+the compiled inputs and the test/CI sources that existed at `6ee8e13` to
+that exact tree. Later test/smoke-only additions and the
+`experiments/github-api/*.rb` coverage extension in `source_provenance.sh`
+(issues #59 and #62) postdate this capture and do not rewrite the historical
+manifest; compiled inputs remain unchanged from `6ee8e13`.
 
 ## Review state
 
@@ -242,6 +255,8 @@ both compiled inputs and test/CI sources to the exact tree.
   (issue #21 rebuild at `6ee8e13`)
   (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
   fields in `docs/pins/native-artifacts.json` match every executed leg.
+  Issue #59 (Taisan test update) and issue #62 (live-dependency smoke/test
+  sources) postdate this capture and do not rewrite the historical manifest.
 
 ## NOT RUN
 

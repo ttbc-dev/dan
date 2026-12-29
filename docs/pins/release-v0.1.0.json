@@ -99,12 +99,13 @@
     {
       "id": "D-05",
       "summary": "GitHub-native and Markdown-section dependency extraction reconciled into one normalized graph.",
-      "status": "CLOSED for v0.1 — mapping/fixtures PASS; live non-empty native dependency list NOT RUN (schema pinned from OpenAPI/fixtures)",
+      "status": "CLOSED — PASS (mapping/fixtures + live non-empty native dependency list, issue #62)",
       "evidence": [
         "docs/dependency-extraction-v1.md",
         "docs/github-observation-v1.md",
         "docs/results/2026-12-21-github-api-verification.md",
         "docs/results/2026-12-22-github-source-smoke.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "test/test_dependency_extract.rb",
         "test/test_github_mapping.rb",
         "test/test_github_source.rb"
@@ -118,6 +119,7 @@
         "docs/dependency-resolution-v1.md",
         "docs/github-observation-v1.md",
         "docs/results/2026-12-21-github-api-verification.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "docs/examples/selection/backlog.json",
         "docs/examples/README.md",
         "test/test_dependency_resolver.rb",
@@ -134,6 +136,7 @@
         "docs/availability-v1.md",
         "docs/github-source-adapter-v1.md",
         "docs/results/2026-12-26-native-artifacts.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "test/test_selection_service.rb",
         "test/test_availability.rb",
         "test/test_snapshot_loader.rb"
@@ -298,6 +301,7 @@
       "status": "PASS",
       "evidence": [
         "docs/dependency-extraction-v1.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "test/test_dependency_extract.rb#test_native_and_markdown_fixtures_yield_equivalent_graphs",
         "test/test_selection_service.rb#test_dependency_representations_equivalent",
         "test/test_dependency_resolver.rb#test_fixture_cases"
@@ -309,6 +313,7 @@
       "status": "PASS",
       "evidence": [
         "docs/dependency-resolution-v1.md",
+        "docs/results/2026-12-28-native-dependency-live-verification.md",
         "docs/examples/README.md",
         "docs/examples/selection/backlog.json",
         "test/test_selection_service.rb#test_end_to_end_milestone_profile",
@@ -378,7 +383,7 @@
   ],
   "native_artifacts": {
     "pin": "docs/pins/native-artifacts.json",
-    "pin_sha256": "3412861d119798a1488e5752bcc98ef8c48813cc78781cdb9f86826a5f0ac261",
+    "pin_sha256": "3b0932d4eed633d6b27e54a981517cb595ed74f7575dbcde8e95162aadd042ed",
     "results": "docs/results/2026-12-26-native-artifacts.md",
     "targets": {
       "macos-arm64": {
@@ -480,6 +485,26 @@
       "item": "Release tag creation and publishing release artifacts",
       "result": "NOT RUN",
       "reason": "Issue #21 prepares packaging/checklist and evidence; publication is a separate release action after human approval."
+    },
+    {
+      "item": "Live closed issue with unknown/null closure reason (issue #62)",
+      "result": "NOT RUN",
+      "reason": "GitHub close API produces completed/not_planned/duplicate; the reopened enum was observed on an open issue. Covered by recorded fixtures and resolver tests (docs/results/2026-12-28-native-dependency-live-verification.md)."
+    },
+    {
+      "item": "Native dependency list pagination above one item and more than one blocking item (issue #62)",
+      "result": "NOT RUN",
+      "reason": "Single non-empty item shape was verified live in dedicated scratch repositories; pagination loops remain fixture-covered (docs/results/2026-12-28-native-dependency-live-verification.md)."
+    },
+    {
+      "item": "Live multi-repository authorized scope with in-scope cross-repository native target resolution (issue #62)",
+      "result": "NOT RUN",
+      "reason": "Out-of-scope external target verified unresolved and never fetched; in-scope cross-repository resolution remains fixture-covered (docs/results/2026-12-28-native-dependency-live-verification.md)."
+    },
+    {
+      "item": "Live native reverse edge whose blocking source was not in the initial issue list (secondary native read path, issue #62)",
+      "result": "NOT RUN",
+      "reason": "Both endpoints were observed via the issue list; secondary native reverse read remains fixture-covered (docs/results/2026-12-28-native-dependency-live-verification.md)."
     }
   ],
   "source_commit": "6ee8e137be64b2836f9115d2176576c476077dcc",

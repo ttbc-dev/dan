@@ -236,11 +236,16 @@ class TestNativeArtifactEvidence < Minitest::Test
       File.write(File.join(repo, "Gemfile"), "# gemfile\n")
       File.write(File.join(repo, "dan.gemspec"), "# gemspec\n")
       File.write(File.join(repo, ".github/workflows/ci.yml"), "name: CI\n")
+      # This minimal tree omits experiments/github-api; source_manifest_paths
+      # must skip that optional directory cleanly even under build_artifacts'
+      # set -euo pipefail shell.
       out_lines, err, st = Open3.capture3(
-        "bash", "-c", '. "$1"; source_manifest_paths "$2"',
+        "bash", "-c", 'set -euo pipefail; . "$1"; source_manifest_paths "$2"',
         "_", source_provenance_script, repo
       )
       assert st.success?, err
+      refute_match(/find: .*experiments\/github-api/, err)
+      refute_includes err, "experiments/github-api"
       entries = out_lines.lines(chomp: true)
       assert_equal entries.uniq, entries, "manifest paths must be unique"
       assert_equal 1, entries.grep(%r{\Atest/fixtures/helper\.rb\z}).length,
@@ -389,12 +394,13 @@ class TestNativeArtifactEvidence < Minitest::Test
   end
 
   def computed_provenance(dir, repo = ROOT,
-                          env: { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil })
+                          env: { "SOURCE_COMMIT" => nil, "SOURCE_DIRTY" => nil },
+                          script: source_provenance_script)
     _out, err, status = Open3.capture3(
       env,
       "bash", "-c",
       'set -e; . "$1"; write_source_provenance "$2" "$3"',
-      "_", source_provenance_script, repo, dir
+      "_", script, repo, dir
     )
     assert status.success?, "provenance helper failed: #{err}"
     {
@@ -455,7 +461,8 @@ class TestNativeArtifactEvidence < Minitest::Test
           env: {
             "SOURCE_COMMIT" => recorded_commit,
             "SOURCE_DIRTY" => pin.fetch("source_dirty").to_s
-          }
+          },
+          script: File.join(tree, "experiments/native-artifacts/source_provenance.sh")
         )
         assert_equal committed_manifest, computed[:manifest],
                      "committed manifest must match the tree at source_commit"
@@ -479,17 +486,54 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert_equal pin.fetch("source_commit"), entry.fetch("source_commit"), target
       assert_equal pin.fetch("source_dirty"), entry.fetch("source_dirty"), target
       assert_equal committed_digest, entry.fetch("source_manifest_sha256"), target
+      recorded_dir = File.dirname(entry.fetch("artifact_manifest"))
+      assert_equal committed_digest,
+                   File.read(File.join(ROOT, recorded_dir, "source-manifest.sha256")).strip,
+                   target
+      assert_equal committed_manifest,
+                   File.read(File.join(ROOT, recorded_dir, "source-manifest.txt")),
+                   target
     end
 
     pin.fetch("legs").each do |leg|
-      log = File.read(File.join(ROOT, leg.fetch("log")))
+      log_rel = leg.fetch("log")
+      log = File.read(File.join(ROOT, log_rel))
       assert_includes log, "source_commit=#{pin.fetch('source_commit')}", leg.fetch("name")
       assert_includes log, "source_dirty=#{pin.fetch('source_dirty')}", leg.fetch("name")
       assert_includes log, "source_manifest_sha256=#{committed_digest}", leg.fetch("name")
+      refute_includes log, "source_manifest_note",
+                      "#{leg.fetch('name')}: run_matrix.sh never emits source_manifest_note"
       assert_equal pin.fetch("source_commit"), leg.fetch("source_commit"), leg.fetch("name")
       assert_equal pin.fetch("source_dirty"), leg.fetch("source_dirty"), leg.fetch("name")
       assert_equal committed_digest, leg.fetch("source_manifest_sha256"), leg.fetch("name")
+      recorded_dir = File.dirname(log_rel)
+      assert_equal committed_digest,
+                   File.read(File.join(ROOT, recorded_dir, "source-manifest.sha256")).strip,
+                   leg.fetch("name")
+      assert_equal committed_manifest,
+                   File.read(File.join(ROOT, recorded_dir, "source-manifest.txt")),
+                   leg.fetch("name")
     end
+  end
+
+  # Shadow review FIND (data/docs): documented native-artifact provenance must
+  # cite the historical manifest digest bound to the recorded tree and must
+  # not reintroduce a refreshed current-tree digest (test/experiment-only
+  # changes in issues #59/#62 postdate the capture without rewriting it).
+  def test_release_evidence_docs_cite_historical_manifest_digest
+    historical = pin.dig("source_manifest", "sha256")
+    [
+      RESULTS_PATH,
+      File.join(ROOT, "docs/results/2026-12-26-v0.1-release-evidence.md"),
+      File.join(ROOT, "docs/release-v0.1.md")
+    ].each do |path|
+      doc = File.read(path)
+      assert_includes doc, historical, "#{path}: missing historical manifest digest"
+      refute_includes doc, "703aa96d", "#{path}: stale refreshed current-tree digest"
+      refute_includes doc, "08b2a894", "#{path}: stale intermediate manifest digest"
+    end
+    refute_includes File.read(RESULTS_PATH), "refreshed only the top-level",
+                    "historical manifest must not be described as refreshed"
   end
 
   # Build harness must write commit, dirty marker and content manifest and

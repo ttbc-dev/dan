@@ -39,9 +39,13 @@ other architecture are **NOT RUN**.
   triage, issue creation or LLM fallback.
 - Read-only GitHub observation only: no tracker mutation, no proxy/redirect
   following, no connection pooling; failure and rate-limit paths are covered
-  by recorded fixtures/fake transport. The live authorized scope had no
-  non-empty native issue dependency list; that item shape is pinned from the
-  OpenAPI description and fixtures (recorded as NOT RUN in the M2 evidence).
+  by recorded fixtures/fake transport. Non-empty native issue dependency lists
+  were verified live on 2026-12-28 using dedicated private scratch
+  repositories (issue #62): retrieval, Markdown/native reconciliation,
+  BLOCKED/selectability, out-of-scope UNKNOWN and incomplete-coverage
+  fail-closed behavior all PASS. Live closed unknown/null closure reason and
+  native-list pagination beyond one item remain covered by fixtures (see
+  [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md)).
 - YAML config uses Dan's bounded pure-Ruby safe parser subset, not Psych;
   multiline quoted scalars, `%YAML`/`%TAG` directives and some flow forms are
   rejected rather than accepted (see `docs/adapter-boundary-notes.md`). JSON is
@@ -133,11 +137,13 @@ artifact evidence binds the exact compiled source tree at
 `6ee8e137be64b2836f9115d2176576c476077dcc` (`source_dirty=0`, rebuilt after
 the resolver D-01 fix) with `source-manifest.sha256`
 `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
-(issue #59 later updated `test/test_taisan_integration.rb` only; compiled
-inputs, artifact hashes and the Spinel pin are unchanged, so this historical
-manifest remains bound to the `6ee8e13` build tree and is not rewritten),
-per-target compile logs, all five parity legs and both target/leg artifact
-manifests. Issue #21's clean-start verification found that Spinel `355f03cb`
+(issues #59 and #62 later changed/added test and smoke-experiment sources
+only, and #62 also updated the manifest-tracked harness script
+`experiments/native-artifacts/source_provenance.sh`; compiled inputs,
+artifact hashes and the Spinel pin are unchanged, so this historical manifest
+remains bound to the `6ee8e13` build tree and is not rewritten), per-target compile logs, all five parity legs and both
+target/leg artifact manifests. Issue #21's clean-start verification found
+that Spinel `355f03cb`
 mis-dispatched `profile&.filter` for an open-ended profile with `filter: null`
 (native origin `profile` versus CRuby `default`); replacing the two
 safe-navigation calls in `lib/dan/policy/resolver.rb` with explicit nil
@@ -185,7 +191,7 @@ process (see the release results document).
 | D-02 | MCP outside Core, optional v0.1 | OPTIONAL — not a release blocker | [mcp-v1](mcp-v1.md); [ruby-mcp pin](pins/ruby-mcp.json); [MCP consumer result](results/2026-12-23-mcp-consumer.md); `test/test_mcp_adapter.rb`, `test/test_mcp_stdio.rb` |
 | D-03 | External-process custom rules with bounded JSON | CLOSED — PASS | [custom rule host](custom-rule-host-v1.md); [adapter boundary notes](adapter-boundary-notes.md); [native API probe](results/2026-12-19-native-api-probe.md); [native artifacts](results/2026-12-26-native-artifacts.md); [custom-rule example](examples/README.md); `test/test_custom_rule_host.rb`, `test/test_readiness_engine.rb` |
 | D-04 | YAML safe-data config, versioned structural predicates | CLOSED — PASS | [adapter boundary notes](adapter-boundary-notes.md); [native artifacts](results/2026-12-26-native-artifacts.md); `schemas/dan.config.v1.schema.json`; [config example](dan.config.example.yaml); `test/test_policy_loader.rb`, `test/test_policy_condition.rb`, `test/test_schema_validator.rb` |
-| D-05 | GitHub native + Markdown dependency extractors | CLOSED for v0.1 — mapping/fixtures PASS; live non-empty native dependency list NOT RUN | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
+| D-05 | GitHub native + Markdown dependency extractors | CLOSED — PASS (mapping/fixtures + live non-empty native dependency list, issue #62) | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
 | D-06 | closed/completed only is completed by default | CLOSED — PASS | [dependency resolution](dependency-resolution-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [selection example](examples/selection/backlog.json); `test/test_dependency_resolver.rb`, `test/test_github_mapping.rb` |
 | D-07 | Explicit completeness, unknown never promotes | CLOSED — PASS | [selection service](selection-service-v1.md); [dependency extraction](dependency-extraction-v1.md); [availability](availability-v1.md); [GitHub source adapter](github-source-adapter-v1.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_selection_service.rb`, `test/test_availability.rb`, `test/test_snapshot_loader.rb` |
 | D-08 | Exact Taisan protocol v1, singleton proposals | CLOSED — PASS: protocol schema/fixtures match upstream pin 482ce118; live launcher/admission E2E PASS against GitHub-verifiable 482ce118 on CRuby 4.0.10, CRuby 3.4.13, frozen oracle and released native macOS dan-selector, and against current main 3d32c17c on CRuby 4.0.10 and released native macOS dan-selector; pin retained because current main docs/schema are byte-identical; historical local-only f09179d1 evidence retained as upstream-unverifiable | [Taisan selector](taisan-selector-v1.md); [wire mapping](taisan-wire-mapping-v1.md); [protocol pin](pins/taisan-selector-protocol.json); [upstream integration result](results/2026-12-28-taisan-upstream-integration.md); [historical integration result](results/2026-12-24-taisan-selector-integration.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_taisan_wire.rb`, `test/test_taisan_selector.rb`, `test/test_taisan_integration.rb` |
@@ -281,3 +287,8 @@ release blocker was found.
   publication. Live Taisan launcher integration against reproducible upstream
   `482ce118` / `3d32c17c` is PASS in
   [Taisan upstream integration](results/2026-12-28-taisan-upstream-integration.md).
+  Within the live GitHub native-dependency verification (#62), closed
+  unknown/null closure reasons, native list pagination beyond one item, live
+  multi-repository in-scope native resolution and the secondary native reverse
+  read remain NOT RUN (fixture-covered; see
+  [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md)).
