@@ -169,9 +169,9 @@ canonical tuple key over:
 - tooling commit/tree, workflow file hash and harness manifest digest.
 
 Before compiling, the job checks prior stable evidence artifacts fetched from
-the last 30 days (`fetch_ledger.sh`, bounded to the 20 newest matching
-artifacts; an unavailable or partial ledger is recorded and causes a normal
-full run, never a skip). Decisions are explicitly distinct:
+the last 30 days (`fetch_ledger.sh`, paginated with a bounded page cap and
+bounded to the 20 newest matching JSON evidence artifacts; an unavailable or
+partial ledger is recorded and causes a normal full run, never a skip). Decisions are explicitly distinct:
 
 | State / decision | Meaning | Behaviour |
 | --- | --- | --- |

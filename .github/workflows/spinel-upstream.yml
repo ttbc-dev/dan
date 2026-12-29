@@ -203,7 +203,7 @@ jobs:
             --repo .dan \
             --target "${{ matrix.target }}" \
             --resolution "${{ steps.paths.outputs.resolution }}" \
-            --evidence-dir "${RUNNER_TEMP}/dan-upstream-evidence-${{ matrix.target }}" \
+            --evidence-dir "/tmp/dan-upstream-evidence-${{ matrix.target }}-${{ github.run_id }}" \
             --leg-dir "/tmp/dan-upstream-leg-${{ matrix.target }}-${{ github.run_id }}" \
             --run-id "${{ github.run_id }}" \
             --artifact-name "spinel-upstream-evidence-$TRACK-${{ matrix.target }}-${{ github.run_id }}" \
@@ -227,7 +227,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: spinel-upstream-evidence-${{ env.TRACK }}-${{ matrix.target }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.target }}
+          path: /tmp/dan-upstream-evidence-${{ matrix.target }}-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30
 
@@ -267,7 +267,7 @@ jobs:
             --ruby "$(command -v ruby)" \
             --leg "${{ matrix.ruby.name }}" \
             --outdir "/tmp/dan-upstream-leg-${{ matrix.ruby.name }}-${{ github.run_id }}" \
-            --evidence-dir "${RUNNER_TEMP}/dan-upstream-evidence-${{ matrix.ruby.name }}" \
+            --evidence-dir "/tmp/dan-upstream-evidence-${{ matrix.ruby.name }}-${{ github.run_id }}" \
             --track "$TRACK" \
             --run-id "${{ github.run_id }}"
       - name: Upload CRuby leg artifact
@@ -283,7 +283,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: spinel-upstream-surface-cruby-${{ matrix.ruby.name }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.ruby.name }}
+          path: /tmp/dan-upstream-evidence-${{ matrix.ruby.name }}-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30
 
@@ -320,14 +320,14 @@ jobs:
           bash .tooling/experiments/spinel-upstream/verify_mcp.sh \
             --repo .dan \
             --ruby "$(command -v ruby)" \
-            --workdir "${RUNNER_TEMP}/dan-mcp-work-${{ matrix.ruby }}" \
-            --outdir "${RUNNER_TEMP}/dan-mcp-evidence-${{ matrix.ruby }}"
+            --workdir "/tmp/dan-mcp-work-${{ matrix.ruby }}-${{ github.run_id }}" \
+            --outdir "/tmp/dan-mcp-evidence-${{ matrix.ruby }}-${{ github.run_id }}"
       - name: Upload MCP surface evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: spinel-upstream-surface-mcp-${{ matrix.ruby }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/dan-mcp-evidence-${{ matrix.ruby }}
+          path: /tmp/dan-mcp-evidence-${{ matrix.ruby }}-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30
 
@@ -356,13 +356,13 @@ jobs:
           bash .tooling/experiments/spinel-upstream/verify_taisan.sh \
             --repo .dan \
             --ruby "$(command -v ruby)" \
-            --outdir "${RUNNER_TEMP}/dan-taisan-evidence"
+            --outdir "/tmp/dan-taisan-evidence-${{ github.run_id }}"
       - name: Upload Taisan surface evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: spinel-upstream-surface-taisan-${{ github.run_id }}
-          path: ${{ runner.temp }}/dan-taisan-evidence
+          path: /tmp/dan-taisan-evidence-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30
 
@@ -595,7 +595,7 @@ jobs:
             --repo .dan \
             --target "${{ matrix.target }}" \
             --resolution "$resolution" \
-            --evidence-dir "${RUNNER_TEMP}/dan-baseline-evidence-${{ matrix.target }}" \
+            --evidence-dir "/tmp/dan-baseline-evidence-${{ matrix.target }}-${{ github.run_id }}" \
             --leg-dir "/tmp/dan-baseline-leg-${{ matrix.target }}-${{ github.run_id }}" \
             --run-id "${{ github.run_id }}" \
             --artifact-name "spinel-upstream-baseline-${{ matrix.target }}-${{ github.run_id }}" \
@@ -609,6 +609,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: spinel-upstream-baseline-${{ matrix.target }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/dan-baseline-evidence-${{ matrix.target }}
+          path: /tmp/dan-baseline-evidence-${{ matrix.target }}-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30

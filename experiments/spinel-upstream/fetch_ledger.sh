@@ -132,12 +132,14 @@ PY
   fi
   page=$((page + 1))
 done
-if [ "$page" -gt "$MAX_PAGES" ]; then
-  total_count=$(cat "$TMP/total_count" 2>/dev/null || echo 0)
-  if [ "$total_count" -gt "$fetched" ]; then
+total_count=$(cat "$TMP/total_count" 2>/dev/null || echo 0)
+if [ "$total_count" -gt "$fetched" ]; then
+  if [ "$page" -gt "$MAX_PAGES" ]; then
     listing_error="page-cap:$MAX_PAGES"
-    listing_failed=1
+  else
+    listing_error="incomplete:$fetched/$total_count"
   fi
+  listing_failed=1
 fi
 
 if [ "$listing_failed" -eq 1 ] && [ "$fetched" -eq 0 ]; then
