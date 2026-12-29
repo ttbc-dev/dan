@@ -383,7 +383,7 @@
   ],
   "native_artifacts": {
     "pin": "docs/pins/native-artifacts.json",
-    "pin_sha256": "7a4caed8066d4c802310311b34597405010255f53c26bc288c1deb3ff6e82f83",
+    "pin_sha256": "3b0932d4eed633d6b27e54a981517cb595ed74f7575dbcde8e95162aadd042ed",
     "results": "docs/results/2026-12-26-native-artifacts.md",
     "targets": {
       "macos-arm64": {

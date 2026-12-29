@@ -236,11 +236,16 @@ class TestNativeArtifactEvidence < Minitest::Test
       File.write(File.join(repo, "Gemfile"), "# gemfile\n")
       File.write(File.join(repo, "dan.gemspec"), "# gemspec\n")
       File.write(File.join(repo, ".github/workflows/ci.yml"), "name: CI\n")
+      # This minimal tree omits experiments/github-api; source_manifest_paths
+      # must skip that optional directory cleanly even under build_artifacts'
+      # set -euo pipefail shell.
       out_lines, err, st = Open3.capture3(
-        "bash", "-c", '. "$1"; source_manifest_paths "$2"',
+        "bash", "-c", 'set -euo pipefail; . "$1"; source_manifest_paths "$2"',
         "_", source_provenance_script, repo
       )
       assert st.success?, err
+      refute_match(/find: .*experiments\/github-api/, err)
+      refute_includes err, "experiments/github-api"
       entries = out_lines.lines(chomp: true)
       assert_equal entries.uniq, entries, "manifest paths must be unique"
       assert_equal 1, entries.grep(%r{\Atest/fixtures/helper\.rb\z}).length,
@@ -527,6 +532,8 @@ class TestNativeArtifactEvidence < Minitest::Test
       refute_includes doc, "703aa96d", "#{path}: stale refreshed current-tree digest"
       refute_includes doc, "08b2a894", "#{path}: stale intermediate manifest digest"
     end
+    refute_includes File.read(RESULTS_PATH), "refreshed only the top-level",
+                    "historical manifest must not be described as refreshed"
   end
 
   # Build harness must write commit, dirty marker and content manifest and

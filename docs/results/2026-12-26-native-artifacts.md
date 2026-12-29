@@ -23,33 +23,29 @@ NOT RUN (see bottom).
 - Date: 2026-12-26 (UTC). Source tree: git HEAD `6ee8e137be64b2836f9115d2176576c476077dcc` (base `origin/main`
   `a36060fb1d732907432d22972cc9e3ba20840e24`) with `source_dirty=0` (clean committed source tree at capture; the following
   evidence commit changes only docs/evidence).
-  Source provenance for the recorded builds, matrix legs and full-suite logs
-  is the historical per-file manifest recorded at run time
-  (`source-manifest.sha256` digest
-  `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), whose
-  copies under `macos-arm64/`, `linux-x86_64/`, `cruby3413/`, `cruby40/`,
-  `oracle/`, `native-macos-arm64/` and `native-linux-x86_64/` and in every
-  `leg.txt` remain the historical run-time values. Artifact SHA256 binds the
-  exact executed binaries; the historical manifest + artifact hashes
-  establish source-to-binary provenance for the recorded runs.
-  On 2026-12-28 issue #62 refreshed only the top-level
+  Source provenance is bound by the historical per-file manifest
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`),
-  recorded by every target build and matrix leg and recomputable from the
-  committed source tree at `6ee8e13`. Artifact SHA256 binds the exact
-  executed binaries; source manifest + artifact hashes establish
-  source-to-binary provenance. The manifest digest is the authoritative
-  historical source binding for the built tree and is validated against the
-  recorded source commit by tests; the following evidence commit only updates
-  docs/evidence and preserves it. Issue #59 later updated
-  `test/test_taisan_integration.rb` only (`lib/`, `exe/`, `schemas/`,
-  compiled inputs, artifact hashes and the Spinel pin are unchanged) and did
-  not rewrite this historical manifest (its `test/test_taisan_integration.rb`
-  entry stays at the `6ee8e13` source digest `e7581e04...`). Issue #62 later
-  added live-dependency smoke/test sources only (`test/test_native_dependency_smoke.rb`,
-  `experiments/github-api/*.rb`) with compiled inputs unchanged; this
-  historical manifest is likewise not rewritten. Any later change to captured
-  compiled inputs requires rebuild and evidence regeneration.
+  (`source-manifest.sha256` digest
+  `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), recorded
+  by every target build and matrix leg and recomputable from the committed
+  source tree at `6ee8e13` using the `source_provenance.sh` committed at that
+  tree. Artifact SHA256 binds the exact executed binaries; source manifest +
+  artifact hashes establish source-to-binary provenance. The manifest digest
+  is the authoritative historical source binding for the built tree and is
+  validated against the recorded source commit by tests; the following
+  evidence commit only updates docs/evidence and preserves it. Issue #59
+  later updated `test/test_taisan_integration.rb` only (`lib/`, `exe/`,
+  `schemas/`, compiled inputs, artifact hashes and the Spinel pin are
+  unchanged) and did not rewrite this historical manifest (its
+  `test/test_taisan_integration.rb` entry stays at the `6ee8e13` source digest
+  `e7581e04...`). Issue #62 later added live-dependency smoke/test sources
+  (`test/test_native_dependency_smoke.rb`, `experiments/github-api/*.rb`) and
+  extended the current `source_provenance.sh` coverage for
+  `experiments/github-api/*.rb`; compiled inputs are unchanged, the historical
+  manifest is not rewritten, and the current script is used for future
+  captures rather than recomputing the historical digest. All target/leg
+  copies and `leg.txt` retain the historical run-time digest. Any later change
+  to captured compiled inputs requires rebuild and evidence regeneration.
 - macOS host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
   `6.8.0-147-generic`, glibc 2.39 (Ubuntu 2.39-0ubuntu8.13), gcc 13.3.0.
@@ -230,9 +226,10 @@ leg records the same source commit (`6ee8e13`), dirty marker (`0`) and
 historical source manifest digest
 (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
 the compiled inputs and the test/CI sources that existed at `6ee8e13` to
-that exact tree. Later test/smoke-only additions in issues #59 and #62
-postdate this capture and do not rewrite the historical manifest; compiled
-inputs remain unchanged from `6ee8e13`.
+that exact tree. Later test/smoke-only additions and the
+`experiments/github-api/*.rb` coverage extension in `source_provenance.sh`
+(issues #59 and #62) postdate this capture and do not rewrite the historical
+manifest; compiled inputs remain unchanged from `6ee8e13`.
 
 ## Review state
 

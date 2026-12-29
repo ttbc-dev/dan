@@ -75,7 +75,9 @@ source_manifest_paths() {
       find test/fixtures -type f
       find experiments/native-artifacts -maxdepth 1 -type f \
         \( -name '*.sh' -o -name '*.rb' \)
-      find experiments/github-api -maxdepth 1 -type f -name '*.rb'
+      if [ -d experiments/github-api ]; then
+        find experiments/github-api -maxdepth 1 -type f -name '*.rb'
+      fi
       if [ -d .github ]; then find .github -type f; fi
       printf '%s\n' Rakefile Gemfile docs/dan.config.example.yaml toolchain.json
       ls *.gemspec
