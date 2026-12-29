@@ -1,0 +1,10 @@
+COMPILED test/fixtures/custom_rules/hang_rule.rb -> rules/hang_rule
+COMPILED test/fixtures/custom_rules/crash_rule.rb -> rules/crash_rule
+COMPILED test/fixtures/custom_rules/stubborn_rule.rb -> rules/stubborn_rule
+COMPILED test/fixtures/custom_rules/malformed_rule.rb -> rules/malformed_rule
+COMPILED test/fixtures/custom_rules/echo_rule.rb -> rules/echo_rule
+COMPILED exe/dan-selector -> dan-selector
+COMPILED exe/dan -> dan
+COMPILED experiments/native-artifacts/github_smoke.rb -> github-smoke
+BUILT /tmp/dan-release-out-C/dan-v0.1.0-macos-arm64.tar.gz
+SHA256 4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45

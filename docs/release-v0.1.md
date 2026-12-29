@@ -1,9 +1,14 @@
 # Dan v0.1 — Release packaging, evidence index and checklist
 
-Status: **prepared for release review by issue #21 (2026-12-26)**.
-Machine-readable record: [docs/pins/release-v0.1.0.json](pins/release-v0.1.0.json)
-(`dan.release-evidence/v1`). Executed results:
-[docs/results/2026-12-26-v0.1-release-evidence.md](results/2026-12-26-v0.1-release-evidence.md).
+Status: **final release candidate verified by issue #70 (2026-12-29);
+publication pending Gate 1 (public visibility) and Gate 2 (actual release)
+maintainer approval**. Machine-readable release record:
+[docs/pins/release-v0.1.0.json](pins/release-v0.1.0.json)
+(`dan.release-evidence/v1`); final distribution pin:
+[docs/pins/distribution-v0.1.0.json](pins/distribution-v0.1.0.json).
+Executed results:
+[docs/results/2026-12-29-v0.1.0-release-candidate.md](results/2026-12-29-v0.1.0-release-candidate.md)
+and historical [issue #21 evidence](results/2026-12-26-v0.1-release-evidence.md).
 
 Dan v0.1 is a deterministic, read-only, single-issue **Work Selection
 Engine** with mandatory CLI and Taisan selector surfaces. MCP is an optional
@@ -18,6 +23,7 @@ rule DSL or other tracker support in v0.1.
 | Version | `0.1.0` (`lib/dan/version.rb`, `dan.gemspec`) |
 | Base source commit | `a36060fb1d732907432d22972cc9e3ba20840e24` (PR #49 merge, base for issue #21) |
 | Product/examples source commit | `6ee8e137be64b2836f9115d2176576c476077dcc` (resolver D-01 fix + issue #21 examples) |
+| Final release candidate source commit | `678bf723021e3a2a8a8ba49a4e4fc18f1778d82d` (PR #74 merge; tree `fb7b0f70`; evidence-only commit adds non-shipped results/pins/docs) |
 | Examples tree | `docs/examples/` (per-file SHA256 bound in the release pin) |
 | Toolchain manifest | `toolchain.json` — SHA256 `99206c9dbdf5bd260a17fd1fa054d2287ba5aec2aec7c92efaf8caf558487e01` |
 | Development runtime | CRuby `4.0.10` (`ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]` on the recorded host) |
@@ -126,9 +132,31 @@ The release evidence bundle for `0.1.0` consists of:
    user archives. Every artifact SHA256 and approved dynamic library is
    recorded in `docs/pins/native-artifacts.json` and its target/leg manifests.
 
-Mandatory runtime artifact hashes (exact executed binaries; the full
+### Final release candidate artifacts (issue #70)
+
+Rebuilt from a clean checkout of `678bf723021e3a2a8a8ba49a4e4fc18f1778d82d`
+with pinned Spinel `2026.11.29` / `355f03cb`; artifacts and `SHA256SUMS` are
+stored durably at `$HOME/releases/dan-v0.1.0/` and full smoke/build evidence
+is in
+[docs/results/2026-12-29-v0.1.0-release-candidate.md](results/2026-12-29-v0.1.0-release-candidate.md)
+and `docs/results/2026-12-29-v0.1.0-release-candidate/`.
+
+| Artifact | SHA256 |
+| --- | --- |
+| `dan-0.1.0.gem` | `560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55` |
+| `dan-v0.1.0-macos-arm64.tar.gz` | `4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45` |
+| `dan-v0.1.0-linux-x86_64.tar.gz` | `7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3` |
+| `SHA256SUMS` | `0e6e2564e37ec1de38749897d359c495eb07c090da38614b232b45ce0e9e7caa` |
+
+Smoke results: gem clean-install CRuby 3.4.13/4.0.10 **PASS** (48/48 each);
+native clean-runtime macOS arm64 **PASS** (44/44); native clean-runtime Linux
+x86-64 **PASS** (45/45); live GitHub observation fixed/reverified (digest
+`21660c2b...`); CI PR #74 and post-merge `main` push **PASS**.
+
+Historical issue #21 native artifact hashes (executed binaries; the full
 8-artifact bundle hashes and manifests are in
-`docs/pins/native-artifacts.json`):
+`docs/pins/native-artifacts.json`; kept for provenance of the earlier
+evidence capture):
 
 | Target | Artifact | SHA256 |
 | --- | --- | --- |
@@ -207,9 +235,18 @@ process (see the release results document).
       policy with operational checks handed off to #70, M-04 implemented and
       accepted. Publication remains subject to #70 Phase A/B and a separate
       explicit maintainer GO.
-- [ ] Release tag creation and artifact publication — **NOT RUN** in issue
-      #21; perform after human approval of this checklist, PR review and
-      the pre-publication audit gate above.
+- [x] Final release candidate rebuilt from clean checkout at `678bf72` and
+      all four distribution files verified; package/license/provenance/
+      runtime-dependency/token checks PASS on gem (CRuby 3.4.13/4.0.10) and
+      both native targets; stored in durable maintainer-accessible location.
+- [x] Live GitHub observation `not_an_issue` fixed by separating PR/foundation
+      references from `## Dependencies` in #70; fail-closed semantics
+      unchanged; live observation reverified.
+- [ ] Gate 1 maintainer approval (candidate / public visibility) — report
+      prepared; explicit approval pending.
+- [ ] Release tag creation and artifact publication — **NOT RUN**; requires
+      Gate 1 approval, public visibility/settings verification and separate
+      Gate 2 approval for the actual staged artifacts.
 
 ## Decision register evidence index (D-01–D-10)
 

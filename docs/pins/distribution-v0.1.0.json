@@ -1,499 +1,368 @@
 {
-  "artifacts": {
-    "native_archives": {
-      "linux-x86_64": {
-        "artifacts": {
-          "dan": "340f271b14239a1fc80f1b393a6cbbb386be07c31eb5590842be039c26943849",
-          "dan-selector": "a629c3cbe3cc8f55dd2e7e2a40388712877f7764ed5de479aa8dc838523e1734"
-        },
-        "build_log": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/build.log",
-        "compile_logs_dir": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/compile-logs",
-        "dynamic_libraries": [
-          "/lib/x86_64-linux-gnu/libc.so.6",
-          "/lib/x86_64-linux-gnu/libm.so.6",
-          "/lib/x86_64-linux-gnu/libssl.so.3",
-          "/lib/x86_64-linux-gnu/libcrypto.so.3",
-          "/lib64/ld-linux-x86-64.so.2"
-        ],
-        "dynamic_library_manifest": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/dylib-manifest.txt",
-        "dynamic_library_manifest_sha256": "376c8ac58abb9e0b7bc717f1444b9a7a586505fa241540f6ba509e1a28d3cda3",
-        "dynamic_library_policy": "linux: exact approved paths /lib/x86_64-linux-gnu/{libc.so.6,libm.so.6,libssl.so.3,libcrypto.so.3} and /lib64/ld-linux-x86-64.so.2",
-        "dynamic_library_validation": "PASS: only exact approved paths plus OpenSSL 3 libssl/libcrypto; no CRuby/libruby/gem linkage",
-        "filename": "dan-v0.1.0-linux-x86_64.tar.gz",
-        "path": "/tmp/dan-release-v0.1.0/dan-v0.1.0-linux-x86_64.tar.gz",
-        "provenance": {
-          "binary_path_checks": "PASS binary-fixed-compile-path; PASS binary-absent-developer-checkout-path",
-          "compile_source_path": "/tmp/dan-release-src-v0.1.0",
-          "developer_checkout_path_in_binary": false,
-          "fixed_compile_path_in_binary": true,
-          "path": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/PROVENANCE.json",
-          "sha256": "8ae4d41df0d6f1f8e127bf6c481118c0b3543a17e7981dd97e870071aa08a00d",
-          "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-          "source_dirty": 0,
-          "source_files_match_commit": "PASS package-source-matches-commit",
-          "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
-        },
-        "schemas": {
-          "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
-          "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
-          "dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
-          "dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
-          "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
-          "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
-        },
-        "sha256": "a174a25a254569a16da183143598ebf9e1d7754a178da12aa33dc6647033b6d6",
-        "size_bytes": 5378721,
-        "smoke": {
-          "command_evidence_dir": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke",
-          "environment": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/environment.txt",
-          "extra": {
-            "no_ruby_environment": "env -i PATH=<empty bin> inside bubblewrap with discovered Ruby tool candidates masked and Ruby stdlib dirs hidden (10 candidates); mask_ruby=1",
-            "ruby_masking": "bubblewrap-hide-ruby-files"
-          },
-          "github_smoke": {
-            "complete": true,
-            "dependencies_count": 35,
-            "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-            "issues_count": 31,
-            "schema_valid": true,
-            "status": "ok",
-            "summary": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/github-smoke.json",
-            "token_leaked": false
-          },
-          "log": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/smoke.txt",
-          "result": "PASS",
-          "runner_log": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke-runner.log"
-        },
-        "spinel_binary_sha256": "388ae403cb4ad6f5cc13682ee3baa84300e5815e4c49ec4af7711bb93a8b5f6c",
-        "spinel_version": "spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]",
-        "top_level": "dan-v0.1.0-linux-x86_64",
-        "verification_only": {
-          "compile_logs_dir_on_build_host": "/tmp/dan-release-verification-v0.1.0/linux-x86_64/compile-logs",
-          "driver_provenance_check": "PASS github-driver-provenance (driver SHA and source/spinel pin match archive PROVENANCE.json)",
-          "excluded_from_archive": true,
-          "exclusion_check": "PASS package-contents (exact expected entry set; verification-only artifacts absent)",
-          "github_smoke_driver_not_shipped": true,
-          "github_smoke_driver_sha256": "a674c47f07743c396cf709699008784f5a3bcd30bc76431c20eec6959ab29b38",
-          "verification_provenance": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/github-driver-provenance.json"
-        }
-      },
-      "macos-arm64": {
-        "artifacts": {
-          "dan": "77fdac83ac6f7242519d5b6b72f050949abd97773024ec25953e573855d36d8d",
-          "dan-selector": "08862a8860ac0bbc5a633f3b00907d67d230e62ed2ce4d98325fb77709d60e2e"
-        },
-        "build_log": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/build.log",
-        "compile_logs_dir": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/compile-logs",
-        "dynamic_libraries": [
-          "/usr/lib/libSystem.B.dylib",
-          "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib",
-          "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib"
-        ],
-        "dynamic_library_manifest": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/dylib-manifest.txt",
-        "dynamic_library_manifest_sha256": "835af599d59ffd75559c237537c80e75949c7afa9d718bef0e3212e8ae48fb13",
-        "dynamic_library_policy": "macos: exact approved paths /usr/lib/libSystem.B.dylib and /opt/homebrew/opt/openssl@3/lib/{libssl.3.dylib,libcrypto.3.dylib}",
-        "dynamic_library_validation": "PASS: only exact approved paths plus OpenSSL 3 libssl/libcrypto; no CRuby/libruby/gem linkage",
-        "filename": "dan-v0.1.0-macos-arm64.tar.gz",
-        "path": "/tmp/dan-release-v0.1.0/dan-v0.1.0-macos-arm64.tar.gz",
-        "provenance": {
-          "binary_path_checks": "PASS binary-fixed-compile-path; PASS binary-absent-developer-checkout-path",
-          "compile_source_path": "/tmp/dan-release-src-v0.1.0",
-          "developer_checkout_path_in_binary": false,
-          "fixed_compile_path_in_binary": true,
-          "path": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/PROVENANCE.json",
-          "sha256": "aa85bf5552863cbb3b9b4e8f55dbfe7753eb002e59ff0a8c790ca955b662b2e7",
-          "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-          "source_dirty": 0,
-          "source_files_match_commit": "PASS package-source-matches-commit",
-          "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787"
-        },
-        "schemas": {
-          "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
-          "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
-          "dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
-          "dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
-          "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
-          "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
-        },
-        "sha256": "fe9c2c04e667898efd94e082459ee2354f9e7e930f1725c84e0e6f3a6106d414",
-        "size_bytes": 5088461,
-        "smoke": {
-          "command_evidence_dir": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke",
-          "environment": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/environment.txt",
-          "extra": {
-            "no_ruby_environment": "env -i PATH=<empty bin> (no ruby on PATH) plus sandbox-exec process-exec deny on 10 discovered host Ruby tool candidates; mask_ruby=1",
-            "ruby_masking": "sandbox-exec-process-exec-deny"
-          },
-          "github_smoke": {
-            "complete": true,
-            "dependencies_count": 35,
-            "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-            "issues_count": 31,
-            "schema_valid": true,
-            "status": "ok",
-            "summary": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/github-smoke.json",
-            "token_leaked": false
-          },
-          "log": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/smoke.txt",
-          "result": "PASS",
-          "runner_log": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke-runner.log"
-        },
-        "spinel_binary_sha256": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
-        "spinel_version": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]",
-        "top_level": "dan-v0.1.0-macos-arm64",
-        "verification_only": {
-          "compile_logs_dir_on_build_host": "/tmp/dan-release-verification-v0.1.0/macos-arm64/compile-logs",
-          "driver_provenance_check": "PASS github-driver-provenance (driver SHA and source/spinel pin match archive PROVENANCE.json)",
-          "excluded_from_archive": true,
-          "exclusion_check": "PASS package-contents (exact expected entry set; verification-only artifacts absent)",
-          "github_smoke_driver_not_shipped": true,
-          "github_smoke_driver_sha256": "d124da218099bf7ba397069ec57dc55533b5800ce681bd24d16c9b672fd33537",
-          "verification_provenance": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/github-driver-provenance.json"
-        }
-      }
+  "schema": "dan.distribution-evidence/v1",
+  "issue": 70,
+  "recorded_at": "2026-12-29",
+  "status": "final release candidate verified — Gate 1 approval pending; repository remains private; no tag, release, asset publication or RubyGems upload performed",
+  "source": {
+    "commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+    "tree": "fb7b0f703de5a94d4a72fd2df517d9922177e41c",
+    "dirty": 0,
+    "manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+    "pr": 74,
+    "ci": {
+      "pr_run": 52527903528,
+      "pr_head": "0fd5242c58fc62fba37fd067ceefd5cb75f7af87",
+      "main_push_run": 52528254027,
+      "result": "PASS",
+      "matrix": [
+        "CRuby 3.4.13",
+        "CRuby 4.0.10",
+        "CRuby 4.0.10 frozen-string-literal oracle"
+      ]
     },
-    "ruby_gem": {
-      "bindir": "exe",
-      "build_command": "gem build dan.gemspec --output /tmp/dan-release-v0.1.0/dan-0.1.0.gem",
-      "build_log": "docs/results/2026-12-28-v0.1.0-distribution/gem-build.log",
-      "contents": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke/gem-contents.txt",
-      "contents_count": 104,
-      "development_dependencies": [
-        {
-          "name": "minitest",
-          "requirement": ">= 5.0",
-          "type": "development"
-        },
-        {
-          "name": "rake",
-          "requirement": ">= 13.0",
-          "type": "development"
-        }
+    "toolchain": {
+      "manifest": "toolchain.json",
+      "sha256": "99206c9dbdf5bd260a17fd1fa054d2287ba5aec2aec7c92efaf8caf558487e01",
+      "spinel": {
+        "tag": "2026.11.29",
+        "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+        "pin_unchanged": true
+      },
+      "ruby_matrix": [
+        "3.4.13",
+        "4.0.10"
       ],
-      "executables": [
-        "dan",
-        "dan-mcp",
-        "dan-selector"
-      ],
-      "filename": "dan-0.1.0.gem",
-      "license": "MIT",
-      "licenses": [
-        "MIT"
-      ],
-      "metadata": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke/gem-metadata.json",
-      "optional_mcp": "ruby-mcp is not a runtime dependency; dan/dan-selector work without it; dan-mcp exits 1 with optional-dependency diagnostic when ruby_mcp is absent",
-      "path": "/tmp/dan-release-v0.1.0/dan-0.1.0.gem",
-      "required_ruby_version": ">= 3.4, < 4.1",
-      "rubygems_published": false,
-      "runtime_dependencies": [],
-      "sha256": "49e149f3d1105c578dddbd1222c8c038efadc39d3b1153f9cd6f0a0e9f4bccb5",
-      "size_bytes": 311808,
-      "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-      "source_payload_match": "PASS (installed gem files equal the acdcd03de0522a6a6a812a0e9d9b525c31dba8c5 gemspec file set and bytes in both directions)",
-      "version": "0.1.0"
+      "oracle": "4.0.10 with RUBYOPT=--enable-frozen-string-literal"
     }
   },
-  "distribution_locations": {
-    "local_directory": "/tmp/dan-release-v0.1.0",
-    "local_files": [
-      "/tmp/dan-release-v0.1.0/dan-0.1.0.gem",
-      "/tmp/dan-release-v0.1.0/dan-v0.1.0-macos-arm64.tar.gz",
-      "/tmp/dan-release-v0.1.0/dan-v0.1.0-linux-x86_64.tar.gz",
-      "/tmp/dan-release-v0.1.0/SHA256SUMS"
+  "artifacts": {
+    "dan-0.1.0.gem": {
+      "sha256": "560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55",
+      "size": 249856
+    },
+    "dan-v0.1.0-macos-arm64.tar.gz": {
+      "sha256": "4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45",
+      "size": 5102788,
+      "binaries": {
+        "dan": "77fdac83ac6f7242519d5b6b72f050949abd97773024ec25953e573855d36d8d",
+        "dan-selector": "08862a8860ac0bbc5a633f3b00907d67d230e62ed2ce4d98325fb77709d60e2e"
+      }
+    },
+    "dan-v0.1.0-linux-x86_64.tar.gz": {
+      "sha256": "7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3",
+      "size": 5400484,
+      "binaries": {
+        "dan": "340f271b14239a1fc80f1b393a6cbbb386be07c31eb5590842be039c26943849",
+        "dan-selector": "a629c3cbe3cc8f55dd2e7e2a40388712877f7764ed5de479aa8dc838523e1734"
+      }
+    }
+  },
+  "sha256sums": {
+    "filename": "SHA256SUMS",
+    "path": "$HOME/releases/dan-v0.1.0/SHA256SUMS",
+    "sha256": "0e6e2564e37ec1de38749897d359c495eb07c090da38614b232b45ce0e9e7caa",
+    "content": "560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55  dan-0.1.0.gem\n4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45  dan-v0.1.0-macos-arm64.tar.gz\n7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3  dan-v0.1.0-linux-x86_64.tar.gz\n",
+    "covers": [
+      "dan-0.1.0.gem",
+      "dan-v0.1.0-linux-x86_64.tar.gz",
+      "dan-v0.1.0-macos-arm64.tar.gz"
     ],
-    "note": "Binary artifacts are local uncommitted build outputs (gitignored); the committed evidence pin, results document and logs bind them by SHA256 and provenance. No tag/release/RubyGems upload was performed.",
-    "verification_only_directory": "/tmp/dan-release-verification-v0.1.0"
+    "evidence_copy": "docs/results/2026-12-29-v0.1.0-release-candidate/SHA256SUMS",
+    "verification_output": "docs/results/2026-12-29-v0.1.0-release-candidate/SHA256SUMS.check.txt",
+    "verification_output_sha256": "d59c88dcb1045675c971cb82c17dd79f83cd79aee28b7a357c4542f0557ed650"
+  },
+  "distribution_locations": {
+    "local_directory": "$HOME/releases/dan-v0.1.0",
+    "local_files": [
+      "$HOME/releases/dan-v0.1.0/dan-0.1.0.gem",
+      "$HOME/releases/dan-v0.1.0/dan-v0.1.0-macos-arm64.tar.gz",
+      "$HOME/releases/dan-v0.1.0/dan-v0.1.0-linux-x86_64.tar.gz",
+      "$HOME/releases/dan-v0.1.0/SHA256SUMS"
+    ],
+    "verification_directory": "$HOME/releases/dan-v0.1.0-verification",
+    "note": "Durable local maintainer-accessible location outside /tmp; binary artifacts are uncommitted build outputs. Full logs are committed under docs/results/2026-12-29-v0.1.0-release-candidate and retained in the durable verification directory. No tag/release/RubyGems publication was performed."
+  },
+  "smoke": {
+    "gem-cruby3413": {
+      "result": "PASS",
+      "checks_pass": 48,
+      "checks_fail": 0,
+      "summary": {
+        "mode": "gem",
+        "package_sha256": "560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55",
+        "ruby_version": "ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]",
+        "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+        "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+        "target": "ruby-gem"
+      },
+      "github_smoke": {
+        "status": "ok",
+        "complete": true,
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "R_kgDOWRKngA"
+          }
+        ],
+        "issues_count": 34,
+        "dependencies_count": 36,
+        "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+        "schema_root": "/private/tmp/dan-release-smoke.382m0jl8/gem/gem_home/gems/dan-0.1.0/schemas",
+        "schema_valid": true,
+        "token_leaked": false
+      },
+      "logs": "docs/results/2026-12-29-v0.1.0-release-candidate/gem-cruby3413/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-29-v0.1.0-release-candidate/gem-cruby3413"
+    },
+    "gem-cruby40": {
+      "result": "PASS",
+      "checks_pass": 48,
+      "checks_fail": 0,
+      "summary": {
+        "mode": "gem",
+        "package_sha256": "560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55",
+        "ruby_version": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]",
+        "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+        "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+        "target": "ruby-gem"
+      },
+      "github_smoke": {
+        "status": "ok",
+        "complete": true,
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "R_kgDOWRKngA"
+          }
+        ],
+        "issues_count": 34,
+        "dependencies_count": 36,
+        "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+        "schema_root": "/private/tmp/dan-release-smoke.7y2fety_/gem/gem_home/gems/dan-0.1.0/schemas",
+        "schema_valid": true,
+        "token_leaked": false
+      },
+      "logs": "docs/results/2026-12-29-v0.1.0-release-candidate/gem-cruby40/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-29-v0.1.0-release-candidate/gem-cruby40"
+    },
+    "native-macos-arm64": {
+      "result": "PASS",
+      "checks_pass": 44,
+      "checks_fail": 0,
+      "summary": {
+        "mode": "native",
+        "package_sha256": "4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45",
+        "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+        "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+        "target": "macos-arm64"
+      },
+      "github_smoke": {
+        "status": "ok",
+        "complete": true,
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "R_kgDOWRKngA"
+          }
+        ],
+        "issues_count": 34,
+        "dependencies_count": 36,
+        "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+        "schema_valid": true,
+        "token_leaked": false
+      },
+      "logs": "docs/results/2026-12-29-v0.1.0-release-candidate/native-macos-arm64/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-29-v0.1.0-release-candidate/native-macos-arm64",
+      "verification_provenance": "docs/results/2026-12-29-v0.1.0-release-candidate/verification-provenance-macos-arm64.json"
+    },
+    "native-linux-x86_64": {
+      "result": "PASS",
+      "checks_pass": 45,
+      "checks_fail": 0,
+      "summary": {
+        "mode": "native",
+        "package_sha256": "7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3",
+        "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+        "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+        "target": "linux-x86_64"
+      },
+      "github_smoke": {
+        "status": "ok",
+        "complete": true,
+        "coverage": {
+          "issues": "complete",
+          "dependencies": "complete",
+          "in_flight": "complete"
+        },
+        "scope": [
+          {
+            "host": "github.com",
+            "repository": "R_kgDOWRKngA"
+          }
+        ],
+        "issues_count": 34,
+        "dependencies_count": 36,
+        "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+        "schema_valid": true,
+        "token_leaked": false
+      },
+      "logs": "docs/results/2026-12-29-v0.1.0-release-candidate/native-linux-x86_64/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-29-v0.1.0-release-candidate/native-linux-x86_64",
+      "verification_provenance": "docs/results/2026-12-29-v0.1.0-release-candidate/verification-provenance-linux-x86_64.json"
+    }
   },
   "github_smoke": {
+    "policy": "Live read-only GitHub observation of ttbc-dev/dan using each actual built package; issue #70 Dependencies fix applied (only issue #69 remains; no PR references); all four legs match the same summary.",
     "legs": {
       "gem-cruby3413": {
         "summary": {
+          "status": "ok",
           "complete": true,
           "coverage": {
+            "issues": "complete",
             "dependencies": "complete",
-            "in_flight": "complete",
-            "issues": "complete"
+            "in_flight": "complete"
           },
-          "dependencies_count": 35,
-          "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-          "issues_count": 31,
-          "schema_root": "/private/tmp/dan-release-smoke.uyb16kkz/gem/gem_home/gems/dan-0.1.0/schemas",
-          "schema_valid": true,
           "scope": [
             {
               "host": "github.com",
               "repository": "R_kgDOWRKngA"
             }
           ],
-          "status": "ok",
+          "issues_count": 34,
+          "dependencies_count": 36,
+          "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+          "schema_root": "/private/tmp/dan-release-smoke.382m0jl8/gem/gem_home/gems/dan-0.1.0/schemas",
+          "schema_valid": true,
           "token_leaked": false
         }
       },
       "gem-cruby40": {
         "summary": {
+          "status": "ok",
           "complete": true,
           "coverage": {
+            "issues": "complete",
             "dependencies": "complete",
-            "in_flight": "complete",
-            "issues": "complete"
+            "in_flight": "complete"
           },
-          "dependencies_count": 35,
-          "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-          "issues_count": 31,
-          "schema_root": "/private/tmp/dan-release-smoke.snowwxtj/gem/gem_home/gems/dan-0.1.0/schemas",
-          "schema_valid": true,
           "scope": [
             {
               "host": "github.com",
               "repository": "R_kgDOWRKngA"
             }
           ],
-          "status": "ok",
+          "issues_count": 34,
+          "dependencies_count": 36,
+          "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+          "schema_root": "/private/tmp/dan-release-smoke.7y2fety_/gem/gem_home/gems/dan-0.1.0/schemas",
+          "schema_valid": true,
           "token_leaked": false
         }
       },
       "linux-x86_64": {
         "summary": {
+          "status": "ok",
           "complete": true,
           "coverage": {
+            "issues": "complete",
             "dependencies": "complete",
-            "in_flight": "complete",
-            "issues": "complete"
+            "in_flight": "complete"
           },
-          "dependencies_count": 35,
-          "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-          "issues_count": 31,
-          "schema_valid": true,
           "scope": [
             {
               "host": "github.com",
               "repository": "R_kgDOWRKngA"
             }
           ],
-          "status": "ok",
+          "issues_count": 34,
+          "dependencies_count": 36,
+          "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+          "schema_valid": true,
           "token_leaked": false
         }
       },
       "macos-arm64": {
         "summary": {
+          "status": "ok",
           "complete": true,
           "coverage": {
+            "issues": "complete",
             "dependencies": "complete",
-            "in_flight": "complete",
-            "issues": "complete"
+            "in_flight": "complete"
           },
-          "dependencies_count": 35,
-          "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-          "issues_count": 31,
-          "schema_valid": true,
           "scope": [
             {
               "host": "github.com",
               "repository": "R_kgDOWRKngA"
             }
           ],
-          "status": "ok",
+          "issues_count": 34,
+          "dependencies_count": 36,
+          "digest": "21660c2badc59b4a0358569c82ab1c1132bb4d7b64e794ebe52ddbeb59853566",
+          "schema_valid": true,
           "token_leaked": false
         }
       }
-    },
-    "policy": "read-only observation of ttbc-dev/dan with an explicit credential line on stdin; token never printed and independently scanned from all recorded outputs"
-  },
-  "issue": 60,
-  "not_run": [
-    {
-      "item": "Release tag creation and GitHub release/source-archive publication",
-      "reason": "Issue #60 prepares and smoke-tests local distribution artifacts; tag/release publication is a separate human-approved release action.",
-      "result": "NOT RUN"
-    },
-    {
-      "item": "RubyGems publication of dan-0.1.0.gem",
-      "reason": "Explicitly out of scope for issue #60; gem was built and clean-installed locally only.",
-      "result": "NOT RUN"
-    },
-    {
-      "item": "Native targets beyond macos-arm64 and linux-x86_64 (Windows, Linux arm64, macOS x86-64)",
-      "reason": "Only the two initial native targets are supported/verified for v0.1.",
-      "result": "NOT RUN"
-    },
-    {
-      "item": "Optional MCP native artifact (exe/dan-mcp with pinned ruby-mcp)",
-      "reason": "Pinned Spinel 355f03cb refuses the pinned ruby-mcp surface; MCP is optional for v0.1 and not a release blocker.",
-      "result": "NOT RUN"
     }
-  ],
-  "recorded_at": "2026-12-28",
+  },
   "reproduction": {
     "guide": "docs/distribution-v0.1.md",
-    "native_harness_reused": "experiments/native-artifacts/build_artifacts.sh",
-    "results": "docs/results/2026-12-28-v0.1.0-distribution.md",
+    "results": "docs/results/2026-12-29-v0.1.0-release-candidate.md",
     "scripts": [
       "experiments/release/build_native_distribution.sh",
       "experiments/release/smoke_distribution.py",
       "experiments/release/gem_inspect.rb",
       "experiments/release/gem_github_smoke.rb"
     ],
+    "native_harness_reused": "experiments/native-artifacts/build_artifacts.sh",
     "spinel_pin_unchanged": true
   },
-  "schema": "dan.distribution-evidence/v1",
-  "sha256sums": {
-    "content": "49e149f3d1105c578dddbd1222c8c038efadc39d3b1153f9cd6f0a0e9f4bccb5  dan-0.1.0.gem\na174a25a254569a16da183143598ebf9e1d7754a178da12aa33dc6647033b6d6  dan-v0.1.0-linux-x86_64.tar.gz\nfe9c2c04e667898efd94e082459ee2354f9e7e930f1725c84e0e6f3a6106d414  dan-v0.1.0-macos-arm64.tar.gz\n",
-    "covers": [
-      "dan-0.1.0.gem",
-      "dan-v0.1.0-linux-x86_64.tar.gz",
-      "dan-v0.1.0-macos-arm64.tar.gz"
-    ],
-    "evidence_copy": "docs/results/2026-12-28-v0.1.0-distribution/SHA256SUMS",
-    "filename": "SHA256SUMS",
-    "path": "/tmp/dan-release-v0.1.0/SHA256SUMS",
-    "sha256": "c06ed392dacfcbfef3c4039553b119726ad2f031b53123db3afe2fb2baa07b15",
-    "verification_output": "docs/results/2026-12-28-v0.1.0-distribution/SHA256SUMS.check.txt",
-    "verification_output_sha256": "6a2168f5ca3754b2301eb70b75a502d914510c61aaab4e5588e17caf8f0bd3e3"
-  },
-  "smoke": {
-    "gem_cruby3413": {
-      "command_evidence_dir": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby3413/smoke",
-      "environment": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby3413/smoke/environment.txt",
-      "extra": {
-        "clean_install": "gem install --local --no-document into isolated HOME/GEM_HOME/bindir",
-        "optional_mcp_not_mandatory": true,
-        "runtime": "CRuby 3.4.13",
-        "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-        "source_payload_match": "PASS gem-source-match vs build commit"
-      },
-      "github_smoke": {
-        "complete": true,
-        "dependencies_count": 35,
-        "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-        "issues_count": 31,
-        "schema_valid": true,
-        "status": "ok",
-        "summary": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby3413/smoke/github-smoke.json",
-        "token_leaked": false
-      },
-      "log": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby3413/smoke/smoke.txt",
-      "result": "PASS",
-      "runner_log": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby3413/smoke-runner.log"
+  "not_run": [
+    {
+      "item": "Tag creation, GitHub Release and asset publication / repository visibility change",
+      "result": "NOT RUN",
+      "reason": "Gate 1 maintainer approval and separate Gate 2 publication approval are required."
     },
-    "gem_cruby40": {
-      "command_evidence_dir": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke",
-      "environment": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke/environment.txt",
-      "extra": {
-        "clean_install": "gem install --local --no-document into isolated HOME/GEM_HOME/bindir",
-        "optional_mcp_not_mandatory": true,
-        "runtime": "CRuby 4.0.10",
-        "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-        "source_payload_match": "PASS gem-source-match vs build commit"
-      },
-      "github_smoke": {
-        "complete": true,
-        "dependencies_count": 35,
-        "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-        "issues_count": 31,
-        "schema_valid": true,
-        "status": "ok",
-        "summary": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke/github-smoke.json",
-        "token_leaked": false
-      },
-      "log": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke/smoke.txt",
-      "result": "PASS",
-      "runner_log": "docs/results/2026-12-28-v0.1.0-distribution/gem-cruby40/smoke-runner.log"
+    {
+      "item": "Public GitHub-hosted CI execution",
+      "result": "NOT RUN",
+      "reason": "Repository remains private; workflow selector uses Blacksmith while private and standard ubuntu-latest after public visibility."
     },
-    "native_linux_x86_64": {
-      "command_evidence_dir": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke",
-      "environment": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/environment.txt",
-      "extra": {
-        "mask_ruby": true,
-        "masked_ruby_candidates": 10,
-        "ruby_masking": "bubblewrap-hide-ruby-files",
-        "ruby_on_path": "absent"
-      },
-      "github_smoke": {
-        "complete": true,
-        "dependencies_count": 35,
-        "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-        "issues_count": 31,
-        "schema_valid": true,
-        "status": "ok",
-        "summary": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/github-smoke.json",
-        "token_leaked": false
-      },
-      "log": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke/smoke.txt",
-      "result": "PASS",
-      "runner_log": "docs/results/2026-12-28-v0.1.0-distribution/linux-x86_64/smoke-runner.log"
+    {
+      "item": "RubyGems.org publication",
+      "result": "NOT RUN",
+      "reason": "Out of scope for v0.1.0; gem is distributed as a release asset for local installation."
     },
-    "native_macos_arm64": {
-      "command_evidence_dir": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke",
-      "environment": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/environment.txt",
-      "extra": {
-        "mask_ruby": true,
-        "masked_ruby_candidates": 10,
-        "ruby_masking": "sandbox-exec-process-exec-deny",
-        "ruby_on_path": "absent"
-      },
-      "github_smoke": {
-        "complete": true,
-        "dependencies_count": 35,
-        "digest": "5b97c95293d371f099afb143d6fd964e5edfc4df066f3458d5eda5f8d5c1c8aa",
-        "issues_count": 31,
-        "schema_valid": true,
-        "status": "ok",
-        "summary": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/github-smoke.json",
-        "token_leaked": false
-      },
-      "log": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke/smoke.txt",
-      "result": "PASS",
-      "runner_log": "docs/results/2026-12-28-v0.1.0-distribution/macos-arm64/smoke-runner.log"
+    {
+      "item": "Native targets beyond macos-arm64 and linux-x86_64",
+      "result": "NOT RUN",
+      "reason": "Only the two initial native targets are supported/verified for v0.1."
     },
-    "verified_checks": [
-      "version/help",
-      "validate-config (valid + fail-closed invalid alias)",
-      "select (record digest/candidates/coverage + stdout-copy sidecar mode 0600)",
-      "explain (snapshot and retained record)",
-      "retained replay byte-identity",
-      "Taisan selector protocol (wire response, candidate key, mode-0600 sidecar)",
-      "GitHub read-only observation (sanitized summary, token scan PASS, core values compared with this evidence pin)",
-      "schema discovery (native sibling schemas + tampered sibling fails closed + tampered github-driver schema fails closed; gem installed schema root and executable-relative root)",
-      "runtime dependencies (exact approved dynamic-library paths + OpenSSL 3; gem empty runtime dependency list and optional MCP)",
-      "clean package contents, fixed 0644/0755 modes and deterministic archive layout",
-      "package provenance bound to the recorded source commit (non-binary files compared byte-for-byte with source blobs)",
-      "native binary fixed compile path present and developer checkout path absent",
-      "verification-only driver SHA/source/spinel provenance matches archive PROVENANCE.json",
-      "gem metadata/contents, Gem::Requirement boundary check and bidirectional payload match against the build commit gemspec",
-      "SHA256SUMS verified with recorded output"
-    ]
-  },
-  "source": {
-    "build_source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-    "github_source": {
-      "artifact": "GitHub source repository tree at build_source_commit",
-      "note": "No tag or GitHub release was created in issue #60; a GitHub-generated source archive is produced only by a later human-approved release (NOT RUN).",
-      "release_published": false,
-      "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
-      "tag_created": false
+    {
+      "item": "Optional MCP native artifact (exe/dan-mcp with pinned ruby-mcp)",
+      "result": "NOT RUN",
+      "reason": "Pinned Spinel 355f03cb refuses the pinned ruby-mcp surface; MCP is optional for v0.1 and not a release blocker."
     },
-    "repository": "ttbc-dev/dan",
-    "source_dirty": 0,
-    "source_manifest": {
-      "note": "Same per-file compiled/test source manifest digest as issue #20; the evidence commit after build_source_commit changes only docs/results and docs/pins (not manifest-covered inputs).",
-      "path": "docs/results/2026-12-28-v0.1.0-distribution/source-manifest.txt",
-      "sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
-      "sha256_file": "docs/results/2026-12-28-v0.1.0-distribution/source-manifest.sha256",
-      "sha256_file_digest": "256aeef976def91268bbefa39530bcbb2cc33d8e9f1cf12435f1d47d9afe6740"
-    },
-    "spinel": {
-      "binary_sha256": {
-        "linux-x86_64": "388ae403cb4ad6f5cc13682ee3baa84300e5815e4c49ec4af7711bb93a8b5f6c",
-        "macos-arm64": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c"
-      },
-      "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
-      "tag": "2026.11.29"
-    },
-    "toolchain_manifest": {
-      "path": "toolchain.json",
-      "sha256": "99206c9dbdf5bd260a17fd1fa054d2287ba5aec2aec7c92efaf8caf558487e01"
+    {
+      "item": "Linux x86-64 native Taisan launcher/admission E2E",
+      "result": "NOT RUN",
+      "reason": "Wire/sidecar parity verified on Linux; live launcher E2E was verified on macOS native and CRuby legs only. Not a v0.1 release blocker; verify before production rollout."
     }
-  },
-  "status": "PREPARED FOR RELEASE REVIEW \u2014 artifacts built and smoke-tested; tag/release/RubyGems publication NOT RUN",
-  "version": "0.1.0"
+  ]
 }

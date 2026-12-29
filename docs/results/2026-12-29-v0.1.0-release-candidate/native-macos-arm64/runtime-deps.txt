@@ -1,0 +1,2 @@
+policy=macos: exact approved paths /usr/lib/libSystem.B.dylib, /opt/homebrew/opt/openssl@3/lib/libssl.3.dylib, /opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib
+artifacts=dan,dan-selector

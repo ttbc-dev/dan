@@ -1,0 +1,1 @@
+560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55  dan-0.1.0.gem

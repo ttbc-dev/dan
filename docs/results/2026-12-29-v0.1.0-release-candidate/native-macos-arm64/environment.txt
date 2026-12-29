@@ -1,0 +1,5 @@
+date=2026-12-29T13:41:35Z
+uname=Darwin arm64
+mode=native
+target=macos-arm64
+package=/Users/shin/releases/dan-v0.1.0/dan-v0.1.0-macos-arm64.tar.gz

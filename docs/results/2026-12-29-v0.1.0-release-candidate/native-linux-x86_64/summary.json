@@ -1,0 +1,7 @@
+{
+  "mode": "native",
+  "package_sha256": "7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3",
+  "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+  "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+  "target": "linux-x86_64"
+}

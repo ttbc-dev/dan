@@ -1,0 +1,55 @@
+{
+  "artifacts": {
+    "dan": "77fdac83ac6f7242519d5b6b72f050949abd97773024ec25953e573855d36d8d",
+    "dan-selector": "08862a8860ac0bbc5a633f3b00907d67d230e62ed2ce4d98325fb77709d60e2e"
+  },
+  "files": {
+    "LICENSE-APACHE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "LICENSE-MIT": "dca28a81932125e1cba031e716e84385aa4b8184cb25b646140432def392f8df",
+    "NOTICE": "878468c33de79ef469fa0561cfbc46de07b510b5869493eda241f979b115e0f5",
+    "README.md": "60e017aed9dee7449b152140ba59debc4526d3794f44f27a1a1d7635f8c75818",
+    "THIRD_PARTY.md": "7bfc0eea17997908ad6898aac2a09dc4f660edd6fdf9b153d802c5ecdb448855",
+    "USAGE.md": "1d2211dd8fccaf7591b956f6cfc038aa9ef95f4b6d326efc9c10bfc434fca5fe",
+    "dan": "77fdac83ac6f7242519d5b6b72f050949abd97773024ec25953e573855d36d8d",
+    "dan-selector": "08862a8860ac0bbc5a633f3b00907d67d230e62ed2ce4d98325fb77709d60e2e",
+    "docs/cli-v1.md": "370612bb8c56d68b98f4f4f05614d164bcecdd133a6177704c1ed57f5d34a4c3",
+    "docs/dan.config.example.yaml": "ca6e5e2a17adca6a1d47bfd231c10a3547985e5212ca11718987f5a3ad41d0c1",
+    "docs/licensing.md": "86ad9bf911ff2a9a8373816813607cae75a730b1f4c41ce796fa55a3326396bd",
+    "docs/native-artifacts-v1.md": "3b7d0a9f8257115b7efcf8f558cc64cb0cd48c14a8a907824fd7ff3051a0a8d6",
+    "docs/taisan-selector-v1.md": "5f0ab6afca290abf28d15d38dc5c11a01d3302ca7d8d9c450f1bb75d25df304d",
+    "licenses/mruby-MIT.txt": "07dc3c033f3f0ee600f76ac52211a04cbb67e722f8da44767687e86151586170",
+    "licenses/ruby-json-BSDL.txt": "36a9a6e7347214bbba599a412617204e65bff065dcbe5c46f5cb454c80de9eb0",
+    "licenses/ruby-json-COPYING.txt": "f5eb1b2956d5f7a67b2e5722a3749bc2fe86f9c580f2e3f5a08519cf073b5864",
+    "licenses/ruby-json-LEGAL.txt": "e888ee7fedf28a18fa722ab3fb698c4fe722b92fcbfe3d21fb338446c8edfcc7",
+    "licenses/spinel-MIT.txt": "a5584a3689ec35004d1f33c8bc13d0495c36541bb42acae922532c3841b59f86",
+    "licenses/taisan-Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "licenses/taisan-MIT.txt": "962d7374ba0ccb3fdb7d69b52e1c9712fb4c83f11acc204a42fdb96f5cccbb11",
+    "schemas/dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
+    "schemas/dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
+    "schemas/dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
+    "schemas/dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
+    "schemas/dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
+    "schemas/taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
+  },
+  "name": "dan",
+  "schema": "dan.distribution-provenance/v1",
+  "schemas": {
+    "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
+    "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
+    "dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
+    "dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
+    "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
+    "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
+  },
+  "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+  "source_dirty": 0,
+  "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+  "spinel": {
+    "binary_sha256": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
+    "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "tag": "2026.11.29",
+    "version": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]"
+  },
+  "target": "macos-arm64",
+  "version": "0.1.0"
+}

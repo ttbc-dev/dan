@@ -1,0 +1,56 @@
+PASS source-clean
+PASS gem-inspect-metadata (rc=0)
+PASS gem-metadata
+PASS gem-contents
+PASS gem-files-match-contents
+PASS gem-inspect-contents (rc=0)
+PASS gem-inspect-contents-match
+PASS gem-ruby-requirement-bounds
+PASS gem-install (rc=0)
+PASS gem-installed-executables
+PASS schema-set-matches-source
+gem-source-files=95
+PASS gem-source-match
+PASS gem-schema-root (rc=0)
+PASS schema-discovery
+PASS gem-schema-root-executable (rc=0)
+PASS schema-discovery-via-executable
+PASS installed-gem-dependencies (rc=0)
+PASS installed-gem-dependencies-content
+PASS optional-mcp-absent (rc=0)
+PASS dan-mcp-optional (rc=1)
+PASS optional-mcp-not-mandatory
+PASS version (rc=0)
+PASS version-content
+PASS help (rc=0)
+PASS help-content
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-invalid-alias-content
+PASS select (rc=0)
+PASS select-content
+PASS select-sidecar-bytes
+PASS select-sidecar-mode
+PASS explain (rc=0)
+PASS explain-content
+PASS explain-record (rc=0)
+PASS explain-record-content
+PASS replay (rc=0)
+PASS replay-byte-identity
+PASS replay-content
+PASS selector (rc=0)
+PASS selector-content
+PASS selector-sidecar-mode
+PASS selector-sidecar-content
+PASS github-smoke (rc=0)
+PASS github-smoke-content
+PASS github-smoke-schema-root
+PASS github-smoke-token-scan
+mode=gem
+target=ruby-gem
+package_sha256=560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55
+source_commit=678bf723021e3a2a8a8ba49a4e4fc18f1778d82d
+source_manifest_sha256=e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0
+runtime=ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]
+exit=0

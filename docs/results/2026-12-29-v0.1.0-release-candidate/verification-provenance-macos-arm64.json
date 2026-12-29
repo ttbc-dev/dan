@@ -1,0 +1,14 @@
+{
+  "github_smoke_driver_sha256": "d124da218099bf7ba397069ec57dc55533b5800ce681bd24d16c9b672fd33537",
+  "schema": "dan.distribution-verification/v1",
+  "source_commit": "678bf723021e3a2a8a8ba49a4e4fc18f1778d82d",
+  "source_dirty": 0,
+  "source_manifest_sha256": "e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0",
+  "spinel": {
+    "binary_sha256": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
+    "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "tag": "2026.11.29",
+    "version": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]"
+  },
+  "target": "macos-arm64"
+}

@@ -1,0 +1,3 @@
+dan-0.1.0.gem: OK
+dan-v0.1.0-macos-arm64.tar.gz: OK
+dan-v0.1.0-linux-x86_64.tar.gz: OK

@@ -1,0 +1,1 @@
+4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45  dan-v0.1.0-macos-arm64.tar.gz

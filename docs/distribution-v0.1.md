@@ -1,10 +1,14 @@
 # Dan v0.1.0 distribution packaging and verification
 
-Status: **prepared for v0.1.0 release review by issue #60**.
-Executed results and artifact hashes:
-[docs/results/2026-12-28-v0.1.0-distribution.md](results/2026-12-28-v0.1.0-distribution.md);
-machine-readable pin:
+Status: **final v0.1.0 release candidate prepared and verified by issue #70
+(2026-12-29); publication pending Gate 1 and Gate 2 maintainer approval**.
+Final candidate results and artifact hashes:
+[docs/results/2026-12-29-v0.1.0-release-candidate.md](results/2026-12-29-v0.1.0-release-candidate.md);
+machine-readable final pin:
 [docs/pins/distribution-v0.1.0.json](pins/distribution-v0.1.0.json).
+Historical issue #60 preparation results:
+[docs/results/2026-12-28-v0.1.0-distribution.md](results/2026-12-28-v0.1.0-distribution.md)
+(retained as historical evidence; superseded by the final candidate pin).
 No tag, GitHub release, RubyGems publication or repository visibility change
 is performed by this procedure.
 
@@ -232,10 +236,35 @@ files with that commit), the fixed compile path in native binaries and
 absence of the developer checkout path, and the gem payload bidirectionally
 against the explicit build commit's gemspec file set.
 
+## Final candidate verification (issue #70)
+
+Final source commit `678bf723021e3a2a8a8ba49a4e4fc18f1778d82d` (clean checkout,
+`source_dirty=0`, source manifest digest
+`e156640e24dc85b0ca67d21b357160282c396096fa965849bcc60992190acdc0`) was
+rebuilt with pinned Spinel `2026.11.29` / `355f03cb`. Final artifacts:
+
+| Artifact | Size | SHA256 |
+| --- | ---: | --- |
+| `dan-0.1.0.gem` | 249856 | `560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55` |
+| `dan-v0.1.0-macos-arm64.tar.gz` | 5102788 | `4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45` |
+| `dan-v0.1.0-linux-x86_64.tar.gz` | 5400484 | `7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3` |
+| `SHA256SUMS` | 273 | `0e6e2564e37ec1de38749897d359c495eb07c090da38614b232b45ce0e9e7caa` |
+
+Artifacts are stored durably at `$HOME/releases/dan-v0.1.0/` with verbose
+verification output at `$HOME/releases/dan-v0.1.0-verification/` and committed
+summaries/logs under
+`docs/results/2026-12-29-v0.1.0-release-candidate/`. Clean-install gem smoke
+on CRuby 3.4.13/4.0.10 and clean-runtime native smokes on macOS arm64/Linux
+x86-64 all **PASS**, including live GitHub observation and token scan. The
+final pin supersedes the #60 pin for release verification.
+
 ## NOT RUN
 
-- Release tag creation, GitHub release/source archive publication and
-  RubyGems publication: NOT RUN (separate human-approved release actions).
+- Repository public visibility, tag creation, GitHub release/source archive
+  publication and RubyGems publication: NOT RUN (require Gate 1/Gate 2
+  maintainer approval and separate human-approved release actions).
+- Public GitHub-hosted runner execution and post-public-visibility security
+  settings: NOT RUN (to verify after Gate 1 approval).
 - Native targets beyond `macos-arm64` and `linux-x86_64`: NOT RUN.
 - Optional MCP native artifact: NOT RUN (same pinned-Spelin limitation as
   #20; MCP is optional for v0.1).
