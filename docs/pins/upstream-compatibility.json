@@ -1,0 +1,37 @@
+{
+  "schema": "dan.upstream-compatibility-state/v1",
+  "updated_at": "2026-12-30",
+  "issue": 78,
+  "mode": "read-only-consumed-by-advisory-workflow",
+  "note": "The scheduled/manual upstream compatibility workflow only reads this state file. It never writes pins, releases or this file. Maintainers update evidence entries by reviewed pull request after confirming retained workflow artifacts. Empty evidence means stable runs always verify; skipped checks are never recorded as a new PASS.",
+  "reference_model": "ruby-mcp#105 (same three-track model: pinned required gate, daily upstream master, weekly stable discovery); Dan native CLI/selector and optional MCP contracts remain separate surfaces.",
+  "last_known_verified": {
+    "lane": "pinned",
+    "spinel_tag": "2026.11.29",
+    "spinel_commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "dan_release": "v0.1.0",
+    "verified_at": "2026-12-26",
+    "last_known_verified_upstream_revision": "pinned Spinel 2026.11.29 / 355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "evidence": [
+      "docs/pins/native-artifacts.json",
+      "docs/results/2026-12-26-native-artifacts.md",
+      "docs/results/2026-12-29-v0.1.0-release-candidate.md"
+    ],
+    "note": "Pinned release evidence only. The advisory upstream master and stable lanes are NOT RUN as committed evidence; do not interpret this entry as continuous upstream compatibility."
+  },
+  "upstream_master": {
+    "last_verified_at": null,
+    "last_verified_sha": null,
+    "last_verified_tag": null,
+    "result": "NOT RUN",
+    "note": "No upstream master advisory verification is committed yet; continuous compatibility is not claimed during unverified gaps."
+  },
+  "upstream_stable": {
+    "last_verified_tag": null,
+    "last_verified_sha": null,
+    "last_verified_at": null,
+    "result": "NOT RUN",
+    "note": "Stable release discovery verifies until reviewed evidence entries exist; skipped current tuples are not new PASS."
+  },
+  "evidence": []
+}

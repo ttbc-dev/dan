@@ -1,0 +1,11 @@
+{
+  "releases/latest": {
+    "status": 200,
+    "body": {
+      "tag_name": "2026.12.31",
+      "draft": true,
+      "prerelease": false,
+      "published_at": "2026-12-31T00:00:00Z"
+    }
+  }
+}
