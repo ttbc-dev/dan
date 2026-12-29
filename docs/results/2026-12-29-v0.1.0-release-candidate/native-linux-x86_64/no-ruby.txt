@@ -1,4 +1,4 @@
-PATH=/tmp/dan-release-smoke.gwurp2ky/empty-bin
+PATH=/tmp/dan-release-smoke.m5op73xf/empty-bin
 mask_ruby=1
 mask_ruby_method=bubblewrap-hide-ruby-files
 masked_ruby_candidates=10
