@@ -158,7 +158,9 @@ bundle exec rake test
 ```
 
 CI runs `bundle exec rake check` on CRuby `3.4.13`, `4.0.10` and `4.1.0`,
-plus a `4.1.0` leg with `RUBYOPT=--enable-frozen-string-literal`.
+plus a stable-name `oracle (frozen-string-literal)` job on CRuby `4.1.0` with
+`RUBYOPT=--enable-frozen-string-literal` (its version is printed in the job
+log).
 
 ## Quick start
 

@@ -78,11 +78,19 @@ class TestToolchainManifest < Minitest::Test
 
   def test_ci_oracle_leg_matches_toolchain_manifest
     ci = YAML.load_file(CI_PATH)
+    name = ci.dig("jobs", "oracle", "name")
+    assert_equal "oracle (frozen-string-literal)", name,
+                 "oracle check name must stay stable across Ruby version updates"
+    refute_match(/CRuby|\d+\.\d+/, name,
+                 "oracle check name must not embed a Ruby version")
 
     oracle_version = ci.dig("jobs", "oracle", "steps")
                        .find { |s| s.dig("with", "ruby-version") }
                        .dig("with", "ruby-version")
     assert_equal manifest.dig("ruby", "oracle", "version"), oracle_version.to_s
+    assert_equal "4.1.0", oracle_version.to_s
+    assert(ci.dig("jobs", "oracle", "steps").any? { |s| s["run"] == "ruby --version" },
+           "oracle job must print the runtime version in the CI log")
 
     rubyopt = ci.dig("jobs", "oracle", "steps")
                 .find { |s| s.dig("env", "RUBYOPT") }

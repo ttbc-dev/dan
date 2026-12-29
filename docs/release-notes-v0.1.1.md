@@ -50,7 +50,10 @@ and machine-readable pin
 
 - Full product suite: PASS on CRuby `3.4.13`, `4.0.10`, `4.1.0` and
   `4.1.0` + `RUBYOPT=--enable-frozen-string-literal`, with the pinned public
-  `ruby-mcp` revision on the load path. No assertions were relaxed.
+  `ruby-mcp` revision on the load path. No assertions were relaxed. CI job
+  names are `test (CRuby 3.4.13)`, `test (CRuby 4.0.10)`,
+  `test (CRuby 4.1.0)` and the version-independent
+  `oracle (frozen-string-literal)` (runtime pin `4.1.0`).
 - Native build/parity with the unchanged Spinel pin: PASS on macOS arm64 and
   Linux x86-64, byte-identical canonical files across all six legs.
 - Gem build/install and clean-environment smoke: PASS under CRuby 3.4.13,
