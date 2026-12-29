@@ -58,12 +58,15 @@ class TestRuby41Evidence < Minitest::Test
     assert_equal "4.1.0", toolchain.dig("ruby", "oracle", "version")
     assert_equal %w[3.4.13 4.0.10 4.1.0],
                  pin.dig("pins", "cruby", "compatibility_matrix").sort
-    pin.dig("pins", "cruby", "runtime_sha256").each do |version, sha|
+    runtime_shas = pin.dig("pins", "cruby", "runtime_sha256")
+    leg_by_version = { "3.4.13" => "cruby3413", "4.0.10" => "cruby40", "4.1.0" => "cruby41" }
+    assert_equal leg_by_version.keys.sort, runtime_shas.keys.sort
+    runtime_shas.each do |version, sha|
       assert_match(/\A[0-9a-f]{64}\z/, sha, version)
-      leg = pin.fetch("legs").find { |l| l.fetch("name") == "cruby#{version.delete('.')}" }
-      next unless leg
-
+      leg = pin.fetch("legs").find { |l| l.fetch("name") == leg_by_version.fetch(version) }
+      refute_nil leg, "runtime_sha256 version #{version} has no matching matrix leg"
       assert_equal sha, leg.fetch("runtime_sha256"), version
+      assert_equal sha, manifest_lines(leg.fetch("runtime_sha256_file")).first.split(/\s+/).first, version
     end
   end
 
@@ -295,6 +298,10 @@ class TestRuby41Evidence < Minitest::Test
       assert_includes summary, "exit=0", leg
       refute_match(/: FAIL /, summary, leg)
       assert_equal 8, summary.lines.grep(/: PASS /).length, leg
+      leg_text = File.read(File.join(ROOT, entry.fetch("leg")))
+      if leg == "cruby41" || leg == "oracle"
+        assert_includes leg_text, "runtime=ruby 4.1.0", "#{leg} probe leg not run on CRuby 4.1.0"
+      end
     end
   end
 
