@@ -102,7 +102,7 @@ This policy does not claim compatibility for:
 - targets or runtimes marked NOT RUN (Windows, Linux arm64, macOS x86-64 and
   other native targets; optional MCP native artifact),
 - live integrations whose evidence is explicitly marked upstream-unverifiable
-  or NOT RUN (Taisan launcher/admission re-run against upstream pin
-  `482ce118`, live GitHub failure statuses and a live non-empty native
-  dependency list),
+  or NOT RUN (Linux x86-64 native Taisan launcher/admission E2E, the CI
+  Taisan integration leg without `TAISAN_BIN`, live GitHub failure statuses,
+  and dependency-list pagination above one item),
 - private/internal Ruby classes or files not documented as public contracts.

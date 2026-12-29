@@ -33,9 +33,12 @@ selector executable and the optional MCP adapter.
 [Taisan integration](#taisan-integration) · [Limitations](#supported-platforms-and-known-limitations) ·
 [Specs and evidence](#detailed-specifications-and-evidence)
 
-> Release status: v0.1.0 packaging, evidence and checklist are prepared in
-> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md). Tag creation and artifact
-> publication are **not yet performed**.
+> Release status: v0.1.0 is the initial release. Release notes are in
+> [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md); release
+> artifacts are published on the
+> [v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0).
+> Packaging and verification details are in
+> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md).
 
 ## Key capabilities
 
@@ -73,11 +76,66 @@ selector executable and the optional MCP adapter.
 
 ## Installation
 
-### Ruby
+### Native executable (recommended)
 
-Dan has no runtime gem dependencies and requires CRuby **3.4.x or 4.0.x**
-(tested: CRuby `3.4.13` and `4.0.10`; see `toolchain.json`). Run it from a
-checkout:
+Prebuilt native bundles for `v0.1.0` are the recommended installation for
+end users. They require **no Ruby runtime** and include `dan`,
+`dan-selector`, the frozen `schemas/` directory, license/third-party notices
+and the user documentation.
+
+Download the archive for your platform from the
+[v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0),
+verify `SHA256SUMS`, extract it and run:
+
+```sh
+# macOS arm64
+mkdir -p ~/dan && tar -xzf dan-v0.1.0-macos-arm64.tar.gz -C ~/dan
+~/dan/dan-v0.1.0-macos-arm64/dan version
+
+# Linux x86-64
+mkdir -p ~/dan && tar -xzf dan-v0.1.0-linux-x86_64.tar.gz -C ~/dan
+~/dan/dan-v0.1.0-linux-x86_64/dan version
+```
+
+Verified targets are **macOS arm64** and **Linux x86-64** only. The binaries
+are built with the pinned Spinel compiler (`2026.11.29`, commit
+`355f03cb3c2b2fa2ce345dce8986419a0e8b815d`), are AOT-distributed and
+dynamically linked to platform system libraries plus OpenSSL 3 for HTTPS/TLS
+(a host without the admitted OpenSSL 3 libraries cannot run HTTPS-capable
+artifacts). Packaging, hashes and the dynamic-library policy are documented
+in [docs/native-artifacts-v1.md](docs/native-artifacts-v1.md) and
+[docs/native-artifacts-v0.1-user.md](docs/native-artifacts-v0.1-user.md).
+
+To build a native bundle from a source checkout instead, use the pinned
+Spinel binary and the release builder:
+
+```sh
+experiments/release/build_native_distribution.sh \
+  --spinel /path/to/spinel-2026.11.29/bin/spinel \
+  --outdir /tmp/dan-native
+```
+
+### Ruby gem (local install)
+
+The same CLI is available as a Ruby gem for CRuby **3.4.x or 4.0.x**
+(tested: CRuby `3.4.13` and `4.0.10`; see `toolchain.json`). The gem has no
+runtime gem dependencies. It is distributed as a release asset (no
+RubyGems.org publication has been made):
+
+```sh
+gem install --local dan-0.1.0.gem
+dan version
+dan help
+```
+
+`dan` and `dan-selector` work with the installed gem. The optional
+`dan-mcp` entry point requires the pinned `ruby-mcp` library on the load
+path; it is not required by Core, the CLI or the selector.
+
+### Build from source (development)
+
+Clone the repository and install only the development tools (`rake` and
+`minitest`):
 
 ```sh
 git clone https://github.com/ttbc-dev/dan.git
@@ -88,34 +146,7 @@ ruby exe/dan version
 ruby exe/dan help
 ```
 
-`bundle install` installs only the development tools (`rake` and `minitest`).
-A local gem can be built with `gem build dan.gemspec`; no RubyGems release has
-been published.
-
-### Native executable
-
-Native executables are built with the pinned Spinel compiler (`2026.11.29`,
-commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`) and have been verified on
-**macOS arm64** and **Linux x86-64** only. They need no Ruby runtime; the
-frozen `schemas/` directory is shipped beside the executables. Approved dynamic
-dependencies are the platform system libraries plus OpenSSL 3 for HTTPS/TLS.
-
-Prebuilt release bundles are not yet published. Build a bundle from a checkout
-on a supported host with the pinned Spinel binary:
-
-```sh
-experiments/native-artifacts/build_artifacts.sh \
-  --spinel /path/to/spinel-2026.11.29/bin/spinel \
-  --outdir /tmp/dan-native
-
-/tmp/dan-native/dan version
-```
-
-The resulting bundle contains `dan`, `dan-selector`, `schemas/` and verification
-fixtures. Packaging, hashes and the dynamic-library policy are documented in
-[docs/native-artifacts-v1.md](docs/native-artifacts-v1.md).
-
-### Development checks
+Run the development checks:
 
 ```sh
 bundle exec rake          # syntax check + minitest suite
@@ -129,7 +160,10 @@ CI runs `bundle exec rake check` on CRuby `3.4.13` and `4.0.10`, plus a
 ## Quick start
 
 The repository includes a clean-start example with no network access,
-credentials, LLM or MCP required. Run these commands from the repository root:
+credentials, LLM or MCP required. From a source checkout run the commands
+below; with an installed native binary or gem, substitute `dan` for
+`ruby exe/dan` (the example files are in the source checkout under
+`docs/examples/`).
 
 ```sh
 ruby exe/dan validate-config --config docs/examples/selection/config.yaml
@@ -268,16 +302,17 @@ Spinel compiler refuses the pinned `ruby-mcp` surface). Contract:
 | CRuby | `3.4.13`, `4.0.10`; `4.0.10` frozen-string-literal oracle | Ruby series outside 3.4.x/4.0.x |
 | Native executables | `macos-arm64`, `linux-x86_64` | Windows, Linux arm64, macOS x86-64, other targets |
 | Optional MCP | CRuby with pinned `ruby-mcp` commit `aa67105` | Native MCP artifact |
-| Taisan live launcher/admission | Recorded against local-only Taisan commit `f09179d1` (upstream-unverifiable) | Re-run against pinned Taisan `482ce118`; CI integration leg without `TAISAN_BIN` |
+| Taisan live launcher/admission | Taisan `482ce118` on CRuby 4.0.10, 3.4.13, frozen oracle and macOS native `dan-selector`; Taisan main `3d32c17c` on CRuby 4.0.10 and macOS native `dan-selector` (historical local-only `f09179d1` evidence retained as upstream-unverifiable) | Linux x86-64 native launcher/admission E2E; CI integration leg without `TAISAN_BIN` |
 
 Known v0.1 limitations:
 
 - Single-issue candidates only. No grouping, planning, execution management,
   fairness, weighted scoring, issue creation, PR triage or LLM fallback.
 - Read-only GitHub observation only: no tracker mutation, proxy/redirect
-  following or connection pooling. Live failure and rate-limit statuses and a
-  non-empty native dependency list are covered by fixtures/schema, not live
-  runs.
+  following or connection pooling. Live failure and rate-limit statuses are
+  covered by fixtures/transport tests; a non-empty native dependency list and
+  out-of-scope UNKNOWN handling were verified live on dedicated scratch
+  repositories (issue #62).
 - YAML configuration uses a bounded safe parser subset; multiline quoted
   scalars, `%YAML`/`%TAG` directives and some flow forms are rejected rather
   than accepted. JSON is an equivalent strict encoding.
@@ -294,9 +329,9 @@ Known v0.1 limitations:
 - Native artifacts are dynamically linked to the platform system libraries
   plus OpenSSL 3; a host without the admitted OpenSSL 3 libraries cannot run
   HTTPS-capable artifacts.
-- Release tag creation and artifact publication are **NOT RUN**; the Taisan
-  live integration has not been re-run against the pinned upstream protocol
-  commit.
+- Linux x86-64 native Taisan launcher/admission E2E is **NOT RUN**; native
+  wire/sidecar parity is verified. Ruby 4.1 support is deferred to v0.1.1
+  (#72), and optional native MCP remains **NOT RUN**.
 
 ## Detailed specifications and evidence
 

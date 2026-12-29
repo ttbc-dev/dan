@@ -1,11 +1,25 @@
 # Dan v0.1.0 release notes
 
-Status: **prepared for v0.1.0 (2026-12-26)**. Tag creation and artifact
-publication are **NOT RUN**; they are a separate human-approved release action.
+Status: **v0.1.0 release notes** (initial public release; prepared
+2026-12-26, reconciled for the final release candidate 2026-12-29).
+Distribution artifacts are published on the
+[v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0).
 Evidence and the release checklist are in
 [docs/release-v0.1.md](release-v0.1.md),
+[docs/results/2026-12-29-v0.1.0-release-candidate.md](results/2026-12-29-v0.1.0-release-candidate.md),
 [docs/results/2026-12-26-v0.1-release-evidence.md](results/2026-12-26-v0.1-release-evidence.md)
 and [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).
+
+## Distribution artifacts
+
+- `dan-0.1.0.gem` — Ruby gem for local installation with CRuby 3.4.x/4.0.x
+  (no runtime gem dependencies; no RubyGems.org publication).
+- `dan-v0.1.0-macos-arm64.tar.gz` — standalone macOS arm64 native bundle
+  (no Ruby runtime required).
+- `dan-v0.1.0-linux-x86_64.tar.gz` — standalone Linux x86-64 native bundle
+  (no Ruby runtime required).
+- `SHA256SUMS` — checksums of the three distribution artifacts above.
+- GitHub-generated source archive — created from the approved `v0.1.0` tag.
 
 ## Highlights
 
@@ -55,13 +69,19 @@ Native artifacts compiled with pinned Spinel `2026.11.29`
 - `macos-arm64`
 - `linux-x86_64`
 
-The packaged layout contains `dan`, `dan-selector`, the frozen `schemas/`
-directory beside the executables and verification custom-rule fixtures. The
-artifacts are AOT-distributed and dynamically linked to platform system
-libraries plus OpenSSL 3; they do not link CRuby, libruby, gems or RubyMCP.
-Exact artifact hashes, compile logs, clean-runtime parity and dynamic-library
-policies are recorded in [docs/native-artifacts-v1.md](native-artifacts-v1.md)
-and [docs/pins/native-artifacts.json](pins/native-artifacts.json).
+Native *user* archives contain `dan`, `dan-selector`, the frozen `schemas/`
+directory beside the executables, `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`,
+`THIRD_PARTY.md`, `licenses/`, `README.md`, `USAGE.md`, runtime contracts,
+the example configuration and `PROVENANCE.json`. Verification-only drivers,
+compiled custom-rule fixtures, build logs and evidence are not shipped in user
+archives. The artifacts are AOT-distributed and dynamically linked to platform
+system libraries plus OpenSSL 3; they do not link CRuby, libruby, gems or
+RubyMCP. Exact artifact hashes, compile logs, clean-runtime parity and
+dynamic-library policies are recorded in
+[docs/native-artifacts-v1.md](native-artifacts-v1.md),
+[docs/pins/native-artifacts.json](pins/native-artifacts.json) and the final
+candidate evidence
+[docs/results/2026-12-29-v0.1.0-release-candidate.md](results/2026-12-29-v0.1.0-release-candidate.md).
 
 ## Runtime support and verification
 
@@ -79,9 +99,10 @@ and [docs/pins/native-artifacts.json](pins/native-artifacts.json).
 - Single-issue candidates only; no grouping, planning, execution queues,
   retries, fairness, weighted scoring, issue creation, PR triage or LLM
   fallback.
-- Read-only GitHub observation only. Live failure/rate-limit paths and a
-  non-empty native dependency list are covered by recorded fixtures/schema and
-  are NOT RUN live.
+- Read-only GitHub observation only. Live failure/rate-limit paths are covered
+  by recorded fixtures/transport tests; a non-empty native dependency list and
+  out-of-scope UNKNOWN handling were verified live on dedicated scratch
+  repositories (issue #62).
 - YAML configuration uses Dan's bounded safe-data parser subset, not Psych;
   some YAML forms are rejected rather than accepted. JSON is an equivalent
   strict encoding.
@@ -96,11 +117,16 @@ and [docs/pins/native-artifacts.json](pins/native-artifacts.json).
 - Windows, Linux arm64, macOS x86-64 and other targets are NOT RUN.
 - The optional MCP native artifact is NOT RUN: pinned Spinel `355f03cb`
   refuses the pinned `ruby-mcp` surface. MCP is verified only on CRuby legs.
-- The Taisan protocol schema and fixtures match upstream pin `482ce118`, but
-  the recorded live launcher/admission run used a local-only Taisan commit
-  `f09179d1` (upstream-unverifiable) and was not re-run against `482ce118`.
-  CI skips the optional integration tests when `TAISAN_BIN` is absent.
-- Tag creation and artifact publication are NOT RUN.
+- The Taisan protocol schema and fixtures match upstream pin `482ce118`.
+  Live launcher/admission E2E was verified against `482ce118` on CRuby
+  4.0.10, CRuby 3.4.13, the frozen-string oracle and the macOS arm64 native
+  `dan-selector`, and against Taisan main `3d32c17c` on CRuby 4.0.10 and the
+  macOS native `dan-selector`. The earlier local-only `f09179d1` evidence is
+  retained as upstream-unverifiable; Linux x86-64 native launcher E2E and the
+  CI integration leg without `TAISAN_BIN` remain NOT RUN.
+- Release tag creation, GitHub Release publication and asset upload are
+  separate maintainer-approved release actions; RubyGems.org publication is
+  out of scope for v0.1.0.
 
 ## License
 
@@ -121,6 +147,7 @@ schema compatibility policy.
 
 - [v0.1 release packaging, evidence index and checklist](release-v0.1.md)
 - [v0.1 release verification results](results/2026-12-26-v0.1-release-evidence.md)
+- [Final v0.1.0 release candidate evidence](results/2026-12-29-v0.1.0-release-candidate.md)
 - [Native artifacts and clean-runtime results](results/2026-12-26-native-artifacts.md)
 - [Release evidence pin](pins/release-v0.1.0.json)
 - [Native artifacts pin](pins/native-artifacts.json)
