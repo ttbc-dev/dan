@@ -3,28 +3,43 @@
 #
 # Usage:
 #   build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR]
+#     [--experimental-compiler-commit FULL40HEX]
 #
 # Compiles the two mandatory executables, the clean-runtime GitHub smoke
 # driver, and the executable custom-rule fixtures with the exact pinned
 # compiler, copies the frozen schemas beside the executables (the packaged
 # artifact layout resolved by Dan::Schema.schema_root), and records one
 # compile log per artifact. Exit non-zero if any compile fails.
+#
+# --experimental-compiler-commit is the explicit advisory-probe override: it
+# accepts only a full 40-hex upstream commit whose built compiler version
+# short revision matches, skips the committed-pin binary-hash comparison, and
+# records spinel-source-commit.txt. Without it the committed toolchain pin
+# checks are unchanged and strict.
 
 set -euo pipefail
 
 SPINEL=""
 OUTDIR=""
 REPO=""
+EXPERIMENTAL_COMMIT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --spinel) SPINEL=${2:-}; shift 2 ;;
     --outdir) OUTDIR=${2:-}; shift 2 ;;
     --repo) REPO=${2:-}; shift 2 ;;
+    --experimental-compiler-commit) EXPERIMENTAL_COMMIT=${2:-}; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
-[ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR]" >&2; exit 64; }
+[ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR] [--experimental-compiler-commit FULL40HEX]" >&2; exit 64; }
+if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  case "$EXPERIMENTAL_COMMIT" in
+    *[!0-9a-f]*|"") echo "invalid --experimental-compiler-commit: expected 40 lowercase hex characters" >&2; exit 64 ;;
+  esac
+  [ "${#EXPERIMENTAL_COMMIT}" -eq 40 ] || { echo "invalid --experimental-compiler-commit length" >&2; exit 64; }
+fi
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
@@ -36,7 +51,22 @@ rm -rf "$OUTDIR"
 mkdir -p "$OUTDIR/rules" "$OUTDIR/schemas" "$OUTDIR/compile-logs"
 
 SPINEL_VERSION=$("$SPINEL" --version 2>&1) || { echo "spinel --version failed" >&2; exit 69; }
-python3 - "$REPO/toolchain.json" "$SPINEL_VERSION" <<'PY' || { echo "unpinned spinel: got '$SPINEL_VERSION'" >&2; exit 69; }
+if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  python3 - "$EXPERIMENTAL_COMMIT" "$SPINEL_VERSION" <<'PY' || { echo "experimental spinel version mismatch: got '$SPINEL_VERSION' for $EXPERIMENTAL_COMMIT" >&2; exit 69; }
+import re, sys
+expected_commit, line = sys.argv[1], sys.argv[2].strip()
+match = re.fullmatch(
+    r"spinel (unreleased|[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?(?:\+[0-9]+)?) \(([0-9a-f]{7,40})\)(?: \[[^\]]*\])?",
+    line,
+)
+if not match:
+    sys.exit("invalid experimental spinel version line: %r" % (line,))
+short_rev = match.group(2)
+if len(short_rev) < 7 or not expected_commit.startswith(short_rev):
+    sys.exit("experimental spinel revision %r does not match %s" % (short_rev, expected_commit))
+PY
+else
+  python3 - "$REPO/toolchain.json" "$SPINEL_VERSION" <<'PY' || { echo "unpinned spinel: got '$SPINEL_VERSION'" >&2; exit 69; }
 import json, re, sys
 data = json.load(open(sys.argv[1]))
 spinel = data["spinel"]
@@ -48,6 +78,7 @@ expected = "spinel %s (%s)" % (tag, commit[:8])
 if not re.fullmatch(re.escape(expected) + r"(?: \[[^\]]*\])?", line):
     sys.exit("unpinned spinel: got %r, expected %r" % (line, expected))
 PY
+fi
 UNAME_SM=$(uname -sm)
 case "$UNAME_SM" in
   "Darwin arm64") SPINEL_TARGET=macos-arm64 ;;
@@ -60,13 +91,17 @@ with open(sys.argv[1], "rb") as f:
     print(hashlib.sha256(f.read()).hexdigest())
 PY
 ) || { echo "cannot hash spinel binary" >&2; exit 69; }
-python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" <<'PY' || { echo "unpinned spinel binary: got $SPINEL_SHA256" >&2; exit 69; }
+if [ -z "$EXPERIMENTAL_COMMIT" ]; then
+  python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" <<'PY' || { echo "unpinned spinel binary: got $SPINEL_SHA256" >&2; exit 69; }
 import json, sys
 data = json.load(open(sys.argv[1]))
 expected = data["spinel"]["binary_sha256"][sys.argv[2]]
 if sys.argv[3] != expected:
     sys.exit("unpinned spinel binary: got %s, expected %s" % (sys.argv[3], expected))
 PY
+else
+  printf '%s\n' "$EXPERIMENTAL_COMMIT" > "$OUTDIR/spinel-source-commit.txt"
+fi
 printf '%s\n' "$SPINEL_SHA256" > "$OUTDIR/spinel-sha256.txt"
 printf '%s\n' "$SPINEL_VERSION" > "$OUTDIR/spinel.txt"
 write_source_provenance "$REPO" "$OUTDIR" || { echo "source provenance failed" >&2; exit 69; }

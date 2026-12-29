@@ -4,6 +4,11 @@ Status: **Tracking snapshot as of 2026-12-24**, for Spinel pinned in
 [toolchain.json](../toolchain.json): tag `2026.11.29`, commit
 `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`.
 
+Continuous advisory compatibility verification against Spinel upstream
+master and stable releases is documented in
+[upstream-compatibility.md](upstream-compatibility.md); it never changes the
+committed pin tracked here.
+
 This document is the single Dan-owned tracker for upstream Spinel
 (`matz/spinel`) issues and PRs that motivated or relate to the
 pinned-Spinel workarounds introduced by PR #49

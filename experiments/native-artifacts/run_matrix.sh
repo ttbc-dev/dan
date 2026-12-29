@@ -3,7 +3,8 @@
 #
 # Usage:
 #   run_matrix.sh --leg NAME --outdir DIR --ruby PATH   [--repo DIR] [--stage DIR] --github
-#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR] --github
+#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR]
+#     [--experimental-compiler-commit FULL40HEX] --github
 #
 # NAME is one of cruby3413, cruby40, oracle, native-macos-arm64 or
 # native-linux-x86_64. --github is required (every PASS leg includes the
@@ -32,6 +33,7 @@ RUBY=""
 NATIVE_DIR=""
 STAGE="/tmp/dan-native-matrix"
 DO_GITHUB=0
+EXPERIMENTAL_COMMIT=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -41,12 +43,19 @@ while [ $# -gt 0 ]; do
     --ruby) RUBY=${2:-}; shift 2 ;;
     --native-dir) NATIVE_DIR=${2:-}; shift 2 ;;
     --stage) STAGE=${2:-}; shift 2 ;;
+    --experimental-compiler-commit) EXPERIMENTAL_COMMIT=${2:-}; shift 2 ;;
     --github) DO_GITHUB=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
 [ -n "$LEG" ] && [ -n "$OUTDIR" ] || { echo "usage: run_matrix.sh --leg NAME --outdir DIR (--ruby PATH | --native-dir DIR)" >&2; exit 64; }
+if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  case "$EXPERIMENTAL_COMMIT" in
+    *[!0-9a-f]*|"") echo "invalid --experimental-compiler-commit: expected 40 lowercase hex characters" >&2; exit 64 ;;
+  esac
+  [ "${#EXPERIMENTAL_COMMIT}" -eq 40 ] || { echo "invalid --experimental-compiler-commit length" >&2; exit 64; }
+fi
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
@@ -76,6 +85,10 @@ MODE=cruby
 [ -n "$NATIVE_DIR" ] && MODE=native
 if [ "$MODE" != "$EXPECTED_MODE" ]; then
   echo "leg '$LEG' requires --$EXPECTED_MODE input, not --$MODE" >&2
+  exit 64
+fi
+if [ -n "$EXPERIMENTAL_COMMIT" ] && [ "$MODE" != native ]; then
+  echo "--experimental-compiler-commit is only valid with --native-dir" >&2
   exit 64
 fi
 if [ "$DO_GITHUB" -ne 1 ]; then
@@ -267,7 +280,40 @@ PY
     echo "packaged native schemas incomplete or differ from repository schemas" >&2
     exit 69
   fi
-  if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PY'
+  if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+    if ! python3 - "$NATIVE_DIR" "$EXPERIMENTAL_COMMIT" <<'PY'
+import os, re, sys
+native_dir, expected = sys.argv[1:3]
+source_path = os.path.join(native_dir, "spinel-source-commit.txt")
+version_path = os.path.join(native_dir, "spinel.txt")
+sha_path = os.path.join(native_dir, "spinel-sha256.txt")
+try:
+    recorded = open(source_path, encoding="utf-8").read().strip()
+    version = open(version_path, encoding="utf-8").read().strip()
+    binary_sha = open(sha_path, encoding="utf-8").read().strip()
+except Exception as exc:
+    print("missing or unreadable experimental compiler metadata: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if recorded != expected:
+    print("experimental compiler source commit mismatch: got %s expected %s" % (recorded, expected), file=sys.stderr)
+    sys.exit(1)
+if not re.fullmatch(r"[0-9a-f]{64}", binary_sha):
+    print("invalid recorded experimental compiler binary hash", file=sys.stderr)
+    sys.exit(1)
+match = re.fullmatch(
+    r"spinel (unreleased|[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?(?:\+[0-9]+)?) \(([0-9a-f]{7,40})\)(?: \[[^\]]*\])?",
+    version,
+)
+if not match or len(match.group(2)) < 7 or not expected.startswith(match.group(2)):
+    print("experimental compiler version does not match requested commit: %r" % (version,), file=sys.stderr)
+    sys.exit(1)
+PY
+    then
+      echo "invalid experimental compiler metadata in $NATIVE_DIR" >&2
+      exit 69
+    fi
+  else
+    if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PY'
 import json, sys
 toolchain_path, recorded_path, leg = sys.argv[1:4]
 target = leg[len("native-"):]
@@ -281,9 +327,10 @@ if actual != expected:
     print("Spinel compiler hash mismatch: got %s expected %s" % (actual, expected), file=sys.stderr)
     sys.exit(1)
 PY
-  then
-    echo "missing or mismatched packaged Spinel compiler hash: $NATIVE_DIR/spinel-sha256.txt" >&2
-    exit 69
+    then
+      echo "missing or mismatched packaged Spinel compiler hash: $NATIVE_DIR/spinel-sha256.txt" >&2
+      exit 69
+    fi
   fi
   DAN_CMD=(env -i "$NATIVE_DIR/dan")
   SEL_CMD=(env -i "$NATIVE_DIR/dan-selector")
@@ -309,6 +356,20 @@ if [ "$MODE" = cruby ]; then
     cruby40|oracle) expected_ruby="4.0.10" ;;
     *) echo "cruby leg required, got $LEG" >&2; exit 64 ;;
   esac
+  if [ "$LEG" = oracle ]; then
+    expected_ruby=$(python3 - "$REPO/toolchain.json" <<'PY'
+import json, sys
+try:
+    version = json.load(open(sys.argv[1], encoding="utf-8"))["ruby"]["oracle"]["version"]
+except Exception as exc:
+    print("cannot read oracle version from toolchain.json: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if not isinstance(version, str) or not version:
+    sys.exit("invalid toolchain oracle version")
+print(version)
+PY
+) || { echo "cannot resolve oracle ruby version from toolchain.json" >&2; exit 69; }
+  fi
   case "$RUNTIME_LINE" in
     *"ruby $expected_ruby "*|*"ruby $expected_ruby+"*) ;;
     *) echo "unpinned ruby for $LEG: '$RUNTIME_LINE' (expected ruby $expected_ruby)" >&2; exit 69 ;;
@@ -339,6 +400,11 @@ record "source_dirty=$(cat "$OUTDIR/source-dirty.txt")"
 record "source_manifest_sha256=$(cat "$OUTDIR/source-manifest.sha256")"
 record "cwd=$(pwd)"
 record "stage=$STAGE"
+if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  record "experimental_compiler_commit=$EXPERIMENTAL_COMMIT"
+  record "experimental_compiler_version=$(cat "$NATIVE_DIR/spinel.txt")"
+  record "experimental_compiler_sha256=$(cat "$NATIVE_DIR/spinel-sha256.txt")"
+fi
 
 if [ "$LEG" = oracle ]; then
   if env RUBYOPT="$RUBYOPT_FLAGS" "$RUBY" -e 'exit(("literal".frozen?) ? 0 : 1)' >/dev/null 2>&1; then
