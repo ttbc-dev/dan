@@ -11,7 +11,7 @@ not part of the shipped library; `lib/` never depends on anything here.
   binary, copies `schemas/` beside the executables (the packaged artifact
   layout), and records one compile log per artifact.
 - `run_matrix.sh` — executes one controlled parity leg (`cruby3413`,
-  `cruby40`, `oracle`, `native-macos-arm64`, or `native-linux-x86_64`) under the
+  `cruby40`, `cruby41`, `oracle`, `native-macos-arm64`, or `native-linux-x86_64`) under the
   shared staged path `/tmp/dan-native-matrix` (locked against concurrent
   legs), capturing stdout/stderr/exit status and leg metadata (runtime
   version/hash, OS/arch, artifact hashes, dynamic-library manifest). Native
@@ -35,14 +35,17 @@ experiments/native-artifacts/build_artifacts.sh \
 
 # one CRuby matrix / oracle leg (--github reads the token from stdin)
 gh auth token | experiments/native-artifacts/run_matrix.sh \
-  --leg cruby40 --outdir /tmp/dan-matrix-out/cruby40 \
-  --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby" --github
-gh auth token | experiments/native-artifacts/run_matrix.sh \
   --leg cruby3413 --outdir /tmp/dan-matrix-out/cruby3413 \
   --ruby "$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby" --github
 gh auth token | experiments/native-artifacts/run_matrix.sh \
-  --leg oracle --outdir /tmp/dan-matrix-out/oracle \
+  --leg cruby40 --outdir /tmp/dan-matrix-out/cruby40 \
   --ruby "$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby" --github
+gh auth token | experiments/native-artifacts/run_matrix.sh \
+  --leg cruby41 --outdir /tmp/dan-matrix-out/cruby41 \
+  --ruby "$HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby" --github
+gh auth token | experiments/native-artifacts/run_matrix.sh \
+  --leg oracle --outdir /tmp/dan-matrix-out/oracle \
+  --ruby "$HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby" --github
 
 # one native clean-runtime leg; --github reads the token from stdin
 gh auth token | experiments/native-artifacts/run_matrix.sh \
@@ -51,7 +54,7 @@ gh auth token | experiments/native-artifacts/run_matrix.sh \
 
 # byte parity across legs (exits non-zero on any difference)
 experiments/native-artifacts/compare_legs.sh /tmp/dan-matrix-out \
-  cruby40 cruby3413 oracle native-macos-arm64
+  cruby3413 cruby40 cruby41 oracle native-macos-arm64 native-linux-x86_64
 ```
 
 The controlled fixtures and custom-rule executables are staged at the same

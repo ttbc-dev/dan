@@ -1208,8 +1208,8 @@ def gem_mode(args, h, repo, work, helper):
             req = str(meta.get("required_ruby_version", ""))
             program = (
                 'r = Gem::Requirement.new(*ARGV[0].split(",").map(&:strip)); '
-                '{"3.4.0" => true, "4.0.10" => true, "3.3.9" => false, '
-                '"4.1.0" => false}.each do |v, expected| '
+                '{"3.4.0" => true, "4.0.10" => true, "4.1.0" => true, '
+                '"3.3.9" => false, "4.2.0" => false}.each do |v, expected| '
                 'actual = r.satisfied_by?(Gem::Version.new(v)); '
                 'abort("#{v}: #{actual}") unless actual == expected; end'
             )

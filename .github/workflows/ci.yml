@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep in sync with toolchain.json ruby.compatibility_matrix.
-        ruby: ["3.4.13", "4.0.10"]
+        ruby: ["3.4.13", "4.0.10", "4.1.0"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
@@ -27,14 +27,14 @@ jobs:
       - run: bundle exec rake check
 
   oracle:
-    name: oracle (CRuby 4.0.10, frozen-string-literal)
+    name: oracle (CRuby 4.1.0, frozen-string-literal)
     runs-on: ${{ github.event.repository.private && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           # Keep in sync with toolchain.json ruby.oracle.
-          ruby-version: "4.0.10"
+          ruby-version: "4.1.0"
           bundler-cache: true
       - run: bundle exec rake check
         env:

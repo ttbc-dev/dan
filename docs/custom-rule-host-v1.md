@@ -190,7 +190,7 @@ features (JSON/digest are lazy requires inside the adapter).
 
 The probed primitives (`Process.spawn` + `unsetenv_others`, bounded pipes,
 `CLOCK_MONOTONIC` deadline, `pgroup` TERM→KILL cleanup, ESRCH verification)
-are verified on CRuby 3.4.13 / 4.0.10 (including the frozen-string oracle)
+are verified on CRuby 3.4.13 / 4.0.10 / 4.1.0 (including the 4.1.0 frozen-string oracle)
 and on the pinned Spinel native artifacts for macOS arm64 and Linux x86-64
 (clean-runtime slow/crashed/malformed/stubborn custom-rule legs) by
 [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).

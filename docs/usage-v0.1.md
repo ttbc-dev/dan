@@ -58,7 +58,7 @@ supported.
 
 ## Other distribution forms
 
-- Ruby gem: CRuby 3.4.x or 4.0.x, no runtime gem dependencies. `ruby-mcp` is
+- Ruby gem: CRuby 3.4.x, 4.0.x or 4.1.x, no runtime gem dependencies. `ruby-mcp` is
   optional; `dan` and `dan-selector` work without it, and `dan-mcp` exits
   with an explicit optional-dependency message when it is absent.
 - Read-only GitHub observation is a library adapter

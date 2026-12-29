@@ -317,7 +317,11 @@ source adapter maps its auth failures to that code.
   [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md):
   the actual compiled `dan-selector` and `dan` artifacts run on clean
   runtimes (no Ruby on PATH) on macOS arm64 and Linux x86-64, with selector
-  wire/sidecar bytes matching the CRuby matrix and oracle.
+  wire/sidecar bytes matching the CRuby matrix and oracle. Issue #72
+  additionally re-verified byte-identical selector wire/sidecar and product
+  outputs across CRuby 3.4.13, 4.0.10, 4.1.0, the 4.1.0 frozen-string oracle
+  and both native targets with the unchanged Spinel pin (see
+  [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md)).
 - Live GitHub source-read authentication/pagination through the selector is
   not exercised here; this executable's source adapter is the configured
   `dan.snapshot/v1` observation file (the GitHub observation adapter is

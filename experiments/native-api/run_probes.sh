@@ -4,9 +4,9 @@
 # <outdir>/<leg>/. Never fabricates output: an absent runtime or tool is
 # recorded as NOT RUN/COMPILE-FAIL, not skipped silently.
 #
-#   run_probes.sh --leg cruby34|cruby40|oracle|spinel --outdir DIR
+#   run_probes.sh --leg cruby34|cruby40|cruby41|oracle|spinel --outdir DIR
 #
-# Runtime overrides: RUBY34 RUBY40 SPINEL. The spinel leg compiles
+# Runtime overrides: RUBY34 RUBY40 RUBY41 SPINEL. The spinel leg compiles
 # tools/*.rb and probes/*.rb into <outdir>/<leg>/.bin/ and runs the
 # binaries; CRuby legs interpret the probe sources and hand them
 # `ruby tools/rule_tool.rb` as the spawned argv.
@@ -30,7 +30,7 @@ done
 # Whitelist the leg BEFORE it reaches any path construction or deletion:
 # LEGDIR derives from --leg and the cleanup below removes files under it.
 case "$LEG" in
-  cruby34|cruby40|oracle|spinel) ;;
+  cruby34|cruby40|cruby41|oracle|spinel) ;;
   *) echo "unknown leg: $LEG" >&2; exit 64 ;;
 esac
 
@@ -49,6 +49,7 @@ SUMMARY="$LEGDIR/summary.txt"
 
 RUBY34="${RUBY34:-$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby}"
 RUBY40="${RUBY40:-$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby}"
+RUBY41="${RUBY41:-$HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby}"
 SPINEL="${SPINEL:-$HOME/.local/spinel-2026.11.29/bin/spinel}"
 
 # Resolve this leg's interpreter and the spawned-tool argv it passes to
@@ -58,8 +59,12 @@ IGN_ARGV=""
 RUNTIME_LINE=""
 
 case "$LEG" in
-  cruby34|cruby40|oracle)
-    if [ "$LEG" = cruby34 ]; then RB="$RUBY34"; else RB="$RUBY40"; fi
+  cruby34|cruby40|cruby41|oracle)
+    case "$LEG" in
+      cruby34) RB="$RUBY34" ;;
+      cruby40) RB="$RUBY40" ;;
+      *) RB="$RUBY41" ;;
+    esac
     if ! [ -x "$RB" ]; then
       echo "leg $LEG: NOT RUN - ruby missing at $RB" | tee -a "$SUMMARY"
       exit 69
