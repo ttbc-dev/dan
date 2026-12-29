@@ -10,19 +10,26 @@ received.
 dan
 dan-selector
 schemas/                  frozen dan.*.v1 JSON schemas (sibling layout)
-LICENSE
+LICENSE-MIT
+LICENSE-APACHE
+NOTICE
+THIRD_PARTY.md
+licenses/                 third-party license texts and notices
 README.md
 USAGE.md
 docs/cli-v1.md
 docs/taisan-selector-v1.md
 docs/native-artifacts-v1.md
+docs/licensing.md
 docs/dan.config.example.yaml
 PROVENANCE.json
 ```
 
 `dan` and `dan-selector` are AOT-distributed, dynamically linked native
 executables. The archive contains no verification-only tooling, compiled
-test fixtures, build logs or evidence files.
+test fixtures, build logs or evidence files. The embedded Spinel and
+mruby-derived runtime notices are in `NOTICE`, `THIRD_PARTY.md` and
+`licenses/`; OpenSSL 3 is an external host dynamic dependency, not bundled.
 
 `Dan::Schema.schema_root` resolves the complete sibling `schemas/` directory
 beside the executable first (checking for the complete frozen set), then a

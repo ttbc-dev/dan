@@ -34,7 +34,7 @@ selector executable and the optional MCP adapter.
 [Specs and evidence](#detailed-specifications-and-evidence)
 
 > Release status: v0.1.0 packaging, evidence and checklist are prepared in
-> [docs/release-v0.1.md](docs/release-v0.1.md). Tag creation and artifact
+> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md). Tag creation and artifact
 > publication are **not yet performed**.
 
 ## Key capabilities
@@ -162,7 +162,7 @@ cmp "$TMP/select.json" "$TMP/replay.json"
 ```
 
 More examples cover a different issue format and a working external custom rule
-in [docs/examples/README.md](docs/examples/README.md).
+in [docs/examples/README.md](https://github.com/ttbc-dev/dan/blob/main/docs/examples/README.md).
 
 ## Configuration and policy
 
@@ -247,7 +247,7 @@ Contracts: [docs/taisan-selector-v1.md](docs/taisan-selector-v1.md) and
 The optional read-only stdio entry point `exe/dan-mcp` exposes `dan.select`,
 `dan.explain` and `dan.validate_config` over the same Core. It works only when
 the pinned `ruby-mcp` library (commit `aa67105`, see
-[docs/pins/ruby-mcp.json](docs/pins/ruby-mcp.json)) is on the load path:
+[docs/pins/ruby-mcp.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/ruby-mcp.json)) is on the load path:
 
 ```sh
 RUBYLIB=/path/to/ruby-mcp/lib ruby exe/dan-mcp
@@ -306,18 +306,34 @@ Known v0.1 limitations:
 - [Technical specification v0.1](docs/technical-spec-v0.1.md)
 - [CLI contract v1](docs/cli-v1.md)
 - [Configuration example](https://github.com/ttbc-dev/dan/blob/main/docs/dan.config.example.yaml)
-- [Clean-start examples](docs/examples/README.md)
+- [Clean-start examples](https://github.com/ttbc-dev/dan/blob/main/docs/examples/README.md)
 - [Taisan selector executable](docs/taisan-selector-v1.md)
 - [Taisan wire mapping](docs/taisan-wire-mapping-v1.md)
 - [Optional MCP contract](docs/mcp-v1.md)
 - [Native artifacts contract](docs/native-artifacts-v1.md)
 - [Selection service and record/replay](docs/selection-service-v1.md)
-- [Release packaging, evidence index and checklist](docs/release-v0.1.md)
-- [v0.1 release verification results](docs/results/2026-12-26-v0.1-release-evidence.md)
-- [Native artifact and clean-runtime results](docs/results/2026-12-26-native-artifacts.md)
+- [Release packaging, evidence index and checklist](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md)
+- [v0.1 release verification results](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-26-v0.1-release-evidence.md)
+- [Native artifact and clean-runtime results](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-26-native-artifacts.md)
 - [GitHub observation contract](docs/github-observation-v1.md)
+- [Licensing and third-party notices](docs/licensing.md)
+- [Pre-publication audit addendum](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-29-pre-publication-audit-addendum.md)
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The hero illustration has separate usage terms
-in [assets/LICENSE.md](https://github.com/ttbc-dev/dan/blob/main/assets/LICENSE.md).
+Original Dan code and documentation are licensed under **MIT OR
+Apache-2.0** (dual licensing; either license at the user's option),
+Copyright (c) 2026 TTBC. See [LICENSE-MIT](LICENSE-MIT),
+[LICENSE-APACHE](LICENSE-APACHE), [NOTICE](NOTICE),
+[THIRD_PARTY.md](THIRD_PARTY.md) and [docs/licensing.md](docs/licensing.md).
+
+Third-party components keep their own terms: the vendored Taisan selector
+protocol schema is MIT OR Apache-2.0 (see `licenses/taisan-*.txt`), and the
+native executables embed Spinel and mruby-derived runtime code with the
+notices in `licenses/`. OpenSSL 3 is an external host dynamic dependency,
+not bundled. The hero illustration has separate usage terms in
+[assets/LICENSE.md](https://github.com/ttbc-dev/dan/blob/main/assets/LICENSE.md).
+
+The Ruby gem ships only user-facing code, contracts and legal/notice files;
+internal audit reports, pins and reproducibility evidence remain in the
+source tree.

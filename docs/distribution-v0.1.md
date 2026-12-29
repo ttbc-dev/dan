@@ -13,8 +13,8 @@ is performed by this procedure.
 | Artifact | Form | Contents |
 | --- | --- | --- |
 | GitHub source | repository tree at the recorded source commit | the committed tree; GitHub-generated source archives are created only when a release/tag is published (NOT RUN in #60) |
-| `dan-0.1.0.gem` | RubyGems package built from `dan.gemspec` | `lib/**/*.rb`, `exe/*`, `schemas/**/*.json`, `docs/**/*.md`, `docs/pins/*.json`, `README.md`, `LICENSE`, `toolchain.json` |
-| `dan-v0.1.0-macos-arm64.tar.gz` | user-facing native distribution for macOS arm64 | `dan`, `dan-selector`, `schemas/`, `LICENSE`, `README.md`, `USAGE.md`, `docs/`, `PROVENANCE.json` |
+| `dan-0.1.0.gem` | RubyGems package built from `dan.gemspec` | deliberate allowlist: `lib/**/*.rb`, `exe/*`, `schemas/**/*.json`, user-facing docs listed in `dan.gemspec`, `README.md`, `toolchain.json`, `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/**/*`; excludes internal results/pins/release working docs |
+| `dan-v0.1.0-macos-arm64.tar.gz` | user-facing native distribution for macOS arm64 | `dan`, `dan-selector`, `schemas/`, `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY.md`, `licenses/`, `README.md`, `USAGE.md`, `docs/`, `PROVENANCE.json` |
 | `dan-v0.1.0-linux-x86_64.tar.gz` | user-facing native distribution for Linux x86-64 | same layout as macOS arm64 |
 | `SHA256SUMS` | checksums of the actual built distribution files | `dan-0.1.0.gem`, `dan-v0.1.0-macos-arm64.tar.gz`, `dan-v0.1.0-linux-x86_64.tar.gz` |
 

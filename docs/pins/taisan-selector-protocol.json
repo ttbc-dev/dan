@@ -2,7 +2,7 @@
   "schema": "dan.taisan-protocol-pin/v1",
   "recorded_at": "2026-12-24",
   "issue": 50,
-  "note": "Pin of the normative Taisan Stateless external Selector protocol v1 that the Dan wire mapping (docs/taisan-wire-mapping-v1.md) is frozen against. Refreshed from the local-only f09179d1 revision (absent from ttbc-dev/taisan on GitHub; earlier integration evidence from its local source/binary is upstream-unverifiable) to real upstream Taisan main 482ce118, which defines the optional additional_verification_argv (#855) and verification_writable_paths (#672) request/task members and their echo rule. The vendored schema under schemas/ is a byte-identical copy of the pinned file; the test suite asserts this sha256. Live Taisan launcher/admission integration has since been re-verified against this pinned commit and current main 3d32c17c in docs/results/2026-12-28-taisan-upstream-integration.md; the historical f09179d1 run remains upstream-unverifiable.",
+  "note": "Pin of the normative Taisan Stateless external Selector protocol v1 that the Dan wire mapping (docs/taisan-wire-mapping-v1.md) is frozen against. Refreshed from the local-only f09179d1 revision (absent from ttbc-dev/taisan on GitHub; earlier integration evidence from its local source/binary is upstream-unverifiable) to real upstream Taisan main 482ce118, which defines the optional additional_verification_argv (#855) and verification_writable_paths (#672) request/task members and their echo rule. The vendored schema under schemas/ is a byte-identical copy of the pinned file; the test suite asserts this sha256. Live Taisan launcher/admission integration has since been re-verified against this pinned commit and current main 3d32c17c in docs/results/2026-12-28-taisan-upstream-integration.md; the historical f09179d1 run remains upstream-unverifiable. Licensing at the pinned revision: Taisan declares MIT OR Apache-2.0 (README and Cargo.toml) with no schema-specific exception; the upstream LICENSE-MIT (Copyright (c) 2026 Shimpei Takamatsu) and LICENSE-APACHE texts are retained under licenses/taisan-*.txt and attributed in NOTICE/THIRD_PARTY.md.",
   "source": {
     "repository": "ttbc-dev/taisan",
     "commit": "482ce118eccfb17b48d9b8c754fac2d00c8468f0",
@@ -14,11 +14,31 @@
         "sha256": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f",
         "vendored_as": "schemas/taisan.selector-protocol.v1.schema.json"
       }
+    },
+    "license": {
+      "expression": "MIT OR Apache-2.0",
+      "copyright": "Copyright (c) 2026 Shimpei Takamatsu",
+      "schema_specific_exception": null,
+      "evidence": "ttbc-dev/taisan README.md License section and Cargo.toml workspace.package.license at 482ce118; LICENSE-MIT and LICENSE-APACHE; no per-file exception for docs/selector-protocol.schema.json",
+      "license_files": {
+        "LICENSE-MIT": {
+          "recorded_as": "licenses/taisan-MIT.txt",
+          "sha256": "962d7374ba0ccb3fdb7d69b52e1c9712fb4c83f11acc204a42fdb96f5cccbb11"
+        },
+        "LICENSE-APACHE": {
+          "recorded_as": "licenses/taisan-Apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      },
+      "attribution_file": "THIRD_PARTY.md",
+      "notice_file": "NOTICE"
     }
   },
   "protocol": {
     "protocol_version": "1",
-    "capabilities": ["grouped_sources_v1"],
+    "capabilities": [
+      "grouped_sources_v1"
+    ],
     "schema_id": "taisan.selector-protocol/v1"
   },
   "mismatch_blockers": [],

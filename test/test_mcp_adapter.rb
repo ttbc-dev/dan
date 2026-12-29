@@ -586,8 +586,8 @@ class TestMcpAdapter < Minitest::Test
     assert_equal 0, pin.dig("gate", "m2_milestone", "open_issues")
 
     spec = Dir.chdir(REPO_ROOT) { Gem::Specification.load("dan.gemspec") }
-    assert_includes spec.files, "docs/pins/ruby-mcp.json",
-                    "shipped gems must include the machine-readable ruby-mcp pin referenced by docs/mcp-v1.md"
+    refute_includes spec.files, "docs/pins/ruby-mcp.json",
+                    "internal pin records (including ruby-mcp.json) must stay out of the user-facing gem"
 
     doc_path = File.join(REPO_ROOT, "docs/mcp-v1.md")
     assert File.file?(doc_path), "docs/mcp-v1.md is missing"

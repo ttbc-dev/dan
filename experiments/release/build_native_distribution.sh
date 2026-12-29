@@ -9,7 +9,8 @@
 # Reuses experiments/native-artifacts/build_artifacts.sh unchanged (same
 # pinned Spinel compiler hash/version and per-file source manifest) and then
 # packages ONLY the user distribution subset: dan, dan-selector, frozen
-# schemas/, LICENSE, README, usage/contract docs and PROVENANCE.json.
+# schemas/, LICENSE-MIT, LICENSE-APACHE, NOTICE, THIRD_PARTY.md,
+# licenses/, README, usage/contract/licensing docs and PROVENANCE.json.
 # Verification-only artifacts (github-smoke, compiled custom-rule fixtures,
 # compile logs, evidence) are never added to the user archive. When
 # --verification-outdir is given, they are written to a separate directory.
@@ -130,18 +131,25 @@ BUNDLE="$WORK/bundle"
 
 PKG_NAME="dan-v0.1.0-$TARGET"
 STAGE="$WORK/stage/$PKG_NAME"
-mkdir -p "$STAGE/schemas" "$STAGE/docs"
+mkdir -p "$STAGE/schemas" "$STAGE/docs" "$STAGE/licenses"
 
 install -m 0755 "$BUNDLE/dan" "$STAGE/dan"
 install -m 0755 "$BUNDLE/dan-selector" "$STAGE/dan-selector"
 cp "$BUNDLE"/schemas/*.json "$STAGE/schemas/"
 chmod 0644 "$STAGE"/schemas/*.json
-install -m 0644 "$SRC_STAGE/LICENSE" "$STAGE/LICENSE"
+install -m 0644 "$SRC_STAGE/LICENSE-MIT" "$STAGE/LICENSE-MIT"
+install -m 0644 "$SRC_STAGE/LICENSE-APACHE" "$STAGE/LICENSE-APACHE"
+install -m 0644 "$SRC_STAGE/NOTICE" "$STAGE/NOTICE"
+install -m 0644 "$SRC_STAGE/THIRD_PARTY.md" "$STAGE/THIRD_PARTY.md"
+for license_file in "$SRC_STAGE"/licenses/*; do
+  install -m 0644 "$license_file" "$STAGE/licenses/$(basename "$license_file")"
+done
 install -m 0644 "$SRC_STAGE/README.md" "$STAGE/README.md"
 install -m 0644 "$SRC_STAGE/docs/usage-v0.1.md" "$STAGE/USAGE.md"
 install -m 0644 "$SRC_STAGE/docs/cli-v1.md" "$STAGE/docs/cli-v1.md"
 install -m 0644 "$SRC_STAGE/docs/taisan-selector-v1.md" "$STAGE/docs/taisan-selector-v1.md"
 install -m 0644 "$SRC_STAGE/docs/native-artifacts-v0.1-user.md" "$STAGE/docs/native-artifacts-v1.md"
+install -m 0644 "$SRC_STAGE/docs/licensing.md" "$STAGE/docs/licensing.md"
 install -m 0644 "$SRC_STAGE/docs/dan.config.example.yaml" "$STAGE/docs/dan.config.example.yaml"
 
 # Verify the packaged schema set is the complete frozen repository set,
