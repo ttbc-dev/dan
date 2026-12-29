@@ -1,0 +1,686 @@
+{
+  "schema": "dan.ruby-4.1-verification/v1",
+  "recorded_at": "2026-12-30",
+  "issue": 72,
+  "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+  "base_commit": "4f6a561d09a56e2027829c49a5792931e060a60e",
+  "note": "Evidence for issue #72 (CRuby 4.1 migration) with unchanged Spinel pin. Preserves v0.1.0 historical evidence and pins unchanged.",
+  "source_manifest": {
+    "path": "docs/results/2026-12-30-ruby-4.1-verification/source-manifest.txt",
+    "sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+    "sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/source-manifest.sha256",
+    "commit_file": "docs/results/2026-12-30-ruby-4.1-verification/source-commit.txt",
+    "dirty_file": "docs/results/2026-12-30-ruby-4.1-verification/source-dirty.txt",
+    "capture_policy": "Clean capture of committed source tree df152a3f2819548d1306df50ba2d32b15c5d5626 (source_dirty=0). The following evidence commit adds docs/results and docs/pins only; compiled/test source inputs are unchanged."
+  },
+  "toolchain_manifest": {
+    "path": "toolchain.json",
+    "sha256": "b2694a5c0dbcc9ecff23adb11e3e80a41bf62f18ea058e00b71e9aabf5af5729",
+    "development_ruby": "4.1.0",
+    "oracle_ruby": "4.1.0",
+    "compatibility_matrix": [
+      "3.4.13",
+      "4.0.10",
+      "4.1.0"
+    ],
+    "minimum_series": "3.4",
+    "gemspec_requirement": ">= 3.4, < 4.2"
+  },
+  "pins": {
+    "spinel": {
+      "tag": "2026.11.29",
+      "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+      "version_output": {
+        "macos-arm64": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]",
+        "linux-x86_64": "spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]"
+      },
+      "binary_sha256": {
+        "macos-arm64": "884c46a6787b59e5c56ce474105773bf9169c79e0113cf3ce01afb1c2a4fcb0c",
+        "linux-x86_64": "388ae403cb4ad6f5cc13682ee3baa84300e5815e4c49ec4af7711bb93a8b5f6c"
+      }
+    },
+    "cruby": {
+      "development": "4.1.0",
+      "compatibility_matrix": [
+        "3.4.13",
+        "4.0.10",
+        "4.1.0"
+      ],
+      "oracle_flags": [
+        "--enable-frozen-string-literal"
+      ],
+      "runtime_sha256": {
+        "3.4.13": "bcedd026a0c18154594ee23237d94aa1d824fb8d02b97a5026ce0f73009dc3cb",
+        "4.0.10": "57f8da07c3d3dfb7600411c0dd4793c8287a1f700b3343fcdf27200425eeccb1",
+        "4.1.0": "5ca47e08a168570a3c5d4f043cca481a33d0ffe2c54236d73c7f5b88961f6095"
+      }
+    },
+    "ruby_mcp": {
+      "commit": "aa67105321418a8180ac6aa0b7017a6b92cb3c18",
+      "repository": "https://github.com/ttbc-dev/ruby-mcp",
+      "publicly_obtainable": true,
+      "issue_103": {
+        "number": 103,
+        "state": "open",
+        "note": "parallel-repo Ruby 4.1 migration; Dan verified the currently public pin without assuming an unreleased revision"
+      },
+      "verified_runtimes": [
+        "3.4.13",
+        "4.0.10",
+        "4.1.0",
+        "4.1.0-frozen-oracle"
+      ],
+      "native_artifact": {
+        "result": "NOT RUN",
+        "reason": "pinned Spinel 355f03cb refuses the ruby-mcp surface; MCP is optional and not claimed as native PASS"
+      }
+    }
+  },
+  "targets": {
+    "macos-arm64": {
+      "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
+      "spinel_version": "spinel 2026.11.29 (355f03cb) [apple clang 21.0.0 (cc)]",
+      "artifacts": {
+        "dan": "a92dbf62494b7969d9e25827c3c9d996efe7a618c0827abfffd9a06a9c23a039",
+        "dan-selector": "32cb581b0dc632bee8d507502d186affad437bd9a9fa8efad9c9abcf0f48b18f",
+        "github-smoke": "7d6e37f7787fd2eaf5187425bb9d43831535afa62354f6c4b9ab2326330c057d",
+        "rules/echo_rule": "655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6",
+        "rules/crash_rule": "b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b",
+        "rules/malformed_rule": "a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657",
+        "rules/hang_rule": "a5192664c736505aaacd11e3ead7eaafaacaef5dbc6c34a9f5727110de8986e2",
+        "rules/stubborn_rule": "037abd5ebab3e017fe2d20a85fa765f974b9f1f6615c671e0f6d44fad9a67cbd"
+      },
+      "artifact_manifest": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/artifact-sha256.txt",
+      "dynamic_library_manifest": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/dylib-manifest.txt",
+      "dynamic_libraries": [
+        "/usr/lib/libSystem.B.dylib",
+        "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib",
+        "/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib"
+      ],
+      "dynamic_library_policy": "Approved outer host dependencies: system libSystem plus Homebrew openssl@3 libssl.3/libcrypto.3 (OpenSSL 3) for macOS arm64. No Ruby runtime, gem, or other shared library is required. Artifacts are AOT-distributed, not statically linked.",
+      "packaging": "Executables and compiled custom-rule fixtures are shipped with the frozen schemas/ directory beside them; no source checkout or Ruby runtime is needed on the clean runtime.",
+      "compile_logs_dir": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/compile-logs",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "schemas": {
+        "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
+        "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
+        "dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
+        "dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
+        "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
+        "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
+      },
+      "schema_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/schema-sha256.txt",
+      "spinel_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/spinel-sha256.txt",
+      "global_verification_command": "experiments/native-artifacts/build_artifacts.sh --spinel \"$HOME/.local/spinel-2026.11.29/bin/spinel\" --outdir /tmp/dan-native-41-macos"
+    },
+    "linux-x86_64": {
+      "os_arch": "Linux 6.8.0-155-generic x86_64 (Ubuntu 24.04.5 LTS, glibc 2.39)",
+      "spinel_version": "spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]",
+      "artifacts": {
+        "dan": "3c775f22a513f0a8292ae4504565f0e0c9f9d694e83145200023e7bbbcf43282",
+        "dan-selector": "2f21d910971ef7d7e0ab55963e41bb44dfb00d44009243774124e77ba1372146",
+        "github-smoke": "c3999c74d135e7c07933add0b569b3892e077b88c8ff1f91273e5e7ee6c08ab3",
+        "rules/echo_rule": "3cfcf81bfcc3793dc21671ef329bbee35ffd88d0b501414423aa780e480435a9",
+        "rules/crash_rule": "2617ce9dbbdc1e9474fc0900937a586ee60888fa7a251a612b2a58d137da38db",
+        "rules/malformed_rule": "98f07f9e193adf1095439759bbb9f524ededf3f489b1763496810a944b4e7937",
+        "rules/hang_rule": "2a08f8f3214a1a5ea515f29e86d22ebd008d158479fbe1cd4aa1404143e60d5c",
+        "rules/stubborn_rule": "0ebbeb52a092ffcba718ef0083a17d505c898f21c976d49ed89019f030e0e9b1"
+      },
+      "artifact_manifest": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/artifact-sha256.txt",
+      "dynamic_library_manifest": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/ldd-manifest.txt",
+      "dynamic_libraries": [
+        "/lib/x86_64-linux-gnu/libc.so.6",
+        "/lib/x86_64-linux-gnu/libm.so.6",
+        "/lib/x86_64-linux-gnu/libssl.so.3",
+        "/lib/x86_64-linux-gnu/libcrypto.so.3",
+        "/lib64/ld-linux-x86-64.so.2"
+      ],
+      "dynamic_library_policy": "Approved outer host dependencies: Ubuntu 24.04 glibc libc/libm/ld-linux plus system OpenSSL 3 libssl.so.3/libcrypto.so.3 (explicit HTTPS/TLS pair). No Ruby runtime, gem, or other shared library is required. Artifacts are AOT-distributed, not statically linked.",
+      "packaging": "Executables and compiled custom-rule fixtures are shipped with the frozen schemas/ directory beside them; no source checkout or Ruby runtime is needed on the clean runtime.",
+      "compile_logs_dir": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/compile-logs",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "schemas": {
+        "dan.config.v1.schema.json": "d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874",
+        "dan.rule.v1.schema.json": "c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e",
+        "dan.selection-record.v1.schema.json": "75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76",
+        "dan.selector-policy.v1.schema.json": "0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8",
+        "dan.snapshot.v1.schema.json": "bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42",
+        "taisan.selector-protocol.v1.schema.json": "aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f"
+      },
+      "schema_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/schema-sha256.txt",
+      "spinel_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/spinel-sha256.txt",
+      "global_verification_command": "ssh taisan-vps \"cd /tmp/dan-issue-72-src && SOURCE_COMMIT=df152a3f2819548d1306df50ba2d32b15c5d5626 SOURCE_DIRTY=0 experiments/native-artifacts/build_artifacts.sh --spinel /root/.local/spinel-2026.11.29/bin/spinel --outdir /tmp/dan-native-41-linux\""
+    }
+  },
+  "legs": [
+    {
+      "name": "cruby3413",
+      "kind": "cruby",
+      "runtime": "ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]",
+      "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
+      "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg cruby3413 --outdir /tmp/dan-matrix-out-41/cruby3413 --ruby $HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby --github",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/cruby3413/leg.txt",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "runtime_sha256": "bcedd026a0c18154594ee23237d94aa1d824fb8d02b97a5026ce0f73009dc3cb",
+      "runtime_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/cruby3413/runtime-sha256.txt"
+    },
+    {
+      "name": "cruby40",
+      "kind": "cruby",
+      "runtime": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]",
+      "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
+      "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg cruby40 --outdir /tmp/dan-matrix-out-41/cruby40 --ruby $HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby --github",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/cruby40/leg.txt",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "runtime_sha256": "57f8da07c3d3dfb7600411c0dd4793c8287a1f700b3343fcdf27200425eeccb1",
+      "runtime_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/cruby40/runtime-sha256.txt"
+    },
+    {
+      "name": "cruby41",
+      "kind": "cruby",
+      "runtime": "ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [arm64-darwin25]",
+      "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
+      "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg cruby41 --outdir /tmp/dan-matrix-out-41/cruby41 --ruby $HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby --github",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/cruby41/leg.txt",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "runtime_sha256": "5ca47e08a168570a3c5d4f043cca481a33d0ffe2c54236d73c7f5b88961f6095",
+      "runtime_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/cruby41/runtime-sha256.txt"
+    },
+    {
+      "name": "oracle",
+      "kind": "cruby",
+      "runtime": "ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [arm64-darwin25] RUBYOPT=--enable-frozen-string-literal",
+      "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
+      "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg oracle --outdir /tmp/dan-matrix-out-41/oracle --ruby $HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby --github",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/oracle/leg.txt",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "runtime_sha256": "5ca47e08a168570a3c5d4f043cca481a33d0ffe2c54236d73c7f5b88961f6095",
+      "runtime_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/oracle/runtime-sha256.txt"
+    },
+    {
+      "name": "native-macos-arm64",
+      "kind": "native",
+      "runtime": "native artifact /tmp/dan-native-41-macos",
+      "os_arch": "macOS 26.7.1 (25G241) Darwin 25.6.0 arm64",
+      "command": "gh auth token | experiments/native-artifacts/run_matrix.sh --leg native-macos-arm64 --outdir /tmp/dan-matrix-out-41/native-macos-arm64 --native-dir /tmp/dan-native-41-macos --github",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/leg.txt",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "target": "macos-arm64",
+      "artifact_sha256": {
+        "dan": "a92dbf62494b7969d9e25827c3c9d996efe7a618c0827abfffd9a06a9c23a039",
+        "dan-selector": "32cb581b0dc632bee8d507502d186affad437bd9a9fa8efad9c9abcf0f48b18f",
+        "github-smoke": "7d6e37f7787fd2eaf5187425bb9d43831535afa62354f6c4b9ab2326330c057d",
+        "rules/echo_rule": "655d8762117f3cd5c6ae6f36fd9982f6cc94e84f725b59c1dbb4fe858e54b4f6",
+        "rules/crash_rule": "b17b075a23c6d151a21181cafd0b4cef8e7ab89c77ec163237ace6985af5401b",
+        "rules/malformed_rule": "a13f156e688472b861f6edbb7c4e45df92a5712d416b5d366e5c6c0c331c1657",
+        "rules/hang_rule": "a5192664c736505aaacd11e3ead7eaafaacaef5dbc6c34a9f5727110de8986e2",
+        "rules/stubborn_rule": "037abd5ebab3e017fe2d20a85fa765f974b9f1f6615c671e0f6d44fad9a67cbd"
+      },
+      "artifact_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-macos-arm64/artifact-sha256.txt"
+    },
+    {
+      "name": "native-linux-x86_64",
+      "kind": "native",
+      "runtime": "native artifact /tmp/dan-native-41-linux",
+      "os_arch": "Linux 6.8.0-155-generic x86_64 (Ubuntu 24.04.5 LTS, glibc 2.39)",
+      "command": "rsync -a --delete --exclude .git --exclude .tmp ./ taisan-vps:/tmp/dan-issue-72-src/ && ssh taisan-vps \"cd /tmp/dan-issue-72-src && SOURCE_COMMIT=df152a3f2819548d1306df50ba2d32b15c5d5626 SOURCE_DIRTY=0 experiments/native-artifacts/build_artifacts.sh --spinel /root/.local/spinel-2026.11.29/bin/spinel --outdir /tmp/dan-native-41-linux\" && gh auth token | ssh taisan-vps \"cd /tmp/dan-issue-72-src && SOURCE_COMMIT=df152a3f2819548d1306df50ba2d32b15c5d5626 SOURCE_DIRTY=0 experiments/native-artifacts/run_matrix.sh --leg native-linux-x86_64 --outdir /tmp/dan-matrix-out-41/native-linux-x86_64 --native-dir /tmp/dan-native-41-linux --github\"",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/leg.txt",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_dirty": 0,
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "target": "linux-x86_64",
+      "artifact_sha256": {
+        "dan": "3c775f22a513f0a8292ae4504565f0e0c9f9d694e83145200023e7bbbcf43282",
+        "dan-selector": "2f21d910971ef7d7e0ab55963e41bb44dfb00d44009243774124e77ba1372146",
+        "github-smoke": "c3999c74d135e7c07933add0b569b3892e077b88c8ff1f91273e5e7ee6c08ab3",
+        "rules/echo_rule": "3cfcf81bfcc3793dc21671ef329bbee35ffd88d0b501414423aa780e480435a9",
+        "rules/crash_rule": "2617ce9dbbdc1e9474fc0900937a586ee60888fa7a251a612b2a58d137da38db",
+        "rules/malformed_rule": "98f07f9e193adf1095439759bbb9f524ededf3f489b1763496810a944b4e7937",
+        "rules/hang_rule": "2a08f8f3214a1a5ea515f29e86d22ebd008d158479fbe1cd4aa1404143e60d5c",
+        "rules/stubborn_rule": "0ebbeb52a092ffcba718ef0083a17d505c898f21c976d49ed89019f030e0e9b1"
+      },
+      "artifact_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-linux-x86_64/artifact-sha256.txt"
+    }
+  ],
+  "full_suites": [
+    {
+      "runtime": "CRuby 3.4.13 + pinned public ruby-mcp aa67105",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/full-suite-cruby-3.4.13.log",
+      "result": "PASS",
+      "command": "PATH=$HOME/.local/share/mise/installs/ruby/3.4.13/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-3.4.13 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
+      "runs": 732,
+      "assertions": 12737,
+      "failures": 0,
+      "errors": 0,
+      "skips": 7
+    },
+    {
+      "runtime": "CRuby 4.0.10 + pinned public ruby-mcp aa67105",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/full-suite-cruby-4.0.10.log",
+      "result": "PASS",
+      "command": "PATH=$HOME/.local/share/mise/installs/ruby/4.0.10/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-4.0.10 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
+      "runs": 732,
+      "assertions": 12737,
+      "failures": 0,
+      "errors": 0,
+      "skips": 7
+    },
+    {
+      "runtime": "CRuby 4.1.0 + pinned public ruby-mcp aa67105",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/full-suite-cruby-4.1.0.log",
+      "result": "PASS",
+      "command": "PATH=$HOME/.local/share/mise/installs/ruby/4.1.0/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-41 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
+      "runs": 732,
+      "assertions": 12737,
+      "failures": 0,
+      "errors": 0,
+      "skips": 7
+    },
+    {
+      "runtime": "CRuby 4.1.0 frozen-string-literal oracle + pinned public ruby-mcp aa67105",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/full-suite-cruby-4.1.0-frozen-oracle.log",
+      "result": "PASS",
+      "command": "RUBYOPT=--enable-frozen-string-literal PATH=$HOME/.local/share/mise/installs/ruby/4.1.0/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-41 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
+      "runs": 732,
+      "assertions": 12737,
+      "failures": 0,
+      "errors": 0,
+      "skips": 7
+    }
+  ],
+  "gem_smoke": [
+    {
+      "runtime": "3.4.13",
+      "runtime_version": "ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]",
+      "command": "gh auth token | python3 experiments/release/smoke_distribution.py --mode gem --package /tmp/dan-evidence-41/dan-0.1.0.gem --ruby $HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby --outdir /tmp/dan-smokes-41/gem-cruby3413 --repo /tmp/dan-smoke-repo --source-commit df152a3f2819548d1306df50ba2d32b15c5d5626 --expected-github-pin /tmp/dan-evidence-41/expected-github-pin.json",
+      "package": "dan-0.1.0.gem",
+      "package_sha256": "0105136018e4dc4c49700d2d567122ad4d180728fe2ae461f59383e4d2f9c82b",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/gem-cruby3413/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-30-ruby-4.1-verification/gem-cruby3413",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3"
+    },
+    {
+      "runtime": "4.0.10",
+      "runtime_version": "ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [arm64-darwin25]",
+      "command": "gh auth token | python3 experiments/release/smoke_distribution.py --mode gem --package /tmp/dan-evidence-41/dan-0.1.0.gem --ruby $HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby --outdir /tmp/dan-smokes-41/gem-cruby40 --repo /tmp/dan-smoke-repo --source-commit df152a3f2819548d1306df50ba2d32b15c5d5626 --expected-github-pin /tmp/dan-evidence-41/expected-github-pin.json",
+      "package": "dan-0.1.0.gem",
+      "package_sha256": "0105136018e4dc4c49700d2d567122ad4d180728fe2ae461f59383e4d2f9c82b",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/gem-cruby40/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-30-ruby-4.1-verification/gem-cruby40",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3"
+    },
+    {
+      "runtime": "4.1.0",
+      "runtime_version": "ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [arm64-darwin25]",
+      "command": "gh auth token | python3 experiments/release/smoke_distribution.py --mode gem --package /tmp/dan-evidence-41/dan-0.1.0.gem --ruby $HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby --outdir /tmp/dan-smokes-41/gem-cruby41 --repo /tmp/dan-smoke-repo --source-commit df152a3f2819548d1306df50ba2d32b15c5d5626 --expected-github-pin /tmp/dan-evidence-41/expected-github-pin.json",
+      "package": "dan-0.1.0.gem",
+      "package_sha256": "0105136018e4dc4c49700d2d567122ad4d180728fe2ae461f59383e4d2f9c82b",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/gem-cruby41/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-30-ruby-4.1-verification/gem-cruby41",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3"
+    }
+  ],
+  "native_distribution_smoke": [
+    {
+      "target": "macos-arm64",
+      "package": "dan-v0.1.0-macos-arm64.tar.gz",
+      "package_sha256": "65113de7e863551bef82ce6984319c90a9188ff0a0dd6565c5bcfb89b8a54c96",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/native-smoke-macos-arm64/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-30-ruby-4.1-verification/native-smoke-macos-arm64",
+      "mask_ruby": true,
+      "command": "gh auth token | python3 experiments/release/smoke_distribution.py --mode native --target macos-arm64 --mask-ruby --package /tmp/dan-smokes-41-pkg/dan-v0.1.0-macos-arm64.tar.gz --github-driver /tmp/dan-dist-verify-41-mac/macos-arm64/github-smoke --outdir /tmp/dan-smokes-41/native-smoke-macos-arm64 --repo /tmp/dan-smoke-repo --expected-github-pin /tmp/dan-evidence-41/expected-github-pin.json",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "package_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-smoke-macos-arm64/package-sha256.txt"
+    },
+    {
+      "target": "linux-x86_64",
+      "package": "dan-v0.1.0-linux-x86_64.tar.gz",
+      "package_sha256": "07431d0c40f71a90287333b0bb45494bb3753c647953a68e79b5ddb8d2717ac6",
+      "result": "PASS",
+      "log": "docs/results/2026-12-30-ruby-4.1-verification/native-smoke-linux-x86_64/smoke.txt",
+      "evidence_dir": "docs/results/2026-12-30-ruby-4.1-verification/native-smoke-linux-x86_64",
+      "mask_ruby": true,
+      "command": "gh auth token | python3 experiments/release/smoke_distribution.py --mode native --target linux-x86_64 --mask-ruby --package /tmp/dan-smokes-41-pkg/dan-v0.1.0-linux-x86_64.tar.gz --github-driver /tmp/dan-dist-verify-41-linux/linux-x86_64/github-smoke --outdir /tmp/dan-smokes-41/native-smoke-linux-x86_64 --repo /tmp/dan-smoke-repo --expected-github-pin /tmp/dan-evidence-41/expected-github-pin.json",
+      "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+      "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+      "package_sha256_file": "docs/results/2026-12-30-ruby-4.1-verification/native-smoke-linux-x86_64/package-sha256.txt"
+    }
+  ],
+  "distribution_archives": {
+    "dan-0.1.0.gem": {
+      "sha256": "0105136018e4dc4c49700d2d567122ad4d180728fe2ae461f59383e4d2f9c82b",
+      "build_log": "docs/results/2026-12-30-ruby-4.1-verification/gem-build.log"
+    },
+    "dan-v0.1.0-macos-arm64.tar.gz": {
+      "sha256": "65113de7e863551bef82ce6984319c90a9188ff0a0dd6565c5bcfb89b8a54c96",
+      "build_log": "docs/results/2026-12-30-ruby-4.1-verification/distribution-build-macos-arm64.log",
+      "verification_provenance": "docs/results/2026-12-30-ruby-4.1-verification/distribution-verification-provenance-macos-arm64.json"
+    },
+    "dan-v0.1.0-linux-x86_64.tar.gz": {
+      "sha256": "07431d0c40f71a90287333b0bb45494bb3753c647953a68e79b5ddb8d2717ac6",
+      "build_log": "docs/results/2026-12-30-ruby-4.1-verification/distribution-build-linux-x86_64.log",
+      "verification_provenance": "docs/results/2026-12-30-ruby-4.1-verification/distribution-verification-provenance-linux-x86_64.json"
+    }
+  },
+  "github_smoke": {
+    "summary": {
+      "status": "ok",
+      "complete": true,
+      "coverage": {
+        "issues": "complete",
+        "dependencies": "complete",
+        "in_flight": "complete"
+      },
+      "scope": [
+        {
+          "host": "github.com",
+          "repository": "R_kgDOWRKngA"
+        }
+      ],
+      "issues_count": 36,
+      "dependencies_count": 36,
+      "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+      "schema_valid": true,
+      "token_leaked": false
+    },
+    "legs": {
+      "cruby3413": {
+        "summary": {
+          "status": "ok",
+          "complete": true,
+          "coverage": {
+            "issues": "complete",
+            "dependencies": "complete",
+            "in_flight": "complete"
+          },
+          "scope": [
+            {
+              "host": "github.com",
+              "repository": "R_kgDOWRKngA"
+            }
+          ],
+          "issues_count": 36,
+          "dependencies_count": 36,
+          "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+          "schema_valid": true,
+          "token_leaked": false
+        }
+      },
+      "cruby40": {
+        "summary": {
+          "status": "ok",
+          "complete": true,
+          "coverage": {
+            "issues": "complete",
+            "dependencies": "complete",
+            "in_flight": "complete"
+          },
+          "scope": [
+            {
+              "host": "github.com",
+              "repository": "R_kgDOWRKngA"
+            }
+          ],
+          "issues_count": 36,
+          "dependencies_count": 36,
+          "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+          "schema_valid": true,
+          "token_leaked": false
+        }
+      },
+      "cruby41": {
+        "summary": {
+          "status": "ok",
+          "complete": true,
+          "coverage": {
+            "issues": "complete",
+            "dependencies": "complete",
+            "in_flight": "complete"
+          },
+          "scope": [
+            {
+              "host": "github.com",
+              "repository": "R_kgDOWRKngA"
+            }
+          ],
+          "issues_count": 36,
+          "dependencies_count": 36,
+          "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+          "schema_valid": true,
+          "token_leaked": false
+        }
+      },
+      "oracle": {
+        "summary": {
+          "status": "ok",
+          "complete": true,
+          "coverage": {
+            "issues": "complete",
+            "dependencies": "complete",
+            "in_flight": "complete"
+          },
+          "scope": [
+            {
+              "host": "github.com",
+              "repository": "R_kgDOWRKngA"
+            }
+          ],
+          "issues_count": 36,
+          "dependencies_count": 36,
+          "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+          "schema_valid": true,
+          "token_leaked": false
+        }
+      },
+      "native-macos-arm64": {
+        "summary": {
+          "status": "ok",
+          "complete": true,
+          "coverage": {
+            "issues": "complete",
+            "dependencies": "complete",
+            "in_flight": "complete"
+          },
+          "scope": [
+            {
+              "host": "github.com",
+              "repository": "R_kgDOWRKngA"
+            }
+          ],
+          "issues_count": 36,
+          "dependencies_count": 36,
+          "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+          "schema_valid": true,
+          "token_leaked": false
+        }
+      },
+      "native-linux-x86_64": {
+        "summary": {
+          "status": "ok",
+          "complete": true,
+          "coverage": {
+            "issues": "complete",
+            "dependencies": "complete",
+            "in_flight": "complete"
+          },
+          "scope": [
+            {
+              "host": "github.com",
+              "repository": "R_kgDOWRKngA"
+            }
+          ],
+          "issues_count": 36,
+          "dependencies_count": 36,
+          "digest": "58acb8d7bd95631ba03db930100782af1de0d801aa8cf66dd83384b1452ffc6b",
+          "schema_valid": true,
+          "token_leaked": false
+        }
+      }
+    },
+    "expected_github_pin_override": "docs/results/2026-12-30-ruby-4.1-verification/expected-github-summary.json",
+    "note": "Live repository state advanced since v0.1.0 (36 issues/36 dependencies; v0.1.0 historical pin records 26/35). The historical distribution-v0.1.0 pin is preserved unchanged; smoke runs used a temporary expected pin derived from the identical matrix summary."
+  },
+  "mcp_verification": {
+    "status": "PASS on CRuby 3.4.13, 4.0.10, 4.1.0 and 4.1.0 frozen-string oracle with pinned public ruby-mcp aa67105 (test_mcp_stdio.rb: 4 runs, 239 assertions, 0 failures, 0 errors, 0 skips on each leg)",
+    "logs": {
+      "3.4.13": "docs/results/2026-12-30-ruby-4.1-verification/mcp-stdio-cruby-3.4.13.log",
+      "4.0.10": "docs/results/2026-12-30-ruby-4.1-verification/mcp-stdio-cruby-4.0.10.log",
+      "4.1.0": "docs/results/2026-12-30-ruby-4.1-verification/mcp-stdio-cruby-4.1.0.log",
+      "4.1.0-frozen-oracle": "docs/results/2026-12-30-ruby-4.1-verification/mcp-stdio-cruby-4.1.0-frozen-off.log"
+    },
+    "ruby_mcp_issue_103": {
+      "number": 103,
+      "state": "open"
+    },
+    "native_artifact": {
+      "result": "NOT RUN",
+      "reason": "pinned Spinel 355f03cb refuses the ruby-mcp consumer surface; optional MCP is not claimed as native PASS"
+    }
+  },
+  "native_api_probes": {
+    "cruby34": {
+      "result": "PASS",
+      "summary": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/cruby34/summary.txt",
+      "leg": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/cruby34/leg.txt"
+    },
+    "cruby40": {
+      "result": "PASS",
+      "summary": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/cruby40/summary.txt",
+      "leg": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/cruby40/leg.txt"
+    },
+    "cruby41": {
+      "result": "PASS",
+      "summary": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/cruby41/summary.txt",
+      "leg": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/cruby41/leg.txt"
+    },
+    "oracle": {
+      "result": "PASS",
+      "summary": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/oracle/summary.txt",
+      "leg": "docs/results/2026-12-30-ruby-4.1-verification/native-api-probes/oracle/leg.txt"
+    }
+  },
+  "syntax_check": {
+    "runtime": "CRuby 4.1.0 with Bundler 4.1.4",
+    "log": "docs/results/2026-12-30-ruby-4.1-verification/syntax-check-cruby-4.1.0.log",
+    "result": "PASS"
+  },
+  "parity": {
+    "comparison_log": "docs/results/2026-12-30-ruby-4.1-verification/parity.txt",
+    "legs": [
+      "cruby3413",
+      "cruby40",
+      "cruby41",
+      "oracle",
+      "native-macos-arm64",
+      "native-linux-x86_64"
+    ],
+    "canonical_files_per_leg": 67,
+    "comparisons": 335,
+    "result": "PASS",
+    "note": "67 canonical files per leg byte-identical across CRuby 3.4.13, 4.0.10, 4.1.0, 4.1.0 oracle, macOS arm64 native and Linux x86-64 native (335 MATCH, 0 DIFF)."
+  },
+  "upstream_review": {
+    "release_url": "https://www.ruby-lang.org/en/news/2026/12/25/ruby-4-1-0-released/",
+    "release_date": "2026-12-25",
+    "news_url": "https://github.com/ruby/ruby/blob/v4.1.0/NEWS.md",
+    "runtime": "ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [arm64-darwin25]",
+    "changes_reviewed": [
+      {
+        "change": "Regexp instances are now frozen",
+        "impact": "Dan uses regex literals only and never mutates Regexp objects; full suite PASS",
+        "classification": "no-regression"
+      },
+      {
+        "change": "Symbol#to_s returns a frozen string",
+        "impact": "Dan does not mutate Symbol#to_s results and emits canonical strings; full suite PASS",
+        "classification": "no-regression"
+      },
+      {
+        "change": "ObjectSpace._id2ref removed",
+        "impact": "Dan does not call ObjectSpace._id2ref",
+        "classification": "not-used"
+      },
+      {
+        "change": "prism, tsort and win32-registry became bundled gems; net-ftp and net-pop are no longer bundled",
+        "impact": "Dan requires no new runtime gem dependency; Bundler 4.1 still resolves declared minitest/rake development dependencies and bundle exec rake check passes on 3.4.13/4.0.10/4.1.0",
+        "classification": "no-regression"
+      },
+      {
+        "change": "require 'net/http' no longer loads resolv",
+        "impact": "Dan does not use Resolv; live GitHub HTTPS/TLS observation passes on all six legs",
+        "classification": "no-regression"
+      },
+      {
+        "change": "RubyGems/Bundler 4.1 and Ruby 4.1 compiler warnings",
+        "impact": "No semantic failures; observed warnings also occur on 3.4/4.0 (circular require/unused variables/test method redefinitions) and were not suppressed by weakening assertions",
+        "classification": "test/tooling-only"
+      }
+    ],
+    "divergences": []
+  },
+  "not_run": [
+    {
+      "item": "Optional MCP native artifact (exe/dan-mcp with pinned ruby-mcp)",
+      "result": "NOT RUN",
+      "reason": "Optional MCP adapter consumes ruby-mcp commits whose API surface is refused by pinned Spinel 355f03cb; MCP is optional and not claimed as native PASS."
+    },
+    {
+      "item": "Windows, Linux arm64, macOS x86-64 or other native targets",
+      "result": "NOT RUN",
+      "reason": "Supported native targets remain macos-arm64 and linux-x86_64 only."
+    },
+    {
+      "item": "Live Taisan launcher/admission E2E rerun for issue #72",
+      "result": "NOT RUN",
+      "reason": "Issue #72 re-verifies compiled selector wire/sidecar parity; historical launcher/admission E2E remains in docs/results/2026-12-28-taisan-upstream-integration.md."
+    },
+    {
+      "item": "v0.1.1 tag, GitHub Release, RubyGems.org publication",
+      "result": "NOT RUN",
+      "reason": "Out of scope for issue #72; release/tag/publication approval is a separate maintainer decision."
+    }
+  ],
+  "public_docs": [
+    "README.md",
+    "docs/compatibility-policy.md",
+    "docs/technical-spec-v0.1.md",
+    "docs/native-artifacts-v1.md",
+    "docs/mcp-v1.md",
+    "docs/custom-rule-host-v1.md",
+    "docs/adapter-boundary-notes.md",
+    "docs/usage-v0.1.md",
+    "docs/taisan-selector-v1.md",
+    "docs/taisan-wire-mapping-v1.md",
+    "docs/release-notes-v0.1.1.md",
+    "docs/results/2026-12-30-ruby-4.1-verification.md"
+  ],
+  "source_dirty": 0
+}

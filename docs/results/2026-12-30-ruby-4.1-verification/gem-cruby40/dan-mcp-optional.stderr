@@ -1,0 +1,2 @@
+dan-mcp: optional dependency ruby-mcp is not available: cannot load such file -- ruby_mcp
+dan-mcp: check out the pinned ruby-mcp revision and add its lib directory to RUBYLIB

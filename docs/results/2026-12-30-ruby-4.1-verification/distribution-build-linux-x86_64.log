@@ -1,0 +1,27 @@
+Note: switching to 'df152a3f2819548d1306df50ba2d32b15c5d5626'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+COMPILED test/fixtures/custom_rules/hang_rule.rb -> rules/hang_rule
+COMPILED test/fixtures/custom_rules/malformed_rule.rb -> rules/malformed_rule
+COMPILED test/fixtures/custom_rules/stubborn_rule.rb -> rules/stubborn_rule
+COMPILED test/fixtures/custom_rules/crash_rule.rb -> rules/crash_rule
+COMPILED test/fixtures/custom_rules/echo_rule.rb -> rules/echo_rule
+COMPILED exe/dan-selector -> dan-selector
+COMPILED exe/dan -> dan
+COMPILED experiments/native-artifacts/github_smoke.rb -> github-smoke
+BUILT /tmp/dan-dist-41/dan-v0.1.0-linux-x86_64.tar.gz
+SHA256 07431d0c40f71a90287333b0bb45494bb3753c647953a68e79b5ddb8d2717ac6
