@@ -269,10 +269,11 @@
       "result": "PASS",
       "command": "PATH=$HOME/.local/share/mise/installs/ruby/3.4.13/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-3.4.13 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
       "runs": 732,
-      "assertions": 12737,
+      "assertions": 12753,
       "failures": 0,
       "errors": 0,
-      "skips": 7
+      "skips": 7,
+      "run_head": "d98187b856f0aed7409441b7feef9e262b4f219e"
     },
     {
       "runtime": "CRuby 4.0.10 + pinned public ruby-mcp aa67105",
@@ -280,10 +281,11 @@
       "result": "PASS",
       "command": "PATH=$HOME/.local/share/mise/installs/ruby/4.0.10/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-4.0.10 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
       "runs": 732,
-      "assertions": 12737,
+      "assertions": 12753,
       "failures": 0,
       "errors": 0,
-      "skips": 7
+      "skips": 7,
+      "run_head": "d98187b856f0aed7409441b7feef9e262b4f219e"
     },
     {
       "runtime": "CRuby 4.1.0 + pinned public ruby-mcp aa67105",
@@ -291,10 +293,11 @@
       "result": "PASS",
       "command": "PATH=$HOME/.local/share/mise/installs/ruby/4.1.0/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-41 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
       "runs": 732,
-      "assertions": 12737,
+      "assertions": 12753,
       "failures": 0,
       "errors": 0,
-      "skips": 7
+      "skips": 7,
+      "run_head": "d98187b856f0aed7409441b7feef9e262b4f219e"
     },
     {
       "runtime": "CRuby 4.1.0 frozen-string-literal oracle + pinned public ruby-mcp aa67105",
@@ -302,10 +305,11 @@
       "result": "PASS",
       "command": "RUBYOPT=--enable-frozen-string-literal PATH=$HOME/.local/share/mise/installs/ruby/4.1.0/bin:$PATH BUNDLE_PATH=/tmp/dan-bundle-41 RUBY_MCP_LIB=$HOME/.local/src/ruby-mcp-aa67105/lib bundle exec rake check",
       "runs": 732,
-      "assertions": 12737,
+      "assertions": 12753,
       "failures": 0,
       "errors": 0,
-      "skips": 7
+      "skips": 7,
+      "run_head": "d98187b856f0aed7409441b7feef9e262b4f219e"
     }
   ],
   "gem_smoke": [

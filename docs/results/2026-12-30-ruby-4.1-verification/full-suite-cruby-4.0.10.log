@@ -288,24 +288,11 @@ Syntax OK
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_github_source.rb:1321: warning: assigned but unused variable - follow
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_readiness_engine.rb:1151: warning: assigned but unused variable - target
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_readiness_engine.rb:1515: warning: assigned but unused variable - target
-Run options: --seed 21052
+Run options: --seed 12686
 
 # Running:
 
-.........../Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:337: warning: method redefined; discarding old check_condition!
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/policy/loader.rb:213: warning: previous definition of check_condition! was here
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:341: warning: method redefined; discarding old check_recorded_params!
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/policy/loader.rb:240: warning: previous definition of check_recorded_params! was here
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:350: warning: method redefined; discarding old check_condition!
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:337: warning: previous definition of check_condition! was here
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:351: warning: method redefined; discarding old check_recorded_params!
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:341: warning: previous definition of check_recorded_params! was here
-............................................../Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-............SSSSSSS.......................................................................<internal:kernel>:196: warning: Float 1e9999 out of range
+...........................................................................................<internal:kernel>:196: warning: Float 1e9999 out of range
 <internal:kernel>:196: warning: Float 1.0e9999 out of range
 <internal:kernel>:196: warning: Float -1.0e9999 out of range
 <internal:kernel>:196: warning: Float 1.0e9999 out of range
@@ -314,7 +301,17 @@ Run options: --seed 21052
 <internal:kernel>:196: warning: Float 1.5e9999 out of range
 <internal:kernel>:196: warning: Float 1e9999 out of range
 <internal:kernel>:196: warning: Float 1e-9999 out of range
-.................................................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_selection_service.rb:1375: warning: method redefined; discarding old resolve
+........................................................................................................................SSSSSSS................................................../Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
+............................................................../Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_cli_selection.rb:1008: warning: setting Encoding.default_external
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_cli_selection.rb:1011: warning: setting Encoding.default_external
+............./Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_custom_rule_host.rb:654: warning: method redefined; discarding old pipe
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_custom_rule_host.rb:663: warning: method redefined; discarding old pipe
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_custom_rule_host.rb:654: warning: previous definition of pipe was here
+........................................./Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_selection_service.rb:1375: warning: method redefined; discarding old resolve
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/dependency/resolver.rb:69: warning: previous definition of resolve was here
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_selection_service.rb:1376: warning: method redefined; discarding old build_context
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/dependency/resolver.rb:78: warning: previous definition of build_context was here
@@ -322,15 +319,18 @@ Run options: --seed 21052
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_selection_service.rb:1375: warning: previous definition of resolve was here
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_selection_service.rb:1389: warning: method redefined; discarding old build_context
 /Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_selection_service.rb:1376: warning: previous definition of build_context was here
-............................................................................................................................................................./Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_custom_rule_host.rb:654: warning: method redefined; discarding old pipe
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_custom_rule_host.rb:663: warning: method redefined; discarding old pipe
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_custom_rule_host.rb:654: warning: previous definition of pipe was here
-............................................./Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_cli_selection.rb:1008: warning: setting Encoding.default_external
-/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_cli_selection.rb:1011: warning: setting Encoding.default_external
-............................................................................................................................................................................................................................
+................................................................................................................................................/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:337: warning: method redefined; discarding old check_condition!
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/policy/loader.rb:213: warning: previous definition of check_condition! was here
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:341: warning: method redefined; discarding old check_recorded_params!
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/lib/dan/policy/loader.rb:240: warning: previous definition of check_recorded_params! was here
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:350: warning: method redefined; discarding old check_condition!
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:337: warning: previous definition of check_condition! was here
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:351: warning: method redefined; discarding old check_recorded_params!
+/Users/shin/.herdr/worktrees/dan/issue-72-agent/test/test_policy_loader.rb:341: warning: previous definition of check_recorded_params! was here
+............................................................................................................................................................................................................
 
-Finished in 98.011194s, 7.4685 runs/s, 129.9545 assertions/s.
+Finished in 200.042673s, 3.6592 runs/s, 63.7514 assertions/s.
 
-732 runs, 12737 assertions, 0 failures, 0 errors, 7 skips
+732 runs, 12753 assertions, 0 failures, 0 errors, 7 skips
 
 You have skipped tests. Run with --verbose for details.
