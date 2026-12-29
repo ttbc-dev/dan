@@ -9,7 +9,7 @@ Feasibility gate: [ruby-mcp M0-G — CONDITIONAL GO](https://github.com/ttbc-dev
 
 Dan is a deterministic, read-only **Work Selection Engine**. Its output is an ordered list of single-issue candidates plus explainable decisions; it neither authorizes work nor changes issues. This technical design implements the Product Spec without importing the predecessor Devflow's orchestration, planning or PR triage features.
 
-**Baseline decision:** Write Dan in explicit Ruby compatible with the required CRuby 3.4.x/4.0.x matrix and the pinned Spinel compiler, using the same Core for every interface. Integrate `ruby-mcp` only through an optional MCP server adapter; its M0 verdict permits Dan development **now**, not an assumption that the library's M1–M4 API and distribution are complete. No mandatory selection behavior requires an LLM.
+**Baseline decision:** Write Dan in explicit Ruby compatible with the required CRuby 3.4.x/4.0.x/4.1.x matrix and the pinned Spinel compiler, using the same Core for every interface. Integrate `ruby-mcp` only through an optional MCP server adapter; its M0 verdict permits Dan development **now**, not an assumption that the library's M1–M4 API and distribution are complete. No mandatory selection behavior requires an LLM.
 
 **Classification:** Statements marked **Contract** are proposed, testable v0.1 semantics. Statements marked **Gate** require implementation evidence before shipping. **Review point** identifies an assumption needing caller/host validation. This document becomes normative only after design review and PR merge.
 
@@ -57,8 +57,8 @@ Favor explicit classes and tables, not `eval`, `method_missing`, reflection or d
 ## 3. Runtime, build and dependency policy
 
 - **Contract:** One Ruby source implementation, developed/tested on CRuby and compiled with Spinel. Avoid runtime engine branches and unsupported metaprogramming.
-- **Contract — Ruby version policy:** Minimum supported Ruby series is 3.4 (no 3.3 support commitment). Daily development uses CRuby 4.0.10. Required CRuby compatibility checks run on 3.4.x and 4.0.x with exact patch versions recorded in the toolchain manifest and CI. Do not require 4.0-only language/library features. Add Ruby 4.1 to the matrix only after stable release and explicit validation.
-- **Contract — Spinel semantic oracle:** CRuby 4.0.10 with `--enable-frozen-string-literal`, separately from ordinary CRuby compatibility checks. The oracle is for language-level comparisons, not a substitute for cross-runtime application and protocol conformance.
+- **Contract — Ruby version policy:** Minimum supported Ruby series is 3.4 (no 3.3 support commitment). Daily development uses CRuby 4.1.0. Required CRuby compatibility checks run on 3.4.x, 4.0.x and 4.1.x with exact patch versions recorded in the toolchain manifest and CI (`3.4.13`, `4.0.10`, `4.1.0`). Do not require 4.0-only or 4.1-only language/library features. Add future Ruby series to the matrix only after stable release and explicit validation (Ruby 4.1 validation: [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md)).
+- **Contract — Spinel semantic oracle:** CRuby 4.1.0 with `--enable-frozen-string-literal`, separately from ordinary CRuby compatibility checks. The oracle is for language-level comparisons, not a substitute for cross-runtime application and protocol conformance. CRuby 4.0.10 remains in the ordinary compatibility matrix.
 - **Initial compiler pin (from ruby-mcp M0):** Spinel tag `2026.11.29`, commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`. Keep the compiler and Ruby pins independently recorded in a machine-readable Dan toolchain manifest, with source/target metadata. Compiler upgrades require their own cross-runtime regression evidence.
 - **Gate — version migration:** ruby-mcp's M0 evidence used CRuby 3.3.6; preserve that historical evidence. The new Ruby baseline is a target, not an already-validated support claim. See [ruby-mcp #31](https://github.com/ttbc-dev/ruby-mcp/issues/31) for migration. Establish Dan's own required CRuby matrix and pinned native verification before release; the migration does not block Dan's Core development.
 - **Known constraints:** avoid the documented R01 Set/Struct dispatch shape; do not use `Hash#inspect` for serialization (D01). R01/D01 are ruby-mcp M0 verdict finding IDs (see References) — distinct from this document's D-xx decision register. Prefer `JSON.generate` and stable explicit types. These are disciplined workarounds, not broad assertions of Ruby library compatibility.
@@ -212,7 +212,7 @@ Dan's **mandatory** v0.1 surfaces are CLI and Taisan selector; MCP is an optiona
 
 ## 12. Testing, evidence gates and milestone order
 
-1. **Architecture/config foundation:** source fixture loader; normalized identity; strict config + profile tests; deterministic Core APIs with no network; establish the Ruby 3.4.x/4.0.x check matrix and recorded development/oracle pins.
+1. **Architecture/config foundation:** source fixture loader; normalized identity; strict config + profile tests; deterministic Core APIs with no network; establish the Ruby 3.4.x/4.0.x/4.1.x check matrix and recorded development/oracle pins.
 2. **Readiness/eligibility:** builtin and custom-rule contract tests, mandatory fail/unknown/skip cases, override safety, test runtime parity.
 3. **Dependencies/availability:** cycles, stale/invalid references, not-planned and duplicate closures, out-of-filter targets, partial fetch, in-flight and exclusions.
 4. **Ranking/evidence:** ordered-rule first-match, lower-tier fallback, tie stability, canonical record digest, replay on retained snapshots.
@@ -227,7 +227,7 @@ For every gate record command, pin, OS/arch, test vectors, observed result, log,
 
 | ID | Proposed decision | Required closure evidence |
 | --- | --- | --- |
-| D-01 | Spinel + CRuby single Ruby Core, fixed toolchain pin | Dan native capability matrix, CRuby 3.4.x/4.0.x compatibility, flagged 4.0.10 semantic oracle and runtime parity |
+| D-01 | Spinel + CRuby single Ruby Core, fixed toolchain pin | Dan native capability matrix, CRuby 3.4.x/4.0.x/4.1.x compatibility, flagged 4.1.0 semantic oracle and runtime parity |
 | D-02 | MCP outside Core, optional v0.1 | Dan consumer integration after ruby-mcp M2 |
 | D-03 | External-process custom rules with bounded JSON | Spawn/bounds/cleanup verification, fallback host boundary |
 | D-04 | YAML safe-data config, versioned structural predicates | Spinel parser gate, schema fixtures |

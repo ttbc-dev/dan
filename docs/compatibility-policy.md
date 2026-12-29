@@ -1,6 +1,7 @@
 # Dan 0.x API and schema compatibility policy
 
-Status: **policy for v0.1.0 (pre-1.0)**.
+Status: **policy for v0.1.x (pre-1.0)**; v0.1.0 shipped CRuby 3.4.x/4.0.x
+support and main prepares v0.1.1 CRuby 4.1.x support (issue #72).
 
 Dan follows semantic versioning (`MAJOR.MINOR.PATCH`) while remaining below
 `1.0.0`. Because `0.x` releases are pre-1.0, compatibility is guaranteed only
@@ -81,11 +82,16 @@ protocol versions and incomplete coverage fail closed.
 - Schema files live under `schemas/` and are shipped with native artifacts
   beside the executables. A native artifact resolves its sibling complete
   schema set first.
-- Ruby runtime compatibility: CRuby `3.4.x` and `4.0.x` for v0.1, with exact
-  verified patch pins in `toolchain.json` and CI.
+- Ruby runtime compatibility: CRuby `3.4.x`, `4.0.x` and `4.1.x` from v0.1.1
+  on (v0.1.0 supported 3.4.x/4.0.x), with exact verified patch pins in
+  `toolchain.json` and CI. The minimum supported series remains 3.4; the gem
+  requirement is `>= 3.4, < 4.2`. CRuby 4.1.0 is the development pin and the
+  frozen-string-literal semantic oracle on main.
 - Native targets verified for v0.1: `macos-arm64` and `linux-x86_64` only.
 - Optional MCP pins `ruby-mcp` at commit
   `aa67105321418a8180ac6aa0b7017a6b92cb3c18`; no released gem is assumed.
+  That public revision is verified on CRuby 3.4.13/4.0.10/4.1.0 and the 4.1.0
+  frozen-string oracle; the native MCP artifact remains NOT RUN.
 - Taisan selector pins Selector Protocol v1; the protocol pin and its hashes
   are recorded in `docs/pins/taisan-selector-protocol.json`.
 

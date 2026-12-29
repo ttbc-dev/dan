@@ -202,7 +202,7 @@ and prints a sanitized summary (no token, no request headers, no issue
 bodies):
 
 ```sh
-mise exec ruby@4.0.10 -- ruby experiments/github-api/source_smoke.rb ttbc-dev/dan
+mise exec ruby@4.1.0 -- ruby experiments/github-api/source_smoke.rb ttbc-dev/dan
 ```
 
 The recorded run and its observed result are in the issue #14 PR body and

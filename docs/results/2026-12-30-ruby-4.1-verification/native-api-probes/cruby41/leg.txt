@@ -1,0 +1,4 @@
+leg=cruby41
+runtime=ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [arm64-darwin25]
+uname=Darwin arm64
+date=2026-12-29T20:37:01Z

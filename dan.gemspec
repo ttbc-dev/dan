@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
   spec.homepage = "https://github.com/ttbc-dev/dan"
   spec.licenses = ["MIT", "Apache-2.0"]
   spec.metadata["license_expression"] = "MIT OR Apache-2.0"
-  spec.required_ruby_version = [">= 3.4", "< 4.1"]
+  spec.required_ruby_version = [">= 3.4", "< 4.2"]
 
   # Deliberate user-facing package allowlist. Internal audit reports, results,
   # pins, release/packaging working documents, examples, tests and experiments

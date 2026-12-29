@@ -1,0 +1,46 @@
+== dan
+linux-vdso.so.1 (0x00007ffc0f3da000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000072d770717000)
+libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x000072d771092000)
+libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x000072d770200000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000072d76fe00000)
+/lib64/ld-linux-x86-64.so.2 (0x000072d771144000)
+== dan-selector
+linux-vdso.so.1 (0x00007ffdb3b00000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007964b0ca7000)
+libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007964b0bfd000)
+libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007964afe00000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007964afa00000)
+/lib64/ld-linux-x86-64.so.2 (0x00007964b0d98000)
+== github-smoke
+linux-vdso.so.1 (0x00007ffe8dd1e000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007c588f717000)
+libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007c588f66d000)
+libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007c588f000000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007c588ec00000)
+/lib64/ld-linux-x86-64.so.2 (0x00007c58900f7000)
+== rules/crash_rule
+linux-vdso.so.1 (0x00007ffe485e5000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007b2f77f17000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007b2f77c00000)
+/lib64/ld-linux-x86-64.so.2 (0x00007b2f782b3000)
+== rules/echo_rule
+linux-vdso.so.1 (0x00007ffe6a9b4000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007ae7fbb17000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007ae7fb800000)
+/lib64/ld-linux-x86-64.so.2 (0x00007ae7fbeef000)
+== rules/hang_rule
+linux-vdso.so.1 (0x00007fff75de7000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007f9336d4f000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f9336a00000)
+/lib64/ld-linux-x86-64.so.2 (0x00007f933703c000)
+== rules/malformed_rule
+linux-vdso.so.1 (0x00007ffcf1376000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000073de80117000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000073de7fe00000)
+/lib64/ld-linux-x86-64.so.2 (0x000073de804d1000)
+== rules/stubborn_rule
+linux-vdso.so.1 (0x00007ffe31dfb000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007be2b2829000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007be2b2200000)
+/lib64/ld-linux-x86-64.so.2 (0x00007be2b291a000)

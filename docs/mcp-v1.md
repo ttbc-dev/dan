@@ -19,7 +19,11 @@ protocol revision `2025-11-25`, and the verified API surface
 (`RubyMCP::Server.new(server_info:, instructions:)`, `#register(declaration,
 handler)`, `#seal`, `#serve_stdio`). The gate was verified before implementation:
 ruby-mcp #31 (Ruby 3.4+/4.0.10 migration) is closed, and all M1 (9/9) and M2
-(9/9) issues, including the M2-H gate #47, are closed. `ruby-mcp`'s public
+(9/9) issues, including the M2-H gate #47, are closed. For Dan's CRuby 4.1
+migration (issue #72), the same public pinned revision `aa67105` was verified
+on CRuby 3.4.13, 4.0.10, 4.1.0 and the 4.1.0 frozen-string oracle; ruby-mcp
+#103 (Ruby 4.1 migration) is tracked in parallel and no unreleased revision is
+assumed. `ruby-mcp`'s public
 consumer API remains provisional until its M4 API-freeze issue #68; Dan pins the
 exact commit it consumes and never vendors or copies the M0 echo slice.
 
@@ -209,6 +213,10 @@ the handler runs and return the pinned sanitized in-band text
 - Recorded gate, CRuby/pinned Spinel/clean-runtime and official SDK interop
   evidence with exact commands, revisions and PASS/NOT RUN status:
   [docs/results/2026-12-23-mcp-consumer.md](results/2026-12-23-mcp-consumer.md).
+- CRuby 4.1 re-verification with the public pinned revision (PASS on CRuby
+  3.4.13/4.0.10/4.1.0 and the 4.1.0 frozen oracle; optional native MCP
+  artifact NOT RUN):
+  [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md).
 
 Run the integration leg locally with the pinned library:
 

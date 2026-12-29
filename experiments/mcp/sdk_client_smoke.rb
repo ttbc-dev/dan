@@ -5,7 +5,7 @@
 # (issue #22). Harness-only: the SDK is loaded from a pinned checkout via
 # -I and is never a Dan or ruby-mcp runtime dependency.
 #
-#   RUBY=$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby
+#   RUBY=$HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby
 #   $RUBY -I $HOME/.local/src/ruby-sdk/lib experiments/mcp/sdk_client_smoke.rb \
 #     --ruby-mcp-lib $HOME/.local/src/ruby-mcp-aa67105/lib
 #

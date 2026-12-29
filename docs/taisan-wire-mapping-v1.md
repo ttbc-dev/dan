@@ -292,6 +292,10 @@ raising.
   Dan failure responses, malformed/wrong-key whole-response rejection,
   monotonic timeout, expired-deadline wire rejection and the ownership race
   (`capacity_deferred`/`ineligible`, no new Work).
+  Issue #72 additionally re-verified byte-identical selector wire/sidecar and
+  product outputs across CRuby 3.4.13, 4.0.10, 4.1.0, the 4.1.0 frozen-string oracle
+  and both native targets with the unchanged Spinel pin (see
+  [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md)).
   The earlier issue #19 run used a local-only commit `f09179d1` (source
   commit and binary SHA-256 in
   [docs/results/2026-12-24-taisan-selector-integration.md](results/2026-12-24-taisan-selector-integration.md);
