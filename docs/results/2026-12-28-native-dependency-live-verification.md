@@ -25,42 +25,48 @@ Contracts: [github observation](../github-observation-v1.md),
   recorded in output.
 - Verification environment: two temporary **private** repositories created
   only for this verification under `ttbc-dev`:
-  `dan-native-dep-verify-62` (opaque repository id `R_kgDOWk2BsA`) and
-  `dan-native-dep-verify-62-external` (out-of-scope target). No real
+  `<scratch-repo-a>` (opaque repository id `<repo-id-a>`) and
+  `<scratch-repo-b>` (out-of-scope target). No real
   development issue, dependency, `ttbc-dev/dan` issue, production taisan
   state or unrelated repository was modified. The scratch repositories were
   closed/archived after verification; deletion requires a `delete_repo`
   token scope not present on the ambient credential (see Cleanup).
 
+The scratch repository names and opaque repository/issue identifiers are
+redacted to placeholders in the current tree. Reachable history retains the
+original synthetic identifiers, which the maintainer accepted as
+non-sensitive residual exposure (issue #69, 2026-12-29); no history rewrite
+was needed.
+
 Scratch fixture state:
 
 | Issue | Body | Native dependency |
 | --- | --- | --- |
-| repo A #1 (`I_kwDOWk2BsM8AAAABtPOJIQ`) | prerequisite, no Dependencies section | none |
-| repo A #2 (`I_kwDOWk2BsM8AAAABtPOLBQ`) | `## Objective`, `## Acceptance Criteria`, `## Dependencies` → `- #1` | blocked_by repo A #1 |
-| repo A #3 (`I_kwDOWk2BsM8AAAABtPQv3g`) | `## Objective`, `## Acceptance Criteria` (no Dependencies section) | blocked_by repo B #1 |
-| repo B #1 (`I_kwDOWk2DFM8AAAABtPOM_Q`) | external prerequisite | none |
+| repo A #1 (`<issue-node-a1>`) | prerequisite, no Dependencies section | none |
+| repo A #2 (`<issue-node-a2>`) | `## Objective`, `## Acceptance Criteria`, `## Dependencies` → `- #1` | blocked_by repo A #1 |
+| repo A #3 (`<issue-node-a3>`) | `## Objective`, `## Acceptance Criteria` (no Dependencies section) | blocked_by repo B #1 |
+| repo B #1 (`<issue-node-b1>`) | external prerequisite | none |
 
 Setup (mutation limited to the scratch repositories; dependency API uses the
 blocking issue's REST database id):
 
 ```sh
-gh repo create ttbc-dev/dan-native-dep-verify-62 --private \
+gh repo create <scratch-repo-a> --private \
   --description "Temporary verification repo for dan issue #62 (safe to delete)"
-gh repo create ttbc-dev/dan-native-dep-verify-62-external --private \
+gh repo create <scratch-repo-b> --private \
   --description "External temp repo for dan issue #62 (safe to delete)"
-gh issue create --repo ttbc-dev/dan-native-dep-verify-62 \
+gh issue create --repo <scratch-repo-a> \
   --title "Verification #62: prerequisite" --body $'## Objective\n\nTemporary prerequisite for issue #62 verification.\n\n## Acceptance Criteria\n\n- [x] Present'
-gh issue create --repo ttbc-dev/dan-native-dep-verify-62 \
+gh issue create --repo <scratch-repo-a> \
   --title "Verification #62: dependent" --body $'## Objective\n\nTemporary dependent for issue #62 verification.\n\n## Acceptance Criteria\n\n- [x] Present\n\n## Dependencies\n\n- #1'
-gh issue create --repo ttbc-dev/dan-native-dep-verify-62 --title "Verification #62: dependent on out-of-scope issue" \
+gh issue create --repo <scratch-repo-a> --title "Verification #62: dependent on out-of-scope issue" \
   --body $'## Objective\n\nTemporary issue with a native dependency on an external repository for issue #62 verification.\n\n## Acceptance Criteria\n\n- [x] Present'
-gh issue create --repo ttbc-dev/dan-native-dep-verify-62-external --title "Verification #62: external prerequisite" \
+gh issue create --repo <scratch-repo-b> --title "Verification #62: external prerequisite" \
   --body $'## Objective\n\nTemporary external prerequisite for issue #62 verification.\n\n## Acceptance Criteria\n\n- [x] Present'
-gh api -X POST repos/ttbc-dev/dan-native-dep-verify-62/issues/2/dependencies/blocked_by \
-  -F issue_id="$(gh api repos/ttbc-dev/dan-native-dep-verify-62/issues/1 --jq .id)"
-gh api -X POST repos/ttbc-dev/dan-native-dep-verify-62/issues/3/dependencies/blocked_by \
-  -F issue_id="$(gh api repos/ttbc-dev/dan-native-dep-verify-62-external/issues/1 --jq .id)"
+gh api -X POST repos/<scratch-repo-a>/issues/2/dependencies/blocked_by \
+  -F issue_id="$(gh api repos/<scratch-repo-a>/issues/1 --jq .id)"
+gh api -X POST repos/<scratch-repo-a>/issues/3/dependencies/blocked_by \
+  -F issue_id="$(gh api repos/<scratch-repo-b>/issues/1 --jq .id)"
 ```
 
 Read-only Dan verification (script added in this issue) and state transitions
@@ -71,13 +77,13 @@ R4=$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby
 
 # #1 open: native, markdown, both, and both with absent: unknown
 $R4 experiments/github-api/native_dependency_smoke.rb \
-  ttbc-dev/dan-native-dep-verify-62 --outdir /tmp/issue62-live-blocked
+  <scratch-repo-a> --outdir /tmp/issue62-live-blocked
 
 # #1 closed with state_reason=completed
-gh api -X PATCH repos/ttbc-dev/dan-native-dep-verify-62/issues/1 \
+gh api -X PATCH repos/<scratch-repo-a>/issues/1 \
   -f state=closed -f state_reason=completed
 $R4 experiments/github-api/native_dependency_smoke.rb \
-  ttbc-dev/dan-native-dep-verify-62 --outdir /tmp/issue62-live-completed
+  <scratch-repo-a> --outdir /tmp/issue62-live-completed
 ```
 
 The script runs three observations (`github_native`, `markdown_section` with
@@ -89,8 +95,8 @@ summaries, optional snapshot files for CLI use, and for every run a
 headers, bodies or query strings). The CLI was also exercised with the
 retained live snapshot, a minimal `dan.config/v1` (both strategies,
 `allow_empty` readiness, default `completed` completion reason) and a
-`--repo-map` binding `ttbc-dev/dan-native-dep-verify-62` to
-`R_kgDOWk2BsA`. The exact temporary CLI input files were:
+`--repo-map` binding `<scratch-repo-a>` to
+`<repo-id-a>`. The exact temporary CLI input files were:
 
 `/tmp/issue62-config.json`:
 
@@ -120,9 +126,9 @@ retained live snapshot, a minimal `dan.config/v1` (both strategies,
 
 ```json
 {
-  "ttbc-dev/dan-native-dep-verify-62": {
+  "<scratch-repo-a>": {
     "host": "github.com",
-    "repository": "R_kgDOWk2BsA"
+    "repository": "<repo-id-a>"
   }
 }
 ```
@@ -137,7 +143,7 @@ $R4 exe/dan select --snapshot /tmp/issue62-live-blocked/snapshot-both.json \
   --config /tmp/issue62-config.json --repo-map /tmp/issue62-repo-map.json --profile all
 $R4 exe/dan select --snapshot /tmp/issue62-live-completed/snapshot-both.json \
   --config /tmp/issue62-config.json --repo-map /tmp/issue62-repo-map.json --profile all
-$R4 exe/dan explain --issue ttbc-dev/dan-native-dep-verify-62#2 \
+$R4 exe/dan explain --issue <scratch-repo-a>#2 \
   --snapshot /tmp/issue62-live-completed/snapshot-both.json \
   --config /tmp/issue62-config.json --repo-map /tmp/issue62-repo-map.json --profile all
 ```
@@ -147,12 +153,12 @@ $R4 exe/dan explain --issue ttbc-dev/dan-native-dep-verify-62#2 \
 | Check | Expected | Actual | Result |
 | --- | --- | --- | --- |
 | Native dependency list retrieval (REST) | non-empty `blocked_by`/`blocking` item array and matching issue summary | `GET /repos/.../issues/2/dependencies/blocked_by` returned one item for #1; `GET /repos/.../issues/1/dependencies/blocking` returned one item for #2; item has `id`, `node_id`, `number`, `repository_url`, `state`, `title`, `body` (OpenAPI issue schema); `issue_dependencies_summary` showed the relation (`#1` `blocking=1`, `#2` `total_blocked_by=1`, `#3` `blocked_by=1`) | PASS |
-| Adapter native observation | non-empty native edge resolved to observed opaque issue identity | `github_native` policy observed edge `#2 -> #1` with `target_ref: null`, origin `github_native`, target opaque `I_kwDOWk2BsM8AAAABtPOJIQ` (repo `R_kgDOWk2BsA`); snapshot schema valid, `complete: true`, coverage `issues/dependencies/in_flight` all `complete`, `token_leaked: false`; snapshot digest `ca58ab96...` (blocked state, native-only) | PASS |
-| Markdown/native consistency | both strategies produce equivalent graph and resolution for same prerequisite | `#2` body declares `- #1`; markdown-only produced one edge `#2 -> #1` origin `markdown_section:Dependencies` targeting the same opaque issue; both-strategy snapshot retained two edges with distinct origins (`github_native`, `markdown_section:Dependencies`) and identical source/target; resolver blockers deduplicated to one `I_kw...`; resolved-edge set equality ignoring origin = `true` | PASS |
-| BLOCKED by incomplete dependency | open prerequisite blocks dependent and prevents selection | while `#1` was open (`state_reason: null`, later live `reopened` after reopen), `#2` dependency result `blocked`, reasons `["incomplete_prerequisite"]`, blockers `[I_kwDOWk2BsM8AAAABtPOJIQ]`, `selected: false`; both-policy selection candidates `[1]`; CLI `select` record digest `c2357d17...` | PASS |
+| Adapter native observation | non-empty native edge resolved to observed opaque issue identity | `github_native` policy observed edge `#2 -> #1` with `target_ref: null`, origin `github_native`, target opaque `<issue-node-a1>` (repo `<repo-id-a>`); snapshot schema valid, `complete: true`, coverage `issues/dependencies/in_flight` all `complete`, `token_leaked: false`; snapshot digest `ca58ab96...` (blocked state, native-only) | PASS |
+| Markdown/native consistency | both strategies produce equivalent graph and resolution for same prerequisite | `#2` body declares `- #1`; markdown-only produced one edge `#2 -> #1` origin `markdown_section:Dependencies` targeting the same opaque issue; both-strategy snapshot retained two edges with distinct origins (`github_native`, `markdown_section:Dependencies`) and identical source/target; resolver blockers deduplicated to one `<issue-node-a1>`; resolved-edge set equality ignoring origin = `true` | PASS |
+| BLOCKED by incomplete dependency | open prerequisite blocks dependent and prevents selection | while `#1` was open (`state_reason: null`, later live `reopened` after reopen), `#2` dependency result `blocked`, reasons `["incomplete_prerequisite"]`, blockers `[<issue-node-a1>]`, `selected: false`; both-policy selection candidates `[1]`; CLI `select` record digest `c2357d17...` | PASS |
 | Selectability after completion | completed prerequisite makes dependent selectable | after `#1` closed with `state_reason: "completed"`, `#2` dependency result `resolved`, reasons `[]`, blockers `[]`, `selected: true`; both-policy selection candidates `[2]`; CLI `select` record digest `52663773...`; `explain #2` returned `selected: true` with dependency `RESOLVED` | PASS |
 | Observation completeness (complete) | complete snapshot when native deps fully observed | `coverage: {issues: complete, dependencies: complete, in_flight: complete}`, `complete: true` for all three observations with one in-scope native dependency | PASS |
-| UNKNOWN handling (unresolved native target) | unresolved target is UNKNOWN, never selected; foreign repo never fetched | `#3` native `blocked_by` item in repo B mapped to unresolved edge `target_ref: "ttbc-dev/dan-native-dep-verify-62-external#1"` with `target: null`; resolver `#3` = `unknown` reasons `["unresolved_target"]`, `selected: false`; the `native_only` run's `requests` summary recorded `total: 14` (8 in-scope repository REST + 6 GraphQL) with no target entry for the external repository, i.e. 0 requests to it (no foreign fetch); complete coverage remained true for resolved-edge UNKNOWN | PASS |
+| UNKNOWN handling (unresolved native target) | unresolved target is UNKNOWN, never selected; foreign repo never fetched | `#3` native `blocked_by` item in repo B mapped to unresolved edge `target_ref: "<scratch-repo-b>#1"` with `target: null`; resolver `#3` = `unknown` reasons `["unresolved_target"]`, `selected: false`; the `native_only` run's `requests` summary recorded `total: 14` (8 in-scope repository REST + 6 GraphQL) with no target entry for the external repository, i.e. 0 requests to it (no foreign fetch); complete coverage remained true for resolved-edge UNKNOWN | PASS |
 | Observation completeness (incomplete fail-closed) | unresolved extraction evidence marks dependencies incomplete and prevents selection | with `markdown_section` `absent: unknown` on issues without a Dependencies section, snapshot `coverage.dependencies = incomplete`, `complete: false`, digest `0fa14cd0...`; resolver returned `unknown` with `incomplete_dependency_coverage` for all issues (`#3` also `unresolved_target`); `Selection::Service.run` returned failure `incomplete_observation` with coverage detail and no record (never silently selected) | PASS |
 | Supplemental — live `reopened` state_reason | open issue reopened retains reason verbatim | after reopening scratch `#1`, REST returned `state: open`, `state_reason: "reopened"`; snapshot mapped it verbatim and open state resolved BLOCKED (never promoted). Previously recorded as not observed live | PASS |
 
@@ -190,11 +196,13 @@ CLI digests for the same retained snapshots were `c2357d17...` (blocked) and
 
 ## Cleanup
 
-The scratch repositories `ttbc-dev/dan-native-dep-verify-62` and
-`ttbc-dev/dan-native-dep-verify-62-external` are private and were archived
+The scratch repositories `<scratch-repo-a>` and
+`<scratch-repo-b>` are private and were archived
 after all scratch issues were closed (`not_planned` for the temporary issues,
 `#1` closed `completed` during the run). The ambient token scope
 (`gist, read:org, repo`) could not delete repositories
 (`DELETE /repos/{owner}/{repo}` returned 403 `Must have admin rights to
 Repository`); a human with `delete_repo` scope can delete them to remove the
-temporary verification environment.
+temporary verification environment. Their names and opaque identifiers are
+redacted from the current source tree; historical commits retain them as
+accepted non-sensitive synthetic test-repository identifiers.

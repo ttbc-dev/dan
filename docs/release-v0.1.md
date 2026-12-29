@@ -195,13 +195,18 @@ process (see the release results document).
 - [x] User-facing gem scope narrowed to a deliberate allowlist excluding
       `docs/results/**`, `docs/pins/**` and internal release/evidence working
       documents from the gem while retaining them in the source tree
-      (issue #69 M-04; source-tree disclosure remains maintainer-owned).
-- [ ] Pre-publication audit gate cleared — see
+      (issue #69 M-04; source-tree evidence retention accepted by the
+      maintainer under M-01/M-02/M-06).
+- [x] Pre-publication audit gate cleared — see
       [pre-publication audit addendum](results/2026-12-29-pre-publication-audit-addendum.md):
-      **NOT CLEARED**. B-01 remains blocked on `ruby-mcp` public visibility
-      and on private scratch-repository references; M-01/M-02/M-03/M-06
-      maintainer decisions remain open. Do not publish while this is
-      unchecked.
+      **PASS / CLEARED** on 2026-12-29. B-01 verified public/authorized
+      (`ttbc-dev/ruby-mcp` public with release `v0.1.0`; referenced
+      commit/issues/fixture/links checked, current-tree scratch identifiers
+      redacted with residual historical synthetic identifiers accepted),
+      B-02 and M-05 cleared, M-01/M-02/M-06 accepted, M-03 same TTBC/Hermes
+      policy with operational checks handed off to #70, M-04 implemented and
+      accepted. Publication remains subject to #70 Phase A/B and a separate
+      explicit maintainer GO.
 - [ ] Release tag creation and artifact publication — **NOT RUN** in issue
       #21; perform after human approval of this checklist, PR review and
       the pre-publication audit gate above.

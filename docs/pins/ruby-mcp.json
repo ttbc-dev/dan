@@ -47,5 +47,55 @@
       "closed_at": "2026-12-21T20:16:35Z"
     },
     "notes": "Verified on GitHub before implementation: ruby-mcp #31 closed; all M1 (9/9) and M2 (9/9) issues closed including M2-H #47. API inspected from commit aa67105 (origin/main on 2026-12-23). ruby-mcp's public consumer API remains provisional until M4 (#68); this pin records the exact verified surface Dan consumes."
+  },
+  "public_disclosure_verification": {
+    "verified_at": "2026-12-29",
+    "issue": 69,
+    "repository_visibility": "public",
+    "release": {
+      "tag": "v0.1.0",
+      "url": "https://github.com/ttbc-dev/ruby-mcp/releases/tag/v0.1.0",
+      "published_at": "2026-12-29T12:21:16Z"
+    },
+    "pinned_commit_public": true,
+    "pinned_commit_ancestor_of": [
+      "main",
+      "v0.1.0"
+    ],
+    "issue_15_public": {
+      "url": "https://github.com/ttbc-dev/ruby-mcp/issues/15",
+      "state": "closed",
+      "state_reason": "not_planned",
+      "closed_at": "2026-12-14T08:34:55Z",
+      "fixture": "test/fixtures/github/rest-issue-not-planned.json",
+      "fixture_match": "number/title/state/state_reason/closed_at/created_at/updated_at/repository_url/node_id/id match; body matches except expected sanitization of the external-owner NEWS link to ruby/ruby"
+    },
+    "gate_public": {
+      "issue_31_closed_at": "2026-12-16T20:59:59Z",
+      "issue_47_closed_at": "2026-12-21T20:16:35Z",
+      "m1_milestone": {
+        "number": 2,
+        "closed_issues": 9,
+        "open_issues": 0
+      },
+      "m2_milestone": {
+        "number": 3,
+        "closed_issues": 9,
+        "open_issues": 0
+      }
+    },
+    "referenced_public_links_checked": [
+      "https://github.com/ttbc-dev/ruby-mcp",
+      "https://github.com/ttbc-dev/ruby-mcp/issues/8",
+      "https://github.com/ttbc-dev/ruby-mcp/issues/8#issuecomment-7785174045",
+      "https://github.com/ttbc-dev/ruby-mcp/issues/15",
+      "https://github.com/ttbc-dev/ruby-mcp/issues/31",
+      "https://github.com/ttbc-dev/ruby-mcp/issues/47",
+      "https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/roadmap.md",
+      "https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/results/2026-12-15-vertical-slice.md",
+      "https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/results/2026-12-15-cross-platform.md",
+      "https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/decisions/0004-runtime-compatibility-and-oracles.md"
+    ],
+    "evidence": "docs/results/2026-12-29-pre-publication-audit-addendum.md"
   }
 }

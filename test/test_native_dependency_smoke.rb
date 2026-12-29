@@ -76,9 +76,11 @@ class TestNativeDependencySmoke < Minitest::Test
 
     repo_map = JSON.parse(repo_map_text)
     assert_equal(
-      {"host" => "github.com", "repository" => "R_kgDOWk2BsA"},
-      repo_map["ttbc-dev/dan-native-dep-verify-62"]
+      {"host" => "github.com", "repository" => "<repo-id-a>"},
+      repo_map["<scratch-repo-a>"]
     )
+    assert_includes doc, "<scratch-repo-b>"
+    assert_includes doc, "<issue-node-a1>"
     normalized_doc = doc.gsub(/\s+/, " ")
     assert_includes normalized_doc, "rerun against the archived scratch repositories"
     assert_includes normalized_doc, "original 2026-12-28 verification run"
@@ -200,7 +202,7 @@ class TestNativeDependencySmoke < Minitest::Test
        "target_issue" => "I1", "target_ref" => nil},
       {"origin" => "github_native", "source_issue" => "I3",
        "target_issue" => nil,
-       "target_ref" => "ttbc-dev/dan-native-dep-verify-62-external#1"}
+       "target_ref" => "example/scratch-external#1"}
     ]
     markdown_edges = [
       {"origin" => "markdown_section:Dependencies", "source_issue" => "I2",
@@ -266,7 +268,7 @@ class TestNativeDependencySmoke < Minitest::Test
       body: "{\"query\":\"secret-marker body\"}"
     )
     transport.get(
-      url: "https://api.github.com/repos/ttbc-dev/dan-native-dep-verify-62-external/issues/1",
+      url: "https://api.github.com/repos/example/scratch-external/issues/1",
       headers: {}
     )
     transport.get(url: "https://api.github.com", headers: {})
@@ -295,7 +297,7 @@ class TestNativeDependencySmoke < Minitest::Test
         "/repos/acme/widgets/issues/1",
         "/repos/acme/widgets/issues/2",
         "/graphql",
-        "/repos/ttbc-dev/dan-native-dep-verify-62-external/issues/1",
+        "/repos/example/scratch-external/issues/1",
         "/"
       ],
       transport.paths
@@ -312,7 +314,7 @@ class TestNativeDependencySmoke < Minitest::Test
         "(other)" => 1,
         "acme/widgets" => 2,
         "graphql" => 1,
-        "ttbc-dev/dan-native-dep-verify-62-external" => 1
+        "example/scratch-external" => 1
       },
       summary["by_target"]
     )

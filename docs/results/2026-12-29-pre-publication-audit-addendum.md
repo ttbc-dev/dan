@@ -1,92 +1,139 @@
 # Result: pre-publication audit addendum (issue #69)
 
-Status: **publication readiness NOT CLEARED — FAIL**. This addendum updates
+Status: **pre-publication audit gate CLEARED — PASS**. This addendum updates
 the issue #61 audit ([2026-12-28 audit](2026-12-28-pre-publication-repository-audit.md))
-and the release checklist after the issue #69 remediation work. It is
-intentionally **redacted**: no token, secret, private repository name/URL/
-commit, personal email address, absolute local path or internal host alias
-is reproduced here. Sensitive working material was kept outside the
-repository in a private local directory and is not tracked.
+and the release checklist after the issue #69 remediation work and the
+2026-12-29 follow-up verification. Actual publication remains subject to
+issue #70 Phase A/B and a separate explicit maintainer GO.
 
-Date: 2026-12-29 (UTC). Base: `origin/main` `d160bed` (PR #65 merge).
-No repository publication, tag/release, history rewrite, secret rotation,
-webhook change or repository security-setting change was performed.
-Repository remains private.
+This report remains intentionally **redacted**: no token, secret, webhook
+endpoint/secret value, personal email address, absolute local path or
+internal host alias is reproduced here. Sensitive working material stays
+outside the repository in a private local directory and is not tracked.
+
+Date: 2026-12-29 (UTC). Initial remediation base: `origin/main` `d160bed`
+(PR #65 merge, PR #71); follow-up base: `origin/main` `64477c9`.
+No Dan repository visibility change, tag/release, publication, history
+rewrite, secret rotation, branch deletion, webhook change or repository
+security-setting change was performed. Dan remains private.
 
 ## Summary of resolution state
 
 | ID | Classification | Status | Publication impact |
 | --- | --- | --- | --- |
-| B-01 | BLOCKER | **FAIL — NOT CLEARED** | Optional MCP upstream is still private, so its referenced commit, issue content, fixture data and links are not yet publicly verifiable. Independently found non-public references to two archived private scratch repositories created for #62 in the current tree and reachable history. Do not publish. |
-| B-02 | BLOCKER | **PASS — CLEARED** | Dual **MIT OR Apache-2.0** licensing, complete applicable third-party notices/license texts, schema origin/pin and package/native archive legal-file inclusion are implemented and verified. |
-| M-01 | MAINTAINER DECISION | **OPEN** | Local paths/internal host identifiers remain in source-tree evidence and in GitHub issue/PR content; gem no longer ships internal evidence/pins. Accept residual exposure or approve redaction/history rewrite. |
-| M-02 | MAINTAINER DECISION | **OPEN** | Personal email metadata, removed internal review artifact and superseded local-path evidence remain in Git history; stale remote branches/tags remain. Accept, rewrite history (re-anchoring pins/manifests), or publish fresh history. |
-| M-03 | MAINTAINER DECISION | **INVESTIGATION COMPLETE — DECISION OPEN** | Active `pull_request` webhook (Hermes internal receiver, secret present, TLS verification enabled) would receive public fork-PR events; security hardening and branch cleanup are proposed only. No mutation made. |
-| M-04 | PACKAGE HYGIENE | **PARTIAL — GEM ALLOWLIST IMPLEMENTED; SOURCE RETENTION DECISION OPEN** | Gem uses a deliberate user-facing allowlist and excludes results/pins/internal release-evidence docs; evidence remains in the source tree pending public-disclosure approval (M-01/M-02/M-06). |
-| M-05 | MAINTAINER DECISION / VERIFICATION | **PASS — RESOLVED** | Native binaries confirmed to embed Spinel runtime and mruby-derived code; required Spinel/mruby notices and Spinel bundled-json attribution added to source, gem and native archive layout. OpenSSL remains an external host dynamic dependency, not bundled. Spinel pin unchanged. |
-| M-06 | MAINTAINER DECISION | **OPEN** | Sanitized fixtures and repository issue/PR content contain pre-publication text; confirmation of intended publication or fixture redaction/replacement is still maintainer-owned. |
-| H-01 | HYGIENE | **OPEN** (unchanged) | Open-ended development dependencies; no lockfile. No publication blocker. |
+| B-01 | BLOCKER | **PASS — CLEARED** | Optional MCP upstream is public with release v0.1.0; pinned commit, issue #15 fixture content, gate issues/milestones and all referenced links verified publicly available. #62 private scratch-repository identifiers were removed from the current tree; residual historical synthetic identifiers are expressly accepted by the maintainer with no history rewrite. |
+| B-02 | BLOCKER | **PASS — CLEARED** | Dual **MIT OR Apache-2.0** licensing, complete applicable third-party notices/license texts, schema origin/pin and package/native archive legal-file inclusion implemented and verified (PR #71). |
+| M-01 | MAINTAINER DECISION | **ACCEPTED** | Maintainer accepted disclosure of non-sensitive historical local paths and internal host identifiers after confirming no credentials or confidential information; evidence/pins excluded from the gem. No rewrite. |
+| M-02 | MAINTAINER DECISION | **ACCEPTED** | Maintainer accepted preserving existing Git history, personal commit-author email metadata and residual non-sensitive historical review/provenance metadata; no history rewrite. Operational branch/settings checks handed off to #70. |
+| M-03 | MAINTAINER DECISION | **ACCEPTED POLICY — HANDED OFF TO #70** | Same TTBC/Hermes webhook and repository security policy as ruby-mcp; webhook remains active with configured secret and no endpoint/secret values exposed. Safe public-fork routing confirmation and post-public-visibility security/settings verification carried into #70; no mutation in #69. |
+| M-04 | PACKAGE HYGIENE | **IMPLEMENTED / ACCEPTED** | Gem uses a deliberate user-facing allowlist excluding results/pins/internal release-evidence docs; source-tree reproducibility evidence retention accepted under M-01/M-02/M-06. |
+| M-05 | MAINTAINER DECISION / VERIFICATION | **PASS — RESOLVED** | Native binaries confirmed to embed Spinel runtime and mruby-derived code; required Spinel/mruby notices and Spinel bundled-json attribution added to source, gem and native archive layout. OpenSSL 3 remains an external host dynamic dependency, not bundled. Spinel pin unchanged. |
+| M-06 | MAINTAINER DECISION | **ACCEPTED** | Maintainer accepted publication of issue/PR-derived fixtures and issue/PR history after confirming absence of confidential material. |
+| H-01 | HYGIENE | **OPEN** (unchanged) | Open-ended development dependencies; no lockfile. Not a publication blocker. |
 | H-02 | HYGIENE | **OPEN** (unchanged, disclosed limitation) | Local-only Taisan commit references remain explicitly marked upstream-unverifiable/NOT RUN; public pinned schema remains byte-identical. |
 | R-01 | RESOLVED | **PASS** | No real credentials/tokens/private keys in current tree/history; all scanner hits classified as false positives/placeholders. No revocation required. |
 | R-02 | RESOLVED | **PASS** | No mandatory private-repository dependency in Core/CLI/selector/CI/package. |
-| R-03 | RESOLVED | **PASS (inspected surfaces)** | Core/read-only boundaries and package exclusions verified; new gem allowlist enforces exclusion of internal evidence/pins. |
+| R-03 | RESOLVED | **PASS (inspected surfaces)** | Core/read-only boundaries and package exclusions verified; gem allowlist enforces exclusion of internal evidence/pins. |
 
-## B-01 — cross-repository disclosure (FAIL — NOT CLEARED)
+## Maintainer decision record (issue #69, 2026-12-29)
 
-### Required verification after upstream publication: NOT RUN / blocked
+The maintainer decision comment on issue #69 (2026-12-29T01:43:27Z)
+approved the following disposition:
 
-Read-only check on 2026-12-29 UTC confirmed the optional MCP upstream
-repository is still **private** (`visibility: private`). Its pinned commit,
-referenced issue content, fixture payload and links are therefore not publicly
-available. Because maintainer direction is to publish that repository first
-and verify the exact referenced metadata before clearing B-01, B-01 remains
-**FAIL / NOT CLEARED**. No publication of that repository or Dan was
-performed.
+- **M-01:** accept disclosure of non-sensitive historical local paths and
+  internal host identifiers after confirming they contain no credentials or
+  other confidential information.
+- **M-02:** preserve existing Git history and accept publication of personal
+  commit-author email metadata; accept residual non-sensitive historical
+  review/provenance metadata; do not rewrite history solely to remove it.
+- **M-03:** apply the same TTBC/Hermes webhook and repository security policy
+  as ruby-mcp; carry the approved public-visibility transition and
+  post-publication security/settings verification into #70; never expose
+  webhook endpoint/secret values; confirm safe public-fork routing before
+  public visibility; no blanket approval of unrelated settings mutations.
+- **M-06:** accept publication of issue/PR-derived fixtures and issue/PR
+  history after confirming absence of confidential material.
+- **B-01 (scratch repository references):** accept residual historical
+  exposure of verified non-sensitive synthetic test-repository identifiers;
+  remove unnecessary references from the current source tree; no history
+  rewrite is needed for these identifiers alone.
+- B-01 (optional MCP upstream) remained open until the upstream became public
+  and the exact referenced commits, issues, fixture content and links were
+  verified; that verification is recorded below. Actual publication remains
+  subject to separate maintainer GO.
 
-Pending verification once public: check the exact pinned commit exists and is
-reachable, the referenced issue/fixture text and links resolve publicly, the
-pin/gate metadata is intentionally public, and both the current tree and
-reachable history are authorized for disclosure.
+## B-01 — cross-repository disclosure (PASS — CLEARED)
 
-### Independent scan for remaining non-public material (PASS for discovery, FAIL for remediation)
+### Optional MCP upstream public verification (PASS, 2026-12-29 UTC)
 
-Scanned the latest tracked tree, reachable Git history, all repository
-issues (33) and pull requests (34), recent CI logs (push and pull_request
-runs) and the current repository settings/webhook metadata read-only:
+Read-only verification after `ttbc-dev/ruby-mcp` publication:
 
-- Known private-repository references related to the optional MCP upstream
-  remain in current files and history (fixture, docs, pins, tests, probe,
-  results) — the original B-01 scope.
-- **New finding (B-01 scope, independent of the optional MCP upstream):** the
-  two temporary private scratch repositories created for #62 are still
-  **private and archived**, and their repository names, repository/issue
-  identifiers and command lines appear in two current-tree files (the #62
-  live-verification results document and a test file) and in the #62
-  commits reachable from `main`. They contain synthetic verification issues,
-  not real project data or secrets, but a public Dan tree/history would
-  disclose private repository identifiers and dead links.
-  - Narrow remediation (requires maintainer approval before any history
-    rewrite/deletion): (a) redact current-tree references to neutral
-    placeholders/synthetic public test targets and update the associated
-    test expectations; and (b) either accept residual exposure of the
-    synthetic scratch-repo names/commands in historical commits, or rewrite
-    history and re-anchor pins/manifests. No history rewrite or deletion was
-    performed.
+- Repository `https://github.com/ttbc-dev/ruby-mcp` is **public**
+  (`visibility: public`) with default branch `main`; GitHub release/tag
+  `v0.1.0` is published (`2026-12-29T12:21:16Z`; assets include source
+  license/notice texts and the macOS arm64 / Linux x86-64 example archives).
+- Pinned commit `aa67105321418a8180ac6aa0b7017a6b92cb3c18` exists publicly
+  and is an ancestor of public `main` and tag `v0.1.0` (compare reports
+  `main`/`v0.1.0` 131 commits ahead, 0 behind; commit reachable in public
+  history, not a dangling/private-only object).
+- Issue #15 (`https://github.com/ttbc-dev/ruby-mcp/issues/15`) is public,
+  closed with `state_reason: not_planned`, `closed_at:
+  2026-12-14T08:34:55Z`. Its public content matches
+  `test/fixtures/github/rest-issue-not-planned.json` for number, title,
+  state, state_reason, closed_at, created_at, updated_at, repository_url,
+  node_id and id. The body matches verbatim except the expected fixture
+  sanitization replacing an `external-owner/ruby` NEWS link with
+  `ruby/ruby`; the linked public NEWS page resolves.
+- Gate metadata in `docs/pins/ruby-mcp.json` matches public GitHub:
+  issue #31 closed `2026-12-16T20:59:59Z`; issue #47 closed
+  `2026-12-21T20:16:35Z`; milestones #2 (M1 — Protocol Core) and #3
+  (M2 — Stdio Tool Server) are public with 9 closed / 0 open issues each.
+  The pin now records this public-disclosure verification.
+- All linked public references checked HTTP 200: repository root, issues
+  #8, #15, #31 and #47, issue #8 comment `7785174045`, public docs
+  `docs/roadmap.md`, `docs/results/2026-12-15-vertical-slice.md`,
+  `docs/results/2026-12-15-cross-platform.md`,
+  `docs/decisions/0004-runtime-compatibility-and-oracles.md`,
+  `docs/results/2026-12-14-json-messages.md` and
+  `experiments/spinel-compat/compat_hash_inspect.rb` at the pinned commit.
+- Current-tree references in Dan (fixture, docs, pins, tests, probe,
+  results) and reachable history references (issue/comment/doc links) all
+  resolve to public upstream material. No unauthorized non-public material
+  from the optional MCP upstream remains.
+
+### Independent non-public material check (PASS)
+
+Re-scanned the latest tracked tree, reachable Git history, all repository
+issues (34) and pull requests (35), recent CI logs and read-only repository
+settings/webhook metadata:
+
+- The two temporary private scratch repositories created for #62 remain
+  private and archived. Their names and opaque repository/issue identifiers
+  were **removed from the current source tree** (redacted to placeholders in
+  `docs/results/2026-12-28-native-dependency-live-verification.md`; synthetic
+  neutral targets in `test/test_native_dependency_smoke.rb`). Reachable #62
+  history retains the original synthetic identifiers; the maintainer
+  expressly accepted that residual historical exposure as non-sensitive and
+  required no history rewrite.
 - No content from other known private TTBC repositories was found in the
-  current tree, reachable history, issues/PRs or scanned CI logs.
-- Historical references to non-existent/dead repository names
-  (`ttbc-dev/spinel`, local clone-directory names in old evidence logs) are
-  local-path/history hygiene findings under M-01/M-02, not current source
-  content from a private repository.
-- `gitleaks 8.30.1` (redacted reports kept outside the repository) found 21
-  current-tree and 22 history hits, all reviewed as false positives: candidate
-  proposal keys/sha256-shaped selector fixtures and output, and
-  token-like test/probe placeholders. No real credential, private key or
-  token was found. No rotation required.
+  current tree, reachable history, issues/PRs or scanned CI logs. Historical
+  references to nonexistent/dead repository names or local clone-directory
+  names are local-path/history hygiene findings covered by accepted
+  M-01/M-02.
+- `gitleaks 8.30.1` found 21 current-tree and 22 history hits, all reviewed
+  as false positives: candidate proposal keys/sha256-shaped selector fixtures
+  and output, and token-like test/probe placeholders. A shape scan found only
+  the documented AWS example key placeholder (`AKIAIOSFODNN7EXAMPLE`) in a
+  test. No real credential, private key or token was found in the tree or
+  history; issue/PR content contains no token/private-key shapes. No rotation
+  required.
+- Issue/PR content contains the accepted M-01 items (one PR comment with a
+  local path and one PR body with an internal host alias) and public upstream
+  references; no confidential material was found.
 
 ## B-02 — license alignment and third-party notices (PASS — CLEARED)
 
-Implemented and verified:
+Implemented and verified in PR #71:
 
 - Added project dual-license texts **MIT OR Apache-2.0**:
   `LICENSE-MIT` (`Copyright (c) 2026 TTBC`, SHA256
@@ -134,123 +181,146 @@ Implemented and verified:
     executables/schemas/docs; `experiments/release/smoke_distribution.py`
     checks the exact file set and source equality.
 
-## M-01–M-06 — decisions and package hygiene
+## M-01–M-06 — resolved decisions and package hygiene
 
-### M-01 — local paths and internal host identifiers (OPEN)
+### M-01 — local paths and internal host identifiers (ACCEPTED)
 
 Re-scan found local absolute user/home paths in 48 tracked files, Linux root
 paths in 18, internal host alias references in 7 files (values redacted) and
 temporary scratch paths in #60 distribution evidence. The issue/PR scan also
 found one affected PR comment (local path) and one affected PR body (internal
-host alias). Internal audit/report/evidence and pins are now excluded from the
-gem (M-04), but remain in the source tree. **Maintainer decision required:**
-accept as low-sensitivity development-evidence disclosure, or approve
-redaction of current tree + history rewrite (coordinate with M-02/pins).
+host alias). Confirmed no credentials, tokens, private keys or confidential
+information are present in these occurrences. Maintainer accepted disclosure
+of the non-sensitive identifiers; internal audit/report/evidence and pins are
+excluded from the gem (M-04) and retained in the source tree. No history
+rewrite.
 
-### M-02 — history metadata, removed review artifact, stale branches (OPEN)
+### M-02 — history metadata and removed review artifact (ACCEPTED)
 
-Re-scan: 343 commits carry a personal author email (3 local agent identities
-plus GitHub noreply committers also present); the removed `.review-target.md`
+Re-scan: 343 commits carry a personal author email (local agent identities
+and GitHub noreply committers also present); the removed `.review-target.md`
 blob remains reachable in history; superseded evidence paths with local
-paths remain reachable; 0 tags; 9 remote heads remain (`main` plus 8 old
-`issue-*-agent` branches; 7 are ancestors of `main`; `issue-2-agent` has
-unique commits). **Maintainer decision required:** accept residual history
-exposure, approve history rewrite/fresh history with pin/manifest
-re-anchoring and force-push coordination, and prune stale branches. No
-history rewrite or branch deletion performed.
+paths remain reachable; 0 tags; remote branches include `main` plus stale
+`issue-*-agent` branches. Maintainer accepted preserving existing Git history
+and publication of this residual non-sensitive metadata; no history rewrite
+or branch deletion was performed. Stale branch cleanup and post-publication
+repository settings/security verification are handed off to #70.
 
-### M-03 — webhook and security settings (INVESTIGATION COMPLETE, OPEN)
+### M-03 — webhook and security settings (ACCEPTED POLICY — HANDED OFF TO #70)
 
 Read-only investigation of the active webhook: 1 active hook, events
 `pull_request`, content type `json`, `insecure_ssl = "0"` (TLS verification
 enabled), a secret is configured (value not inspected/exposed), destination
 is an internal Hermes HTTPS receiver (URL/hostname and secret redacted).
-Public-fork exposure: after the repository becomes public, `pull_request`
-events from fork PR activity can be delivered to that internal endpoint
-(subject to GitHub delivery behavior); the receiver must verify HMAC/
-signatures, authenticate/authorize, bound rate/size and follow the existing
-TTBC/Hermes policy, or the hook should be disabled/replaced before public
-visibility. **Maintainer decision required**; no webhook was read beyond
-metadata (no secret/endpoint value exposed) and no mutation made.
+Public-fork exposure: after public visibility, `pull_request` events from
+fork PR activity can be delivered to that internal endpoint; the receiver
+must verify HMAC/signatures, authenticate/authorize, bound rate/size and
+follow the existing TTBC/Hermes policy. Maintainer accepted applying the same
+TTBC/Hermes webhook and repository security policy as ruby-mcp and carrying
+the approved public-visibility transition and post-publication
+security/settings verification into #70, including confirming safe
+public-fork routing before public visibility. No endpoint/secret value was
+exposed and no webhook or repository security setting was mutated in #69.
 
-Current repository settings read-only: private; `has_issues: true`;
-wiki/discussions false; `allow_forking: false`; `delete_branch_on_merge:
-false`; 0 Actions secrets; 0 deploy keys; Actions enabled, allowed all,
-`sha_pinning_required: false`; default workflow permission already `read`
-(PASS). Security/analysis and branch-protection APIs are unavailable/404 on
-the private plan; proposals for public switch remain: enable branch
-protection, secret scanning/push protection, Dependabot, restricted Actions/
-SHA-pinning enforcement, and decide fork/merge/cleanup settings. No change
-made.
+Current repository settings observed read-only (no change): private;
+`has_issues: true`; wiki/discussions false; `allow_forking: false`;
+`delete_branch_on_merge: false`; 0 Actions secrets; 0 deploy keys; Actions
+enabled, allowed all, `sha_pinning_required: false`; default workflow
+permission already `read` (PASS). Branch protection/secret scanning/push
+protection/Dependabot/Actions pinning enforcement and fork/merge/branch
+cleanup decisions are handed off to #70 for the public transition.
 
-### M-04 — gem content policy (IMPLEMENTED; source retention decision OPEN)
+### M-04 — gem content policy (IMPLEMENTED / ACCEPTED)
 
-Implemented deliberate allowlist in `dan.gemspec`: ships runtime code
-(`lib/**/*.rb`, `exe/*`, `schemas/**/*.json`), legal/notice files,
-`README.md`, `toolchain.json` and named user-facing contracts/usage/
-licensing docs. Excludes `docs/results/**` (audit/reports/evidence),
-`docs/pins/**` (internal/private-repo pins), internal release/packaging
-working documents, tracker, examples, tests, experiments and CI. Packaged
-README links to source-only material use absolute repository URLs. Regression
-tests and smoke checks enforce the allowlist and required legal files.
-Retaining reproducibility evidence in the source tree for public disclosure
-remains covered by the open M-01/M-02/M-06 decisions.
+Deliberate allowlist in `dan.gemspec`: ships runtime code (`lib/**/*.rb`,
+`exe/*`, `schemas/**/*.json`), legal/notice files, `README.md`,
+`toolchain.json` and named user-facing contracts/usage/licensing docs.
+Excludes `docs/results/**` (audit/reports/evidence), `docs/pins/**`
+(internal pins), internal release/packaging working documents, tracker,
+examples, tests, experiments and CI. Packaged README links to source-only
+material use absolute repository URLs. Regression tests and smoke checks
+enforce the allowlist and required legal files. Retaining reproducibility
+evidence in the source tree for public disclosure is accepted under
+M-01/M-02/M-06.
 
 ### M-05 — Spinel and third-party notices (PASS — RESOLVED)
 
 Embedded composition verified and notices shipped as detailed under B-02
 above. Spinel pin/functional scope unchanged. Final release artifacts still
-require a separate clean rebuild/re-smoke after the source changes; no
-artifact was published.
+require a separate clean rebuild/re-smoke in #70 after the final source
+changes; no artifact was published by #69.
 
-### M-06 — issue/PR-derived fixtures and issue/PR publication (OPEN)
+### M-06 — issue/PR-derived fixtures and issue/PR publication (ACCEPTED)
 
-No new secret/token/local-path finding in fixtures; sanitized fixtures still
-embed pre-publication issue/PR bodies from this repository itself, and the
-repository's issues/PRs become public with the repository. The issue/PR scan
-found the M-01 items in PR #26/#49 described above and optional-MCP upstream
-references; it did not find private scratch-repo names in issue/PR content.
-**Maintainer decision required:** confirm publication of issue/PR history and
-issue/PR-derived fixtures as-is, or approve fixture redaction/replacement and
-tracker-content cleanup. No fixture or tracker content was changed.
+No new secret/token/confidential finding in fixtures or issue/PR content;
+sanitized fixtures embed pre-publication issue/PR bodies from this repository
+itself and the repository's issues/PRs become public with the repository.
+The issue/PR scan found the accepted M-01 items and public upstream
+references; no confidential material was found. Maintainer accepted
+publication of issue/PR history and issue/PR-derived fixtures as-is. No
+fixture or tracker content was rewritten.
 
 ## Verification performed (PASS / FAIL / NOT RUN)
 
 | Check | Result | Detail |
 | --- | --- | --- |
-| `bundle exec rake check` on CRuby 4.0.10 | **PASS** | syntax + full suite: 723 runs, 11748 assertions, 0 failures, 0 errors, 11 skips (optional MCP/Taisan integration legs skip without env binaries) |
-| `bundle exec rake check` on CRuby 3.4.13 | **PASS** | 723 runs, 11748 assertions, 0 failures, 0 errors, 11 skips |
-| CRuby 4.0.10 frozen-string oracle `RUBYOPT=--enable-frozen-string-literal` | **PASS** | 723 runs, 11748 assertions, 0 failures, 0 errors, 11 skips |
+| Optional MCP upstream public verification (B-01) | **PASS** | `ttbc-dev/ruby-mcp` public with release/tag `v0.1.0`; pinned commit public and ancestor of `main`/`v0.1.0`; issue #15 fixture fields match public issue (body differs only by expected link sanitization); issues #31/#47 and milestones #2/#3 match pin; all referenced links HTTP 200. |
+| Scratch identifiers removed from current source tree (B-01 independent) | **PASS** | Current tree contains no private scratch repository names or opaque repository/issue identifiers; redacted placeholders in the #62 results doc and neutral synthetic targets in the test; residual historical synthetic identifiers accepted by maintainer without rewrite. |
+| Re-scan tree/history/issue/PR/CI/settings | **PASS** | 34 issues / 35 PRs and latest CI logs scanned; no real credentials/private-key/token/confidential material; gitleaks hits reviewed as false positives; issue/PR local-path/internal-host hits are accepted M-01 items; no unrelated private-repo content. |
+| `bundle exec rake check` on CRuby 4.0.10 (follow-up) | **PASS** | syntax + full suite: 723 runs, 11756 assertions, 0 failures, 0 errors, 11 skips (optional MCP/Taisan integration legs skip without env binaries) |
+| `bundle exec rake check` on CRuby 3.4.13 | **PASS** | PR #71 / CI matrix: 723 runs, 11748 assertions, 0 failures, 0 errors, 11 skips; follow-up matrix verified in CI |
+| CRuby 4.0.10 frozen-string oracle `RUBYOPT=--enable-frozen-string-literal` | **PASS** | PR #71 / CI matrix: 723 runs, 11748 assertions, 0 failures, 0 errors, 11 skips; follow-up matrix verified in CI |
 | License/package regression tests (`test/test_licensing.rb`, bootstrap/package checks) | **PASS** | included in the suite above: dual license texts, gem license metadata, allowlist exclusions, Taisan pin/schema SHA, third-party notice files and native builder/smoke legal-file coverage |
+| Follow-up test/CI verification | **PASS** | redaction test update and issue #69 follow-up suite pass on CRuby 3.4.13, CRuby 4.0.10 and frozen oracle; CI checks recorded on the follow-up PR |
 | `gem build dan.gemspec` + metadata/content inspection | **PASS** | built `dan-0.1.0.gem`; `licenses = ["MIT", "Apache-2.0"]`; `metadata.license_expression = "MIT OR Apache-2.0"`; 95 files; includes legal/notice/license files, excludes results/pins/internal docs |
 | Gem clean-install smoke (`smoke_distribution.py --mode gem`) | **PARTIAL — package/license/install checks PASS; live GitHub leg FAIL** | source-clean, metadata/licenses, contents, source match (95 files), install, schema discovery, dependencies, CLI/selector/replay and token scan all PASS; the live GitHub observation driver returned `not_an_issue` because current repository issue #70 has a `Dependencies` section referencing merged PR numbers (correct fail-closed adapter behavior; #60 evidence pin is stale after #69/#70 were opened). No secret leak. |
 | Native archive build/smoke with new legal layout (macOS arm64) | **PARTIAL — layout/build/provenance/runtime checks PASS; live GitHub leg FAIL** | archive built from the clean issue commit with pinned Spinel; archive contents include legal/notice/license files and `docs/licensing.md`, deterministic layout/modes, provenance/source match, fixed compile path, no developer path leak, approved dynamic libs only, schema tamper rejection and token scan all PASS; live GitHub leg failed with the same `not_an_issue` caused by current issue #70 content. |
-| Native archive rebuild/smoke (Linux x86_64) | **NOT RUN** | builder and smoke expected layout updated identically for both targets; final Linux rebuild/smoke belongs to the separate clean release build (historical artifacts predate legal files). |
-| Current CI on latest `main` (run 52421036046), earlier PR run (52420630706) and PR #71 CI (run 52425908982) | **PASS** | latest main CI success; earlier PR CI success; PR #71 all three matrix jobs (CRuby 3.4.13, CRuby 4.0.10, frozen-string-literal oracle) PASS; logs scanned for local paths/internal hosts/private refs/token shapes: 0 hits; no artifacts present |
-| B-01 upstream publication verification | **NOT RUN / BLOCKED** | upstream optional MCP repository still private on 2026-12-29 UTC |
-| Repository visibility change / tag / release / publication | **NOT RUN (by design)** | repository remains private; no tag/release/artifact publication |
-| History rewrite / evidence deletion / branch deletion / secret rotation | **NOT RUN (no approval)** | open under B-01/M-01/M-02; no mutation |
-| Webhook/security setting mutation | **NOT RUN (no approval)** | read-only metadata inspection only; M-03 open |
-| Public GitHub-hosted runner execution | **NOT RUN** | workflow selector remains private→Blacksmith / public→GitHub-hosted; public execution unverified |
-| Live Taisan integration / optional MCP stdio legs in CI | **NOT RUN** (skipped by design) | require `TAISAN_BIN` / `RUBY_MCP_LIB`; existing evidence unchanged |
+| Native archive rebuild/smoke (Linux x86_64) | **NOT RUN** | builder and smoke expected layout updated identically for both targets; final Linux rebuild/smoke belongs to the separate clean release build in #70 (historical artifacts predate legal files). |
+| PR #71 CI (run 52425908982 and later commits) | **PASS** | all three matrix jobs (CRuby 3.4.13, CRuby 4.0.10, frozen-string-literal oracle) PASS; logs scanned for local paths/internal hosts/private refs/token shapes: 0 hits; no artifacts present. |
+| Repository visibility change / Dan tag / release / publication | **NOT RUN (by design)** | Dan remains private; no tag/release/artifact publication in #69; #70 Phase B requires separate maintainer GO. |
+| History rewrite / evidence deletion / secret rotation | **NOT RUN (not approved/needed)** | Maintainer accepted preserving history and residual non-sensitive metadata; no mutation. |
+| Webhook/security-setting mutation | **NOT RUN (no approval)** | Read-only metadata inspection only; operational checks handed off to #70. |
+| Public GitHub-hosted runner execution | **NOT RUN** | workflow selector remains private→Blacksmith / public→GitHub-hosted; public execution to be verified in #70. |
+| Live Taisan integration / optional MCP stdio legs in CI | **NOT RUN** (skipped by design) | require `TAISAN_BIN` / `RUBY_MCP_LIB`; existing evidence unchanged. |
+
+## Operational handoff to #70
+
+The following operational checks are explicitly handed off to issue #70
+(no publication authority is granted by #69):
+
+1. Confirm safe public-fork routing and Hermes receiver authorization/
+   authentication for the active `pull_request` webhook under the same
+   TTBC/Hermes policy as ruby-mcp before public visibility, without exposing
+   endpoint/secret values.
+2. Perform the post-public-visibility repository security/settings review
+   (branch protection for `main`, secret scanning/push protection,
+   Dependabot, restricted Actions/SHA-pinning enforcement, fork/merge and
+   stale-branch cleanup decisions) and verify standard GitHub-hosted Actions
+   execution.
+3. Rebuild/freeze the final release candidate and distribution artifacts
+   (including the Linux x86_64 native archive) from the final source
+   revision, re-run both target smokes and CRuby gem smokes with current
+   evidence (the pre-#69 evidence pin is stale after #69/#70), and record
+   checksums/GO-NO-GO before any public visibility change or release
+   publication.
 
 ## Final publication-readiness verdict
 
-**FAIL — NOT CLEARED.** B-02 and M-05 are cleared and package/license
-regression checks PASS, but publication remains blocked by:
+**PASS — pre-publication audit gate CLEARED.** All issue #61 blockers and
+maintainer decisions are resolved as recorded above:
 
-1. **B-01**: optional MCP upstream is still private; its referenced commit/
-   issue/fixture/link metadata cannot yet be verified as public/authorized.
-2. **B-01 (independent)**: referenced private archived scratch repositories
-   from #62 appear in current tree and reachable history; requires narrow
-   current-tree redaction and either approved history rewrite or express
-   acceptance of residual synthetic identifier exposure.
-3. **Open maintainer decisions**: M-01 (local paths/internal host identifiers
-   in source evidence and PR content), M-02 (personal email/history review
-   artifact/stale branches), M-03 (webhook receiver/public-fork exposure and
-   repository security hardening), and M-06 (publication of issue/PR-derived
-   fixtures and tracker content).
+- **B-01 cleared:** optional MCP upstream is public with v0.1.0; referenced
+  commits/issues/fixture/links verified public/authorized; current-tree
+  scratch identifiers redacted; residual historical synthetic identifiers
+  accepted with no rewrite; no remaining unauthorized non-public material.
+- **B-02 cleared:** dual license and complete applicable third-party notices
+  verified in source, gem and native archive layouts.
+- **M-01–M-06 resolved:** M-01/M-02/M-06 accepted by the maintainer, M-03
+  policy accepted and operational checks handed off to #70, M-04 implemented
+  and accepted, M-05 resolved and verified.
+- Package/license checks and CI pass; Linux native rebuild and release
+  verification are tracked in #70.
 
-Do not make the repository public, create the v0.1.0 tag/release, publish
-packages or rewrite history until the pending approvals and B-01 verification
-are recorded.
+Actual Dan publication, repository visibility change, tag/release creation
+and production rollout remain subject to issue #70 Phase A/B and a separate
+explicit maintainer GO.
