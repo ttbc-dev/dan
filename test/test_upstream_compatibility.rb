@@ -134,6 +134,20 @@ class TestUpstreamCompatibility < Minitest::Test
     assert_equal 2, st.exitstatus, "floating branch ref must be rejected"
     assert_equal "", out
 
+    out, err, st = run_helper("resolve", "--track", "master", "--upstream-ref", "develop",
+                              "--fixture", fixture, "--now", now)
+    assert_equal 2, st.exitstatus, "non-tag branch-like ref must be rejected"
+    assert_equal "", out
+    _o, _e, st = run_helper("validate-ref", "--kind", "upstream", "--value", "develop")
+    assert_equal 2, st.exitstatus
+
+    out, err, st = run_helper("resolve", "--track", "master", "--upstream-ref", "2026.12.22.1",
+                              "--fixture", fixture, "--now", now)
+    assert st.success?, err
+    manual_tag = JSON.parse(out)
+    assert_equal "2222222222222222222222222222222222222222", manual_tag.fetch("upstream_sha")
+    assert_equal "manual-tag", manual_tag.fetch("source_kind")
+
     _o, _e, st = run_helper("validate-ref", "--kind", "spinel-sha", "--value", "abc123")
     assert_equal 2, st.exitstatus
     _o, err, st = run_helper("validate-ref", "--kind", "upstream", "--value", "main; rm -rf /")
@@ -468,8 +482,28 @@ class TestUpstreamCompatibility < Minitest::Test
       assert_equal "upstream-discovery-failure", discovery.fetch("class")
       assert_equal false, discovery.fetch("pinned_baseline_required")
 
-      File.write(log, "network reset\n")
+      File.write(log, "contract mismatch\n")
       out, _err, st = run_helper("classify", "--stage", "compare", "--exit-code", "1", "--log", log)
+      assert st.success?
+      assert_equal "upstream-compiler-or-dependency-regression", JSON.parse(out).fetch("class")
+
+      File.write(log, "Connection reset by peer\n")
+      out, _err, st = run_helper("classify", "--stage", "compare", "--exit-code", "1", "--log", log)
+      assert st.success?
+      assert_equal "runner-capacity-network-timeout", JSON.parse(out).fetch("class")
+
+      out, _err, st = run_helper("classify", "--stage", "run-native", "--exit-code", "124",
+                                 "--timed-out", "--log", log)
+      assert st.success?
+      assert_equal "runner-capacity-network-timeout", JSON.parse(out).fetch("class")
+
+      File.write(log, "curl: (6) Could not resolve host: api.github.com\n")
+      out, _err, st = run_helper("classify", "--stage", "run-cruby", "--exit-code", "1", "--log", log)
+      assert st.success?
+      assert_equal "runner-capacity-network-timeout", JSON.parse(out).fetch("class")
+
+      File.write(log, "FAIL select: rc=1 expected=0\n")
+      out, _err, st = run_helper("classify", "--stage", "run-native", "--exit-code", "1", "--log", log)
       assert st.success?
       assert_equal "upstream-compiler-or-dependency-regression", JSON.parse(out).fetch("class")
 
@@ -515,6 +549,10 @@ class TestUpstreamCompatibility < Minitest::Test
     end
     refute_match(/secrets\./, scripts)
     assert_includes workflow_text, "GITHUB_TOKEN: ${{ github.token }}"
+    discover_run = jobs.fetch("discover").fetch("steps").find { |st| st["id"] == "resolve" }
+    assert_equal "${{ github.token }}", discover_run.fetch("env").fetch("GITHUB_TOKEN")
+    assert_includes File.read(HELPER), "Authorization"
+    refute_includes File.read(HELPER), "print(token"
     assert_equal false, triggers.key?("push")
     assert_equal false, triggers.key?("pull_request")
     assert_includes File.read(HELPER), "method=\"GET\""
@@ -552,11 +590,30 @@ class TestUpstreamCompatibility < Minitest::Test
       assert_equal "4444444444444444444444444444444444444444", skipped.fetch("last_verified_sha")
 
       pass_file = File.join(dir, "pass.json")
+      metadata = File.join(dir, "metadata.json")
+      File.write(metadata, JSON.generate({
+        "compiler_source_sha" => "4444444444444444444444444444444444444444",
+        "compiler" => {
+          "commit" => "4444444444444444444444444444444444444444",
+          "binary_sha256" => "b" * 64,
+          "sha256" => "b" * 64,
+          "version_output" => "spinel unreleased (44444444) [cc]"
+        }
+      }))
       _o, err, st = run_helper("outcome", "--output", pass_file, "--result", "PASS",
-                               "--status-label", "PASS", "--counts-as-new-pass", *common)
+                               "--counts-as-new-pass", "--metadata", metadata,
+                               "--compiler-sha", "4444444444444444444444444444444444444444",
+                               *common)
       assert st.success?, err
       passed = JSON.parse(File.read(pass_file))
       assert_equal true, passed.fetch("counts_as_new_pass")
+      assert_equal "4444444444444444444444444444444444444444", passed.fetch("compiler_sha")
+      assert_equal "b" * 64, passed.fetch("compiler_binary_sha256")
+      assert_equal "spinel unreleased (44444444) [cc]", passed.fetch("compiler_version")
+
+      _o, err, st = run_helper("outcome", "--output", File.join(dir, "pass-no-count.json"),
+                               "--result", "PASS", *common)
+      assert_equal 2, st.exitstatus
 
       failure = File.join(dir, "failure.json")
       File.write(failure, JSON.generate({
@@ -578,10 +635,9 @@ class TestUpstreamCompatibility < Minitest::Test
       rendered, err, st = run_helper("render-outcome", "--input", pass_file)
       assert st.success?, err
       assert_includes rendered, "Native MCP**: `NOT RUN`"
+      assert_includes rendered, "Compiler source SHA**: `4444444444444444444444444444444444444444`"
+      assert_includes rendered, "Compiler binary SHA256**: `#{"b" * 64}`"
 
-      _o, _e, st = run_helper("outcome", "--output", File.join(dir, "bad.json"),
-                              "--result", "PASS", *common)
-      assert_equal 2, st.exitstatus, "counts-as-new-pass must be explicit flag"
     end
 
     upload_steps = jobs.values.flat_map { |j| j.fetch("steps", []) }

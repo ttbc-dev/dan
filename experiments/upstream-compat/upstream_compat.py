@@ -31,6 +31,7 @@ import urllib.request
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+UPSTREAM_TAG_RE = re.compile(r"^v?[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?$")
 DAN_REF_RE = re.compile(r"^(?:[0-9a-f]{40}|v?[0-9][0-9A-Za-z._+-]{0,127})$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SAFE_TAGLIKE_RE = re.compile(r"^(?:unreleased|[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?(?:\+[0-9]+)?)$")
@@ -76,10 +77,8 @@ def normalize_utc(value: str) -> str:
 
 
 def validate_tag(value: str, label: str = "tag") -> str:
-    if not isinstance(value, str) or not TAG_RE.match(value):
-        raise UsageError(f"invalid {label}: must match {TAG_RE.pattern}")
-    if ".." in value or value in {"main", "master", "HEAD"}:
-        raise UsageError(f"invalid {label}: floating/unsafe ref rejected")
+    if not isinstance(value, str) or not UPSTREAM_TAG_RE.match(value):
+        raise UsageError(f"invalid {label}: expected upstream dated release tag (YYYY.MM.DD[.N])")
     return value
 
 
@@ -200,6 +199,9 @@ def resolve_upstream(args) -> dict:
             source_kind = "manual-sha"
         else:
             upstream_tag = ref
+            tag_ref = client.get(f"git/ref/tags/{urllib.parse.quote(ref, safe='')}")
+            if not isinstance(tag_ref, dict) or tag_ref.get("ref") != f"refs/tags/{ref}":
+                raise DiscoveryError("manual_ref_is_not_a_tag")
             body = client.get(f"commits/{urllib.parse.quote(ref, safe='')}")
             if not isinstance(body, dict) or not SHA_RE.match(str(body.get("sha", ""))):
                 raise DiscoveryError("invalid_commit_response")
@@ -435,7 +437,7 @@ def dedup(args) -> dict:
     if not matrix:
         raise UsageError("ruby_matrix must be non-empty")
     for version in matrix:
-        if not re.match(r"^[0-9]+\.[0-9]+\.[0-9]+$", version):
+        if not re.match(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$", version):
             raise UsageError("invalid ruby version in matrix: " + version)
     args.ruby_matrix = matrix
     targets = [v for v in args.targets.split(",") if v]
@@ -505,16 +507,18 @@ def classify_failure(args) -> dict:
         "summary": "",
     }
     if stage in {"discovery", "prepare", "validate"}:
-        result["class"] = "upstream-discovery-failure" if not (timed_out or network) else "runner-capacity-network-timeout"
+        result["class"] = "upstream-discovery-failure"
         result["cause"] = "timeout-or-network" if (timed_out or network) else "upstream-discovery-failed"
         result["pinned_baseline_required"] = False
         result["summary"] = "Upstream discovery/setup failed; no fallback to the committed pin was attempted."
-    elif stage in {"setup", "runner"}:
+        return result
+    if stage in {"setup", "runner"}:
         result["class"] = "runner-capacity-network-timeout"
         result["cause"] = "runner-architecture-check" if infra else ("timeout-or-network" if (timed_out or network) else "runner-setup-failure")
         result["pinned_baseline_required"] = False
         result["summary"] = "Runner environment, dependency provisioning, capacity, or network failure."
-    elif stage == "build-spinel":
+        return result
+    if stage == "build-spinel":
         if timed_out or network:
             result["class"] = "runner-capacity-network-timeout"
             result["cause"] = "timeout-or-network"
@@ -524,52 +528,37 @@ def classify_failure(args) -> dict:
             result["class"] = "upstream-compiler-or-dependency-regression"
             result["cause"] = "upstream-source-build-failure"
             result["summary"] = "Upstream Spinel source failed to build; confirm with pinned baseline and bisect."
-    elif stage == "build-dan":
-        if timed_out and not log:
-            result["class"] = "runner-capacity-network-timeout"
-            result["cause"] = "timeout"
-            result["pinned_baseline_required"] = False
-            result["summary"] = "Dan native build timed out at the runner boundary."
-        else:
-            result["class"] = "upstream-compiler-or-dependency-regression"
-            result["cause"] = "dan-native-compile-failure"
-            result["summary"] = "Dan failed to compile with the resolved upstream Spinel compiler."
+        return result
+    mcp_stage = stage == "mcp-cruby" or stage.startswith("mcp-cruby-") or stage == "optional-mcp"
+    execution_stage = stage in {"build-dan", "run-cruby", "run-native", "compare", "run-quickstart"} or mcp_stage
+    if execution_stage and (timed_out or network):
+        result["class"] = "runner-capacity-network-timeout"
+        result["cause"] = "timeout-or-network"
+        result["pinned_baseline_required"] = False
+        result["summary"] = "Execution lane failed in a runner capacity, network, or timeout path."
+        return result
+    if stage == "build-dan":
+        result["class"] = "upstream-compiler-or-dependency-regression"
+        result["cause"] = "dan-native-compile-failure"
+        result["summary"] = "Dan failed to compile with the resolved upstream Spinel compiler."
     elif stage == "run-cruby":
-        if timed_out:
-            result["class"] = "runner-capacity-network-timeout"
-            result["cause"] = "timeout"
-            result["pinned_baseline_required"] = False
-            result["summary"] = "CRuby contract leg timed out."
-        else:
-            result["class"] = "dan-or-tooling-defect"
-            result["cause"] = "cruby-contract-or-oracle-failure"
-            result["summary"] = "CRuby oracle/contract leg failed; inspect Dan or fixture/tooling defect."
+        result["class"] = "dan-or-tooling-defect"
+        result["cause"] = "cruby-contract-or-oracle-failure"
+        result["summary"] = "CRuby oracle/contract leg failed; inspect Dan or fixture/tooling defect."
     elif stage in {"run-native", "compare", "run-quickstart"}:
         result["class"] = "upstream-compiler-or-dependency-regression"
-        result["cause"] = "native-runtime-or-parity-failure" if not timed_out else "native-execution-timeout"
+        result["cause"] = "native-runtime-or-parity-failure"
         result["summary"] = "Native artifact execution or CRuby/native parity failed; confirm against pinned baseline."
-    elif stage == "mcp-cruby" or stage.startswith("mcp-cruby-"):
-        if timed_out or network:
-            result["class"] = "runner-capacity-network-timeout"
-            result["cause"] = "timeout-or-network"
-            result["pinned_baseline_required"] = False
-            result["summary"] = "Optional MCP CRuby surface failed in network/capacity/timeout path."
+    elif mcp_stage:
+        if stage == "optional-mcp":
+            result["class"] = "dan-or-tooling-defect"
+            result["cause"] = "optional-mcp-tooling-failure"
+            result["summary"] = "Optional MCP surface setup or tooling failed."
         else:
             result["class"] = "dan-or-tooling-defect"
             result["cause"] = "optional-mcp-cruby-contract-failure"
             result["summary"] = "Optional MCP CRuby stdio contract failed against the committed ruby-mcp pin."
-    elif stage == "optional-mcp":
-        if timed_out or network:
-            result["class"] = "runner-capacity-network-timeout"
-            result["cause"] = "timeout-or-network"
-            result["pinned_baseline_required"] = False
-            result["summary"] = "Optional MCP fetch/setup failed in network/capacity/timeout path."
-        else:
-            result["class"] = "dan-or-tooling-defect"
-            result["cause"] = "optional-mcp-tooling-failure"
-            result["summary"] = "Optional MCP surface setup or contract failed."
     return result
-
 
 def sanitize_text(text: str, secrets: list[str]) -> str:
     cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -688,6 +677,7 @@ def write_outcome(args) -> dict:
         "dan_commit": args.dan_commit,
         "dan_tree": args.dan_tree,
         "compiler_sha": args.compiler_sha or None,
+        "compiler_binary_sha256": None,
         "compiler_version": args.compiler_version or None,
         "os_arch": args.os_arch or None,
         "ruby_matrix": [v for v in (args.ruby_matrix or "").split(",") if v],
@@ -710,9 +700,13 @@ def write_outcome(args) -> dict:
         doc["metadata"] = metadata
         if metadata.get("os_arch"):
             doc["os_arch"] = metadata["os_arch"]
-        if metadata.get("compiler"):
-            doc["compiler_sha"] = metadata["compiler"].get("sha256")
-            doc["compiler_version"] = metadata["compiler"].get("version")
+        compiler = metadata.get("compiler")
+        if isinstance(compiler, dict):
+            if not doc.get("compiler_sha"):
+                doc["compiler_sha"] = compiler.get("commit") or compiler.get("source_commit") or metadata.get("compiler_source_sha")
+            doc["compiler_binary_sha256"] = compiler.get("binary_sha256") or compiler.get("sha256")
+            if not doc.get("compiler_version"):
+                doc["compiler_version"] = compiler.get("version") or compiler.get("version_output")
     discovery = load_optional(args.discovery_json)
     if discovery:
         doc["discovery"] = discovery
@@ -755,9 +749,11 @@ def render_outcome(path: str) -> str:
     ]
     if doc.get("compiler_sha"):
         lines.append(
-            f"- **Compiler**: `{doc.get('compiler_sha')}`"
+            f"- **Compiler source SHA**: `{doc.get('compiler_sha')}`"
             + (f" version `{doc.get('compiler_version')}`" if doc.get("compiler_version") else "")
         )
+    if doc.get("compiler_binary_sha256"):
+        lines.append(f"- **Compiler binary SHA256**: `{doc.get('compiler_binary_sha256')}`")
     lines.append(f"- **Target**: `{doc.get('target','?')}` / `{doc.get('os_arch','?')}`")
     dedup = doc.get("dedup") if isinstance(doc.get("dedup"), dict) else None
     if dedup and dedup.get("display_state"):

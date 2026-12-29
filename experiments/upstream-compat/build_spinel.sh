@@ -78,8 +78,14 @@ if [ "$ACTUAL" != "$SHA" ]; then
   exit 20
 fi
 
-PRISM_VERSION=$(sed -n 's/^PRISM_VERSION ?= *//p' "$SRC/Makefile" | head -1)
-RBS_VERSION=$(sed -n 's/^RBS_VERSION ?= *//p' "$SRC/Makefile" | head -1)
+PRISM_VERSION=$(sed -n -E 's/^PRISM_VERSION[[:space:]]*(\?=|=)[[:space:]]*//p' "$SRC/Makefile" | head -1)
+RBS_VERSION=$(sed -n -E 's/^RBS_VERSION[[:space:]]*(\?=|=)[[:space:]]*//p' "$SRC/Makefile" | head -1)
+if [ -z "$PRISM_VERSION" ] || [ -z "$RBS_VERSION" ]; then
+  log "DEP-VERSION-MISSING prism='$PRISM_VERSION' rbs='$RBS_VERSION' (upstream Makefile changed)"
+  exit 22
+fi
+log "prism_version=$PRISM_VERSION"
+log "rbs_version=$RBS_VERSION"
 
 log "stage=deps"
 if ! make -C "$SRC" deps >>"$LOG" 2>&1; then
