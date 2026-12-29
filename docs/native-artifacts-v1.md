@@ -5,17 +5,22 @@ artifact contract for the initial targets (`macos-arm64`, `linux-x86_64`),
 the approved outer host dependencies, dynamic-library policy and the
 clean-runtime verification matrix. The machine-readable evidence/hash record
 is [docs/pins/native-artifacts.json](pins/native-artifacts.json) and the
-executed results are in
+executed v0.1.0 results are in
 [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md).
+Ruby 4.1 migration evidence is in
+[docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md)
+and [docs/pins/ruby-4.1-verification.json](pins/ruby-4.1-verification.json).
 Source pins live in [toolchain.json](../toolchain.json).
 
 ## Toolchain pin
 
 - Compiler: Spinel tag `2026.11.29`, commit
   `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`.
-- Runtime contract: one explicit Ruby Core source, CRuby 3.4.x/4.0.x
-  compatibility matrix (`3.4.13`, `4.0.10`) and the flagged 4.0.10
-  frozen-string-literal oracle. No runtime engine branches or metaprogramming.
+- Runtime contract: one explicit Ruby Core source, CRuby 3.4.x/4.0.x/4.1.x
+  compatibility matrix (`3.4.13`, `4.0.10`, `4.1.0`) and the flagged 4.1.0
+  frozen-string-literal oracle (v0.1.0 historically used 4.0.10 as oracle and
+  its pinned Spinel artifacts remain unchanged). No runtime engine branches or
+  metaprogramming.
 - Compiler upgrades require their own cross-runtime regression evidence; do
   not silently move this pin. The advisory upstream compatibility lane
   ([upstream-compatibility.md](upstream-compatibility.md)) uses the explicit
@@ -72,7 +77,7 @@ an explicit policy update and evidence.
 The verification matrix (`experiments/native-artifacts/run_matrix.sh`) runs
 the same controlled fixtures through:
 
-- CRuby 3.4.13, CRuby 4.0.10 and CRuby 4.0.10 with
+- CRuby 3.4.13, CRuby 4.0.10, CRuby 4.1.0 and CRuby 4.1.0 with
   `RUBYOPT=--enable-frozen-string-literal`; and
 - the native macOS arm64 and Linux x86-64 artifacts under `env -i` with no
   Ruby on PATH and an unrelated working directory.
@@ -82,7 +87,9 @@ alias rejection), CLI select/explain/replay, a working external custom rule
 and slow/crashed/malformed/stubborn custom-rule failures (UNKNOWN never
 becomes PASS, bounded cleanup), Taisan selector response/sidecar bytes,
 invalid policy rejection and a sanitized live GitHub HTTPS/TLS read-only
-observation. Canonical stdout bytes are compared across all legs; artifact
+observation. The unchanged Spinel pin `2026.11.29` / `355f03cb` is verified
+against CRuby 3.4.13/4.0.10/4.1.0 and the 4.1.0 oracle in the issue #72
+evidence. Canonical stdout bytes are compared across all legs; artifact
 SHA256, compiler/Ruby pins, OS/arch, commands, logs and review state are bound
 in the evidence pin. `NOT RUN` legs are never recorded as PASS.
 

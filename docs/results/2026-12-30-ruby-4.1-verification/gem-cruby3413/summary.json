@@ -1,0 +1,8 @@
+{
+  "mode": "gem",
+  "package_sha256": "0105136018e4dc4c49700d2d567122ad4d180728fe2ae461f59383e4d2f9c82b",
+  "ruby_version": "ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]",
+  "source_commit": "df152a3f2819548d1306df50ba2d32b15c5d5626",
+  "source_manifest_sha256": "111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3",
+  "target": "ruby-gem"
+}

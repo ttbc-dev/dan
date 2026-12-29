@@ -50,7 +50,8 @@ FAIL=0
 run_clean() {
   local name=$1 expected=$2
   shift 2
-  python3 - "$TIMEOUT_SECONDS" "$OUTDIR/$name.stdout" "$OUTDIR/$name.stderr" "$@" <<'PY'
+  local rc=0
+  python3 - "$TIMEOUT_SECONDS" "$OUTDIR/$name.stdout" "$OUTDIR/$name.stderr" "$@" <<'PY' || rc=$?
 import os
 import subprocess
 import sys
@@ -170,26 +171,36 @@ else
   record "PASS quickstart-replay-byte-identity"
 fi
 
-ISSUE=$(python3 - "$OUTDIR/select-example.stdout" <<'PY'
+ISSUE=""
+if ! ISSUE=$(python3 - "$OUTDIR/select-example.stdout" <<'PY'
 import json, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))
 cand = doc["candidates"][0]
 print(cand["repository"]["repository"] + "#" + str(cand["display_number"]))
 PY
-)
-run_clean explain-example 0 "$NATIVE_DIR/dan" explain --issue "$ISSUE" --record "$SIDECAR"
-if ! python3 - "$OUTDIR/explain-example.stdout" <<'PY'
+); then
+  record "FAIL quickstart-explain-issue-extract"
+  FAIL=1
+  ISSUE=""
+fi
+if [ -n "$ISSUE" ]; then
+  run_clean explain-example 0 "$NATIVE_DIR/dan" explain --issue "$ISSUE" --record "$SIDECAR"
+  if ! python3 - "$OUTDIR/explain-example.stdout" <<'PY'
 import json, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))
 if doc.get("schema") != "dan.cli-explain/v1" or doc.get("selected") is not True:
     print("unexpected explain output", file=sys.stderr)
     sys.exit(1)
 PY
-then
-  record "FAIL quickstart-explain-example-content"
-  FAIL=1
+  then
+    record "FAIL quickstart-explain-example-content"
+    FAIL=1
+  else
+    record "PASS quickstart-explain-example-content"
+  fi
 else
-  record "PASS quickstart-explain-example-content"
+  record "FAIL quickstart-explain-example: no issue could be extracted"
+  FAIL=1
 fi
 
 # Record host OpenSSL/system-library availability required by the documented

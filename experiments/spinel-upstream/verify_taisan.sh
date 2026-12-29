@@ -33,6 +33,9 @@ OUTDIR=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$OUTDI
 mkdir -p "$OUTDIR"
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/run_lib.sh"
+RAW_DIR=$(mktemp -d /tmp/dan-upstream-taisan-raw.XXXXXX)
+cleanup() { rm -rf -- "$RAW_DIR"; }
+trap cleanup EXIT
 
 STARTED_AT=$(utc_now)
 FAIL=0
@@ -69,7 +72,7 @@ for spec in "local_wire_contracts:test/test_taisan_wire.rb" \
   name=${spec%%:*}
   file=${spec#*:}
   if ! (cd "$REPO" && unset TAISAN_BIN DAN_SELECTOR_BIN && \
-    run_bounded "$OUTDIR/$name.log" 300 "$RUBY" -Ilib -Itest "$file"); then
+    run_bounded "$RAW_DIR/$name.log" 300 "$RUBY" -Ilib -Itest "$file"); then
     record "FAIL $name"
     FAIL=1
   else
@@ -80,12 +83,12 @@ done
 # The optional live integration test must skip explicitly without TAISAN_BIN;
 # a skip is recorded as NOT RUN, never promoted to PASS.
 if ! (cd "$REPO" && unset TAISAN_BIN DAN_SELECTOR_BIN && \
-  run_bounded "$OUTDIR/integration-boundary.log" 120 \
+  run_bounded "$RAW_DIR/integration-boundary.log" 120 \
   "$RUBY" -Ilib -Itest test/test_taisan_integration.rb); then
   record "FAIL integration-boundary"
   FAIL=1
 else
-  if grep -q "skips" "$OUTDIR/integration-boundary.log" || grep -qi "skip" "$OUTDIR/integration-boundary.log"; then
+  if grep -q "skips" "$RAW_DIR/integration-boundary.log" || grep -qi "skip" "$RAW_DIR/integration-boundary.log"; then
     record "PASS integration-boundary (live launcher/admission NOT RUN by explicit skip)"
   else
     record "FAIL integration-boundary: expected explicit skip without TAISAN_BIN"
@@ -98,9 +101,11 @@ STATUS=PASS
 [ "$FAIL" -eq 0 ] || STATUS=FAIL
 if [ "$FAIL" -ne 0 ]; then
   ruby "$SCRIPT_DIR/classify.rb" --phase taisan --exit-code 1 \
-    --log "$OUTDIR/local_wire_contracts.log" --log "$OUTDIR/local_selector_contracts.log" \
-    --log "$OUTDIR/integration-boundary.log" --out "$OUTDIR/classification.json" >/dev/null || true
+    --log "$RAW_DIR/local_wire_contracts.log" --log "$RAW_DIR/local_selector_contracts.log" \
+    --log "$RAW_DIR/integration-boundary.log" --out "$OUTDIR/classification.json" >/dev/null || true
 fi
+ruby "$SCRIPT_DIR/sanitize.rb" --dir "$RAW_DIR" --out "$OUTDIR/logs" \
+  --max-bytes 262144 --secret-env GH_TOKEN --secret-env GITHUB_TOKEN >/dev/null 2>&1 || true
 python3 - "$OUTDIR/taisan-result.json" "$STATUS" "$RUBY" "$RUNTIME_LINE" "$PIN_COMMIT" \
   "$STARTED_AT" "$FINISHED_AT" "$FAIL" "$OUTDIR/classification.json" <<'PY'
 import json, sys

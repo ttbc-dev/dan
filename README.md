@@ -33,11 +33,13 @@ selector executable and the optional MCP adapter.
 [Taisan integration](#taisan-integration) · [Limitations](#supported-platforms-and-known-limitations) ·
 [Specs and evidence](#detailed-specifications-and-evidence)
 
-> Release status: v0.1.0 is the initial release. Release notes are in
+> Release status: v0.1.0 is the initial published release. Release notes are in
 > [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md); release
 > artifacts are published on the
 > [v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0).
-> Packaging and verification details are in
+> `main` prepares v0.1.1, which adds verified CRuby 4.1 support (see
+> [docs/release-notes-v0.1.1.md](docs/release-notes-v0.1.1.md)); it is not
+> tagged or released yet. Packaging and verification details for v0.1.0 are in
 > [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md).
 
 ## Key capabilities
@@ -117,10 +119,11 @@ experiments/release/build_native_distribution.sh \
 
 ### Ruby gem (local install)
 
-The same CLI is available as a Ruby gem for CRuby **3.4.x or 4.0.x**
-(tested: CRuby `3.4.13` and `4.0.10`; see `toolchain.json`). The gem has no
-runtime gem dependencies. It is distributed as a release asset (no
-RubyGems.org publication has been made):
+The same CLI is available as a Ruby gem for CRuby **3.4.x, 4.0.x or 4.1.x**
+(tested: CRuby `3.4.13`, `4.0.10` and `4.1.0`; see `toolchain.json`). The gem
+requires `>= 3.4, < 4.2` and has no runtime gem dependencies. It is
+distributed as a release asset (no RubyGems.org publication has been made;
+the published asset is `dan-0.1.0.gem`):
 
 ```sh
 gem install --local dan-0.1.0.gem
@@ -154,8 +157,10 @@ bundle exec rake syntax
 bundle exec rake test
 ```
 
-CI runs `bundle exec rake check` on CRuby `3.4.13` and `4.0.10`, plus a
-`4.0.10` leg with `RUBYOPT=--enable-frozen-string-literal`. The advisory
+CI runs `bundle exec rake check` on CRuby `3.4.13`, `4.0.10` and `4.1.0`,
+plus a stable-name `oracle (frozen-string-literal)` job on CRuby `4.1.0` with
+`RUBYOPT=--enable-frozen-string-literal` (its version is printed in the job
+log). The advisory
 [Spinel upstream compatibility workflow](docs/upstream-compatibility.md)
 runs scheduled/manual checks against upstream master and stable releases
 without modifying the committed compiler pin.
@@ -302,7 +307,7 @@ Spinel compiler refuses the pinned `ruby-mcp` surface). Contract:
 
 | Surface | Verified | NOT RUN |
 | --- | --- | --- |
-| CRuby | `3.4.13`, `4.0.10`; `4.0.10` frozen-string-literal oracle | Ruby series outside 3.4.x/4.0.x |
+| CRuby | `3.4.13`, `4.0.10`, `4.1.0`; `4.1.0` frozen-string-literal oracle | Ruby series outside 3.4.x/4.0.x/4.1.x |
 | Native executables | `macos-arm64`, `linux-x86_64` | Windows, Linux arm64, macOS x86-64, other targets |
 | Optional MCP | CRuby with pinned `ruby-mcp` commit `aa67105` | Native MCP artifact |
 | Taisan live launcher/admission | Taisan `482ce118` on CRuby 4.0.10, 3.4.13, frozen oracle and macOS native `dan-selector`; Taisan main `3d32c17c` on CRuby 4.0.10 and macOS native `dan-selector` (historical local-only `f09179d1` evidence retained as upstream-unverifiable) | Linux x86-64 native launcher/admission E2E; CI integration leg without `TAISAN_BIN` |
@@ -333,12 +338,13 @@ Known v0.1 limitations:
   plus OpenSSL 3; a host without the admitted OpenSSL 3 libraries cannot run
   HTTPS-capable artifacts.
 - Linux x86-64 native Taisan launcher/admission E2E is **NOT RUN**; native
-  wire/sidecar parity is verified. Ruby 4.1 support is deferred to v0.1.1
-  (#72), and optional native MCP remains **NOT RUN**.
+  wire/sidecar parity is verified. CRuby 4.1 support is verified in `main`
+  for the upcoming v0.1.1 (#72); optional native MCP remains **NOT RUN**.
 
 ## Detailed specifications and evidence
 
 - [Release notes for v0.1.0](docs/release-notes-v0.1.0.md)
+- [Prepared release notes for v0.1.1 (unreleased)](docs/release-notes-v0.1.1.md)
 - [Versioning and 0.x compatibility policy](docs/compatibility-policy.md)
 - [Product specification v0.1](docs/dan-v0.1-product-spec.md)
 - [Technical specification v0.1](docs/technical-spec-v0.1.md)

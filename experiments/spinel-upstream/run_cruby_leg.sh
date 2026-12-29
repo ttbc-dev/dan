@@ -49,13 +49,16 @@ fi
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/run_lib.sh"
 
+RAW_DIR=$(mktemp -d /tmp/dan-upstream-cruby-raw.XXXXXX)
+cleanup() { rm -rf -- "$RAW_DIR"; }
+trap cleanup EXIT
 STARTED_AT=$(utc_now)
 RUNTIME_LINE=$("$RUBY" --version)
 set +e
-run_bounded "$EVIDENCE_DIR/run-matrix.log" 600 \
+run_bounded "$RAW_DIR/run-matrix.log" 600 \
   "$TOOLING/experiments/native-artifacts/run_matrix.sh" \
   --leg "$LEG" --ruby "$RUBY" --repo "$REPO" --outdir "$OUTDIR" \
-  --offline --stage "/tmp/dan-upstream-cruby-$LEG-$$"
+  --offline --stage "/tmp/dan-native-matrix"
 RC=$?
 set -e
 FINISHED_AT=$(utc_now)
@@ -64,7 +67,8 @@ FAIL_CLASS=""
 if [ "$RC" -ne 0 ]; then
   STATUS=FAIL
   ruby "$SCRIPT_DIR/classify.rb" --phase cruby_run --exit-code "$RC" \
-    --log "$EVIDENCE_DIR/run-matrix.log" --out "$EVIDENCE_DIR/classification.json" >/dev/null || true
+    --signal test_failure=true --log "$RAW_DIR/run-matrix.log" \
+    --out "$EVIDENCE_DIR/classification.json" >/dev/null || true
   FAIL_CLASS=$(python3 - "$EVIDENCE_DIR/classification.json" <<'PY'
 import json, sys
 try:
@@ -74,6 +78,8 @@ except Exception:
 PY
   )
 fi
+ruby "$SCRIPT_DIR/sanitize.rb" --dir "$RAW_DIR" --out "$EVIDENCE_DIR/logs" \
+  --max-bytes 262144 --secret-env GH_TOKEN --secret-env GITHUB_TOKEN >/dev/null 2>&1 || true
 python3 - "$EVIDENCE_DIR/cruby-result.json" "$STATUS" "$LEG" "$RUBY" "$RUNTIME_LINE" \
   "$STARTED_AT" "$FINISHED_AT" "$RC" "$FAIL_CLASS" <<'PY'
 import json, sys

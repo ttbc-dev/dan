@@ -85,7 +85,7 @@ SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/run_lib.sh"
 
 if [ -z "$WORK_ROOT" ]; then
-  WORK_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/dan-upstream-native-$TARGET.XXXXXX")
+  WORK_ROOT=$(mktemp -d "/tmp/dan-upstream-native-$TARGET.XXXXXX")
   CREATED_WORK=1
 else
   WORK_ROOT=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$WORK_ROOT")
@@ -435,17 +435,25 @@ if ! run_bounded "$RAW/run-native-matrix.log" 900 \
   "$TOOLING/experiments/native-artifacts/run_matrix.sh" \
   --leg "native-$TARGET" --native-dir "$BUNDLE" --outdir "$LEG_DIR" \
   --repo "$REPO" --offline --experimental-compiler \
-  --stage "/tmp/dan-upstream-matrix-$TARGET-$$"; then
+  --stage "/tmp/dan-native-matrix"; then
   fail_now "native_run" 1 --log "$RAW/run-native-matrix.log"
 fi
 
+sanitize_quickstart() {
+  if [ -d "$RAW/quickstart" ]; then
+    ruby "$SCRIPT_DIR/sanitize.rb" --dir "$RAW/quickstart" --out "$EVIDENCE_DIR/quickstart" \
+      --max-bytes 262144 --secret-env GH_TOKEN --secret-env GITHUB_TOKEN >/dev/null 2>&1 || true
+  fi
+}
 if ! run_bounded "$RAW/native-quickstart.log" 300 \
   "$SCRIPT_DIR/native_quickstart.sh" --native-dir "$BUNDLE" --repo "$REPO" \
-  --outdir "$EVIDENCE_DIR/quickstart"; then
+  --outdir "$RAW/quickstart"; then
+  sanitize_quickstart
   FAIL_ARGS=(--log "$RAW/native-quickstart.log")
-  [ -f "$EVIDENCE_DIR/quickstart/quickstart.txt" ] && FAIL_ARGS+=(--log "$EVIDENCE_DIR/quickstart/quickstart.txt")
+  [ -f "$RAW/quickstart/quickstart.txt" ] && FAIL_ARGS+=(--log "$RAW/quickstart/quickstart.txt")
   fail_now "native_quickstart" 1 "${FAIL_ARGS[@]}"
 fi
+sanitize_quickstart
 
 LEG_PASS_COUNT=$(grep -c '^PASS ' "$LEG_DIR/leg.txt" 2>/dev/null || true)
 if ! python3 - "$META/checks.json" "$TARGET" "$LEG_PASS_COUNT" <<'PY'

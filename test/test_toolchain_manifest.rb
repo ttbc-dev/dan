@@ -20,14 +20,16 @@ class TestToolchainManifest < Minitest::Test
   def test_ruby_pins_record_development_oracle_and_matrix
     ruby = manifest.fetch("ruby")
     assert_equal "CRuby", ruby.fetch("engine")
-    assert_equal "4.0.10", ruby.dig("development", "version")
-    assert_equal "4.0.10", ruby.dig("oracle", "version")
+    assert_equal "3.4", ruby.fetch("minimum_series")
+    assert_equal "4.1.0", ruby.dig("development", "version")
+    assert_equal "4.1.0", ruby.dig("oracle", "version")
     assert_includes ruby.dig("oracle", "flags"), "--enable-frozen-string-literal"
 
     matrix = ruby.fetch("compatibility_matrix").map { |e| e.fetch("version") }
-    assert_equal 2, matrix.size
+    assert_equal %w[3.4.13 4.0.10 4.1.0], matrix.sort
     assert(matrix.any? { |v| v.start_with?("3.4.") }, "matrix lacks a 3.4.x entry")
     assert(matrix.any? { |v| v.start_with?("4.0.") }, "matrix lacks a 4.0.x entry")
+    assert(matrix.any? { |v| v.start_with?("4.1.") }, "matrix lacks a 4.1.x entry")
   end
 
   def test_spinel_pin_is_independent_of_ruby_pins
@@ -76,11 +78,19 @@ class TestToolchainManifest < Minitest::Test
 
   def test_ci_oracle_leg_matches_toolchain_manifest
     ci = YAML.load_file(CI_PATH)
+    name = ci.dig("jobs", "oracle", "name")
+    assert_equal "oracle (frozen-string-literal)", name,
+                 "oracle check name must stay stable across Ruby version updates"
+    refute_match(/CRuby|\d+\.\d+/, name,
+                 "oracle check name must not embed a Ruby version")
 
     oracle_version = ci.dig("jobs", "oracle", "steps")
                        .find { |s| s.dig("with", "ruby-version") }
                        .dig("with", "ruby-version")
     assert_equal manifest.dig("ruby", "oracle", "version"), oracle_version.to_s
+    assert_equal "4.1.0", oracle_version.to_s
+    assert(ci.dig("jobs", "oracle", "steps").any? { |s| s["run"] == "ruby --version" },
+           "oracle job must print the runtime version in the CI log")
 
     rubyopt = ci.dig("jobs", "oracle", "steps")
                 .find { |s| s.dig("env", "RUBYOPT") }
@@ -95,10 +105,48 @@ class TestToolchainManifest < Minitest::Test
                  File.read(RUBY_VERSION_PATH).strip
   end
 
+  def test_required_ruby_version_accepts_supported_matrix
+    spec = Dir.chdir(File.expand_path("..", __dir__)) { Gem::Specification.load("dan.gemspec") }
+    requirement = spec.required_ruby_version
+    matrix = manifest.dig("ruby", "compatibility_matrix").map { |e| e.fetch("version") }
+    matrix.each do |version|
+      assert requirement.satisfied_by?(Gem::Version.new(version)),
+             "required_ruby_version rejects matrix version #{version}"
+    end
+    assert requirement.satisfied_by?(Gem::Version.new("3.4.0")),
+           "required_ruby_version rejects minimum series 3.4"
+    assert requirement.satisfied_by?(Gem::Version.new("4.1.99")),
+           "required_ruby_version rejects a later 4.1 patch"
+    ["3.3.9", "4.2.0"].each do |version|
+      refute requirement.satisfied_by?(Gem::Version.new(version)),
+             "required_ruby_version accepts unsupported #{version}"
+    end
+  end
+
+  def test_ci_respects_runner_policy_and_avoids_native_jobs
+    ci = YAML.load_file(CI_PATH)
+    assert_equal %w[oracle test], ci.fetch("jobs").keys.sort,
+                 "CI must keep only lightweight CRuby test + oracle jobs"
+    ci.fetch("jobs").each do |name, job|
+      runner = job.fetch("runs-on")
+      assert_includes runner, "github.event.repository.private", name
+      assert_includes runner, "blacksmith-4vcpu-ubuntu-2404", name
+      assert_includes runner, "ubuntu-latest", name
+      refute_includes runner, "spinel", name
+    end
+    assert_equal ["3.4.13", "4.0.10", "4.1.0"],
+                 ci.dig("jobs", "test", "strategy", "matrix", "ruby")
+    assert_equal "4.1.0",
+                 ci.dig("jobs", "oracle", "steps")
+                   .find { |step| step.dig("with", "ruby-version") }
+                   .dig("with", "ruby-version")
+  end
+
   def test_no_4_0_only_syntax_markers_in_lib
     # Prism parses on every supported Ruby; the syntax gate is `rake syntax` run
-    # under each matrix entry. Here we assert the shipped files parse under the
-    # *current* interpreter, so the suite itself proves compatibility.
+    # under each matrix entry (3.4.13, 4.0.10, 4.1.0). Here we assert the shipped
+    # files parse under the current interpreter, so the suite itself proves
+    # compatibility and guards against introducing 4.1-only syntax.
     Dir[File.expand_path("../lib/**/*.rb", __dir__)].each do |file|
       assert RubyVM::InstructionSequence.compile_file(file), "#{file} failed to compile"
     end

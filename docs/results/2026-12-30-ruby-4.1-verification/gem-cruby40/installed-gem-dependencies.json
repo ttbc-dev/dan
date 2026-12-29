@@ -1,0 +1,7 @@
+{
+  "development_dependencies": [
+    "minitest",
+    "rake"
+  ],
+  "runtime_dependencies": []
+}

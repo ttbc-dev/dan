@@ -58,12 +58,6 @@ module DanSpinelUpstream
             "Spinel source fetch/dependency/compiler build failure",
             false, "Confirm with the pinned baseline; bisect matz/spinel and prepare a minimal compiler/build repro."
           ]
-        elsif phase_name == "compile_artifacts" || compile
-          [
-            "compiler_regression", "upstream_compiler",
-            "Spinel failed to compile Dan sources or native artifacts",
-            false, "Confirm with the pinned baseline; bisect the Spinel revision and record the first COMPILE-FAIL source/log."
-          ]
         elsif phase_name == "native_run" || phase_name == "native_quickstart" ||
               truthy?(normalized_signals["native_failure"])
           [
@@ -71,13 +65,19 @@ module DanSpinelUpstream
             "Compiled native artifact failed a deterministic contract scenario",
             false, "Confirm the same fixture on the pinned baseline; attach the canonical diff/log and minimal repro."
           ]
+        elsif phase_name == "compile_artifacts" || compile
+          [
+            "compiler_regression", "upstream_compiler",
+            "Spinel failed to compile Dan sources or native artifacts",
+            false, "Confirm with the pinned baseline; bisect the Spinel revision and record the first COMPILE-FAIL source/log."
+          ]
         elsif phase_name == "parity_compare" || truthy?(normalized_signals["parity_diff"])
           [
             "dan_or_tooling_defect", "dan_tooling",
             "CRuby/native canonical parity comparison failed",
             false, "Inspect DIFF records; determine whether the fixture, Dan source or harness is wrong before blaming Spinel."
           ]
-        elsif %w[mcp taisan evidence workflow].include?(phase_name) ||
+        elsif %w[mcp taisan evidence workflow cruby_run].include?(phase_name) ||
               truthy?(normalized_signals["test_failure"]) || truthy?(normalized_signals["tooling_failure"])
           [
             "dan_or_tooling_defect", "dan_tooling",

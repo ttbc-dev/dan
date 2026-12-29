@@ -170,6 +170,15 @@ class TestSpinelUpstream < Minitest::Test
     assert_includes text, "--offline"
     assert_includes text, "latest-release"
     assert_includes text, "confirm_pinned_baseline"
+    assert_includes jobs.fetch("report").fetch("needs"), "pinned-baseline"
+    lane_runs = jobs.fetch("native").fetch("steps").filter_map { |st| st["run"] }.join("\n") +
+                jobs.fetch("cruby-legs").fetch("steps").filter_map { |st| st["run"] }.join("\n")
+    refute_match(/--leg-dir\s+"\$\{RUNNER_TEMP\}/, lane_runs)
+    refute_match(/--workdir\s+"\$\{RUNNER_TEMP\}/, lane_runs)
+    refute_match(/--outdir\s+"\$\{RUNNER_TEMP\}/, lane_runs)
+    refute_match(/\} > compare\.log/, text)
+    assert_includes text, "compare-evidence/compare.log"
+    assert_includes text, "sanitize.rb"
   end
 
   def test_resolve_master_stable_explicit_and_failure_modes
@@ -178,10 +187,11 @@ class TestSpinelUpstream < Minitest::Test
     assert_equal "a" * 40, master.dig("spinel", "commit")
     assert_equal "b" * 40, master.dig("spinel", "tree_sha")
     assert_equal "e" * 40, master.dig("dan", "commit")
-    assert_equal [{ "name" => "cruby-3.4.13", "kind" => "cruby", "version" => "3.4.13", "frozen" => false },
-                  { "name" => "cruby-4.0.10", "kind" => "cruby", "version" => "4.0.10", "frozen" => false },
-                  { "name" => "oracle-4.0.10", "kind" => "oracle", "version" => "4.0.10", "frozen" => true }],
-                 master.dig("ruby", "legs")
+    matrix = toolchain.dig("ruby", "compatibility_matrix").map { |entry| entry.fetch("version") }
+    oracle = toolchain.dig("ruby", "oracle", "version")
+    expected_legs = matrix.map { |version| { "name" => "cruby-#{version}", "kind" => "cruby", "version" => version, "frozen" => false } }
+    expected_legs << { "name" => "oracle-#{oracle}", "kind" => "oracle", "version" => oracle, "frozen" => true }
+    assert_equal expected_legs, master.dig("ruby", "legs")
 
     stable = resolution_for(track: "stable")
     assert_equal "stable-release", stable.dig("spinel", "kind")
@@ -230,6 +240,36 @@ class TestSpinelUpstream < Minitest::Test
       )
     end
     assert_equal "invalid_input", error.failure_class
+
+    bad_tag_api = FakeApi.new(
+      "repos/matz/spinel/releases?per_page=50" => [
+        { "draft" => false, "prerelease" => false, "tag_name" => "evil;$(touch /tmp/should-not-exist)" }
+      ]
+    )
+    bad_tag_error = assert_raises(DanSpinelUpstream::ResolutionError) do
+      DanSpinelUpstream.resolve(
+        track: "stable", event: "schedule", upstream_ref: "", dan_ref: "main",
+        api: bad_tag_api, toolchain: toolchain
+      )
+    end
+    assert_equal "invalid_input", bad_tag_error.failure_class
+    refute File.exist?("/tmp/should-not-exist")
+
+    bad_dan_tag_api = FakeApi.new(
+      "repos/ttbc-dev/dan/releases?per_page=50" => [
+        { "draft" => false, "prerelease" => false, "tag_name" => "bad\nref" }
+      ],
+      "repos/matz/spinel/commits/2026.11.29" => {
+        "sha" => "1" * 40, "commit" => { "tree" => { "sha" => "2" * 40 } }
+      }
+    )
+    bad_dan_error = assert_raises(DanSpinelUpstream::ResolutionError) do
+      DanSpinelUpstream.resolve(
+        track: "master", event: "workflow_dispatch", upstream_ref: "2026.11.29",
+        dan_ref: "latest-release", api: bad_dan_tag_api, toolchain: toolchain
+      )
+    end
+    assert_equal "invalid_input", bad_dan_error.failure_class
 
     failed = DanSpinelUpstream.failed_document(
       track: "master", event: "schedule", upstream_ref: "", dan_ref: "main",
@@ -301,6 +341,15 @@ class TestSpinelUpstream < Minitest::Test
 
     decision = DanSpinelUpstream::Ledger.decide(tuple: tuple, entries: [], now: now, ledger_status: "unavailable")
     assert_equal "ledger_unavailable", decision["reason"]
+    assert_equal "run", decision["decision"]
+
+    partial = DanSpinelUpstream::Ledger.decide(tuple: tuple, entries: [fresh], now: now, ledger_status: "partial")
+    assert_equal "run", partial["decision"], "partial ledger must never skip even with a fresh matching PASS"
+    assert_equal "ledger_partial", partial["reason"]
+
+    unavailable = DanSpinelUpstream::Ledger.decide(tuple: tuple, entries: [fresh], now: now, ledger_status: "unavailable")
+    assert_equal "run", unavailable["decision"], "unavailable ledger must never skip"
+    assert_equal "ledger_unavailable", unavailable["reason"]
 
     Dir.mktmpdir("dan-ledger-dir", "/tmp") do |dir|
       File.write(File.join(dir, "valid.json"), JSON.generate(fresh))
@@ -324,6 +373,9 @@ class TestSpinelUpstream < Minitest::Test
     assert_equal "upstream_compiler_dependency_regression", classify.call("spinel_build", log_text: "make: *** [all] Error 2")
     assert_equal "compiler_regression", classify.call("compile_artifacts", log_text: "COMPILE-FAIL exe/dan")
     assert_equal "runtime_regression", classify.call("native_run", exit_code: 1)
+    assert_equal "runtime_regression", classify.call("native_run", exit_code: 1, log_text: "segmentation fault")
+    assert_equal "runtime_regression", classify.call("native_quickstart", exit_code: 1, log_text: "illegal instruction")
+    assert_equal "dan_or_tooling_defect", classify.call("cruby_run", exit_code: 1, log_text: "1 runs, 1 failures")
     assert_equal "dan_or_tooling_defect", classify.call("parity_compare")
     assert_equal "dan_or_tooling_defect", classify.call("mcp")
     assert_equal "unclassified", classify.call("mystery_phase")
@@ -472,6 +524,108 @@ class TestSpinelUpstream < Minitest::Test
     )
     assert_equal 64, st.exitstatus, err
     assert_match(/choose either --github or --offline/, err)
+  end
+
+  def test_shared_stage_sanitized_evidence_and_quickstart_rc_capture
+    native = File.read(File.join(UPSTREAM_DIR, "run_native.sh"))
+    cruby = File.read(File.join(UPSTREAM_DIR, "run_cruby_leg.sh"))
+    assert_includes native, '--stage "/tmp/dan-native-matrix"'
+    assert_includes cruby, '--stage "/tmp/dan-native-matrix"'
+    refute_includes native, "dan-upstream-matrix-$TARGET"
+    refute_includes cruby, "dan-upstream-cruby-$LEG"
+    assert_includes cruby, "sanitize.rb"
+    assert_includes cruby, "--signal test_failure=true"
+    %w[verify_mcp.sh verify_taisan.sh].each do |name|
+      script = File.read(File.join(UPSTREAM_DIR, name))
+      assert_includes script, "sanitize.rb"
+      assert_includes script, "RAW_DIR"
+      refute_match(/run_bounded "\$OUTDIR\//, script)
+    end
+    quick = File.read(File.join(UPSTREAM_DIR, "native_quickstart.sh"))
+    assert_includes quick, "local rc=0"
+    assert_includes quick, "<<'PY' || rc=$?"
+    quickstart = File.join(UPSTREAM_DIR, "native_quickstart.sh")
+    Dir.mktmpdir("dan-quickstart-rc", "/tmp") do |dir|
+      native_dir = File.join(dir, "native")
+      outdir = File.join(dir, "out")
+      FileUtils.mkdir_p(File.join(native_dir, "schemas"))
+      fake = File.join(native_dir, "dan")
+      File.write(fake, <<~SH)
+        #!/bin/sh
+        if [ "${1:-}" = "version" ]; then
+          echo "version failed" >&2
+          exit 2
+        fi
+        if [ "${1:-}" = "help" ]; then
+          echo "Usage: dan"
+        fi
+        exit 0
+      SH
+      File.chmod(0o755, fake)
+      _o, err, st = Open3.capture3(
+        { "DAN_CMD_TIMEOUT_SECONDS" => "5" },
+        quickstart, "--native-dir", native_dir, "--repo", ROOT, "--outdir", outdir
+      )
+      assert_equal 1, st.exitstatus, "quickstart should fail after recording all scenarios: #{err}"
+      quick_log = File.read(File.join(outdir, "quickstart.txt"))
+      assert_includes quick_log, "FAIL quickstart-version"
+      assert_includes quick_log, "exit=1"
+      assert File.file?(File.join(outdir, "quickstart-meta.txt")),
+             "quickstart must still write metadata after a failing scenario"
+    end
+  end
+
+  def test_fetch_ledger_paginates_artifacts
+    Dir.mktmpdir("dan-ledger-pages", "/tmp") do |dir|
+      bin = File.join(dir, "bin")
+      out = File.join(dir, "out")
+      zip = File.join(dir, "artifact.zip")
+      FileUtils.mkdir_p(bin)
+      sys_out, st = Open3.capture2(
+        "python3", "-c",
+        'import sys, zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("evidence.json","{}"); z.close()',
+        zip
+      )
+      assert st.success?, sys_out
+      fake_gh = File.join(bin, "gh")
+      File.write(fake_gh, <<~PY)
+        #!/usr/bin/env python3
+        import datetime, json, os, sys
+        arg = " ".join(sys.argv[1:])
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if "actions/artifacts?" in arg:
+          if "&page=1" in arg:
+            arts = [
+              {"id": i, "name": "unrelated-master-artifact-%d" % i,
+               "created_at": now, "expired": False}
+              for i in range(1, 101)
+            ]
+            print(json.dumps({"total_count": 101, "artifacts": arts}))
+          elif "&page=2" in arg:
+            print(json.dumps({"total_count": 101, "artifacts": [
+              {"id": 777, "name": "spinel-upstream-evidence-stable-macos-arm64-777",
+               "created_at": now, "expired": False}
+            ]}))
+          else:
+            sys.exit(1)
+        elif "actions/artifacts/777/zip" in arg:
+          sys.stdout.buffer.write(open(os.environ["FAKE_ZIP"], "rb").read())
+        else:
+          sys.exit(1)
+      PY
+      File.chmod(0o755, fake_gh)
+      env = { "PATH" => bin + ":" + ENV.fetch("PATH", ""), "FAKE_ZIP" => zip }
+      _o, err, st = Open3.capture3(
+        env, File.join(UPSTREAM_DIR, "fetch_ledger.sh"),
+        "--repo", "ttbc-dev/dan", "--out", out, "--max-age-days", "30"
+      )
+      assert st.success?, err
+      status = JSON.parse(File.read(File.join(out, "ledger-status.json")))
+      assert_equal "ok", status.fetch("status")
+      assert_equal 1, status.fetch("downloaded"), "page-2 artifact must be discovered and downloaded"
+      assert_equal 1, status.fetch("artifacts_listed")
+      assert Dir.glob(File.join(out, "*777*")).any?, "downloaded artifact directory missing"
+    end
   end
 
   def test_docs_cover_schedule_security_triage_promotion_and_boundaries

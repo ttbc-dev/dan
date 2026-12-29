@@ -1,0 +1,8 @@
+{
+  "commits/master": {
+    "status": 503,
+    "body": {
+      "message": "service unavailable"
+    }
+  }
+}

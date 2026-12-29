@@ -166,7 +166,10 @@ module DanSpinelUpstream
                       "none"
                     end
 
+      ledger_degraded = %w[unavailable partial].include?(ledger_status)
       decision = if force
+                   "run"
+                 elsif ledger_degraded
                    "run"
                  elsif prior_state == "current"
                    "skip_current"
@@ -175,10 +178,10 @@ module DanSpinelUpstream
                  end
       reason = if force
                  "forced"
+               elsif ledger_degraded
+                 ledger_status == "partial" ? "ledger_partial" : "ledger_unavailable"
                elsif decision == "skip_current"
                  "fresh_exact_tuple_evidence"
-               elsif %w[unavailable partial].include?(ledger_status) && prior_state == "none"
-                 "ledger_unavailable"
                else
                  {
                    "failed" => "prior_verification_failed",

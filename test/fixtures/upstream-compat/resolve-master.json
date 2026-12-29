@@ -1,0 +1,11 @@
+{
+  "commits/master": {
+    "status": 200,
+    "body": {
+      "sha": "1111111111111111111111111111111111111111",
+      "commit": {
+        "message": "master tip fixture"
+      }
+    }
+  }
+}

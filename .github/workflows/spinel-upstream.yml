@@ -69,7 +69,7 @@ jobs:
       compatibility_matrix_json: ${{ steps.resolve.outputs.compatibility_matrix_json }}
       ruby_legs_json: ${{ steps.resolve.outputs.ruby_legs_json }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
@@ -158,12 +158,12 @@ jobs:
             system: Darwin
             machine: arm64
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.discover.outputs.dan_commit }}
           path: .dan
@@ -179,7 +179,7 @@ jobs:
           test "$actual_system" = "${{ matrix.system }}" || { echo "runner architecture mismatch: system $actual_system != ${{ matrix.system }}" >&2; exit 1; }
           test "$actual_machine" = "${{ matrix.machine }}" || { echo "runner architecture mismatch: machine $actual_machine != ${{ matrix.machine }}" >&2; exit 1; }
           echo "runner=${{ matrix.os }} target=${{ matrix.target }} system=$actual_system machine=$actual_machine"
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ needs.discover.outputs.development_version }}
           bundler-cache: false
@@ -204,7 +204,7 @@ jobs:
             --target "${{ matrix.target }}" \
             --resolution "${{ steps.paths.outputs.resolution }}" \
             --evidence-dir "${RUNNER_TEMP}/dan-upstream-evidence-${{ matrix.target }}" \
-            --leg-dir "${RUNNER_TEMP}/dan-upstream-leg-${{ matrix.target }}" \
+            --leg-dir "/tmp/dan-upstream-leg-${{ matrix.target }}-${{ github.run_id }}" \
             --run-id "${{ github.run_id }}" \
             --artifact-name "spinel-upstream-evidence-$TRACK-${{ matrix.target }}-${{ github.run_id }}" \
             --track "$TRACK" \
@@ -213,13 +213,13 @@ jobs:
             --force "$INPUT_FORCE" \
             --baseline false \
             --max-age-days "$DAN_UPSTREAM_EVIDENCE_MAX_AGE_DAYS" \
-            --workdir "${RUNNER_TEMP}/dan-upstream-work-${{ matrix.target }}"
+            --workdir "/tmp/dan-upstream-work-${{ matrix.target }}-${{ github.run_id }}"
       - name: Upload native leg artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: leg-native-${{ matrix.target }}
-          path: ${{ runner.temp }}/dan-upstream-leg-${{ matrix.target }}
+          path: /tmp/dan-upstream-leg-${{ matrix.target }}-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30
       - name: Upload native evidence artifact
@@ -241,12 +241,12 @@ jobs:
       matrix:
         ruby: ${{ fromJSON(needs.discover.outputs.ruby_legs_json) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.discover.outputs.dan_commit }}
           path: .dan
@@ -255,7 +255,7 @@ jobs:
         run: |
           test "$(uname -s)" = "Linux" || { echo "runner architecture mismatch" >&2; exit 1; }
           test "$(uname -m)" = "x86_64" || { echo "runner architecture mismatch" >&2; exit 1; }
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ matrix.ruby.version }}
           bundler-cache: false
@@ -266,7 +266,7 @@ jobs:
             --repo .dan \
             --ruby "$(command -v ruby)" \
             --leg "${{ matrix.ruby.name }}" \
-            --outdir "${RUNNER_TEMP}/dan-upstream-leg-${{ matrix.ruby.name }}" \
+            --outdir "/tmp/dan-upstream-leg-${{ matrix.ruby.name }}-${{ github.run_id }}" \
             --evidence-dir "${RUNNER_TEMP}/dan-upstream-evidence-${{ matrix.ruby.name }}" \
             --track "$TRACK" \
             --run-id "${{ github.run_id }}"
@@ -275,7 +275,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: leg-${{ matrix.ruby.name }}
-          path: ${{ runner.temp }}/dan-upstream-leg-${{ matrix.ruby.name }}
+          path: /tmp/dan-upstream-leg-${{ matrix.ruby.name }}-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 30
       - name: Upload CRuby surface evidence
@@ -297,12 +297,12 @@ jobs:
       matrix:
         ruby: ${{ fromJSON(needs.discover.outputs.compatibility_matrix_json) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.discover.outputs.dan_commit }}
           path: .dan
@@ -311,7 +311,7 @@ jobs:
         run: |
           test "$(uname -s)" = "Linux" || { echo "runner architecture mismatch" >&2; exit 1; }
           test "$(uname -m)" = "x86_64" || { echo "runner architecture mismatch" >&2; exit 1; }
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: false
@@ -337,17 +337,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.discover.outputs.dan_commit }}
           path: .dan
           persist-credentials: false
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ needs.discover.outputs.development_version }}
           bundler-cache: false
@@ -372,7 +372,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
@@ -394,6 +394,8 @@ jobs:
           DEVELOPMENT_VERSION: ${{ needs.discover.outputs.development_version }}
         run: |
           set +e
+          RAW_DIR=/tmp/dan-compare-raw
+          mkdir -p "$RAW_DIR"
           {
             EXPECTED=$(python3 - <<'PY'
               import json, os
@@ -429,9 +431,9 @@ jobs:
             COMPARE=$(python3 -c 'import sys; base=sys.argv[1]; legs=sys.argv[2].split(","); print(" ".join(l for l in legs if l != base))' "$BASE" "$LEGS_LIST")
             IFS=' ' read -r -a LEG_ARGS <<< "$COMPARE"
             bash .tooling/experiments/native-artifacts/compare_legs.sh matrix-out "$BASE" "${LEG_ARGS[@]}"
-          } > compare.log 2>&1
+          } > "$RAW_DIR/compare.log" 2>&1
           rc=$?
-          cat compare.log
+          cat "$RAW_DIR/compare.log"
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           exit "$rc"
       - name: Record parity surface evidence and classification
@@ -440,7 +442,7 @@ jobs:
           rc="${{ steps.compare.outputs.rc || 1 }}"
           if [ "$rc" != "0" ]; then
             ruby .tooling/experiments/spinel-upstream/classify.rb \
-              --phase parity_compare --exit-code "$rc" --log compare.log --out classification.json >/dev/null || true
+              --phase parity_compare --exit-code "$rc" --log /tmp/dan-compare-raw/compare.log --out classification.json >/dev/null || true
           fi
           SKIPPED_NATIVE=$(python3 - <<'PY'
             import json, os
@@ -461,6 +463,9 @@ jobs:
           )
           DETAILS="CRuby matrix and verified native legs canonical stdout/stderr/rc files compared byte-for-byte; native targets SKIPPED_CURRENT (fresh exact-tuple evidence, not re-verified in this run): ${SKIPPED_NATIVE:-none}; live GitHub/MCP-native/live-Taisan NOT RUN"
           now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          ruby .tooling/experiments/spinel-upstream/sanitize.rb \
+            --dir /tmp/dan-compare-raw --out compare-evidence \
+            --max-bytes 262144 --secret-env GH_TOKEN --secret-env GITHUB_TOKEN >/dev/null 2>&1 || true
           bash .tooling/experiments/spinel-upstream/record_surface.sh \
             --surface canonical_parity \
             --mode offline-deterministic \
@@ -475,7 +480,7 @@ jobs:
         with:
           name: spinel-upstream-surface-parity-${{ github.run_id }}
           path: |
-            compare.log
+            compare-evidence/compare.log
             classification.json
             parity-evidence.json
           if-no-files-found: warn
@@ -486,12 +491,12 @@ jobs:
 
   report:
     name: Record upstream compatibility report
-    needs: [discover, native, cruby-legs, compare, mcp, taisan]
+    needs: [discover, native, cruby-legs, compare, mcp, taisan, pinned-baseline]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
@@ -560,12 +565,12 @@ jobs:
             system: Darwin
             machine: arm64
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .tooling
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.discover.outputs.dan_commit }}
           path: .dan
@@ -578,7 +583,7 @@ jobs:
         run: |
           test "$(uname -s)" = "${{ matrix.system }}" || { echo "runner architecture mismatch" >&2; exit 1; }
           test "$(uname -m)" = "${{ matrix.machine }}" || { echo "runner architecture mismatch" >&2; exit 1; }
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ needs.discover.outputs.development_version }}
           bundler-cache: false
@@ -591,14 +596,14 @@ jobs:
             --target "${{ matrix.target }}" \
             --resolution "$resolution" \
             --evidence-dir "${RUNNER_TEMP}/dan-baseline-evidence-${{ matrix.target }}" \
-            --leg-dir "${RUNNER_TEMP}/dan-baseline-leg-${{ matrix.target }}" \
+            --leg-dir "/tmp/dan-baseline-leg-${{ matrix.target }}-${{ github.run_id }}" \
             --run-id "${{ github.run_id }}" \
             --artifact-name "spinel-upstream-baseline-${{ matrix.target }}-${{ github.run_id }}" \
             --track pinned-baseline \
             --runner-label "${{ matrix.os }}" \
             --force true \
             --baseline true \
-            --workdir "${RUNNER_TEMP}/dan-baseline-work-${{ matrix.target }}"
+            --workdir "/tmp/dan-baseline-work-${{ matrix.target }}-${{ github.run_id }}"
       - name: Upload pinned baseline evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

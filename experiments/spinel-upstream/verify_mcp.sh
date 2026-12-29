@@ -37,6 +37,9 @@ OUTDIR=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$OUTDI
 mkdir -p "$OUTDIR" "$WORKDIR"
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/run_lib.sh"
+RAW_DIR=$(mktemp -d /tmp/dan-upstream-mcp-raw.XXXXXX)
+cleanup() { rm -rf -- "$RAW_DIR"; }
+trap cleanup EXIT
 
 STARTED_AT=$(utc_now)
 FAIL=0
@@ -66,7 +69,7 @@ if [ -e "$MCP_SRC" ]; then
 fi
 git init -q "$MCP_SRC"
 git -C "$MCP_SRC" remote add origin "$PIN_REPO"
-if ! run_bounded "$OUTDIR/mcp-fetch.log" 300 git -C "$MCP_SRC" fetch --depth 1 origin "$PIN_COMMIT"; then
+if ! run_bounded "$RAW_DIR/mcp-fetch.log" 300 git -C "$MCP_SRC" fetch --depth 1 origin "$PIN_COMMIT"; then
   record "FAIL mcp-fetch"
   FAIL=1
 fi
@@ -85,7 +88,7 @@ if [ "$FAIL" -eq 0 ]; then
       record "FAIL mcp-lib: missing ruby_mcp.rb"
       FAIL=1
     else
-      if ! (cd "$REPO" && run_bounded "$OUTDIR/mcp-tests.log" 300 \
+      if ! (cd "$REPO" && run_bounded "$RAW_DIR/mcp-tests.log" 300 \
         env RUBY_MCP_LIB="$MCPLIB" "$RUBY" -Ilib -Itest \
         -e 'require "test_mcp_adapter"; require "test_mcp_stdio"'); then
         record "FAIL mcp-cruby-tests"
@@ -93,7 +96,7 @@ if [ "$FAIL" -eq 0 ]; then
       else
         record "PASS mcp-cruby-tests"
       fi
-      if ! python3 - "$RUBY" "$MCPLIB" "$OUTDIR" "$REPO" <<'PY'
+      if ! python3 - "$RUBY" "$MCPLIB" "$RAW_DIR" "$REPO" <<'PY'
 import json, os, subprocess, sys
 ruby, mcplib, outdir, repo = sys.argv[1:5]
 secret = "DAN_SECRET_ENV_MARKER_issue78_mcp"
@@ -139,9 +142,11 @@ STATUS=PASS
 [ "$FAIL" -eq 0 ] || STATUS=FAIL
 if [ "$FAIL" -ne 0 ]; then
   ruby "$SCRIPT_DIR/classify.rb" --phase mcp --exit-code 1 \
-    --log "$OUTDIR/mcp-fetch.log" --log "$OUTDIR/mcp-tests.log" \
-    --log "$OUTDIR/mcp-clean-runtime.stderr" --out "$OUTDIR/classification.json" >/dev/null || true
+    --log "$RAW_DIR/mcp-fetch.log" --log "$RAW_DIR/mcp-tests.log" \
+    --log "$RAW_DIR/mcp-clean-runtime.stderr" --out "$OUTDIR/classification.json" >/dev/null || true
 fi
+ruby "$SCRIPT_DIR/sanitize.rb" --dir "$RAW_DIR" --out "$OUTDIR/logs" \
+  --max-bytes 262144 --secret-env GH_TOKEN --secret-env GITHUB_TOKEN >/dev/null 2>&1 || true
 python3 - "$OUTDIR/mcp-result.json" "$STATUS" "$RUBY" "${RUNTIME_LINE:-}" "$PIN_COMMIT" "$PIN_REPO" "$STARTED_AT" "$FINISHED_AT" "$FAIL" "$OUTDIR/classification.json" <<'PY'
 import json, sys
 (out, status, ruby, runtime, pin, repo, started, finished, fail, classification_path) = sys.argv[1:11]

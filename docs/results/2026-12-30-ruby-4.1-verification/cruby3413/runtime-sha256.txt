@@ -1,0 +1,1 @@
+bcedd026a0c18154594ee23237d94aa1d824fb8d02b97a5026ce0f73009dc3cb  /Users/shin/.local/share/mise/installs/ruby/3.4.13/bin/ruby

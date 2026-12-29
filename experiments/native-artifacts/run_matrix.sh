@@ -3,16 +3,19 @@
 #
 # Usage:
 #   run_matrix.sh --leg NAME --outdir DIR --ruby PATH   [--repo DIR] [--stage DIR] (--github | --offline)
-#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR] (--github | --offline) [--experimental-compiler]
+#   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR] (--github | --offline)
+#     [--experimental-compiler] [--experimental-compiler-commit FULL40HEX]
 #
-# NAME is one of cruby3413, cruby40, oracle, cruby-<version>,
+# NAME is one of cruby3413, cruby40, cruby41, oracle, cruby-<version>,
 # oracle-<version>, native-macos-arm64 or native-linux-x86_64.
 # --github requires the live read-only GitHub observation (credential line on
 # stdin); --offline is the deterministic no-secret lane used by the upstream
 # compatibility checks and records github_smoke=NOT RUN instead of claiming a
 # live-service PASS. --experimental-compiler allows a native bundle whose
 # compiler source/hash came from the explicit upstream lane (the bundle must
-# carry experimental-compiler.json); the default requires the committed pin. CRuby legs execute the repository
+# carry experimental-compiler.json or spinel-source-commit.txt) and verifies
+# its recorded metadata; the default requires the committed pin. CRuby legs
+# execute the repository
 # executables with the supplied Ruby (`exe/dan`, `exe/dan-selector`) and
 # stage small executable wrappers for the custom-rule fixtures at the same
 # stage path used by native legs so canonical record bytes are directly
@@ -39,6 +42,7 @@ STAGE="/tmp/dan-native-matrix"
 DO_GITHUB=0
 DO_OFFLINE=0
 EXPERIMENTAL_COMPILER=0
+EXPERIMENTAL_COMMIT=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -51,11 +55,18 @@ while [ $# -gt 0 ]; do
     --github) DO_GITHUB=1; shift ;;
     --offline) DO_OFFLINE=1; shift ;;
     --experimental-compiler) EXPERIMENTAL_COMPILER=1; shift ;;
+    --experimental-compiler-commit) EXPERIMENTAL_COMMIT=${2:-}; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
 [ -n "$LEG" ] && [ -n "$OUTDIR" ] || { echo "usage: run_matrix.sh --leg NAME --outdir DIR (--ruby PATH | --native-dir DIR)" >&2; exit 64; }
+if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  case "$EXPERIMENTAL_COMMIT" in
+    *[!0-9a-f]*|"") echo "invalid --experimental-compiler-commit: expected 40 lowercase hex characters" >&2; exit 64 ;;
+  esac
+  [ "${#EXPERIMENTAL_COMMIT}" -eq 40 ] || { echo "invalid --experimental-compiler-commit length" >&2; exit 64; }
+fi
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
@@ -85,12 +96,27 @@ IS_ORACLE=0
 case "$LEG" in
   cruby3413) EXPECTED_MODE=cruby; EXPECTED_RUBY=3.4.13 ;;
   cruby40) EXPECTED_MODE=cruby; EXPECTED_RUBY=4.0.10 ;;
+  cruby41) EXPECTED_MODE=cruby; EXPECTED_RUBY=4.1.0 ;;
   oracle) EXPECTED_MODE=cruby; EXPECTED_RUBY=4.0.10; RUBYOPT_FLAGS="--enable-frozen-string-literal"; IS_ORACLE=1 ;;
   cruby-*) EXPECTED_MODE=cruby; EXPECTED_RUBY=${LEG#cruby-} ;;
   oracle-*) EXPECTED_MODE=cruby; EXPECTED_RUBY=${LEG#oracle-}; RUBYOPT_FLAGS="--enable-frozen-string-literal"; IS_ORACLE=1 ;;
   native-macos-arm64|native-linux-x86_64) EXPECTED_MODE=native ;;
-  *) echo "unknown --leg '$LEG' (expected cruby3413, cruby40, oracle, cruby-<version>, oracle-<version>, native-macos-arm64 or native-linux-x86_64)" >&2; exit 64 ;;
+  *) echo "unknown --leg '$LEG' (expected cruby3413, cruby40, cruby41, oracle, cruby-<version>, oracle-<version>, native-macos-arm64 or native-linux-x86_64)" >&2; exit 64 ;;
 esac
+if [ "$LEG" = oracle ]; then
+  EXPECTED_RUBY=$(python3 - "$REPO/toolchain.json" <<'PY2'
+import json, sys
+try:
+    version = json.load(open(sys.argv[1], encoding="utf-8"))["ruby"]["oracle"]["version"]
+except Exception as exc:
+    print("cannot read oracle version from toolchain.json: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if not isinstance(version, str) or not version:
+    sys.exit("invalid toolchain oracle version")
+print(version)
+PY2
+) || { echo "cannot resolve oracle ruby version from toolchain.json" >&2; exit 69; }
+fi
 if [ "$EXPECTED_MODE" = cruby ]; then
   case "$EXPECTED_RUBY" in
     *[!0-9.]*|*..*|.*|*.) echo "invalid cruby version in leg '$LEG': '$EXPECTED_RUBY'" >&2; exit 64 ;;
@@ -101,6 +127,14 @@ MODE=cruby
 [ -n "$NATIVE_DIR" ] && MODE=native
 if [ "$MODE" != "$EXPECTED_MODE" ]; then
   echo "leg '$LEG' requires --$EXPECTED_MODE input, not --$MODE" >&2
+  exit 64
+fi
+if [ -n "$EXPERIMENTAL_COMMIT" ] && [ "$MODE" != native ]; then
+  echo "--experimental-compiler-commit is only valid with --native-dir" >&2
+  exit 64
+fi
+if [ "$EXPERIMENTAL_COMPILER" -eq 1 ] && [ "$MODE" != native ]; then
+  echo "--experimental-compiler is only valid with --native-dir" >&2
   exit 64
 fi
 if [ "$DO_GITHUB" -eq 1 ] && [ "$DO_OFFLINE" -eq 1 ]; then
@@ -291,6 +325,39 @@ PY
     echo "packaged native schemas incomplete or differ from repository schemas" >&2
     exit 69
   fi
+  if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+    if ! python3 - "$NATIVE_DIR" "$EXPERIMENTAL_COMMIT" <<'PY'
+import os, re, sys
+native_dir, expected = sys.argv[1:3]
+source_path = os.path.join(native_dir, "spinel-source-commit.txt")
+version_path = os.path.join(native_dir, "spinel.txt")
+sha_path = os.path.join(native_dir, "spinel-sha256.txt")
+try:
+    recorded = open(source_path, encoding="utf-8").read().strip()
+    version = open(version_path, encoding="utf-8").read().strip()
+    binary_sha = open(sha_path, encoding="utf-8").read().strip()
+except Exception as exc:
+    print("missing or unreadable experimental compiler metadata: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if recorded != expected:
+    print("experimental compiler source commit mismatch: got %s expected %s" % (recorded, expected), file=sys.stderr)
+    sys.exit(1)
+if not re.fullmatch(r"[0-9a-f]{64}", binary_sha):
+    print("invalid recorded experimental compiler binary hash", file=sys.stderr)
+    sys.exit(1)
+match = re.fullmatch(
+    r"spinel (unreleased|[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?(?:\+[0-9]+)?) \(([0-9a-f]{7,40})\)(?: \[[^\]]*\])?",
+    version,
+)
+if not match or len(match.group(2)) < 7 or not expected.startswith(match.group(2)):
+    print("experimental compiler version does not match requested commit: %r" % (version,), file=sys.stderr)
+    sys.exit(1)
+PY
+    then
+      echo "invalid experimental compiler metadata in $NATIVE_DIR" >&2
+      exit 69
+    fi
+  fi
   if [ "$EXPERIMENTAL_COMPILER" -eq 1 ]; then
     if ! python3 - "$NATIVE_DIR/experimental-compiler.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PY'
 import json, sys
@@ -316,7 +383,8 @@ PY
       echo "missing or invalid experimental compiler metadata: $NATIVE_DIR/experimental-compiler.json" >&2
       exit 69
     fi
-  else
+  fi
+  if [ -z "$EXPERIMENTAL_COMMIT" ] && [ "$EXPERIMENTAL_COMPILER" -ne 1 ]; then
   if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PY'
 import json, sys
 toolchain_path, recorded_path, leg = sys.argv[1:4]
@@ -377,7 +445,7 @@ done
 cd /
 record "leg=$LEG"
 record "mode=$MODE"
-record "compiler_mode=$([ "$EXPERIMENTAL_COMPILER" -eq 1 ] && echo experimental || echo pinned)"
+record "compiler_mode=$([ -n "$EXPERIMENTAL_COMMIT" ] || [ "$EXPERIMENTAL_COMPILER" -eq 1 ] && echo experimental || echo pinned)"
 record "github_smoke=$([ "$DO_GITHUB" -eq 1 ] && echo enabled || echo 'NOT RUN offline-lane-no-live-service-credentials')"
 record "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 record "uname=$(uname -sm)"
@@ -390,6 +458,11 @@ record "stage=$STAGE"
 if [ "$MODE" = native ]; then
   record "compiler_version=$(cat "$NATIVE_DIR/spinel.txt" 2>/dev/null || echo unknown)"
   record "compiler_binary_sha256=$(cat "$NATIVE_DIR/spinel-sha256.txt" 2>/dev/null || echo unknown)"
+fi
+if [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  record "experimental_compiler_commit=$EXPERIMENTAL_COMMIT"
+  record "experimental_compiler_version=$(cat "$NATIVE_DIR/spinel.txt")"
+  record "experimental_compiler_sha256=$(cat "$NATIVE_DIR/spinel-sha256.txt")"
 fi
 
 if [ "$IS_ORACLE" -eq 1 ]; then

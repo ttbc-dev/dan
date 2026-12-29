@@ -140,7 +140,7 @@ module DanSpinelUpstream
     end
 
     release = latest_published_release(api, SPINEL_API_REPO)
-    tag = release["tag_name"].to_s
+    tag = validate_ref!(release["tag_name"].to_s, :spinel_release_tag)
     info = commit_info(api, SPINEL_API_REPO, tag)
     {
       "repository" => SPINEL_REPOSITORY,
@@ -167,7 +167,7 @@ module DanSpinelUpstream
                                   failure_class: "invalid_input")
       end
       release = latest_published_release(api, DAN_API_REPO)
-      tag = release["tag_name"].to_s
+      tag = validate_ref!(release["tag_name"].to_s, :dan_release_tag)
       info = commit_info(api, DAN_API_REPO, tag)
       return {
         "repository" => DAN_REPOSITORY,
@@ -309,7 +309,11 @@ module DanSpinelUpstream
         "compatibility_matrix_json" => JSON.generate(ruby.fetch("compatibility_matrix")),
         "ruby_legs_json" => JSON.generate(ruby.fetch("legs"))
       }
-      values.each { |key, value| lines << "#{key}=#{value}" }
+      values.each do |key, value|
+        text = value.to_s
+        raise ResolutionError, "unsafe output value for #{key}" if text.match?(/[\r\n\x00]/)
+        lines << "#{key}=#{text}"
+      end
     else
       lines << "resolution_status=failed"
       lines << "failure_class=#{document['failure_class']}"

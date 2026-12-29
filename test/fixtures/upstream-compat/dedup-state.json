@@ -1,0 +1,48 @@
+{
+  "schema": "dan.upstream-compatibility-state/v1",
+  "updated_at": "2026-12-30",
+  "issue": 78,
+  "last_known_verified": {
+    "lane": "pinned",
+    "spinel_tag": "2026.11.29",
+    "spinel_commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d"
+  },
+  "evidence": [
+    {
+      "tuple": {
+        "upstream_sha": "4444444444444444444444444444444444444444",
+        "upstream_tag": "2026.12.22.1",
+        "dan_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dan_tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "target": "macos-arm64",
+        "toolchain_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "ruby_matrix": [
+          "3.4.13",
+          "4.0.10"
+        ],
+        "oracle": "4.0.10 --enable-frozen-string-literal"
+      },
+      "result": "PASS",
+      "verified_at": "2026-12-29T12:00:00Z",
+      "run_url": "https://github.com/ttbc-dev/dan/actions/runs/12345"
+    },
+    {
+      "tuple": {
+        "upstream_sha": "4444444444444444444444444444444444444444",
+        "upstream_tag": "2026.12.22.1",
+        "dan_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dan_tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "target": "linux-x86_64",
+        "toolchain_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "ruby_matrix": [
+          "3.4.13",
+          "4.0.10"
+        ],
+        "oracle": "4.0.10 --enable-frozen-string-literal"
+      },
+      "result": "FAIL",
+      "verified_at": "2026-12-29T13:00:00Z",
+      "run_url": "https://github.com/ttbc-dev/dan/actions/runs/12346"
+    }
+  ]
+}
