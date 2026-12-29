@@ -5,8 +5,9 @@ Status: **audit complete — FAIL on publication readiness**.
 > **Addendum (2026-12-29, issue #69):** see
 > [pre-publication audit addendum](2026-12-29-pre-publication-audit-addendum.md)
 > for remediation status, re-scan results and the updated publication-readiness
-> verdict. B-02 is cleared; B-01 remains NOT CLEARED and publication remains
-> blocked.
+> verdict. B-01 and B-02 are cleared; M-01–M-06 are resolved/accepted with
+> operational handoff to #70; the audit gate is **PASS / CLEARED**, subject to
+> issue #70 Phase A/B and a separate maintainer GO for actual publication.
  No real
 credentials, live tokens or private keys were found, and no high-impact action
 (history rewrite, evidence deletion, credential revocation, repository

@@ -584,6 +584,11 @@ class TestMcpAdapter < Minitest::Test
     assert_equal "closed", pin.dig("gate", "m2_gate_issue", "state")
     assert_equal 0, pin.dig("gate", "m1_milestone", "open_issues")
     assert_equal 0, pin.dig("gate", "m2_milestone", "open_issues")
+    assert_equal "public", pin.dig("public_disclosure_verification", "repository_visibility")
+    assert_equal true, pin.dig("public_disclosure_verification", "pinned_commit_public")
+    assert_equal "closed", pin.dig("public_disclosure_verification", "issue_15_public", "state")
+    assert_equal "not_planned",
+                 pin.dig("public_disclosure_verification", "issue_15_public", "state_reason")
 
     spec = Dir.chdir(REPO_ROOT) { Gem::Specification.load("dan.gemspec") }
     refute_includes spec.files, "docs/pins/ruby-mcp.json",
