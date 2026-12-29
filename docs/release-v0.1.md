@@ -1,8 +1,7 @@
 # Dan v0.1 — Release packaging, evidence index and checklist
 
-Status: **final release candidate verified by issue #70 (2026-12-29);
-publication pending Gate 1 (public visibility) and Gate 2 (actual release)
-maintainer approval**. Machine-readable release record:
+Status: **released and verified — Dan v0.1.0 published on 2026-12-29**
+(GitHub Release: https://github.com/ttbc-dev/dan/releases/tag/v0.1.0). Machine-readable release record:
 [docs/pins/release-v0.1.0.json](pins/release-v0.1.0.json)
 (`dan.release-evidence/v1`); final distribution pin:
 [docs/pins/distribution-v0.1.0.json](pins/distribution-v0.1.0.json).
@@ -242,11 +241,19 @@ process (see the release results document).
 - [x] Live GitHub observation `not_an_issue` fixed by separating PR/foundation
       references from `## Dependencies` in #70; fail-closed semantics
       unchanged; live observation reverified.
-- [ ] Gate 1 maintainer approval (candidate / public visibility) — report
-      prepared; explicit approval pending.
-- [ ] Release tag creation and artifact publication — **NOT RUN**; requires
-      Gate 1 approval, public visibility/settings verification and separate
-      Gate 2 approval for the actual staged artifacts.
+- [x] Gate 1 maintainer approval (candidate / public visibility) — GO
+      recorded on issue #70 (comment 8196396903); repository made public.
+- [x] Repository metadata/security settings applied and public GitHub-hosted
+      CI verified (run 52591268447, all 3 jobs PASS on `ubuntu-latest`).
+- [x] Gate 2 publication approval recorded (GO / APPROVED, issue #70 comment
+      8196675991); tag `v0.1.0` created at
+      `a8d4771cf8009a14f457cb25b460e17d4bebf000` and GitHub Release `v0.1.0`
+      published stable at https://github.com/ttbc-dev/dan/releases/tag/v0.1.0.
+- [x] Post-publication verification complete: published assets re-downloaded
+      with matching SHA256, install/start/smoke PASS on gem (CRuby
+      3.4.13/4.0.10) and both native targets, public README/release/license/
+      hero links verified, settings/webhook unchanged. See
+      [publication and verification results](results/2026-12-29-v0.1.0-publication.md).
 
 ## Decision register evidence index (D-01–D-10)
 
