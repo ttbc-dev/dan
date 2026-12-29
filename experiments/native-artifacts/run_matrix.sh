@@ -6,7 +6,7 @@
 #   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR]
 #     [--experimental-compiler-commit FULL40HEX] --github
 #
-# NAME is one of cruby3413, cruby40, oracle, native-macos-arm64 or
+# NAME is one of cruby3413, cruby40, cruby41, oracle, native-macos-arm64 or
 # native-linux-x86_64. --github is required (every PASS leg includes the
 # live read-only GitHub observation). CRuby legs execute the repository
 # executables with the supplied Ruby (`exe/dan`, `exe/dan-selector`) and
@@ -77,9 +77,9 @@ if [ "$stage_real" = "$outdir_real" ]; then
   exit 64
 fi
 case "$LEG" in
-  cruby3413|cruby40|oracle) EXPECTED_MODE=cruby ;;
+  cruby3413|cruby40|cruby41|oracle) EXPECTED_MODE=cruby ;;
   native-macos-arm64|native-linux-x86_64) EXPECTED_MODE=native ;;
-  *) echo "unknown --leg '$LEG' (expected cruby3413, cruby40, oracle, native-macos-arm64 or native-linux-x86_64)" >&2; exit 64 ;;
+  *) echo "unknown --leg '$LEG' (expected cruby3413, cruby40, cruby41, oracle, native-macos-arm64 or native-linux-x86_64)" >&2; exit 64 ;;
 esac
 MODE=cruby
 [ -n "$NATIVE_DIR" ] && MODE=native
@@ -353,7 +353,8 @@ fi
 if [ "$MODE" = cruby ]; then
   case "$LEG" in
     cruby3413) expected_ruby="3.4.13" ;;
-    cruby40|oracle) expected_ruby="4.0.10" ;;
+    cruby40) expected_ruby="4.0.10" ;;
+    cruby41|oracle) expected_ruby="4.1.0" ;;
     *) echo "cruby leg required, got $LEG" >&2; exit 64 ;;
   esac
   if [ "$LEG" = oracle ]; then

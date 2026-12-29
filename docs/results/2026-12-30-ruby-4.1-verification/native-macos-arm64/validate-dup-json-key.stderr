@@ -1,0 +1,1 @@
+{"command":"validate-config","error":{"code":"invalid_config","message":"/tmp/dan-native-matrix/docs/dup-json-key.json is not a valid dan.config/v1","violations":[{"code":"duplicate mapping key","detail":"allow_empty","path":["$"]}]},"exit_code":65,"schema":"dan.cli-diagnostic/v1"}

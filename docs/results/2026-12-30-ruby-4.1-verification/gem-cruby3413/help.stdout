@@ -1,0 +1,22 @@
+Usage: dan <command> [options]
+
+Commands:
+  select --snapshot PATH --config PATH [options]
+      Run one selection over a retained dan.snapshot/v1 and print its
+      dan.selection-record/v1 JSON on stdout.
+  explain --issue OWNER/NAME#N (--snapshot PATH --config PATH | --record PATH) [options]
+      Explain one issue's selection evidence.
+  replay --record PATH
+      Replay a retained dan.selection-record/v1 offline (no refresh,
+      no external-rule rerun).
+  validate-config --config PATH
+      Validate a dan.config/v1 file (.json, .yaml, .yml).
+  version
+      Print the Dan version.
+  help
+      Show this message.
+
+Exit codes:
+  0 ok (including a valid-empty selection), 64 usage, 65 config/policy,
+  66 source/data failure, 67 invalid retained record, 69 rule unknown,
+  70 internal, 74 sidecar IO, 76 incompatible protocol, 77 replay mismatch

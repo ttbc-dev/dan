@@ -1,0 +1,14 @@
+== dan
+linux-vdso.so.1 (0x00007ffd35d96000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007bd6ee917000)
+libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x00007bd6ee86d000)
+libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x00007bd6ee200000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007bd6ede00000)
+/lib64/ld-linux-x86-64.so.2 (0x00007bd6ef305000)
+== dan-selector
+linux-vdso.so.1 (0x00007fff821f4000)
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x0000747de8413000)
+libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x0000747de7b56000)
+libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x0000747de7600000)
+libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000747de7200000)
+/lib64/ld-linux-x86-64.so.2 (0x0000747de8504000)

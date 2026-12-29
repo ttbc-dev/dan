@@ -1,0 +1,45 @@
+leg=native-macos-arm64
+mode=native
+date=2026-12-29T20:22:39Z
+uname=Darwin arm64
+runtime=native artifact /tmp/dan-native-41-macos
+source_commit=df152a3f2819548d1306df50ba2d32b15c5d5626
+source_dirty=0
+source_manifest_sha256=111c1767468560f25865c950394b80f2097cd6ec01c7ad3e4d81a4eb193433c3
+cwd=/
+stage=/tmp/dan-native-matrix
+schema_sha256_file=schema-sha256.txt
+artifact_sha256_file=artifact-sha256.txt
+dynamic_library_manifest=dylib-manifest.txt
+dynamic_library_policy=macos: allowed system libSystem + Homebrew openssl@3 libssl.3/libcrypto.3 (explicitly documented)
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-dup-yaml-key (rc=65)
+PASS validate-unsafe-tag (rc=65)
+PASS validate-dup-json-key (rc=65)
+PASS validate-multi-doc (rc=65)
+PASS validate-tagged-scalar (rc=65)
+PASS validate-surrogate (rc=65)
+PASS validate-nested-mapping (rc=65)
+PASS select (rc=0)
+PASS explain (rc=0)
+PASS replay (rc=0)
+PASS select/explain/replay-content
+PASS custom-echo (rc=0)
+PASS custom-echo-no-leak
+PASS custom-crash (rc=0)
+PASS custom-crash-no-leak
+PASS custom-malformed (rc=0)
+PASS custom-malformed-no-leak
+PASS custom-hang (rc=0)
+PASS custom-hang-no-leak
+PASS custom-stubborn (rc=0)
+PASS custom-stubborn-no-leak
+PASS selector (rc=0)
+PASS selector-invalid-policy (rc=0)
+PASS selector-expired-deadline (rc=0)
+PASS selector-deadline-beyond-bound (rc=0)
+PASS github-smoke-token-scan
+PASS github-smoke (rc=0)
+exit=0

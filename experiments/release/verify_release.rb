@@ -171,6 +171,8 @@ end
 
 def check_toolchain_and_native_evidence(pin)
   toolchain = read_json("toolchain.json")
+  historical_path = "docs/pins/toolchain-v0.1.0.json"
+  historical = read_json(historical_path)
   native_pin = read_json(pin.dig("native_artifacts", "pin"))
   assert_equal!(sha256_file(File.join(ROOT, pin.dig("native_artifacts", "pin"))),
                 pin.dig("native_artifacts", "pin_sha256"),
@@ -182,16 +184,24 @@ def check_toolchain_and_native_evidence(pin)
     end
   end
   assert_equal!("dan.native-artifacts-evidence/v1", native_pin.fetch("schema"), "native pin schema")
-  assert_equal!(sha256_file(File.join(ROOT, "toolchain.json")),
+  # v0.1.0 release evidence binds the historical toolchain snapshot, not the
+  # current development tree whose Ruby support policy advanced after v0.1.0.
+  assert_equal!(sha256_file(File.join(ROOT, historical_path)),
                 native_pin.dig("toolchain_manifest", "sha256"),
-                "toolchain.json hash in native pin")
-  assert_equal!(sha256_file(File.join(ROOT, "toolchain.json")),
+                "historical toolchain hash in native pin")
+  assert_equal!(sha256_file(File.join(ROOT, historical_path)),
                 pin.dig("toolchain", "sha256"),
-                "toolchain.json hash in release pin")
-  assert_equal!(toolchain.dig("spinel", "tag"), pin.dig("toolchain", "spinel", "tag"), "spinel tag")
-  assert_equal!(toolchain.dig("spinel", "commit"), pin.dig("toolchain", "spinel", "commit"), "spinel commit")
-  assert_equal!(toolchain.dig("ruby", "compatibility_matrix").map { |entry| entry.fetch("version") },
-                pin.dig("toolchain", "compatibility_matrix"), "ruby matrix")
+                "historical toolchain hash in release pin")
+  assert_equal!(historical.dig("spinel", "tag"), toolchain.dig("spinel", "tag"), "spinel tag")
+  assert_equal!(historical.dig("spinel", "commit"), toolchain.dig("spinel", "commit"), "spinel commit")
+  assert_equal!(historical.dig("spinel", "tag"), pin.dig("toolchain", "spinel", "tag"), "release spinel tag")
+  assert_equal!(historical.dig("spinel", "commit"), pin.dig("toolchain", "spinel", "commit"), "release spinel commit")
+  assert_equal!(historical.dig("ruby", "compatibility_matrix").map { |entry| entry.fetch("version") },
+                pin.dig("toolchain", "compatibility_matrix"), "v0.1.0 ruby matrix")
+  assert_includes_str(toolchain.dig("ruby", "compatibility_matrix").map { |entry| entry.fetch("version") }.join(","),
+                      "3.4.13", "current toolchain keeps 3.4.13 support")
+  assert_includes_str(toolchain.dig("ruby", "compatibility_matrix").map { |entry| entry.fetch("version") }.join(","),
+                      "4.0.10", "current toolchain keeps 4.0.10 support")
 
   native_pin.fetch("targets").each do |target, entry|
     manifest = read_manifest(entry.fetch("artifact_manifest"))

@@ -2,8 +2,8 @@
 
 Source of evidence: [docs/results/2026-12-19-native-api-probe.md](results/2026-12-19-native-api-probe.md)
 and [experiments/native-api/](../experiments/native-api/). Toolchain:
-Spinel `2026.11.29` / `355f03cb`, CRuby 3.4.13 / 4.0.10 (+frozen-string
-oracle). These notes record where each external dependency lives, what the
+Spinel `2026.11.29` / `355f03cb`, CRuby 3.4.13 / 4.0.10 / 4.1.0 (+4.1.0
+frozen-string oracle). These notes record where each external dependency lives, what the
 probe proved, and the boundaries Dan must keep. They are notes for the
 implementing issues (#4, #13–#19), not a schema freeze.
 

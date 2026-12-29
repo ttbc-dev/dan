@@ -1,0 +1,1 @@
+{"command":"validate-config","error":{"code":"invalid_config","message":"/tmp/dan-release-smoke.4la61dmj/inputs/invalid-alias.yaml is not a valid dan.config/v1","violations":[{"code":"YAML alias is not permitted","detail":"shared","path":["$"]}]},"exit_code":65,"schema":"dan.cli-diagnostic/v1"}

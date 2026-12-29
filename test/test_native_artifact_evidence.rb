@@ -316,9 +316,10 @@ class TestNativeArtifactEvidence < Minitest::Test
     assert File.file?(RESULTS_PATH), "results document missing"
 
     toolchain = JSON.parse(File.read(File.join(ROOT, "toolchain.json")))
+    historical_toolchain = File.join(ROOT, "docs/pins/toolchain-v0.1.0.json")
     assert_equal toolchain.dig("spinel", "tag"), pin.dig("pins", "spinel", "tag")
     assert_equal toolchain.dig("spinel", "commit"), pin.dig("pins", "spinel", "commit")
-    assert_equal Digest::SHA256.file(File.join(ROOT, "toolchain.json")).hexdigest,
+    assert_equal Digest::SHA256.file(historical_toolchain).hexdigest,
                  pin.dig("toolchain_manifest", "sha256")
     assert_equal toolchain.dig("spinel", "status"), "verified"
     assert_match(/\A[0-9a-f]{40}\z/, pin.fetch("source_commit"))
@@ -387,6 +388,43 @@ class TestNativeArtifactEvidence < Minitest::Test
       assert_equal "NOT RUN", item.fetch("result")
       refute_empty item.fetch("reason").strip
     end
+  end
+
+  # v0.1.0's historical toolchain manifest is preserved (never rewritten when
+  # Ruby support policy changes on main). Its recorded SHA256 in the issue #20
+  # pin and the v0.1.0 release pin must match the committed historical snapshot
+  # and, when the recorded source commit is present, the blob at that commit.
+  def test_historical_toolchain_manifest_hash_matches_v0_1_0_pin
+    historical_path = File.join(ROOT, "docs/pins/toolchain-v0.1.0.json")
+    assert File.file?(historical_path), "missing historical toolchain snapshot"
+    historical = JSON.parse(File.read(historical_path))
+    assert_equal "dan.toolchain/v1", historical.fetch("schema")
+    assert_equal "4.0.10", historical.dig("ruby", "development", "version")
+    assert_equal "4.0.10", historical.dig("ruby", "oracle", "version")
+    assert_equal %w[3.4.13 4.0.10],
+                 historical.dig("ruby", "compatibility_matrix").map { |e| e.fetch("version") }
+    assert_equal pin.dig("toolchain_manifest", "sha256"),
+                 Digest::SHA256.file(historical_path).hexdigest
+
+    recorded_commit = pin.fetch("source_commit")
+    if system("git", "-C", ROOT, "cat-file", "-e", "#{recorded_commit}^{commit}",
+              out: File::NULL, err: File::NULL)
+      blob, err, status = Open3.capture3("git", "-C", ROOT, "show", "#{recorded_commit}:toolchain.json")
+      assert status.success?, "git show toolchain.json failed: #{err}"
+      assert_equal blob, File.read(historical_path),
+                   "historical toolchain snapshot differs from the recorded source commit"
+    end
+
+    release_pin = JSON.parse(File.read(File.join(ROOT, "docs/pins/release-v0.1.0.json")))
+    assert_equal Digest::SHA256.file(historical_path).hexdigest,
+                 release_pin.dig("toolchain", "sha256"),
+                 "v0.1.0 release pin toolchain hash must bind the historical manifest"
+
+    current = JSON.parse(File.read(File.join(ROOT, "toolchain.json")))
+    assert_equal historical.fetch("spinel"), current.fetch("spinel"),
+                 "Spinel pin changed while migrating CRuby support"
+    assert_equal "3.4", current.dig("ruby", "minimum_series")
+    assert_includes current.dig("ruby", "compatibility_matrix").map { |e| e.fetch("version") }, "4.1.0"
   end
 
   def source_provenance_script

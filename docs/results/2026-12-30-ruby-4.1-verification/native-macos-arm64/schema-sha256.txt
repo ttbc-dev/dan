@@ -1,0 +1,6 @@
+d9ea42093420c27bb3430adc036001ef3e1b3d1f230e881d2da4d854d217e874  schemas/dan.config.v1.schema.json
+c29eddca439077e20d50b24ad34405a889b41f14606dbcbf61ac6b3304b4560e  schemas/dan.rule.v1.schema.json
+75b0a644efb68c9138a5961631a0ebdf27440d8b7719583d6170a7fc5ebc8c76  schemas/dan.selection-record.v1.schema.json
+0027a26a570e43ed9bf2537e49ef4f2145e52cd326692a733840987132d34ac8  schemas/dan.selector-policy.v1.schema.json
+bc7e0080e465368ca1160a6548ef6fc01cf1240e4f5b50be6f84ee0229093b42  schemas/dan.snapshot.v1.schema.json
+aaffbbb820f338ee0faff9bfebeeba10ee4057fd14da595febec33996919415f  schemas/taisan.selector-protocol.v1.schema.json
