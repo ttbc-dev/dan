@@ -1,6 +1,6 @@
 # Dan
 
-![Dan hero illustration](https://raw.githubusercontent.com/ttbc-dev/dan/main/assets/dan-hero.png)
+![Dan hero illustration](assets/dan-hero.png)
 
 **Dan is a deterministic, read-only Work Selection Engine.**
 
