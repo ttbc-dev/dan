@@ -130,6 +130,18 @@ class TestNativeDependencySmoke < Minitest::Test
     assert_match(/exit\(all_ok \? 0 : 1\)/, code)
   end
 
+  def test_snapshot_fail_closed_gate_is_folded_into_exit_status
+    assert NativeDependencySmoke.snapshot_ok?(schema_valid: true, token_leaked: false)
+    refute NativeDependencySmoke.snapshot_ok?(schema_valid: false, token_leaked: false)
+    refute NativeDependencySmoke.snapshot_ok?(schema_valid: true, token_leaked: true)
+    refute NativeDependencySmoke.snapshot_ok?(schema_valid: false, token_leaked: true)
+    code = File.readlines(SCRIPT).reject { |line| line.lstrip.start_with?("#") }.join
+    assert_match(
+      /all_ok = false unless NativeDependencySmoke\.snapshot_ok\?\(/,
+      code
+    )
+  end
+
   def test_failure_summary_redacts_token_and_reports_leak_flag
     token = "ghp_secret_marker_456"
     summary = NativeDependencySmoke.failure_summary(

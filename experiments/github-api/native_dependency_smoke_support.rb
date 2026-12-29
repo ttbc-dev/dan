@@ -111,6 +111,12 @@ module NativeDependencySmoke
     consistency.empty? || consistency["resolved_edges_equal_ignoring_origin"] == true
   end
 
+  # Fail closed: an invalid snapshot or a leaked token must clear all_ok even
+  # when the observation and selection themselves succeeded.
+  def snapshot_ok?(schema_valid:, token_leaked:)
+    schema_valid == true && token_leaked == false
+  end
+
   def failure_summary(failure_code:, detail:, token:, requests:)
     raw_detail = detail.to_s
     {

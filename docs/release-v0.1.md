@@ -138,9 +138,10 @@ artifact evidence binds the exact compiled source tree at
 the resolver D-01 fix) with `source-manifest.sha256`
 `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
 (issues #59 and #62 later changed/added test and smoke-experiment sources
-only; compiled inputs, artifact hashes and the Spinel pin are unchanged, so
-this historical manifest remains bound to the `6ee8e13` build tree and is not
-rewritten), per-target compile logs, all five parity legs and both
+only, and #62 also updated the manifest-tracked harness script
+`experiments/native-artifacts/source_provenance.sh`; compiled inputs,
+artifact hashes and the Spinel pin are unchanged, so this historical manifest
+remains bound to the `6ee8e13` build tree and is not rewritten), per-target compile logs, all five parity legs and both
 target/leg artifact manifests. Issue #21's clean-start verification found
 that Spinel `355f03cb`
 mis-dispatched `profile&.filter` for an open-ended profile with `filter: null`

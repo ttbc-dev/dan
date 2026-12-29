@@ -5,9 +5,10 @@
 #   ruby experiments/github-api/native_dependency_smoke.rb <owner/name> [--outdir DIR]
 #
 # Uses the ambient `gh` credential via `gh auth token` (never printed) and
-# observes one explicitly named repository three times through
+# observes one explicitly named repository four times through
 # Dan::Adapters::GitHub::Source: github_native only, markdown_section
-# ("Dependencies", absent: empty) only, and both strategies together.
+# ("Dependencies", absent: empty) only, both strategies together, and both
+# strategies with markdown absent: unknown (expected incomplete_observation).
 # Prints a sanitized JSON summary (no token, headers or issue bodies) with
 # normalized dependency edges, resolver outcomes and selection outcomes
 # under a minimal valid config. With --outdir, writes each validated
@@ -216,6 +217,11 @@ runs.each do |name, strategies|
   end
   selection = selection_summary(snapshot, strategies)
   all_ok = false if NativeDependencySmoke.unexpected_selection_failure?(name, selection)
+  schema_valid = Dan::Schema.check_ref("dan.snapshot/v1", snapshot.to_h).empty?
+  token_leaked = JSON.generate(snapshot.to_h).include?(token)
+  all_ok = false unless NativeDependencySmoke.snapshot_ok?(
+    schema_valid: schema_valid, token_leaked: token_leaked
+  )
   summaries[name] = NativeDependencySmoke.run_record(
     status: "ok", transport: transport,
     fields: {
@@ -230,8 +236,8 @@ runs.each do |name, strategies|
         "in_flight" => snapshot.coverage.in_flight.to_s
       },
       "digest" => snapshot.digest,
-      "schema_valid" => Dan::Schema.check_ref("dan.snapshot/v1", snapshot.to_h).empty?,
-      "token_leaked" => JSON.generate(snapshot.to_h).include?(token),
+      "schema_valid" => schema_valid,
+      "token_leaked" => token_leaked,
       "issues" => snapshot.issues.map do |issue|
         {
           "display_number" => issue.ref.display_number,
