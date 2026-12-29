@@ -76,11 +76,18 @@ other architecture are **NOT RUN**.
   the OpenSSL 3 pair documented in `docs/native-artifacts-v1.md`; a host
   without the admitted OpenSSL 3 libraries cannot run HTTPS-capable artifacts.
   No artifact links CRuby, libruby, gems or RubyMCP.
-- The Taisan protocol pin is upstream main `482ce118` (schema-matched and
-  vendored byte-identically), but the recorded live launcher/admission
-  integration came from a local-only Taisan commit `f09179d1` and is
-  upstream-unverifiable; it was not re-run against `482ce118`. CI skips the
-  optional integration tests when `TAISAN_BIN` is absent, as NOT RUN.
+- The Taisan protocol pin stays upstream main `482ce118` (schema-matched and
+  vendored byte-identically). Issue #59 re-verified the live
+  launcher/admission integration against GitHub-verifiable `482ce118` on
+  CRuby 4.0.10, CRuby 3.4.13, the frozen oracle and the released native
+  `dan-selector` macOS arm64 artifact, and against current main `3d32c17c`
+  on CRuby 4.0.10 and the released native `dan-selector` macOS arm64
+  artifact (identical protocol docs/schema); see
+  [Taisan upstream integration](results/2026-12-28-taisan-upstream-integration.md).
+  The earlier local-only `f09179d1` evidence remains upstream-unverifiable
+  history. Linux x86-64 native launcher integration is NOT RUN. CI still
+  skips the optional integration tests when `TAISAN_BIN` is absent, as NOT
+  RUN.
 - Optional MCP (`exe/dan-mcp`, ruby-mcp pin `aa67105`) works on recorded CRuby
   legs; its native Spinel artifact is NOT RUN (the pinned ruby-mcp surface is
   refused by Spinel `355f03cb`) and does not block v0.1.
@@ -91,14 +98,18 @@ The release evidence bundle for `0.1.0` consists of:
 
 1. **Source tree** at the release tag: `lib/`, `exe/`, `schemas/`, `docs/`
    (including `docs/examples/`, contracts, pins and results), `test/`,
-   `experiments/`, `toolchain.json`, `Rakefile`, `Gemfile`, `dan.gemspec`,
+   `experiments/`, `assets/` (hero illustration and its separate usage
+   terms), `toolchain.json`, `Rakefile`, `Gemfile`, `dan.gemspec`,
    `README.md`, `LICENSE`, `.github/`.
 2. **Ruby gem**: `gem build dan.gemspec` produces `dan-0.1.0.gem`. The
    gemspec ships `lib/**/*.rb`, `exe/*`, `docs/**/*.md`, `docs/pins/*.json`,
    `schemas/**/*.json`, `README.md`, `LICENSE` and `toolchain.json`; no
-   runtime gems are required. Example data files under `docs/examples/` are
-   shipped in the source/evidence bundle and are byte-bound in the release
-   pin.
+   runtime gems are required. The `assets/` tree, the config example
+   `docs/dan.config.example.yaml` and example data files under
+   `docs/examples/` are shipped in the source/evidence bundle rather than
+   the gem, and README links to them use absolute repository URLs so the
+   packaged README has no dangling references. Example data files are
+   byte-bound in the release pin.
 3. **Native target bundles** for `macos-arm64` and `linux-x86_64`, laid out as
    frozen in `docs/native-artifacts-v1.md`: `dan`, `dan-selector`, the frozen
    `schemas/` directory beside the executables, plus the verification-only
@@ -124,15 +135,14 @@ manifest, the D-01–D-10 evidence index, the Product §12 success-criteria
 index, the review results and the NOT RUN list. The committed native
 artifact evidence binds the exact compiled source tree at
 `6ee8e137be64b2836f9115d2176576c476077dcc` (`source_dirty=0`, rebuilt after
-the resolver D-01 fix) with the recorded run-time manifest digest
+the resolver D-01 fix) with `source-manifest.sha256`
 `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
-(per-target/per-leg copies and leg logs), per-target compile logs, all five
-parity legs and both target/leg artifact manifests. Issue #62 refreshed the
-top-level `source-manifest.txt` to digest
-`703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`
-so it also binds the added test/experiment sources in the current tree
-(compiled inputs are unchanged from `6ee8e13`). Issue #21's clean-start
-verification found that Spinel `355f03cb`
+(issues #59 and #62 later changed/added test and smoke-experiment sources
+only; compiled inputs, artifact hashes and the Spinel pin are unchanged, so
+this historical manifest remains bound to the `6ee8e13` build tree and is not
+rewritten), per-target compile logs, all five parity legs and both
+target/leg artifact manifests. Issue #21's clean-start verification found
+that Spinel `355f03cb`
 mis-dispatched `profile&.filter` for an open-ended profile with `filter: null`
 (native origin `profile` versus CRuby `default`); replacing the two
 safe-navigation calls in `lib/dan/policy/resolver.rb` with explicit nil
@@ -183,7 +193,7 @@ process (see the release results document).
 | D-05 | GitHub native + Markdown dependency extractors | CLOSED — PASS (mapping/fixtures + live non-empty native dependency list, issue #62) | [dependency extraction](dependency-extraction-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [source smoke](results/2026-12-22-github-source-smoke.md); [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md); `test/test_dependency_extract.rb`, `test/test_github_mapping.rb`, `test/test_github_source.rb` |
 | D-06 | closed/completed only is completed by default | CLOSED — PASS | [dependency resolution](dependency-resolution-v1.md); [GitHub observation](github-observation-v1.md); [API verification](results/2026-12-21-github-api-verification.md); [selection example](examples/selection/backlog.json); `test/test_dependency_resolver.rb`, `test/test_github_mapping.rb` |
 | D-07 | Explicit completeness, unknown never promotes | CLOSED — PASS | [selection service](selection-service-v1.md); [dependency extraction](dependency-extraction-v1.md); [availability](availability-v1.md); [GitHub source adapter](github-source-adapter-v1.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_selection_service.rb`, `test/test_availability.rb`, `test/test_snapshot_loader.rb` |
-| D-08 | Exact Taisan protocol v1, singleton proposals | CLOSED for v0.1 — protocol schema/fixtures match 482ce118; live launcher E2E recorded from local-only f09179d1 (upstream-unverifiable), NOT RUN against 482ce118 | [Taisan selector](taisan-selector-v1.md); [wire mapping](taisan-wire-mapping-v1.md); [protocol pin](pins/taisan-selector-protocol.json); [integration result](results/2026-12-24-taisan-selector-integration.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_taisan_wire.rb`, `test/test_taisan_selector.rb`, `test/test_taisan_integration.rb` |
+| D-08 | Exact Taisan protocol v1, singleton proposals | CLOSED — PASS: protocol schema/fixtures match upstream pin 482ce118; live launcher/admission E2E PASS against GitHub-verifiable 482ce118 on CRuby 4.0.10, CRuby 3.4.13, frozen oracle and released native macOS dan-selector, and against current main 3d32c17c on CRuby 4.0.10 and released native macOS dan-selector; pin retained because current main docs/schema are byte-identical; historical local-only f09179d1 evidence retained as upstream-unverifiable | [Taisan selector](taisan-selector-v1.md); [wire mapping](taisan-wire-mapping-v1.md); [protocol pin](pins/taisan-selector-protocol.json); [upstream integration result](results/2026-12-28-taisan-upstream-integration.md); [historical integration result](results/2026-12-24-taisan-selector-integration.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_taisan_wire.rb`, `test/test_taisan_selector.rb`, `test/test_taisan_integration.rb` |
 | D-09 | Stable semantic digests, full snapshot replay | CLOSED — PASS | [selection service](selection-service-v1.md); [CLI](cli-v1.md); [native artifacts](results/2026-12-26-native-artifacts.md); [release results](results/2026-12-26-v0.1-release-evidence.md); `test/test_canonical_json.rb`, `test/test_selection_record.rb`, `test/test_selection_service.rb`, `test/test_cli_selection.rb` |
 | D-10 | Deterministic priority and tie-breaking | CLOSED — PASS | [priority ranking](priority-ranking-v1.md); [selection example](examples/README.md); [native artifacts](results/2026-12-26-native-artifacts.md); `test/test_priority.rb`, `test/test_selection_service.rb`, `test/test_cli_selection.rb` |
 
@@ -208,7 +218,7 @@ clean-start examples (exact test names and paths are also in
 | S-11 | Dependencies outside Filter, cycles, invalid refs, retrieval failures and in-flight distinct | [selection example](examples/selection/backlog.json); `test_cycles_unknown_and_inflight_distinct`, `test_resolve_unobserved_identity_is_unknown`, `test_active_fact_with_unknown_coverage_keeps_both_reasons`, `test_extraction_unresolved_marks_dependency_coverage_incomplete` |
 | S-12 | All mandatory use cases work without an LLM | [technical spec](technical-spec-v0.1.md); this document and [examples](examples/README.md); `test_core_loads_without_network_credentials_or_mcp`, `test_core_has_no_runtime_branches_or_metaprogramming`, `test_adapter_boundary_carve_out` |
 | S-13 | Records explain reasons/effective config; retained inputs reproduce selection | [selection service](selection-service-v1.md), [CLI](cli-v1.md), [examples](examples/README.md); `test_record_decodes_and_verifies_digest`, `test_record_retains_replay_inputs`, `test_retained_snapshot_replay`, `test_replay_is_offline_and_does_not_rerun_external_rules` |
-| S-14 | Contract tests and live integration show Taisan accepts single-issue candidates | CONTRACT PASS: `test_golden_singleton_mapping_matches_wire_fixture`, `test_proposal_key_vectors`; recorded live E2E [Taisan integration result](results/2026-12-24-taisan-selector-integration.md) `test_valid_intake_maps_sources_tasks_order_and_sidecar` is upstream-unverifiable (local-only f09179d1, NOT RUN against 482ce118); CI integration leg NOT RUN without `TAISAN_BIN` |
+| S-14 | Contract tests and live integration show Taisan accepts single-issue candidates | PASS: `test_golden_singleton_mapping_matches_wire_fixture`, `test_proposal_key_vectors`; live E2E [Taisan upstream integration result](results/2026-12-28-taisan-upstream-integration.md) — all 7 `test_taisan_integration.rb` scenarios PASS against 482ce118 on CRuby 4.0.10, CRuby 3.4.13, frozen oracle and released native macOS `dan-selector`, and against current main 3d32c17c on CRuby 4.0.10 and released native macOS `dan-selector`; historical `f09179d1` evidence retained as upstream-unverifiable; CI integration leg NOT RUN without `TAISAN_BIN` |
 
 ## Core purity, read-only authority, fail-closed behavior and native dependencies
 
@@ -271,9 +281,13 @@ release blocker was found.
   `docs/results/2026-12-23-mcp-consumer.md` (optional #22 shadow review
   follow-ups).
 - Unrun checks remain NOT RUN: optional MCP native artifact, other native
-  targets, Taisan live launcher re-run against `482ce118`, release tag and
-  publication. Within the live GitHub native-dependency verification (#62),
-  closed unknown/null closure reasons, native list pagination beyond one item
-  and live multi-repository in-scope native resolution remain NOT RUN
-  (fixture-covered; see
+  targets, Linux x86-64 native `dan-selector` Taisan launcher integration,
+  CI optional Taisan integration leg (no `taisan` binary), release tag and
+  publication. Live Taisan launcher integration against reproducible upstream
+  `482ce118` / `3d32c17c` is PASS in
+  [Taisan upstream integration](results/2026-12-28-taisan-upstream-integration.md).
+  Within the live GitHub native-dependency verification (#62), closed
+  unknown/null closure reasons, native list pagination beyond one item, live
+  multi-repository in-scope native resolution and the secondary native reverse
+  read remain NOT RUN (fixture-covered; see
   [native dependency live verification](results/2026-12-28-native-dependency-live-verification.md)).

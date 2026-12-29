@@ -1,0 +1,16 @@
+dan-v0.1.0-linux-x86_64/LICENSE
+dan-v0.1.0-linux-x86_64/PROVENANCE.json
+dan-v0.1.0-linux-x86_64/README.md
+dan-v0.1.0-linux-x86_64/USAGE.md
+dan-v0.1.0-linux-x86_64/dan
+dan-v0.1.0-linux-x86_64/dan-selector
+dan-v0.1.0-linux-x86_64/docs/cli-v1.md
+dan-v0.1.0-linux-x86_64/docs/dan.config.example.yaml
+dan-v0.1.0-linux-x86_64/docs/native-artifacts-v1.md
+dan-v0.1.0-linux-x86_64/docs/taisan-selector-v1.md
+dan-v0.1.0-linux-x86_64/schemas/dan.config.v1.schema.json
+dan-v0.1.0-linux-x86_64/schemas/dan.rule.v1.schema.json
+dan-v0.1.0-linux-x86_64/schemas/dan.selection-record.v1.schema.json
+dan-v0.1.0-linux-x86_64/schemas/dan.selector-policy.v1.schema.json
+dan-v0.1.0-linux-x86_64/schemas/dan.snapshot.v1.schema.json
+dan-v0.1.0-linux-x86_64/schemas/taisan.selector-protocol.v1.schema.json

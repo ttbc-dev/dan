@@ -1,0 +1,14 @@
+{
+  "github_smoke_driver_sha256": "a674c47f07743c396cf709699008784f5a3bcd30bc76431c20eec6959ab29b38",
+  "schema": "dan.distribution-verification/v1",
+  "source_commit": "acdcd03de0522a6a6a812a0e9d9b525c31dba8c5",
+  "source_dirty": 0,
+  "source_manifest_sha256": "37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787",
+  "spinel": {
+    "binary_sha256": "388ae403cb4ad6f5cc13682ee3baa84300e5815e4c49ec4af7711bb93a8b5f6c",
+    "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+    "tag": "2026.11.29",
+    "version": "spinel 2026.11.29 (355f03cb) [gcc 13.3.0 (cc)]"
+  },
+  "target": "linux-x86_64"
+}

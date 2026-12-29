@@ -1,0 +1,16 @@
+dan-v0.1.0-macos-arm64/LICENSE
+dan-v0.1.0-macos-arm64/PROVENANCE.json
+dan-v0.1.0-macos-arm64/README.md
+dan-v0.1.0-macos-arm64/USAGE.md
+dan-v0.1.0-macos-arm64/dan
+dan-v0.1.0-macos-arm64/dan-selector
+dan-v0.1.0-macos-arm64/docs/cli-v1.md
+dan-v0.1.0-macos-arm64/docs/dan.config.example.yaml
+dan-v0.1.0-macos-arm64/docs/native-artifacts-v1.md
+dan-v0.1.0-macos-arm64/docs/taisan-selector-v1.md
+dan-v0.1.0-macos-arm64/schemas/dan.config.v1.schema.json
+dan-v0.1.0-macos-arm64/schemas/dan.rule.v1.schema.json
+dan-v0.1.0-macos-arm64/schemas/dan.selection-record.v1.schema.json
+dan-v0.1.0-macos-arm64/schemas/dan.selector-policy.v1.schema.json
+dan-v0.1.0-macos-arm64/schemas/dan.snapshot.v1.schema.json
+dan-v0.1.0-macos-arm64/schemas/taisan.selector-protocol.v1.schema.json

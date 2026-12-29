@@ -34,15 +34,22 @@ NOT RUN (see bottom).
   establish source-to-binary provenance for the recorded runs.
   On 2026-12-28 issue #62 refreshed only the top-level
   [`source-manifest.txt`](2026-12-26-native-artifacts/source-manifest.txt)
-  (`source-manifest.sha256` digest
-  `703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`,
-  recomputed from the current tree by tests) to include issue #62's added
-  test/experiment sources (`test/test_native_dependency_smoke.rb`,
-  `experiments/github-api/*.rb`); compiled inputs (`lib/`, `exe/`, `schemas/`
-  and rule fixtures) are unchanged from `6ee8e13`. The refreshed top-level
-  manifest binds the current tree, not the recorded run logs; the recorded
-  artifacts and logs remain the issue #21 rebuild from `6ee8e13`. Any future
-  compiled-source change requires rebuild and evidence regeneration.
+  (`source-manifest.sha256` digest `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`),
+  recorded by every target build and matrix leg and recomputable from the
+  committed source tree at `6ee8e13`. Artifact SHA256 binds the exact
+  executed binaries; source manifest + artifact hashes establish
+  source-to-binary provenance. The manifest digest is the authoritative
+  historical source binding for the built tree and is validated against the
+  recorded source commit by tests; the following evidence commit only updates
+  docs/evidence and preserves it. Issue #59 later updated
+  `test/test_taisan_integration.rb` only (`lib/`, `exe/`, `schemas/`,
+  compiled inputs, artifact hashes and the Spinel pin are unchanged) and did
+  not rewrite this historical manifest (its `test/test_taisan_integration.rb`
+  entry stays at the `6ee8e13` source digest `e7581e04...`). Issue #62 later
+  added live-dependency smoke/test sources only (`test/test_native_dependency_smoke.rb`,
+  `experiments/github-api/*.rb`) with compiled inputs unchanged; this
+  historical manifest is likewise not rewritten. Any later change to captured
+  compiled inputs requires rebuild and evidence regeneration.
 - macOS host: macOS 26.7.1 (25G241), Darwin 25.6.0 arm64, Apple arm64.
 - Linux host: `taisan-vps`, Ubuntu 24.04.5 LTS x86-64, Linux
   `6.8.0-147-generic`, glibc 2.39 (Ubuntu 2.39-0ubuntu8.13), gcc 13.3.0.
@@ -220,13 +227,12 @@ output. Block-scalar chomp/folding and parser strict-subset behavior are
 covered by unit tests, and [docs/adapter-boundary-notes.md](../adapter-boundary-notes.md)
 records intentional deviations from full Psych. Every recorded target build and matrix
 leg records the same source commit (`6ee8e13`), dirty marker (`0`) and
-run-time historical manifest digest
+historical source manifest digest
 (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`), binding
 the compiled inputs and the test/CI sources that existed at `6ee8e13` to
-that exact tree. The current top-level manifest
-(`703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`)
-additionally binds issue #62's added test/experiment sources and is checked
-against the current tree; compiled inputs are unchanged from `6ee8e13`.
+that exact tree. Later test/smoke-only additions in issues #59 and #62
+postdate this capture and do not rewrite the historical manifest; compiled
+inputs remain unchanged from `6ee8e13`.
 
 ## Review state
 
@@ -248,18 +254,12 @@ against the current tree; compiled inputs are unchanged from `6ee8e13`.
   syntax + unit suites (3 jobs); native Spinel builds and clean-runtime matrix
   legs are manual pinned-host evidence reproduced by the commands above.
 - Evidence freshness: the matrix legs and full-suite logs above were
-  generated from the clean `6ee8e13` source tree and record the historical
-  run-time manifest digest
-  `37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`
-  (`source_dirty=0`) emitted at run time. The top-level `source-manifest.txt`
-  was refreshed on 2026-12-28 for issue #62
-  (digest `703aa96d4be9674e38298e00fb73b79f1464a5dabb42c2a910c2d7360da618e6`)
-  to include the new test/experiment sources; it binds the current tree and
-  does not change the recorded artifacts, full-suite logs or leg logs.
-  Artifact hashes and source fields in `docs/pins/native-artifacts.json`
-  match every executed leg (`source_manifest_sha256` records the historical
-  run-time digest; `source_manifest.sha256`/`recorded_sha256` distinguish the
-  current tree from the recorded tree).
+  regenerated from the clean source tree recorded by `source-manifest.txt`
+  (issue #21 rebuild at `6ee8e13`)
+  (`37206a0a7ce5bc4623f84f8d977a2c9b81906ec83ecf5cf774db6cf55a64c787`, `6ee8e137be64b2836f9115d2176576c476077dcc` with `source_dirty=0`); artifact hashes and source
+  fields in `docs/pins/native-artifacts.json` match every executed leg.
+  Issue #59 (Taisan test update) and issue #62 (live-dependency smoke/test
+  sources) postdate this capture and do not rewrite the historical manifest.
 
 ## NOT RUN
 
@@ -268,11 +268,14 @@ against the current tree; compiled inputs are unchanged from `6ee8e13`.
   `355f03cb` (recorded in
   [2026-12-23-mcp-consumer.md](2026-12-23-mcp-consumer.md)); MCP is optional
   for v0.1 and is not claimed as a native PASS here.
-- Taisan launcher/admission E2E rerun: NOT RUN for this issue. Actual Taisan
+- Taisan launcher/admission E2E rerun: NOT RUN for issue #20. Actual Taisan
   integration is recorded in
   [2026-12-24-taisan-selector-integration.md](2026-12-24-taisan-selector-integration.md);
   this issue re-runs the compiled Dan selector binary clean-runtime wire and
-  sidecar paths only.
+  sidecar paths only. Issue #59 separately re-verified live launcher/admission
+  E2E against upstream `482ce118`/`3d32c17c` with the released macOS
+  `dan-selector` artifact in
+  [2026-12-28-taisan-upstream-integration.md](2026-12-28-taisan-upstream-integration.md).
 - Windows, Linux arm64, macOS x86-64 or any target beyond the two technical
   spec §3 initial targets: NOT RUN.
 - Optional `TAISAN_BIN` integration tests in the full suites skip explicitly

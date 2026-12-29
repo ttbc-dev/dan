@@ -312,15 +312,18 @@ class TestNativeDependencySmoke < Minitest::Test
     assert_equal 5, inner.calls.length
   end
 
-  def test_regression_suite_is_discoverable_by_rake_and_preserves_source_manifest
+  def test_regression_suite_is_discoverable_by_rake_and_provenance_paths_cover_it
     test_file = File.join(TEST_DIR, "test_native_dependency_smoke.rb")
     assert File.file?(test_file) && !File.symlink?(test_file), "regular test file required for provenance"
-    manifest = File.read(File.join(
-      ROOT, "docs/results/2026-12-26-native-artifacts/source-manifest.txt"
-    ))
-    assert_includes manifest, "  test/test_native_dependency_smoke.rb\n"
-    assert_includes manifest, "  experiments/github-api/native_dependency_smoke_support.rb\n"
-    assert_includes manifest, "  experiments/github-api/native_dependency_smoke.rb\n"
+    script = File.join(ROOT, "experiments/native-artifacts/source_provenance.sh")
+    out, err, status = Open3.capture3(
+      "bash", "-c", '. "$1"; source_manifest_paths "$2"', "_", script, ROOT
+    )
+    assert status.success?, "source_manifest_paths failed: #{err}"
+    paths = out.lines.map(&:strip)
+    assert_includes paths, "test/test_native_dependency_smoke.rb"
+    assert_includes paths, "experiments/github-api/native_dependency_smoke_support.rb"
+    assert_includes paths, "experiments/github-api/native_dependency_smoke.rb"
   end
 
   def test_observation_contract_scopes_mutations_to_original_probes_and_scratch_setup

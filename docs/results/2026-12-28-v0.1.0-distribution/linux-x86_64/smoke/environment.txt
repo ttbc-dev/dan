@@ -1,0 +1,5 @@
+date=2026-12-28T21:53:03Z
+uname=Linux x86_64
+mode=native
+target=linux-x86_64
+package=/tmp/dan-release-v0.1.0/dan-v0.1.0-linux-x86_64.tar.gz

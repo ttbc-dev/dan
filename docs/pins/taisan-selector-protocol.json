@@ -2,7 +2,7 @@
   "schema": "dan.taisan-protocol-pin/v1",
   "recorded_at": "2026-12-24",
   "issue": 50,
-  "note": "Pin of the normative Taisan Stateless external Selector protocol v1 that the Dan wire mapping (docs/taisan-wire-mapping-v1.md) is frozen against. Refreshed from the local-only f09179d1 revision (absent from ttbc-dev/taisan on GitHub; earlier integration evidence from its local source/binary is upstream-unverifiable) to real upstream Taisan main 482ce118, which defines the optional additional_verification_argv (#855) and verification_writable_paths (#672) request/task members and their echo rule. The vendored schema under schemas/ is a byte-identical copy of the pinned file; the test suite asserts this sha256.",
+  "note": "Pin of the normative Taisan Stateless external Selector protocol v1 that the Dan wire mapping (docs/taisan-wire-mapping-v1.md) is frozen against. Refreshed from the local-only f09179d1 revision (absent from ttbc-dev/taisan on GitHub; earlier integration evidence from its local source/binary is upstream-unverifiable) to real upstream Taisan main 482ce118, which defines the optional additional_verification_argv (#855) and verification_writable_paths (#672) request/task members and their echo rule. The vendored schema under schemas/ is a byte-identical copy of the pinned file; the test suite asserts this sha256. Live Taisan launcher/admission integration has since been re-verified against this pinned commit and current main 3d32c17c in docs/results/2026-12-28-taisan-upstream-integration.md; the historical f09179d1 run remains upstream-unverifiable.",
   "source": {
     "repository": "ttbc-dev/taisan",
     "commit": "482ce118eccfb17b48d9b8c754fac2d00c8468f0",
@@ -22,7 +22,5 @@
     "schema_id": "taisan.selector-protocol/v1"
   },
   "mismatch_blockers": [],
-  "unrun_gates": [
-    "Live Taisan launcher/admission integration is recorded in docs/results/2026-12-24-taisan-selector-integration.md from a local-only Taisan commit f09179d1 (absent from ttbc-dev/taisan on GitHub; its source/binary are identified there) and is upstream-unverifiable; it was not re-run against 482ce118. This pin covers the normative document and vendored schema only."
-  ]
+  "unrun_gates": []
 }
