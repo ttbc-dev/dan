@@ -17,7 +17,10 @@ Source pins live in [toolchain.json](../toolchain.json).
   compatibility matrix (`3.4.13`, `4.0.10`) and the flagged 4.0.10
   frozen-string-literal oracle. No runtime engine branches or metaprogramming.
 - Compiler upgrades require their own cross-runtime regression evidence; do
-  not silently move this pin.
+  not silently move this pin. The advisory upstream compatibility lane
+  ([upstream-compatibility.md](upstream-compatibility.md)) uses the explicit
+  `--experimental-compiler` / `--offline` harness options to test uncommitted
+  upstream SHAs without modifying this pin or the strict default behavior.
 
 ## Artifacts
 

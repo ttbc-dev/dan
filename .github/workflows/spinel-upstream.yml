@@ -1,0 +1,609 @@
+name: Spinel upstream compatibility
+
+# Issue #78: advisory upstream compatibility checks on standard GitHub-hosted
+# runners. The committed compiler pin in toolchain.json remains authoritative
+# and is never modified or used as a fallback when upstream discovery fails.
+on:
+  schedule:
+    - cron: '17 4 * * *' # daily: Spinel upstream master
+    - cron: '43 5 * * 1' # weekly: latest non-draft/non-prerelease Spinel release
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Verification track (master daily / stable release)'
+        type: choice
+        options: [master, stable]
+        default: master
+      upstream_ref:
+        description: 'Explicit matz/spinel full commit SHA or safe tag/branch (required for dan_ref=latest-release)'
+        required: false
+        default: ''
+      dan_ref:
+        description: 'Dan source ref or full SHA, or latest-release for the published-tag probe'
+        required: false
+        default: main
+      force:
+        description: 'Force re-verification even when fresh stable evidence exists'
+        type: boolean
+        default: false
+      confirm_pinned_baseline:
+        description: 'Also run the pinned-source baseline confirmation job'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: spinel-upstream-${{ inputs.track || (github.event.schedule == '17 4 * * *' && 'master' || 'stable') }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -eo pipefail
+
+env:
+  TRACK: ${{ inputs.track || (github.event.schedule == '17 4 * * *' && 'master' || 'stable') }}
+  DAN_UPSTREAM_EVIDENCE_MAX_AGE_DAYS: '14'
+  DAN_UPSTREAM_ARTIFACT_RETENTION_DAYS: '30'
+
+jobs:
+  discover:
+    name: Resolve immutable upstream and Dan revisions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      resolution_status: ${{ steps.resolve.outputs.resolution_status }}
+      track: ${{ steps.resolve.outputs.track }}
+      spinel_kind: ${{ steps.resolve.outputs.spinel_kind }}
+      spinel_ref_name: ${{ steps.resolve.outputs.spinel_ref_name }}
+      spinel_sha: ${{ steps.resolve.outputs.spinel_sha }}
+      spinel_tree_sha: ${{ steps.resolve.outputs.spinel_tree_sha }}
+      dan_ref: ${{ steps.resolve.outputs.dan_ref }}
+      dan_source: ${{ steps.resolve.outputs.dan_source }}
+      dan_commit: ${{ steps.resolve.outputs.dan_commit }}
+      dan_tree_sha: ${{ steps.resolve.outputs.dan_tree_sha }}
+      development_version: ${{ steps.resolve.outputs.development_version }}
+      oracle_version: ${{ steps.resolve.outputs.oracle_version }}
+      compatibility_matrix_json: ${{ steps.resolve.outputs.compatibility_matrix_json }}
+      ruby_legs_json: ${{ steps.resolve.outputs.ruby_legs_json }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+
+      - name: Resolve upstream and Dan revisions once to immutable full SHAs
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_EVENT: ${{ github.event_name }}
+          INPUT_TRACK: ${{ inputs.track || '' }}
+          INPUT_UPSTREAM_REF: ${{ inputs.upstream_ref || '' }}
+          INPUT_DAN_REF: ${{ inputs.dan_ref || '' }}
+        run: |
+          ruby .tooling/experiments/spinel-upstream/resolve.rb \
+            --track "${INPUT_TRACK:-$TRACK}" \
+            --event "$INPUT_EVENT" \
+            --upstream-ref "$INPUT_UPSTREAM_REF" \
+            --dan-ref "${INPUT_DAN_REF:-main}" \
+            --toolchain .tooling/toolchain.json \
+            --out upstream-resolution.json \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Fetch bounded prior stable evidence ledger
+        if: ${{ always() && steps.resolve.outcome == 'success' && steps.resolve.outputs.track == 'stable' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash .tooling/experiments/spinel-upstream/fetch_ledger.sh \
+            --repo "${{ github.repository }}" \
+            --out prior-ledger \
+            --max-age-days 30
+
+      - name: Ensure prior ledger directory exists
+        if: always()
+        run: mkdir -p prior-ledger
+
+      - name: Record resolution summary
+        if: always()
+        run: |
+          {
+            echo "## Resolution"
+            if [ "${{ steps.resolve.outcome }}" = "success" ]; then
+              echo "- Track: \`${{ steps.resolve.outputs.track }}\`"
+              echo "- Upstream: \`${{ steps.resolve.outputs.spinel_kind }}\` \`${{ steps.resolve.outputs.spinel_ref_name }}\` -> \`${{ steps.resolve.outputs.spinel_sha }}\` (tree \`${{ steps.resolve.outputs.spinel_tree_sha }}\`)"
+              echo "- Dan: \`${{ steps.resolve.outputs.dan_source }}\` \`${{ steps.resolve.outputs.dan_ref }}\` -> \`${{ steps.resolve.outputs.dan_commit }}\` (tree \`${{ steps.resolve.outputs.dan_tree_sha }}\`)"
+              echo "- Supported CRuby legs: \`${{ steps.resolve.outputs.compatibility_matrix_json }}\`; oracle \`${{ steps.resolve.outputs.oracle_version }}\`"
+              echo "- No committed pin was modified and no fallback to the pinned compiler is used on discovery failure."
+            else
+              echo "**FAILED: infrastructure_discovery/invalid_input.** No fallback to the committed compiler pin was attempted."
+              echo '```json'
+              cat upstream-resolution.json 2>/dev/null || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload resolution and prior ledger
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-resolution
+          path: |
+            upstream-resolution.json
+            prior-ledger
+          if-no-files-found: warn
+          retention-days: 30
+
+  native:
+    name: Native compatibility (${{ matrix.target }})
+    needs: discover
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-24.04
+            system: Linux
+            machine: x86_64
+          - target: macos-arm64
+            os: macos-15
+            system: Darwin
+            machine: arm64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.discover.outputs.dan_commit }}
+          path: .dan
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: spinel-upstream-resolution
+          path: upstream-artifacts
+      - name: Verify actual runner OS and architecture
+        run: |
+          actual_system=$(uname -s)
+          actual_machine=$(uname -m)
+          test "$actual_system" = "${{ matrix.system }}" || { echo "runner architecture mismatch: system $actual_system != ${{ matrix.system }}" >&2; exit 1; }
+          test "$actual_machine" = "${{ matrix.machine }}" || { echo "runner architecture mismatch: machine $actual_machine != ${{ matrix.machine }}" >&2; exit 1; }
+          echo "runner=${{ matrix.os }} target=${{ matrix.target }} system=$actual_system machine=$actual_machine"
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ needs.discover.outputs.development_version }}
+          bundler-cache: false
+      - name: Resolve downloaded resolution and prior ledger paths
+        id: paths
+        run: |
+          echo "resolution=$(find upstream-artifacts -name upstream-resolution.json -print -quit)" >> "$GITHUB_OUTPUT"
+          status_file=$(find upstream-artifacts -name ledger-status.json -print -quit || true)
+          ledger=""
+          [ -n "$status_file" ] && ledger=$(dirname "$status_file")
+          echo "ledger=${ledger:-}" >> "$GITHUB_OUTPUT"
+      - name: Build upstream Spinel, compile native artifacts and run offline contracts
+        # run_native.sh drives build_artifacts.sh --experimental-compiler and
+        # run_matrix.sh --offline --experimental-compiler against the resolved SHAs;
+        # toolchain.json committed pins are never modified.
+        env:
+          INPUT_FORCE: ${{ inputs.force || false }}
+        run: |
+          bash .tooling/experiments/spinel-upstream/run_native.sh \
+            --tooling .tooling \
+            --repo .dan \
+            --target "${{ matrix.target }}" \
+            --resolution "${{ steps.paths.outputs.resolution }}" \
+            --evidence-dir "${RUNNER_TEMP}/dan-upstream-evidence-${{ matrix.target }}" \
+            --leg-dir "${RUNNER_TEMP}/dan-upstream-leg-${{ matrix.target }}" \
+            --run-id "${{ github.run_id }}" \
+            --artifact-name "spinel-upstream-evidence-$TRACK-${{ matrix.target }}-${{ github.run_id }}" \
+            --track "$TRACK" \
+            --runner-label "${{ matrix.os }}" \
+            --prior-ledger "${{ steps.paths.outputs.ledger }}" \
+            --force "$INPUT_FORCE" \
+            --baseline false \
+            --max-age-days "$DAN_UPSTREAM_EVIDENCE_MAX_AGE_DAYS" \
+            --workdir "${RUNNER_TEMP}/dan-upstream-work-${{ matrix.target }}"
+      - name: Upload native leg artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: leg-native-${{ matrix.target }}
+          path: ${{ runner.temp }}/dan-upstream-leg-${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload native evidence artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-evidence-${{ env.TRACK }}-${{ matrix.target }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 30
+
+  cruby-legs:
+    name: CRuby parity (${{ matrix.ruby.name }})
+    needs: discover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ${{ fromJSON(needs.discover.outputs.ruby_legs_json) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.discover.outputs.dan_commit }}
+          path: .dan
+          persist-credentials: false
+      - name: Verify actual runner OS and architecture
+        run: |
+          test "$(uname -s)" = "Linux" || { echo "runner architecture mismatch" >&2; exit 1; }
+          test "$(uname -m)" = "x86_64" || { echo "runner architecture mismatch" >&2; exit 1; }
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ matrix.ruby.version }}
+          bundler-cache: false
+      - name: Run deterministic CRuby parity leg
+        run: |
+          bash .tooling/experiments/spinel-upstream/run_cruby_leg.sh \
+            --tooling .tooling \
+            --repo .dan \
+            --ruby "$(command -v ruby)" \
+            --leg "${{ matrix.ruby.name }}" \
+            --outdir "${RUNNER_TEMP}/dan-upstream-leg-${{ matrix.ruby.name }}" \
+            --evidence-dir "${RUNNER_TEMP}/dan-upstream-evidence-${{ matrix.ruby.name }}" \
+            --track "$TRACK" \
+            --run-id "${{ github.run_id }}"
+      - name: Upload CRuby leg artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: leg-${{ matrix.ruby.name }}
+          path: ${{ runner.temp }}/dan-upstream-leg-${{ matrix.ruby.name }}
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload CRuby surface evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-surface-cruby-${{ matrix.ruby.name }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.ruby.name }}
+          if-no-files-found: warn
+          retention-days: 30
+
+  mcp:
+    name: Optional MCP under CRuby ${{ matrix.ruby }}
+    needs: discover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ${{ fromJSON(needs.discover.outputs.compatibility_matrix_json) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.discover.outputs.dan_commit }}
+          path: .dan
+          persist-credentials: false
+      - name: Verify actual runner OS and architecture
+        run: |
+          test "$(uname -s)" = "Linux" || { echo "runner architecture mismatch" >&2; exit 1; }
+          test "$(uname -m)" = "x86_64" || { echo "runner architecture mismatch" >&2; exit 1; }
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: false
+      - name: Verify optional MCP integration under CRuby
+        run: |
+          bash .tooling/experiments/spinel-upstream/verify_mcp.sh \
+            --repo .dan \
+            --ruby "$(command -v ruby)" \
+            --workdir "${RUNNER_TEMP}/dan-mcp-work-${{ matrix.ruby }}" \
+            --outdir "${RUNNER_TEMP}/dan-mcp-evidence-${{ matrix.ruby }}"
+      - name: Upload MCP surface evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-surface-mcp-${{ matrix.ruby }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/dan-mcp-evidence-${{ matrix.ruby }}
+          if-no-files-found: warn
+          retention-days: 30
+
+  taisan:
+    name: Taisan deterministic local contracts
+    needs: discover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.discover.outputs.dan_commit }}
+          path: .dan
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ needs.discover.outputs.development_version }}
+          bundler-cache: false
+      - name: Verify deterministic local Taisan selector/consumer contracts
+        run: |
+          bash .tooling/experiments/spinel-upstream/verify_taisan.sh \
+            --repo .dan \
+            --ruby "$(command -v ruby)" \
+            --outdir "${RUNNER_TEMP}/dan-taisan-evidence"
+      - name: Upload Taisan surface evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-surface-taisan-${{ github.run_id }}
+          path: ${{ runner.temp }}/dan-taisan-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+  compare:
+    name: Compare CRuby and native canonical outputs
+    needs: [discover, native, cruby-legs]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: leg-*
+          path: downloaded-legs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          pattern: spinel-upstream-evidence-*
+          path: native-evidence
+      - name: Collect and compare canonical files
+        id: compare
+        continue-on-error: true
+        env:
+          RUBY_LEGS_JSON: ${{ needs.discover.outputs.ruby_legs_json }}
+          DEVELOPMENT_VERSION: ${{ needs.discover.outputs.development_version }}
+        run: |
+          set +e
+          {
+            EXPECTED=$(python3 - <<'PY'
+              import json, os
+              legs = json.loads(os.environ["RUBY_LEGS_JSON"])
+              names = [leg["name"] for leg in legs]
+              skipped = set()
+              root = "native-evidence"
+              if os.path.isdir(root):
+                  for base, _dirs, files in os.walk(root):
+                      for name in files:
+                          if not name.endswith(".json"):
+                              continue
+                          try:
+                              doc = json.load(open(os.path.join(base, name), encoding="utf-8"))
+                          except Exception:
+                              continue
+                          if doc.get("schema") == "dan.spinel-upstream-evidence/v1" and doc.get("status") == "SKIPPED_CURRENT":
+                              skipped.add("native-" + str(doc.get("platform")))
+              for target in ["native-macos-arm64", "native-linux-x86_64"]:
+                  if target not in skipped:
+                      names.append(target)
+              development = os.environ.get("DEVELOPMENT_VERSION", "")
+              cruby_names = [leg["name"] for leg in legs if leg["name"] == "cruby-" + development]
+              base = cruby_names[0] if cruby_names else names[0]
+              print(",".join(names))
+              print(base)
+          PY
+            )
+            LEGS_LIST=$(printf '%s\n' "$EXPECTED" | sed -n '1p')
+            BASE=$(printf '%s\n' "$EXPECTED" | sed -n '2p')
+            bash .tooling/experiments/spinel-upstream/collect_legs.sh \
+              --artifacts downloaded-legs --out matrix-out --expected "$LEGS_LIST"
+            COMPARE=$(python3 -c 'import sys; base=sys.argv[1]; legs=sys.argv[2].split(","); print(" ".join(l for l in legs if l != base))' "$BASE" "$LEGS_LIST")
+            IFS=' ' read -r -a LEG_ARGS <<< "$COMPARE"
+            bash .tooling/experiments/native-artifacts/compare_legs.sh matrix-out "$BASE" "${LEG_ARGS[@]}"
+          } > compare.log 2>&1
+          rc=$?
+          cat compare.log
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+      - name: Record parity surface evidence and classification
+        if: always()
+        run: |
+          rc="${{ steps.compare.outputs.rc || 1 }}"
+          if [ "$rc" != "0" ]; then
+            ruby .tooling/experiments/spinel-upstream/classify.rb \
+              --phase parity_compare --exit-code "$rc" --log compare.log --out classification.json >/dev/null || true
+          fi
+          SKIPPED_NATIVE=$(python3 - <<'PY'
+            import json, os
+            skipped = []
+            if os.path.isdir("native-evidence"):
+                for base, _dirs, files in os.walk("native-evidence"):
+                    for name in files:
+                        if not name.endswith(".json"):
+                            continue
+                        try:
+                            doc = json.load(open(os.path.join(base, name), encoding="utf-8"))
+                        except Exception:
+                            continue
+                        if doc.get("schema") == "dan.spinel-upstream-evidence/v1" and doc.get("status") == "SKIPPED_CURRENT":
+                            skipped.append("native-" + str(doc.get("platform")))
+            print(",".join(sorted(set(skipped))))
+          PY
+          )
+          DETAILS="CRuby matrix and verified native legs canonical stdout/stderr/rc files compared byte-for-byte; native targets SKIPPED_CURRENT (fresh exact-tuple evidence, not re-verified in this run): ${SKIPPED_NATIVE:-none}; live GitHub/MCP-native/live-Taisan NOT RUN"
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          bash .tooling/experiments/spinel-upstream/record_surface.sh \
+            --surface canonical_parity \
+            --mode offline-deterministic \
+            --status "$([ "$rc" = "0" ] && echo PASS || echo FAIL)" \
+            --details "$DETAILS" \
+            --track "$TRACK" --run-id "${{ github.run_id }}" --started-at "$now" --finished-at "$now" \
+            --classification classification.json \
+            --out parity-evidence.json || true
+      - name: Upload parity evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-surface-parity-${{ github.run_id }}
+          path: |
+            compare.log
+            classification.json
+            parity-evidence.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Fail on parity mismatch
+        if: ${{ steps.compare.outcome != 'success' }}
+        run: exit 1
+
+  report:
+    name: Record upstream compatibility report
+    needs: [discover, native, cruby-legs, compare, mcp, taisan]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          pattern: spinel-upstream-evidence-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          pattern: spinel-upstream-surface-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          pattern: spinel-upstream-baseline-*
+          path: evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          name: spinel-upstream-resolution
+          path: resolution-artifacts
+      - name: Render summary, states and last known verified revisions
+        if: always()
+        run: |
+          resolution=$(find resolution-artifacts -name upstream-resolution.json -print -quit || true)
+          status_file=$(find resolution-artifacts -name ledger-status.json -print -quit || true)
+          ledger=""
+          [ -n "$status_file" ] && ledger=$(dirname "$status_file")
+          ruby .tooling/experiments/spinel-upstream/summarize.rb \
+            --evidence-dir evidence \
+            --resolution "${resolution:-}" \
+            --ledger-dir "${ledger:-}" \
+            --out summary.md \
+            --github-summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-report-${{ github.run_id }}
+          path: summary.md
+          if-no-files-found: warn
+          retention-days: 30
+
+  pinned-baseline:
+    name: Pinned baseline confirmation (${{ matrix.target }})
+    needs: [discover, native, compare]
+    if: ${{ always() && needs.discover.result == 'success' && (needs.native.result == 'failure' || needs.compare.result == 'failure' || inputs.confirm_pinned_baseline == true) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-24.04
+            system: Linux
+            machine: x86_64
+          - target: macos-arm64
+            os: macos-15
+            system: Darwin
+            machine: arm64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: .tooling
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.discover.outputs.dan_commit }}
+          path: .dan
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: spinel-upstream-resolution
+          path: upstream-artifacts
+      - name: Verify actual runner OS and architecture
+        run: |
+          test "$(uname -s)" = "${{ matrix.system }}" || { echo "runner architecture mismatch" >&2; exit 1; }
+          test "$(uname -m)" = "${{ matrix.machine }}" || { echo "runner architecture mismatch" >&2; exit 1; }
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ needs.discover.outputs.development_version }}
+          bundler-cache: false
+      - name: Confirm against the committed pinned Spinel source
+        run: |
+          resolution=$(find upstream-artifacts -name upstream-resolution.json -print -quit)
+          bash .tooling/experiments/spinel-upstream/run_native.sh \
+            --tooling .tooling \
+            --repo .dan \
+            --target "${{ matrix.target }}" \
+            --resolution "$resolution" \
+            --evidence-dir "${RUNNER_TEMP}/dan-baseline-evidence-${{ matrix.target }}" \
+            --leg-dir "${RUNNER_TEMP}/dan-baseline-leg-${{ matrix.target }}" \
+            --run-id "${{ github.run_id }}" \
+            --artifact-name "spinel-upstream-baseline-${{ matrix.target }}-${{ github.run_id }}" \
+            --track pinned-baseline \
+            --runner-label "${{ matrix.os }}" \
+            --force true \
+            --baseline true \
+            --workdir "${RUNNER_TEMP}/dan-baseline-work-${{ matrix.target }}"
+      - name: Upload pinned baseline evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spinel-upstream-baseline-${{ matrix.target }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/dan-baseline-evidence-${{ matrix.target }}
+          if-no-files-found: warn
+          retention-days: 30

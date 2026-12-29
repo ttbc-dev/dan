@@ -89,6 +89,18 @@ protocol versions and incomplete coverage fail closed.
 - Taisan selector pins Selector Protocol v1; the protocol pin and its hashes
   are recorded in `docs/pins/taisan-selector-protocol.json`.
 
+## Advisory upstream compatibility tracking
+
+Scheduled/manual verification against Spinel upstream master and latest
+non-draft/non-prerelease releases is advisory maintenance evidence only (see
+[upstream-compatibility.md](upstream-compatibility.md)). It does not change
+this compatibility policy, the committed compiler pin, the supported CRuby
+matrix or any release gate; a new upstream revision is a promotion candidate
+requiring reviewed evidence on both native targets and full distribution
+regression checks. No continuous compatibility guarantee is claimed during
+unverified gaps, and upstream source/artifacts are never promoted directly to
+a release.
+
 ## Deprecation and removal
 
 During `0.x`, a deprecated surface may be removed in a later minor release

@@ -3,32 +3,42 @@
 #
 # Usage:
 #   build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR]
+#     [--experimental-compiler]
 #
 # Compiles the two mandatory executables, the clean-runtime GitHub smoke
 # driver, and the executable custom-rule fixtures with the exact pinned
 # compiler, copies the frozen schemas beside the executables (the packaged
 # artifact layout resolved by Dan::Schema.schema_root), and records one
 # compile log per artifact. Exit non-zero if any compile fails.
+#
+# --experimental-compiler is the explicit upstream-compatibility-lane
+# override (issue #78). It skips the committed version/hash pin comparison
+# and writes experimental-compiler.json beside the bundle; it never
+# modifies toolchain.json or the recorded pins. The default remains strict.
 
 set -euo pipefail
 
 SPINEL=""
 OUTDIR=""
 REPO=""
+EXPERIMENTAL_COMPILER=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --spinel) SPINEL=${2:-}; shift 2 ;;
     --outdir) OUTDIR=${2:-}; shift 2 ;;
     --repo) REPO=${2:-}; shift 2 ;;
+    --experimental-compiler) EXPERIMENTAL_COMPILER=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
-[ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR]" >&2; exit 64; }
+[ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR] [--experimental-compiler]" >&2; exit 64; }
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
-. "$REPO/experiments/native-artifacts/source_provenance.sh" || { echo "cannot load source provenance helper from $REPO" >&2; exit 69; }
+REPO=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$REPO")
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/source_provenance.sh" || { echo "cannot load source provenance helper from $SCRIPT_DIR" >&2; exit 69; }
 validate_safe_scratch_dir --outdir "$OUTDIR" "$REPO"
 [ -x "$SPINEL" ] || { echo "spinel not executable: $SPINEL" >&2; exit 69; }
 
@@ -36,6 +46,8 @@ rm -rf "$OUTDIR"
 mkdir -p "$OUTDIR/rules" "$OUTDIR/schemas" "$OUTDIR/compile-logs"
 
 SPINEL_VERSION=$("$SPINEL" --version 2>&1) || { echo "spinel --version failed" >&2; exit 69; }
+[ -n "$SPINEL_VERSION" ] || { echo "spinel --version produced no output" >&2; exit 69; }
+if [ "$EXPERIMENTAL_COMPILER" -ne 1 ]; then
 python3 - "$REPO/toolchain.json" "$SPINEL_VERSION" <<'PY' || { echo "unpinned spinel: got '$SPINEL_VERSION'" >&2; exit 69; }
 import json, re, sys
 data = json.load(open(sys.argv[1]))
@@ -48,6 +60,7 @@ expected = "spinel %s (%s)" % (tag, commit[:8])
 if not re.fullmatch(re.escape(expected) + r"(?: \[[^\]]*\])?", line):
     sys.exit("unpinned spinel: got %r, expected %r" % (line, expected))
 PY
+fi
 UNAME_SM=$(uname -sm)
 case "$UNAME_SM" in
   "Darwin arm64") SPINEL_TARGET=macos-arm64 ;;
@@ -60,6 +73,7 @@ with open(sys.argv[1], "rb") as f:
     print(hashlib.sha256(f.read()).hexdigest())
 PY
 ) || { echo "cannot hash spinel binary" >&2; exit 69; }
+if [ "$EXPERIMENTAL_COMPILER" -ne 1 ]; then
 python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" <<'PY' || { echo "unpinned spinel binary: got $SPINEL_SHA256" >&2; exit 69; }
 import json, sys
 data = json.load(open(sys.argv[1]))
@@ -67,8 +81,25 @@ expected = data["spinel"]["binary_sha256"][sys.argv[2]]
 if sys.argv[3] != expected:
     sys.exit("unpinned spinel binary: got %s, expected %s" % (sys.argv[3], expected))
 PY
+fi
 printf '%s\n' "$SPINEL_SHA256" > "$OUTDIR/spinel-sha256.txt"
 printf '%s\n' "$SPINEL_VERSION" > "$OUTDIR/spinel.txt"
+if [ "$EXPERIMENTAL_COMPILER" -eq 1 ]; then
+  python3 - "$OUTDIR/experimental-compiler.json" "$SPINEL_VERSION" "$SPINEL_SHA256" "$SPINEL_TARGET" <<'PY'
+import json, sys
+out, version, sha, target = sys.argv[1:5]
+doc = {
+    "schema": "dan.experimental-compiler/v1",
+    "experimental": True,
+    "target": target,
+    "version": version.strip(),
+    "binary_sha256": sha,
+    "note": "Explicit upstream compatibility override; not the committed toolchain pin.",
+}
+with open(out, "w", encoding="utf-8") as f:
+    f.write(json.dumps(doc, sort_keys=True, indent=2) + "\n")
+PY
+fi
 write_source_provenance "$REPO" "$OUTDIR" || { echo "source provenance failed" >&2; exit 69; }
 compile_one() {
   local src=$1 out=$2 log=$3

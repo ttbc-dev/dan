@@ -9,15 +9,23 @@ not part of the shipped library; `lib/` never depends on anything here.
 - `build_artifacts.sh` — compiles `exe/dan`, `exe/dan-selector`, the GitHub
   smoke driver and the executable custom-rule fixtures with one pinned Spinel
   binary, copies `schemas/` beside the executables (the packaged artifact
-  layout), and records one compile log per artifact.
+  layout), and records one compile log per artifact. `--experimental-compiler`
+  is the explicit opt-in override used only by the upstream compatibility
+  lane; it skips the committed version/hash comparison and writes
+  `experimental-compiler.json`, leaving the strict default unchanged.
 - `run_matrix.sh` — executes one controlled parity leg (`cruby3413`,
-  `cruby40`, `oracle`, `native-macos-arm64`, or `native-linux-x86_64`) under the
+  `cruby40`, `oracle`, `cruby-<version>`, `oracle-<version>`,
+  `native-macos-arm64`, or `native-linux-x86_64`) under the
   shared staged path `/tmp/dan-native-matrix` (locked against concurrent
   legs), capturing stdout/stderr/exit status and leg metadata (runtime
   version/hash, OS/arch, artifact hashes, dynamic-library manifest). Native
   legs use `env -i` with no Ruby on PATH and require the packaged
-  `schemas/` beside the executables. `--github` is required: every PASS leg
-  includes the sanitized live read-only GitHub observation.
+  `schemas/` beside the executables. `--github` requires the live read-only
+  GitHub observation credential line on stdin; `--offline` is the deterministic
+  no-secret lane and records `github_smoke=NOT RUN` instead of claiming a live
+  PASS. `--experimental-compiler` accepts a bundle carrying
+  `experimental-compiler.json` (upstream lane only). Generic
+  `cruby-<version>` / `oracle-<version>` legs extend the advertised matrix.
 - `compare_legs.sh` — byte-compares every `*.stdout` canonical record,
   selector response/sidecar and diagnostic fixture across recorded legs.
 - `github_smoke.rb` — sanitized read-only GitHub HTTPS/TLS live observation

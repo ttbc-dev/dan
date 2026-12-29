@@ -155,7 +155,10 @@ bundle exec rake test
 ```
 
 CI runs `bundle exec rake check` on CRuby `3.4.13` and `4.0.10`, plus a
-`4.0.10` leg with `RUBYOPT=--enable-frozen-string-literal`.
+`4.0.10` leg with `RUBYOPT=--enable-frozen-string-literal`. The advisory
+[Spinel upstream compatibility workflow](docs/upstream-compatibility.md)
+runs scheduled/manual checks against upstream master and stable releases
+without modifying the committed compiler pin.
 
 ## Quick start
 
@@ -346,6 +349,7 @@ Known v0.1 limitations:
 - [Taisan wire mapping](docs/taisan-wire-mapping-v1.md)
 - [Optional MCP contract](docs/mcp-v1.md)
 - [Native artifacts contract](docs/native-artifacts-v1.md)
+- [Spinel upstream compatibility verification](docs/upstream-compatibility.md)
 - [Selection service and record/replay](docs/selection-service-v1.md)
 - [Release packaging, evidence index and checklist](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md)
 - [v0.1 release verification results](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-26-v0.1-release-evidence.md)

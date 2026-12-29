@@ -142,8 +142,12 @@ workaround for them until upstream agrees on the behavior.
    item ID(s) resolved in the **Upstream status** column with the date. If
    an upstream item is rejected or changes design, record that instead and
    keep the workaround.
-2. **Bump the pin with parity evidence.** Update the Spinel tag/commit and
-   source revision in [toolchain.json](../toolchain.json). Compiler upgrades
+2. **Bump the pin with parity evidence.** Confirm the candidate first in the
+   advisory [upstream compatibility lane](upstream-compatibility.md) (both
+   native targets, deterministic parity, full distribution/release regression
+   checks, maintainer review). Update the Spinel tag/commit and
+   source revision in [toolchain.json](../toolchain.json) only in that reviewed
+   promotion change. Compiler upgrades
    require their own cross-runtime regression evidence (technical-spec §3):
    rebuild the pinned artifacts and rerun the native parity matrix on both
    targets (`macos-arm64`, `linux-x86_64`) using the PR #49 harness, and
