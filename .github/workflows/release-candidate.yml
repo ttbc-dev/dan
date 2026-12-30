@@ -465,7 +465,7 @@ jobs:
             "$OUT/evidence/github-observation-pin.json"
           python3 experiments/release/release_candidate.py record-verification \
             --kind gem-smoke --runtime "$RUBY_LEG" \
-            --runtime-version-output "$RUBY_VERSION_OUT" \
+            --ruby-version-output "$RUBY_VERSION_OUT" \
             --version "$VERSION" --source-commit "$SOURCE_COMMIT" \
             --smoke-dir "/tmp/dan-release-gem-smoke-$RUBY_LEG" --package-sha256 "$GEM_SHA" \
             --out "$OUT/verification-gem-smoke.json" > /dev/null

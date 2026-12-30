@@ -66,8 +66,11 @@ never edits committed pins.
 The local manual release pins also record a locally built compiler binary
 SHA256. A GitHub-hosted runner rebuilt from the same exact source commit may
 have a different compiler binary byte hash because the hosted C compiler
-version differs. For that case the workflow passes the explicit
-`--compiler-build-info` file produced by `build_spinel.sh`; the tooling
+version differs. The workflow calls `build_spinel.sh --sha <commit> --tag
+<tag>`, which fetches the exact tag ref, verifies it points at the pinned
+commit, and makes the compiler version output match the committed tag/commit
+pin instead of `unreleased`. For the binary hash difference the workflow
+passes the explicit `--compiler-build-info` file produced by `build_spinel.sh`; the tooling
 requires the exact committed source commit/tag, matching `--version` output
 and actual compiler binary SHA, embeds the build info in archive
 `PROVENANCE.json` and verification provenance, and binds its digest into the
