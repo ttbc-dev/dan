@@ -179,6 +179,14 @@ class TestSpinelUpstream < Minitest::Test
     refute_match(/\} > compare\.log/, text)
     assert_includes text, "compare-evidence/compare.log"
     assert_includes text, "sanitize.rb"
+    jobs.each do |name, job|
+      next unless %w[discover native cruby-legs mcp taisan compare report pinned-baseline].include?(name)
+      steps = job.fetch("steps", []).map { |st| st["run"].to_s }.join("\n")
+      assert_includes steps, "uname -s", "#{name} must verify actual runner OS"
+      assert_includes steps, "uname -m", "#{name} must verify actual runner architecture"
+    end
+    assert_equal 90, jobs.dig("native", "timeout-minutes")
+    assert_equal 90, jobs.dig("pinned-baseline", "timeout-minutes")
   end
 
   def test_resolve_master_stable_explicit_and_failure_modes
@@ -351,11 +359,28 @@ class TestSpinelUpstream < Minitest::Test
     assert_equal "run", unavailable["decision"], "unavailable ledger must never skip"
     assert_equal "ledger_unavailable", unavailable["reason"]
 
+    future = evidence_entry(tuple, status: "PASS", finished_at: "2027-01-01T00:00:00Z")
+    decision = DanSpinelUpstream::Ledger.decide(tuple: tuple, entries: [future], now: now)
+    assert_equal "run", decision["decision"], "future-dated prior PASS evidence must be ignored"
+    assert_equal "none", decision["prior_state"]
+
+    tampered = fresh.merge("tuple_key" => "0" * 64)
+    decision = DanSpinelUpstream::Ledger.decide(tuple: tuple, entries: [tampered], now: now)
+    assert_equal "run", decision["decision"], "mismatched tuple_key evidence must be ignored"
+    assert_equal "none", decision["prior_state"]
+
+    malformed = fresh.merge("spinel" => "not-a-hash")
+    decision = DanSpinelUpstream::Ledger.decide(tuple: tuple, entries: [malformed], now: now)
+    assert_equal "run", decision["decision"], "malformed nested evidence must be ignored"
+    assert_equal "none", decision["prior_state"]
+
     Dir.mktmpdir("dan-ledger-dir", "/tmp") do |dir|
       File.write(File.join(dir, "valid.json"), JSON.generate(fresh))
       File.write(File.join(dir, "bad.json"), "{not json")
       File.write(File.join(dir, "other.json"), JSON.generate({ "schema" => "other" }))
-      entries = DanSpinelUpstream::Ledger.load_entries(dir)
+      File.write(File.join(dir, "tampered.json"), JSON.generate(tampered))
+      File.write(File.join(dir, "future.json"), JSON.generate(future))
+      entries = DanSpinelUpstream::Ledger.load_entries(dir, now: now)
       assert_equal 1, entries.size
       assert_equal key, entries.first["tuple_key"]
     end
@@ -369,6 +394,8 @@ class TestSpinelUpstream < Minitest::Test
     assert_equal "infrastructure_discovery", classify.call("discovery")
     assert_equal "runner_capacity_network_timeout", classify.call("spinel_build", exit_code: 124)
     assert_equal "runner_capacity_network_timeout", classify.call("spinel_fetch_deps", log_text: "Could not resolve host: github.com")
+    assert_equal "runner_capacity_network_timeout", classify.call("spinel_fetch_deps", log_text: "fatal: unable to access 'https://github.com/matz/spinel.git/': Failed to connect to github.com port 443: Connection refused")
+    assert_equal "runner_capacity_network_timeout", classify.call("native_run", log_text: "curl: (28) Operation timed out")
     assert_equal "runner_capacity_network_timeout", classify.call("native_run", log_text: "unapproved dynamic library: libssl")
     assert_equal "upstream_compiler_dependency_regression", classify.call("spinel_build", log_text: "make: *** [all] Error 2")
     assert_equal "compiler_regression", classify.call("compile_artifacts", log_text: "COMPILE-FAIL exe/dan")
@@ -541,6 +568,12 @@ class TestSpinelUpstream < Minitest::Test
       assert_includes script, "RAW_DIR"
       refute_match(/run_bounded "\$OUTDIR\//, script)
     end
+    run_native = File.read(File.join(UPSTREAM_DIR, "run_native.sh"))
+    assert_includes run_native, 'DAN_SPINEL_BUILD_TIMEOUT_SECONDS:-1800'
+    assert_includes run_native, 'DAN_SPINEL_FETCH_TIMEOUT_SECONDS:-600'
+    assert_operator run_native.index("ledger.rb\" tooling-identity"), :>, run_native.index("fetch_spinel.sh")
+    sanitize = File.read(File.join(UPSTREAM_DIR, "sanitize.rb"))
+    assert_includes sanitize, "dan.spinel-upstream-evidence/v1"
     quick = File.read(File.join(UPSTREAM_DIR, "native_quickstart.sh"))
     assert_includes quick, "local rc=0"
     assert_includes quick, "<<'PY' || rc=$?"
@@ -567,8 +600,10 @@ class TestSpinelUpstream < Minitest::Test
         quickstart, "--native-dir", native_dir, "--repo", ROOT, "--outdir", outdir
       )
       assert_equal 1, st.exitstatus, "quickstart should fail after recording all scenarios: #{err}"
+      assert_equal "2", File.read(File.join(outdir, "version.rc")).strip,
+                   "quickstart must preserve the failing command's actual exit code"
       quick_log = File.read(File.join(outdir, "quickstart.txt"))
-      assert_includes quick_log, "FAIL quickstart-version"
+      assert_includes quick_log, "FAIL quickstart-version: rc=2 expected=0"
       assert_includes quick_log, "exit=1"
       assert File.file?(File.join(outdir, "quickstart-meta.txt")),
              "quickstart must still write metadata after a failing scenario"
@@ -641,5 +676,10 @@ class TestSpinelUpstream < Minitest::Test
       assert_includes doc.downcase, needle.downcase, "docs/upstream-compatibility.md missing #{needle.inspect}"
     end
     assert_includes doc, "docs/results/2026-12-26-native-artifacts.md"
+    assert_includes doc, "CRuby 3.4.13, 4.0.10, 4.1.0 and the flagged 4.1.0"
+    assert_includes doc, "cruby-4.1.0"
+    assert_includes doc, "oracle-4.1.0"
+    assert_includes doc, "each native target 90 min"
+    assert_includes doc, "pinned baseline confirmation 90 min"
   end
 end

@@ -62,6 +62,14 @@ module DanSpinelUpstream
 
           rel = path.sub(/\A#{Regexp.escape(input_dir)}\/?/, "")
           source = File.binread(path).force_encoding("UTF-8").scrub("?")
+          if File.extname(path).downcase == ".json"
+            begin
+              parsed = JSON.parse(source)
+              next if parsed.is_a?(Hash) && parsed["schema"] == "dan.spinel-upstream-evidence/v1"
+            rescue StandardError
+              # fall through and sanitize/truncate malformed JSON as text
+            end
+          end
           sanitized = sanitize_text(source, secrets: secrets, max_bytes: max_bytes)
           destination = File.join(output_dir, rel)
           FileUtils.mkdir_p(File.dirname(destination))

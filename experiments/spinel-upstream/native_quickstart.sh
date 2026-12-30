@@ -73,7 +73,6 @@ except OSError as exc:
         err.write(("exec error: %s\n" % exc).encode())
     sys.exit(127)
 PY
-  local rc=$?
   echo "$rc" > "$OUTDIR/$name.rc"
   if [ "$rc" -ne "$expected" ]; then
     record "FAIL quickstart-$name: rc=$rc expected=$expected"

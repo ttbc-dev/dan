@@ -97,7 +97,44 @@ module DanSpinelUpstream
   module Ledger
     module_function
 
-    def load_entries(dir)
+    STATUS_STATES = {
+      "PASS" => "verified",
+      "FAIL" => "failed",
+      "SKIPPED_CURRENT" => "skipped"
+    }.freeze
+    MAX_FUTURE_SKEW_SECONDS = 300
+
+    def valid_entry?(entry, now:)
+      return false unless entry.is_a?(Hash)
+      return false unless entry["schema"] == EVIDENCE_SCHEMA
+      status = entry["status"].to_s
+      expected_state = STATUS_STATES[status]
+      return false unless expected_state && entry["verification_state"] == expected_state
+      tuple = entry["tuple"]
+      return false unless tuple.is_a?(Hash) && tuple["schema"] == TUPLE_SCHEMA
+      key = entry["tuple_key"]
+      return false unless key.is_a?(String) && key.match?(/\A[0-9a-f]{64}\z/)
+      begin
+        return false unless Tuple.key(tuple) == key
+      rescue StandardError
+        return false
+      end
+      return false unless entry["track"].is_a?(String) && !entry["track"].empty?
+      return false unless entry["platform"].is_a?(String) && !entry["platform"].empty?
+      spinel = entry["spinel"]
+      dan = entry["dan"]
+      return false unless spinel.is_a?(Hash) && dan.is_a?(Hash)
+      return false unless spinel["commit"].is_a?(String) && spinel["commit"].match?(/\A[0-9a-f]{40}\z/)
+      return false unless dan["commit"].is_a?(String) && dan["commit"].match?(/\A[0-9a-f]{40}\z/)
+      return false unless entry["run_id"].nil? || entry["run_id"].is_a?(String)
+      return false unless entry["artifact_name"].nil? || entry["artifact_name"].is_a?(String)
+      time = parse_time(entry["finished_at"]) || parse_time(entry["recorded_at"])
+      return false unless time
+      return false if time > now + MAX_FUTURE_SKEW_SECONDS
+      true
+    end
+
+    def load_entries(dir, now: Time.now.utc)
       return [] if dir.nil? || dir.empty? || !Dir.exist?(dir)
 
       entries = []
@@ -109,9 +146,7 @@ module DanSpinelUpstream
         rescue StandardError
           next
         end
-        next unless doc.is_a?(Hash)
-        next unless doc["schema"] == EVIDENCE_SCHEMA && doc["status"]
-        next unless doc["tuple_key"].to_s.match?(/\A[0-9a-f]{64}\z/)
+        next unless valid_entry?(doc, now: now)
 
         entries << doc
       end
@@ -147,6 +182,7 @@ module DanSpinelUpstream
 
     def decide(tuple:, entries:, now:, max_age_days: 14, force: false, ledger_status: "ok")
       key = Tuple.key(tuple)
+      entries = Array(entries).select { |entry| valid_entry?(entry, now: now) }
       matching = entries.select { |entry| entry["tuple_key"] == key }
                         .sort_by { |entry| entry_time(entry) }
       latest_pass = matching.reverse.find do |entry|
@@ -312,7 +348,7 @@ module DanSpinelUpstream
       end
       tuple = JSON.parse(File.read(options.fetch("tuple")))
       now = options["now"] || Time.now.utc
-      entries = Ledger.load_entries(options["ledger_dir"])
+      entries = Ledger.load_entries(options["ledger_dir"], now: now)
       decision = Ledger.decide(
         tuple: tuple, entries: entries, now: now,
         max_age_days: options["max_age_days"], force: options["force"],

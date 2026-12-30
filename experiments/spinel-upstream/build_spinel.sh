@@ -4,7 +4,7 @@
 #
 # Usage:
 #   build_spinel.sh --src DIR --prefix DIR --log-dir DIR \
-#     [--timeout-seconds 3600]
+#     [--timeout-seconds 1800]
 #
 # Writes build-spinel.json into LOG_DIR.
 
@@ -13,7 +13,7 @@ set -euo pipefail
 SRC=""
 PREFIX=""
 LOG_DIR=""
-TIMEOUT_SECONDS=3600
+TIMEOUT_SECONDS=1800
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -46,7 +46,7 @@ if ! (cd "$SRC" && run_bounded "$LOG_DIR/make-build.log" "$TIMEOUT_SECONDS" make
   echo "build_spinel: make -j1 failed" >&2
   exit 72
 fi
-if ! (cd "$SRC" && run_bounded "$LOG_DIR/make-install.log" 900 make install PREFIX="$PREFIX"); then
+if ! (cd "$SRC" && run_bounded "$LOG_DIR/make-install.log" "${DAN_SPINEL_INSTALL_TIMEOUT_SECONDS:-300}" make install PREFIX="$PREFIX"); then
   echo "build_spinel: make install failed" >&2
   exit 73
 fi

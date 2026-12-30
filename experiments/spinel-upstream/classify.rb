@@ -10,7 +10,7 @@ require "time"
 
 module DanSpinelUpstream
   CLASSIFY_SCHEMA = "dan.spinel-upstream-failure/v1"
-  NETWORK_PATTERN = /could not resolve host|connection timed out|tls handshake|network is unreachable|rate limit|secondary rate|too many requests|\b50[234]\b|fetch failed|early eof|reset by peer/i
+  NETWORK_PATTERN = /could not resolve host|couldn't resolve host|connection timed out|operation timed out|timeout was reached|connection refused|failed to connect|cannot connect|connection reset|reset by peer|tls handshake|ssl connect error|ssl handshake|gnutls_handshake|network is unreachable|network unreachable|no route to host|temporary failure in name resolution|unable to access|could not read from remote repository|failed to connect to|fetch failed|early eof|fatal: unable to access|curl: \([0-9]+\)|curl error|proxy|rate limit|secondary rate|too many requests|\b50[234]\b/i
   TIMEOUT_PATTERN = /timeout after|timed out|exit code 124|operation was canceled/i
   RUNNER_PATTERN = /runner architecture mismatch|no space left on device|killed|out of memory|\boom\b|library not loaded|cannot open shared object file|unapproved dynamic library|missing native artifacts/i
   COMPILE_PATTERN = /COMPILE-FAIL|refus|unsupported syntax|segmentation fault|illegal instruction/i

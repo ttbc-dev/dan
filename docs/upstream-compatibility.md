@@ -67,11 +67,13 @@ a second run waits and never builds concurrently against the same lane.
 - The deterministic lane runs entirely offline: no live GitHub observation,
   no live Taisan launcher and no production mutation. `--offline` records the
   live GitHub check as **NOT RUN** instead of claiming a live-service PASS.
-- Job timeouts: discovery 15 min, each native target 50 min, CRuby legs 20 min,
-  MCP 20 min, Taisan 20 min, comparison 15 min, report 15 min, pinned
-  baseline confirmation 50 min. Internal commands are additionally bounded
-  (`run_bounded` / command timeouts) and all child-process waits are bounded in
-  the existing matrix harness.
+- Job timeouts: discovery 15 min, each native target 90 min, CRuby legs
+  20 min, MCP 20 min, Taisan 20 min, comparison 15 min, report 15 min, and
+  pinned baseline confirmation 90 min. Internal command timeouts are bounded
+  within that budget (fetch 10 min, compiler build 30 min, install 5 min,
+  artifacts 15 min, matrix 10 min, quickstart 3 min; total 73 min) so a hung
+  step can classify and record evidence before the job timeout, and all
+  child-process waits are bounded in the existing matrix harness.
 
 ## Resolution and recorded provenance
 
@@ -128,10 +130,11 @@ harness:
   version`, `help`, `validate-config`, `select` with sidecar, `replay`,
   `explain` and records the host OpenSSL/system-library availability.
 - The CRuby matrix is derived from `toolchain.json` in the tooling checkout
-  (currently CRuby 3.4.13, 4.0.10 and the flagged 4.0.10 frozen-string-literal
-  oracle), so it stays aligned with #72 when that migration lands. Each CRuby
-  leg runs the same `run_matrix.sh --offline` fixtures. The final `compare` job
-  runs `compare_legs.sh` across every CRuby leg and both native targets and
+  (currently CRuby 3.4.13, 4.0.10, 4.1.0 and the flagged 4.1.0
+  frozen-string-literal oracle), so it stays aligned with the toolchain
+  manifest (including #72). Each CRuby leg runs the same
+  `run_matrix.sh --offline` fixtures. The final `compare` job runs
+  `compare_legs.sh` across every CRuby leg and both native targets and
   requires byte-identical canonical stdout/stderr/exit-status files.
 
 ## Separate surfaces and evidence boundaries
@@ -284,15 +287,15 @@ bash experiments/spinel-upstream/run_native.sh \
 # Reproduce one CRuby parity leg
 bash experiments/spinel-upstream/run_cruby_leg.sh \
   --tooling . --repo . --ruby "$(command -v ruby)" \
-  --leg cruby-4.0.10 --outdir /tmp/dan-cruby-leg \
+  --leg cruby-4.1.0 --outdir /tmp/dan-cruby-leg \
   --evidence-dir /tmp/dan-cruby-evidence --track master --run-id local
 
 # Compare canonical outputs across legs
 bash experiments/spinel-upstream/collect_legs.sh \
   --artifacts /tmp/legs-downloaded --out /tmp/legs-out \
-  --expected cruby-3.4.13,cruby-4.0.10,oracle-4.0.10,native-macos-arm64,native-linux-x86_64
+  --expected cruby-3.4.13,cruby-4.0.10,cruby-4.1.0,oracle-4.1.0,native-macos-arm64,native-linux-x86_64
 bash experiments/native-artifacts/compare_legs.sh /tmp/legs-out \
-  cruby-4.0.10 cruby-3.4.13 oracle-4.0.10 native-macos-arm64 native-linux-x86_64
+  cruby-4.1.0 cruby-3.4.13 cruby-4.0.10 oracle-4.1.0 native-macos-arm64 native-linux-x86_64
 
 # Separate MCP CRuby surface and Taisan local contracts
 bash experiments/spinel-upstream/verify_mcp.sh \

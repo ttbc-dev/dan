@@ -103,9 +103,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-META="$EVIDENCE_DIR/meta"
+META="$WORK_ROOT/meta"
 RAW="$WORK_ROOT/raw-logs"
-mkdir -p "$META" "$RAW" "$EVIDENCE_DIR" "$(dirname "$LEG_DIR")"
+mkdir -p "$META" "$RAW" "$(dirname "$LEG_DIR")"
 if [ -e "$LEG_DIR" ]; then
   echo "run_native: leg-dir already exists: $LEG_DIR" >&2
   exit 64
@@ -122,6 +122,7 @@ record_finalize() {
   local exit_code=${2:-0}
   local finished_at
   finished_at=$(utc_now)
+  mkdir -p "$EVIDENCE_DIR"
   if [ -d "$RAW" ]; then
     if [ -d "$LEG_DIR" ]; then
       cp "$LEG_DIR/leg.txt" "$RAW/leg.txt" 2>/dev/null || true
@@ -268,15 +269,11 @@ PY
   )
 fi
 
-ruby "$SCRIPT_DIR/ledger.rb" tooling-identity --repo "$TOOLING" \
-  --resolution "$META/resolution.json" --out "$META/tooling.json" >/dev/null || \
-  fail_now "workflow" 1 --signal "tooling_failure=true"
-
 # --- fetch immutable source + dependencies ---------------------------------
 if ! "$SCRIPT_DIR/fetch_spinel.sh" \
   --sha "$SPINEL_SHA" --ref-name "$SPINEL_REF" --src "$SPINEL_SRC" \
   --deps-json "$META/deps.json" --source-json "$META/source.json" \
-  --log-dir "$RAW" --timeout-seconds "${DAN_SPINEL_FETCH_TIMEOUT_SECONDS:-900}"; then
+  --log-dir "$RAW" --timeout-seconds "${DAN_SPINEL_FETCH_TIMEOUT_SECONDS:-600}"; then
   fail_now "spinel_fetch_deps" 1 --log "$RAW/git-fetch.log" --log "$RAW/make-deps.log"
 fi
 
@@ -295,6 +292,10 @@ PY
 then
   fail_now "workflow" 1 --signal "tooling_failure=true"
 fi
+
+ruby "$SCRIPT_DIR/ledger.rb" tooling-identity --repo "$TOOLING" \
+  --resolution "$META/resolution.json" --out "$META/tooling.json" >/dev/null || \
+  fail_now "workflow" 1 --signal "tooling_failure=true"
 
 # --- tuple + stable dedupe decision ---------------------------------------
 ruby "$SCRIPT_DIR/ledger.rb" build-tuple \
@@ -355,7 +356,7 @@ fi
 
 # --- build compiler + artifacts -------------------------------------------
 if ! "$SCRIPT_DIR/build_spinel.sh" --src "$SPINEL_SRC" --prefix "$SPINEL_PREFIX" \
-  --log-dir "$RAW" --timeout-seconds "${DAN_SPINEL_BUILD_TIMEOUT_SECONDS:-3600}"; then
+  --log-dir "$RAW" --timeout-seconds "${DAN_SPINEL_BUILD_TIMEOUT_SECONDS:-1800}"; then
   fail_now "spinel_build" 1 --log "$RAW/make-build.log" --log "$RAW/make-install.log"
 fi
 
@@ -395,7 +396,7 @@ then
   fail_now "workflow" 1 --signal "tooling_failure=true"
 fi
 
-if ! run_bounded "$RAW/build-artifacts.log" 1800 \
+if ! run_bounded "$RAW/build-artifacts.log" 900 \
   "$TOOLING/experiments/native-artifacts/build_artifacts.sh" \
   --spinel "$SPINEL_BIN" --outdir "$BUNDLE" --repo "$REPO" --experimental-compiler; then
   if [ -d "$BUNDLE/compile-logs" ]; then
@@ -431,7 +432,7 @@ then
 fi
 
 # --- execute native clean-runtime matrix + quickstart ----------------------
-if ! run_bounded "$RAW/run-native-matrix.log" 900 \
+if ! run_bounded "$RAW/run-native-matrix.log" 600 \
   "$TOOLING/experiments/native-artifacts/run_matrix.sh" \
   --leg "native-$TARGET" --native-dir "$BUNDLE" --outdir "$LEG_DIR" \
   --repo "$REPO" --offline --experimental-compiler \
@@ -445,7 +446,7 @@ sanitize_quickstart() {
       --max-bytes 262144 --secret-env GH_TOKEN --secret-env GITHUB_TOKEN >/dev/null 2>&1 || true
   fi
 }
-if ! run_bounded "$RAW/native-quickstart.log" 300 \
+if ! run_bounded "$RAW/native-quickstart.log" 180 \
   "$SCRIPT_DIR/native_quickstart.sh" --native-dir "$BUNDLE" --repo "$REPO" \
   --outdir "$RAW/quickstart"; then
   sanitize_quickstart
