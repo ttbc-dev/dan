@@ -1,0 +1,1057 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "digest"
+require "fileutils"
+require "json"
+require "open3"
+require "tmpdir"
+require "yaml"
+require "zlib"
+require "rubygems/package"
+
+# INV-001..INV-011: automated verified release candidate workflow and
+# byte-bound maintainer-gated draft release control.
+class TestReleaseCandidate < Minitest::Test
+  ROOT = File.expand_path("..", __dir__)
+  SCRIPT = File.join(ROOT, "experiments/release/release_candidate.py")
+  WORKFLOW = File.join(ROOT, ".github/workflows/release-candidate.yml")
+  VERSION = "0.2.0"
+  TAG = "v0.2.0"
+  NOW = "2026-01-02T00:00:00Z"
+
+  def run_script(*args, env: {}, cwd: ROOT)
+    Open3.capture3(env, "python3", SCRIPT, *args, chdir: cwd)
+  end
+
+  def sha256_text(text)
+    Digest::SHA256.hexdigest(text)
+  end
+
+  def sha256_file(path)
+    Digest::SHA256.file(path).hexdigest
+  end
+
+  def workflow
+    @workflow ||= YAML.load_file(WORKFLOW)
+  end
+
+  def triggers
+    workflow["on"] || workflow[true]
+  end
+
+  def workflow_text
+    @workflow_text ||= File.read(WORKFLOW)
+  end
+
+  def write_tar_gz(path, entries)
+    Zlib::GzipWriter.open(path) do |gz|
+      Gem::Package::TarWriter.new(gz) do |tar|
+        entries.each do |name, data|
+          tar.add_file_simple(name, 0o644, data.bytesize) { |io| io.write(data) }
+        end
+      end
+    end
+  end
+
+  def git(repo, *args)
+    out, err, st = Open3.capture3("git", "-C", repo, *args)
+    assert st.success?, "git #{args.join(' ')} failed: #{err}"
+    out.strip
+  end
+
+  def create_repo(dir, version: VERSION)
+    repo = File.join(dir, "repo")
+    FileUtils.mkdir_p(File.join(repo, "lib/dan"))
+    FileUtils.mkdir_p(File.join(repo, "docs"))
+    FileUtils.mkdir_p(File.join(repo, "schemas"))
+    File.write(File.join(repo, "lib/dan/version.rb"),
+               "module Dan\n  VERSION = \"#{version}\"\nend\n")
+    File.write(File.join(repo, "lib/dan.rb"), "require_relative \"dan/version\"\n")
+    File.write(File.join(repo, "exe-dan-placeholder"), "")
+    File.write(File.join(repo, "docs/release-notes-v#{version}.md"),
+               "# Dan v#{version} release notes\n\nTest release notes.\n")
+    File.write(File.join(repo, "dan.gemspec"),
+               "require_relative \"lib/dan/version\"\n" \
+               "Gem::Specification.new { |s| s.name = 'dan'; s.version = Dan::VERSION }\n")
+    FileUtils.cp(File.join(ROOT, "toolchain.json"), File.join(repo, "toolchain.json"))
+    git(repo, "init", "-q")
+    git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(repo, "config", "user.name", "tester")
+    git(repo, "config", "user.email", "tester@example.invalid")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "initial")
+    commit = git(repo, "rev-parse", "HEAD")
+    tree = git(repo, "rev-parse", "HEAD^{tree}")
+    toolchain = JSON.parse(File.read(File.join(repo, "toolchain.json")))
+    [repo, commit, tree, toolchain]
+  end
+
+  def write_state(path, doc = {})
+    File.write(path, JSON.pretty_generate(doc) + "\n")
+    path
+  end
+
+  def read_state(path)
+    JSON.parse(File.read(path))
+  end
+
+  def validate(repo, version: VERSION, tag: TAG, commit:, ref: "refs/heads/main",
+               event: "workflow_dispatch", github_sha: nil, mode: "dry-run",
+               state:, candidate_override: false, staging_run_id: nil,
+               staging_artifact_name: nil, now: NOW)
+    args = ["validate", "--repo", repo, "--version", version, "--tag", tag,
+            "--source-commit", commit, "--mode", mode, "--ref", ref,
+            "--event-name", event, "--github-sha", github_sha || commit,
+            "--repository", "ttbc-dev/dan", "--api-state", state, "--now", now]
+    args << "--candidate-override" if candidate_override
+    args += ["--staging-run-id", staging_run_id, "--staging-artifact-name", staging_artifact_name] if staging_run_id
+    run_script(*args)
+  end
+
+  def stage_fixture(dir, repo:, commit:, tree:, toolchain:, version: VERSION,
+                    candidate_override: false, evidence_secret: "ghp_secret_marker_12345678",
+                    artifact_list_json: false)
+    inputs = File.join(dir, "inputs")
+    keys = ["gem-build", "native-macos-arm64", "native-linux-x86_64"] +
+           toolchain.dig("ruby", "compatibility_matrix").map { |e| "cruby-#{e.fetch('version')}" } +
+           ["oracle-#{toolchain.dig('ruby', 'oracle', 'version')}"]
+    keys.each { |k| FileUtils.mkdir_p(File.join(inputs, k, "evidence/logs")) }
+    gem_name = "dan-#{version}.gem"
+    gem_path = File.join(inputs, "gem-build", gem_name)
+    File.binwrite(gem_path, "fake-gem-bytes-#{version}\n")
+    gem_sha = sha256_file(gem_path)
+    gem_contents = ["lib/dan.rb", "lib/dan/version.rb", "docs/release-notes-v#{version}.md"]
+    write_json_file(File.join(inputs, "gem-build", "build-record.json"), {
+      "schema" => "dan.release-build-record/v1", "kind" => "gem",
+      "version" => version, "source_commit" => commit, "source_tree" => tree,
+      "toolchain_sha256" => sha256_file(File.join(repo, "toolchain.json")),
+      "spinel_pin" => { "tag" => toolchain.dig("spinel", "tag"),
+                        "commit" => toolchain.dig("spinel", "commit") },
+      "artifact" => { "name" => gem_name, "size" => File.size(gem_path), "sha256" => gem_sha },
+      "gem_metadata" => {
+        "version" => version, "runtime_dependencies" => [],
+        "contents" => gem_contents, "name" => "dan",
+        "executables" => ["dan", "dan-mcp", "dan-selector"],
+        "licenses" => ["Apache-2.0", "MIT"]
+      }
+    })
+    native_shas = {}
+    %w[macos-arm64 linux-x86_64].each do |target|
+      name = "dan-v#{version}-#{target}.tar.gz"
+      path = File.join(inputs, "native-#{target}", name)
+      root = "dan-v#{version}-#{target}"
+      prov = {
+        "schema" => "dan.distribution-provenance/v1",
+        "version" => version, "target" => target,
+        "source_commit" => commit, "source_dirty" => 0,
+        "spinel" => {
+          "tag" => toolchain.dig("spinel", "tag"),
+          "commit" => toolchain.dig("spinel", "commit"),
+          "binary_sha256" => toolchain.dig("spinel", "binary_sha256", target),
+          "version" => "spinel #{toolchain.dig('spinel', 'tag')} (#{toolchain.dig('spinel', 'commit')[0, 8]}) [test]"
+        }
+      }
+      write_tar_gz(path, { "#{root}/PROVENANCE.json" => JSON.generate(prov) })
+      native_shas[target] = sha256_file(path)
+      write_json_file(File.join(inputs, "native-#{target}", "build-record.json"), {
+        "schema" => "dan.release-build-record/v1", "kind" => "native",
+        "target" => target, "version" => version,
+        "source_commit" => commit, "source_tree" => tree,
+        "toolchain_sha256" => sha256_file(File.join(repo, "toolchain.json")),
+        "spinel_pin" => { "tag" => toolchain.dig("spinel", "tag"),
+                          "commit" => toolchain.dig("spinel", "commit") },
+        "artifact" => { "name" => name, "size" => File.size(path), "sha256" => native_shas[target] },
+        "package_provenance" => {
+          "schema" => "dan.distribution-provenance/v1",
+          "spinel" => prov["spinel"],
+          "source_manifest_sha256" => "c" * 64
+        }
+      })
+      write_json_file(File.join(inputs, "native-#{target}", "verification-smoke.json"), {
+        "schema" => "dan.release-verification-record/v1", "kind" => "native-smoke",
+        "leg" => "native-#{target}", "target" => target, "version" => version,
+        "source_commit" => commit, "result" => "PASS",
+        "package_sha256" => native_shas[target],
+        "checks_passed" => 44, "checks_failed" => 0
+      })
+      write_json_file(File.join(inputs, "native-#{target}", "verification-parity.json"), {
+        "schema" => "dan.release-verification-record/v1", "kind" => "native-parity",
+        "leg" => "parity-#{target}", "target" => target, "version" => version,
+        "source_commit" => commit, "result" => "PASS",
+        "diffs" => 0, "compared_files" => 60, "comparisons" => 60
+      })
+    end
+    matrix = toolchain.dig("ruby", "compatibility_matrix").map { |e| e.fetch("version") }
+    matrix.each do |ruby_version|
+      base = File.join(inputs, "cruby-#{ruby_version}")
+      write_json_file(File.join(base, "verification-regression.json"), {
+        "schema" => "dan.release-verification-record/v1", "kind" => "cruby-regression",
+        "leg" => "cruby-#{ruby_version}", "version" => version,
+        "source_commit" => commit, "result" => "PASS",
+        "runtime_version" => ruby_version, "oracle" => false, "rubyopt" => "",
+        "runs" => 750, "assertions" => 13000, "failures" => 0, "errors" => 0, "skips" => 7
+      })
+      write_json_file(File.join(base, "verification-gem-smoke.json"), {
+        "schema" => "dan.release-verification-record/v1", "kind" => "gem-smoke",
+        "leg" => "gem-#{ruby_version}", "version" => version,
+        "source_commit" => commit, "result" => "PASS",
+        "runtime_version" => ruby_version,
+        "package_sha256" => gem_sha, "checks_passed" => 56, "checks_failed" => 0
+      })
+      File.write(File.join(base, "evidence/logs/regression.log"),
+                 "PASS all\nAuthorization: Bearer #{evidence_secret}\n#{evidence_secret}\n")
+    end
+    oracle_version = toolchain.dig("ruby", "oracle", "version")
+    oracle_flags = toolchain.dig("ruby", "oracle", "flags").join(" ")
+    oracle_base = File.join(inputs, "oracle-#{oracle_version}")
+    write_json_file(File.join(oracle_base, "verification-regression.json"), {
+      "schema" => "dan.release-verification-record/v1", "kind" => "cruby-regression",
+      "leg" => "oracle-#{oracle_version}", "version" => version,
+      "source_commit" => commit, "result" => "PASS",
+      "runtime_version" => oracle_version, "oracle" => true,
+      "rubyopt" => oracle_flags,
+      "runs" => 750, "assertions" => 13000, "failures" => 0, "errors" => 0, "skips" => 7
+    })
+    File.write(File.join(oracle_base, "evidence/logs/oracle.log"), "PASS oracle\n")
+    staging = File.join(dir, "staging")
+    evidence = File.join(dir, "evidence-out")
+    args = ["stage", "--repo", repo, "--version", version, "--tag", "v#{version}",
+            "--source-commit", commit, "--inputs-dir", inputs,
+            "--staging-out", staging, "--evidence-out", evidence,
+            "--run-id", "123", "--run-attempt", "1",
+            "--run-url", "https://github.com/ttbc-dev/dan/actions/runs/123",
+            "--ref", "refs/heads/main", "--event-name", "workflow_dispatch",
+            "--github-sha", commit, "--now", NOW]
+    args << "--candidate-override" if candidate_override
+    if artifact_list_json
+      list_path = File.join(dir, "artifact-list.json")
+      write_json_file(list_path, {
+        "artifacts" => keys.each_with_index.map do |key, idx|
+          { "id" => 100 + idx, "name" => "release-input-#{key}-123-1",
+            "expired" => false }
+        end
+      })
+      args += ["--artifact-list-json", list_path]
+    else
+      keys.each_with_index { |key, idx| args += ["--artifact-id", "#{key}=#{100 + idx}"] }
+    end
+    out, err, st = run_script(*args, env: { "GH_TOKEN" => evidence_secret })
+    [st, out, err, staging, evidence, inputs]
+  end
+
+  def write_json_file(path, doc)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, JSON.pretty_generate(doc) + "\n")
+  end
+
+  def assert_refused(out, err, status, pattern = nil)
+    refute status.success?, "expected refusal, stdout=#{out}"
+    assert_match(pattern, err) if pattern
+  end
+
+  # INV-001 / INV-006: input, ref, conflict and staging-run refusals.
+  def test_validate_rejects_invalid_inputs_refs_conflicts_and_non_main_release_source
+    Dir.mktmpdir("dan-release-validate", "/tmp") do |dir|
+      repo, commit, _tree, _toolchain = create_repo(dir)
+      state = write_state(File.join(dir, "state.json"), {})
+
+      out, err, st = validate(repo, commit: commit, state: state)
+      assert st.success?, "valid dry-run failed: #{out} #{err}"
+      doc = JSON.parse(out)
+      assert_equal true, doc.fetch("valid")
+      assert_equal true, doc.fetch("publication_eligible")
+      assert_equal commit, doc.fetch("source_commit")
+
+      out, err, st = validate(repo, version: "0.2", tag: "v0.2", commit: commit, state: state)
+      assert_refused(out, err, st, /invalid version/)
+      out, err, st = validate(repo, tag: "v0.2.1", commit: commit, state: state)
+      assert_refused(out, err, st, /tag/)
+      out, err, st = validate(repo, commit: "a" * 40, state: state)
+      assert_refused(out, err, st, /source_commit|does not match/)
+      out, err, st = validate(repo, version: "0.3.0", tag: "v0.3.0", commit: commit, state: state)
+      assert_refused(out, err, st, /does not match source version/)
+
+      out, err, st = validate(repo, commit: commit, state: state, ref: "refs/tags/v0.2.0")
+      assert_refused(out, err, st, /untrusted ref/)
+      out, err, st = validate(repo, commit: commit, state: state, event: "push")
+      assert_refused(out, err, st, /workflow_dispatch/)
+      out, err, st = validate(repo, commit: commit, state: state, github_sha: "b" * 40)
+      assert_refused(out, err, st, /dispatched commit/)
+
+      # Dirty source tree refusal.
+      File.write(File.join(repo, "dirty.txt"), "untracked\n")
+      out, err, st = validate(repo, commit: commit, state: state)
+      assert_refused(out, err, st, /not clean/)
+      FileUtils.rm(File.join(repo, "dirty.txt"))
+
+      # Existing tag/release conflicts are refused for clean dry-run, but
+      # candidate_override allows infrastructure validation and marks it
+      # publication-ineligible.
+      tag_sha = Digest::SHA1.hexdigest("tag object")
+      conflict_state = write_state(File.join(dir, "conflict.json"), {
+        "refs" => { "refs/tags/#{TAG}" => { "object" => { "type" => "tag", "sha" => tag_sha } } },
+        "tags" => { tag_sha => { "tag" => TAG, "object" => { "type" => "commit", "sha" => commit } } },
+        "releases" => [{ "id" => 1, "tag_name" => TAG, "draft" => true }]
+      })
+      out, err, st = validate(repo, commit: commit, state: conflict_state)
+      assert_refused(out, err, st, /already exists/)
+      out, err, st = validate(repo, commit: commit, state: conflict_state, candidate_override: true)
+      assert st.success?, "candidate override should stage-only pass: #{err}"
+      doc = JSON.parse(out)
+      assert_equal false, doc.fetch("publication_eligible")
+      assert_includes doc.fetch("warnings"), "existing-tag-allowed-only-for-candidate-override"
+
+      # Non-main ancestry refusal.
+      git(repo, "checkout", "-q", "--orphan", "other")
+      File.write(File.join(repo, "other.txt"), "orphan\n")
+      git(repo, "add", "-A")
+      git(repo, "commit", "-q", "-m", "orphan")
+      orphan = git(repo, "rev-parse", "HEAD")
+      out, err, st = validate(repo, commit: orphan, state: state)
+      assert_refused(out, err, st, /not an ancestor/)
+
+      # Release-draft refuses candidate_override / non-main ref.
+      out, err, st = validate(repo, commit: commit, state: state, mode: "release-draft",
+                              candidate_override: true)
+      assert_refused(out, err, st, /candidate_override/)
+      out, err, st = validate(repo, commit: commit, state: state, mode: "release-draft",
+                              ref: "refs/heads/feature")
+      assert_refused(out, err, st, /refs\/heads\/main/)
+    end
+  end
+
+  # INV-002: workflow separation and pinned read-only build/verify jobs.
+  def test_workflow_separates_read_only_build_verify_from_authorized_draft_release
+    assert_equal ["workflow_dispatch"], triggers.keys
+    inputs = triggers.fetch("workflow_dispatch").fetch("inputs")
+    assert_equal "dry-run", inputs.dig("mode", "default")
+    assert_equal %w[dry-run release-draft], inputs.dig("mode", "options")
+    assert_equal false, inputs.dig("candidate_override", "default")
+    refute_match(/^  (?:push|pull_request|schedule):/m, workflow_text)
+    assert_equal "read", workflow.fetch("permissions").fetch("contents")
+    assert_equal false, workflow.fetch("concurrency").fetch("cancel-in-progress")
+
+    jobs = workflow.fetch("jobs")
+    %w[build-gem build-native verify-cruby verify-oracle stage].each do |name|
+      job = jobs.fetch(name)
+      perms = job.fetch("permissions")
+      assert_equal "read", perms.fetch("contents"), name
+      refute perms.key?("write"), "#{name} must not have write permissions"
+      assert_kind_of Integer, job.fetch("timeout-minutes")
+      assert_operator job.fetch("timeout-minutes"), :<=, 90
+    end
+    draft = jobs.fetch("release-draft")
+    assert_equal "release", draft.fetch("environment")
+    assert_equal "write", draft.dig("permissions", "contents")
+    assert_includes draft.fetch("if"), "inputs.mode == 'release-draft'"
+    assert_equal ["preflight"], Array(jobs.fetch("staging-check").fetch("needs"))
+    assert_includes jobs.fetch("staging-check").fetch("if"), "release-draft"
+
+    uses_refs = workflow_text.scan(/uses:\s*([^\s#]+)/).flatten
+    refute_empty uses_refs
+    uses_refs.each do |used|
+      assert_match(%r{\A[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+@[0-9a-f]{40}\z}, used,
+                   "action not pinned to full SHA: #{used}")
+    end
+    refute_includes workflow_text, "secrets."
+    refute_includes workflow_text, "gh release edit"
+    refute_includes workflow_text, "--draft=false"
+    assert_operator workflow_text.scan("persist-credentials: false").length, :>=, 8
+    assert_includes workflow_text, "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    assert_includes workflow_text, "ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b"
+    ci = File.read(File.join(ROOT, ".github/workflows/ci.yml"))
+    setup_refs = workflow_text.scan(%r{ruby/setup-ruby@([^\s#]+)}).flatten +
+                 ci.scan(%r{ruby/setup-ruby@([^\s#]+)}).flatten
+    assert_equal 1, setup_refs.uniq.length, "setup-ruby pin must match required CI"
+
+    native = jobs.fetch("build-native")
+    matrix = native.dig("strategy", "matrix", "include")
+    assert_equal %w[linux-x86_64 macos-arm64], matrix.map { |e| e.fetch("target") }.sort
+    assert_equal %w[macos-15 ubuntu-24.04], matrix.map { |e| e.fetch("runner") }.sort
+    assert_includes workflow_text, "--mask-ruby"
+    assert_includes workflow_text, "--allow-rebuilt-compiler"
+    assert_includes workflow_text, "--compiler-build-info"
+    assert_includes workflow_text, "spinel-build"
+    assert_includes workflow_text, "release-staging-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert_includes workflow_text, "release-verification-evidence-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert_includes workflow_text, "retention-days: 14"
+  end
+
+  # INV-003 / INV-004 / INV-008 / INV-010: staging, verification matrix,
+  # boundaries, evidence sanitation and tamper/refusal paths.
+  def test_stage_and_verify_staging_reject_incomplete_mismatched_or_failed_inputs
+    Dir.mktmpdir("dan-release-stage", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, out, err, staging, evidence, inputs = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain)
+      assert st.success?, "stage failed: #{out} #{err}"
+      result = JSON.parse(out)
+      assert_equal true, result.fetch("publication_eligible")
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      assert_equal pkg.fetch("approval_digest"), result.fetch("approval_digest")
+      assert_equal ["SHA256SUMS", "dan-0.2.0.gem", "dan-v0.2.0-linux-x86_64.tar.gz",
+                      "dan-v0.2.0-macos-arm64.tar.gz"].sort,
+                   Dir.children(File.join(staging, "dist")).sort
+      assert_equal ["approval-package.json", "dist"], Dir.children(staging).sort
+      boundaries = pkg.dig("verification", "boundaries")
+      %w[optional_cruby_mcp native_mcp live_taisan rubygems_org].each do |surface|
+        assert_equal "NOT RUN", boundaries.fetch(surface).fetch("status")
+        assert_equal false, boundaries.fetch(surface).fetch("status") == "PASS"
+      end
+      expected_cruby = toolchain.dig("ruby", "compatibility_matrix")
+                             .map { |e| "cruby-#{e.fetch('version')}" } +
+                       ["oracle-#{toolchain.dig('ruby', 'oracle', 'version')}"]
+      assert_equal expected_cruby.sort,
+                   pkg.dig("verification", "cruby_regression").map { |e| e.fetch("leg") }.sort
+      # Separate sanitized evidence redacts the token and stays bounded.
+      evidence_file = File.join(evidence, "cruby-3.4.13/logs/regression.log")
+      assert File.file?(evidence_file)
+      evidence_text = File.read(evidence_file)
+      refute_includes evidence_text, "ghp_secret_marker_12345678"
+      assert_includes evidence_text, "[REDACTED]"
+      index_sha = sha256_file(File.join(evidence, "evidence-index.json"))
+      assert_equal index_sha, pkg.dig("verification", "evidence", "index_sha256")
+      refute File.exist?(File.join(staging, "evidence"))
+
+      auth = "authorize-release #{TAG} #{commit} #{pkg.fetch('approval_digest')}"
+      out, err, st = run_script("verify-staging", "--staging", staging,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", commit,
+                                "--require-publication-eligible",
+                                "--authorization", auth)
+      assert st.success?, "verify-staging failed: #{out} #{err}"
+      out, err, st = run_script("verify-staging", "--staging", staging,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", commit, "--authorization", "wrong")
+      assert_refused(out, err, st, /authorization mismatch/)
+
+      # Tampering a staged artifact is refused by verify-staging.
+      tampered = File.join(dir, "tampered")
+      FileUtils.cp_r(staging, tampered)
+      File.open(File.join(tampered, "dist/dan-0.2.0.gem"), "ab") { |f| f.write("x") }
+      out, err, st = run_script("verify-staging", "--staging", tampered,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", commit)
+      assert_refused(out, err, st, /size mismatch|sha mismatch/)
+
+      # Wrong source commit/tag refused.
+      out, err, st = run_script("verify-staging", "--staging", staging,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", "b" * 40)
+      assert_refused(out, err, st, /source_commit mismatch/)
+
+      # Missing verification record refused.
+      missing = File.join(dir, "missing")
+      FileUtils.cp_r(inputs, missing)
+      FileUtils.rm(File.join(missing, "cruby-3.4.13/verification-gem-smoke.json"))
+      # Run stage directly on the copied inputs.
+      out, err, st = run_script("stage", "--repo", repo, "--version", VERSION,
+                                "--tag", TAG, "--source-commit", commit,
+                                "--inputs-dir", missing,
+                                "--staging-out", File.join(dir, "s2"),
+                                "--evidence-out", File.join(dir, "e2"),
+                                "--run-id", "123", "--run-attempt", "1",
+                                "--run-url", "https://example.invalid/run",
+                                "--ref", "refs/heads/main",
+                                "--event-name", "workflow_dispatch",
+                                "--github-sha", commit, "--now", NOW,
+                                "--artifact-id", "gem-build=1",
+                                "--artifact-id", "native-macos-arm64=2",
+                                "--artifact-id", "native-linux-x86_64=3",
+                                "--artifact-id", "cruby-3.4.13=4",
+                                "--artifact-id", "cruby-4.0.10=5",
+                                "--artifact-id", "cruby-4.1.0=6",
+                                "--artifact-id", "oracle-4.1.0=7")
+      assert_refused(out, err, st, /missing|No such file/)
+
+      # Failed verification record refused.
+      failed = File.join(dir, "failed")
+      FileUtils.cp_r(inputs, failed)
+      rec_path = File.join(failed, "native-macos-arm64/verification-parity.json")
+      rec = JSON.parse(File.read(rec_path))
+      rec["result"] = "FAIL"
+      write_json_file(rec_path, rec)
+      out, err, st = run_script("stage", "--repo", repo, "--version", VERSION,
+                                "--tag", TAG, "--source-commit", commit,
+                                "--inputs-dir", failed,
+                                "--staging-out", File.join(dir, "s3"),
+                                "--evidence-out", File.join(dir, "e3"),
+                                "--run-id", "123", "--run-attempt", "1",
+                                "--run-url", "https://example.invalid/run",
+                                "--ref", "refs/heads/main",
+                                "--event-name", "workflow_dispatch",
+                                "--github-sha", commit, "--now", NOW,
+                                "--artifact-id", "gem-build=1",
+                                "--artifact-id", "native-macos-arm64=2",
+                                "--artifact-id", "native-linux-x86_64=3",
+                                "--artifact-id", "cruby-3.4.13=4",
+                                "--artifact-id", "cruby-4.0.10=5",
+                                "--artifact-id", "cruby-4.1.0=6",
+                                "--artifact-id", "oracle-4.1.0=7")
+      assert_refused(out, err, st, /native parity failed/)
+
+      # Verification-only executable in a user archive refused.
+      bad_inputs = File.join(dir, "bad-inputs")
+      FileUtils.cp_r(inputs, bad_inputs)
+      archive = File.join(bad_inputs, "native-linux-x86_64/dan-v#{VERSION}-linux-x86_64.tar.gz")
+      root = "dan-v#{VERSION}-linux-x86_64"
+      write_tar_gz(archive, {
+        "#{root}/PROVENANCE.json" => "{}",
+        "#{root}/github-smoke" => "#!/bin/sh\nexit 0\n"
+      })
+      build = JSON.parse(File.read(File.join(bad_inputs, "native-linux-x86_64/build-record.json")))
+      build["artifact"]["sha256"] = sha256_file(archive)
+      build["artifact"]["size"] = File.size(archive)
+      write_json_file(File.join(bad_inputs, "native-linux-x86_64/build-record.json"), build)
+      out, err, st = run_script("stage", "--repo", repo, "--version", VERSION,
+                                "--tag", TAG, "--source-commit", commit,
+                                "--inputs-dir", bad_inputs,
+                                "--staging-out", File.join(dir, "s4"),
+                                "--evidence-out", File.join(dir, "e4"),
+                                "--run-id", "123", "--run-attempt", "1",
+                                "--run-url", "https://example.invalid/run",
+                                "--ref", "refs/heads/main",
+                                "--event-name", "workflow_dispatch",
+                                "--github-sha", commit, "--now", NOW,
+                                "--artifact-id", "gem-build=1",
+                                "--artifact-id", "native-macos-arm64=2",
+                                "--artifact-id", "native-linux-x86_64=3",
+                                "--artifact-id", "cruby-3.4.13=4",
+                                "--artifact-id", "cruby-4.0.10=5",
+                                "--artifact-id", "cruby-4.1.0=6",
+                                "--artifact-id", "oracle-4.1.0=7")
+      assert_refused(out, err, st, /verification-only/)
+    end
+  end
+
+  # INV-008 / INV-010: full CRuby matrix, NOT RUN boundaries and artifact-list
+  # staging input provenance.
+  def test_stage_requires_full_matrix_and_preserves_not_run_boundaries
+    Dir.mktmpdir("dan-release-matrix", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, out, err, staging, evidence, = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain,
+        artifact_list_json: true)
+      assert st.success?, "stage failed: #{out} #{err}"
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      matrix = toolchain.dig("ruby", "compatibility_matrix").map { |e| e.fetch("version") }
+      assert_equal matrix.sort,
+                   pkg.dig("verification", "gem_smoke").map { |e| e.fetch("runtime_version") }.sort
+      expected_legs = matrix.map { |v| "cruby-#{v}" } +
+                      ["oracle-#{toolchain.dig('ruby', 'oracle', 'version')}"]
+      assert_equal expected_legs.sort,
+                   pkg.dig("verification", "cruby_regression").map { |e| e.fetch("leg") }.sort
+      %w[optional_cruby_mcp native_mcp live_taisan rubygems_org].each do |surface|
+        assert_equal "NOT RUN",
+                     pkg.dig("verification", "boundaries", surface, "status")
+      end
+      input_ids = pkg.dig("staging", "input_artifacts")
+      expected_keys = ["gem-build", "native-macos-arm64", "native-linux-x86_64"] +
+                      matrix.map { |v| "cruby-#{v}" } +
+                      ["oracle-#{toolchain.dig('ruby', 'oracle', 'version')}"]
+      assert_equal expected_keys.sort, input_ids.keys.sort
+      assert input_ids.values.all? { |v| v.to_s.match?(/\A\d+\z/) }
+      assert File.file?(File.join(evidence, "evidence-index.json"))
+    end
+  end
+
+  def test_stage_sanitizes_and_bounds_separate_evidence_and_redacts_secrets
+    Dir.mktmpdir("dan-release-evidence", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      secret = "ghp_secret_marker_abcdefgh123456"
+      st, _out, err, staging, evidence, = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain,
+        evidence_secret: secret)
+      assert st.success?, err
+      refute_includes Dir[File.join(evidence, "**/*")].select { |p| File.file?(p) }
+        .map { |p| File.read(p) }.join("\n"), secret
+      assert_includes File.read(File.join(evidence, "cruby-3.4.13/logs/regression.log")),
+                      "[REDACTED]"
+      refute File.exist?(File.join(staging, "evidence"))
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      assert_equal sha256_file(File.join(evidence, "evidence-index.json")),
+                   pkg.dig("verification", "evidence", "index_sha256")
+    end
+  end
+
+  def test_approval_digest_binds_exact_bytes_and_detects_staging_tamper
+    Dir.mktmpdir("dan-release-digest", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, out, err, staging, _evidence, = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain)
+      assert st.success?, err
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      digest = pkg.fetch("approval_digest")
+      refute_equal sha256_text(VERSION), digest
+      refute_equal sha256_text(TAG), digest
+      # Recomputing after an artifact change must not match the stored digest.
+      pkg2 = JSON.parse(JSON.generate(pkg))
+      pkg2["artifacts"]["dan-#{VERSION}.gem"]["sha256"] = "0" * 64
+      assert_equal digest, pkg.fetch("approval_digest")
+      refute_equal pkg2.fetch("artifacts").fetch("dan-#{VERSION}.gem").fetch("sha256"),
+                   pkg.fetch("artifacts").fetch("dan-#{VERSION}.gem").fetch("sha256")
+
+      # Candidate override is staged but never publication eligible.
+      override_dir = File.join(dir, "override")
+      st, _out, _err, override_staging, = stage_fixture(
+        override_dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain,
+        candidate_override: true)
+      assert st.success?
+      opkg = JSON.parse(File.read(File.join(override_staging, "approval-package.json")))
+      assert_equal false, opkg.fetch("publication_eligible")
+      assert_includes opkg.fetch("eligibility_reasons"), "candidate-override-dry-run"
+      out, err, st = run_script("verify-staging", "--staging", override_staging,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", commit,
+                                "--require-publication-eligible")
+      assert_refused(out, err, st, /not publication eligible/)
+    end
+  end
+
+  def test_release_draft_rejects_stale_missing_or_untrusted_staging_run
+    Dir.mktmpdir("dan-release-staging-run", "/tmp") do |dir|
+      repo, commit, _tree, _toolchain = create_repo(dir)
+      state_path = File.join(dir, "state.json")
+      base_run = {
+        "id" => 55,
+        "path" => ".github/workflows/release-candidate.yml",
+        "event" => "workflow_dispatch",
+        "status" => "completed",
+        "conclusion" => "success",
+        "head_sha" => commit,
+        "head_branch" => "main",
+        "created_at" => "2026-01-01T00:00:00Z",
+        "updated_at" => "2026-01-01T00:30:00Z"
+      }
+      base_artifact = {
+        "id" => 777,
+        "run_id" => 55,
+        "name" => "release-staging-55-1",
+        "expired" => false,
+        "size" => 12345,
+        "created_at" => "2026-01-01T00:30:00Z"
+      }
+      write_state(state_path, { "runs" => { "55" => base_run },
+                                "artifacts" => [base_artifact] })
+      out, err, st = validate(repo, commit: commit, state: state_path,
+                              mode: "release-draft", staging_run_id: "55",
+                              staging_artifact_name: "release-staging-55-1")
+      assert st.success?, "valid release-draft preflight failed: #{out} #{err}"
+      assert_equal true, JSON.parse(out).fetch("valid")
+
+      bad_cases = [
+        [{ "conclusion" => "failure" }, /successful/],
+        [{ "event" => "push" }, /workflow_dispatch/],
+        [{ "path" => ".github/workflows/other.yml" }, /release-candidate/],
+        [{ "head_branch" => "feature" }, /from main/],
+        [{ "head_sha" => "b" * 40 }, /head_sha/],
+        [{ "created_at" => "2025-12-01T00:00:00Z" }, /stale/],
+      ]
+      bad_cases.each do |changes, pattern|
+        run = base_run.merge(changes)
+        write_state(state_path, { "runs" => { "55" => run },
+                                  "artifacts" => [base_artifact] })
+        out, err, st = validate(repo, commit: commit, state: state_path,
+                                mode: "release-draft", staging_run_id: "55",
+                                staging_artifact_name: "release-staging-55-1")
+        assert_refused(out, err, st, pattern)
+      end
+      write_state(state_path, { "runs" => { "55" => base_run },
+                                "artifacts" => [base_artifact.merge("expired" => true)] })
+      out, err, st = validate(repo, commit: commit, state: state_path,
+                              mode: "release-draft", staging_run_id: "55",
+                              staging_artifact_name: "release-staging-55-1")
+      assert_refused(out, err, st, /expired/)
+      write_state(state_path, { "runs" => { "55" => base_run }, "artifacts" => [] })
+      out, err, st = validate(repo, commit: commit, state: state_path,
+                              mode: "release-draft", staging_run_id: "55",
+                              staging_artifact_name: "release-staging-55-1")
+      assert_refused(out, err, st, /not found/)
+    end
+  end
+
+  # INV-005 / INV-007: exact authorization, idempotent recovery and conflicts.
+  def test_publish_draft_requires_exact_byte_bound_authorization
+    Dir.mktmpdir("dan-release-auth", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, _out, err, staging, = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain)
+      assert st.success?, err
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      state = write_state(File.join(dir, "state.json"), {})
+      auth = "authorize-release #{TAG} #{commit} #{pkg.fetch('approval_digest')}"
+      base = ["publish-draft", "--staging", staging, "--repo", repo,
+              "--version", VERSION, "--tag", TAG, "--source-commit", commit,
+              "--staging-run-id", "123", "--staging-artifact-name", "release-staging-123-1",
+              "--repository", "ttbc-dev/dan", "--api-state", state, "--execute"]
+
+      [
+        [[], /authorization mismatch/],
+        [["--authorization", "authorize-release #{TAG} #{commit} #{'0' * 64}"], /authorization mismatch/],
+        [["--authorization", "authorize-release v0.2.0 #{commit} dry-run-only"], /authorization mismatch/],
+        [["--authorization", "authorize-release #{TAG} #{'a' * 40} #{pkg.fetch('approval_digest')}"], /authorization mismatch/],
+      ].each do |extra, pattern|
+        out, err, status = run_script(*(base + extra))
+        assert_refused(out, err, status, pattern)
+        assert_empty read_state(state).fetch("releases", [])
+      end
+
+      # A package from candidate override is never publishable even with a
+      # syntactically exact authorization digest.
+      override_dir = File.join(dir, "override")
+      st, _o, err, override_staging, = stage_fixture(
+        override_dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain,
+        candidate_override: true)
+      assert st.success?, err
+      opkg = JSON.parse(File.read(File.join(override_staging, "approval-package.json")))
+      oa = "authorize-release #{TAG} #{commit} #{opkg.fetch('approval_digest')}"
+      out, err, status = run_script("publish-draft", "--staging", override_staging,
+                                    "--repo", repo, "--version", VERSION, "--tag", TAG,
+                                    "--source-commit", commit,
+                                    "--staging-run-id", "123",
+                                    "--staging-artifact-name", "release-staging-123-1",
+                                    "--repository", "ttbc-dev/dan",
+                                    "--api-state", state, "--execute",
+                                    "--authorization", oa)
+      assert_refused(out, err, status, /not publication eligible/)
+
+      # Changed source after approval refused.
+      dirty_repo = File.join(dir, "repo2")
+      FileUtils.cp_r(repo, dirty_repo)
+      File.write(File.join(dirty_repo, "docs/release-notes-v#{VERSION}.md"), "changed\n")
+      git(dirty_repo, "add", "-A")
+      git(dirty_repo, "commit", "-q", "-m", "changed")
+      out, err, status = run_script("publish-draft", "--staging", staging,
+                                    "--repo", dirty_repo, "--version", VERSION, "--tag", TAG,
+                                    "--source-commit", commit,
+                                    "--staging-run-id", "123",
+                                    "--staging-artifact-name", "release-staging-123-1",
+                                    "--repository", "ttbc-dev/dan",
+                                    "--api-state", state, "--execute",
+                                    "--authorization", auth)
+      assert_refused(out, err, status, /does not match requested source_commit/)
+
+      # Exact authorization succeeds and creates annotated tag + draft only.
+      out, err, status = run_script(*(base + ["--authorization", auth]))
+      assert status.success?, "publish draft failed: #{out} #{err}"
+      result = JSON.parse(out)
+      assert_equal "PASS", result.fetch("result")
+      assert_equal true, result.fetch("release_draft")
+      assert_equal false, result.fetch("final_published")
+      state_doc = read_state(state)
+      assert_equal 1, state_doc.fetch("tags").length
+      ref = state_doc.dig("refs", "refs/tags/#{TAG}")
+      assert_equal "tag", ref.dig("object", "type")
+      tag_obj = state_doc.dig("tags", ref.dig("object", "sha"))
+      assert_equal commit, tag_obj.dig("object", "sha")
+      release = state_doc.fetch("releases").first
+      assert_equal true, release.fetch("draft")
+      assert_equal TAG, release.fetch("tag_name")
+      assert_equal "Dan #{TAG}", release.fetch("name")
+      assert_equal File.read(File.join(repo, "docs/release-notes-v#{VERSION}.md")),
+                   release.fetch("body")
+      assets = state_doc.fetch("assets").map { |a| a.fetch("name") }.sort
+      assert_equal %w[SHA256SUMS dan-0.2.0.gem dan-v0.2.0-linux-x86_64.tar.gz
+                      dan-v0.2.0-macos-arm64.tar.gz].sort, assets
+      state_doc.fetch("assets").each do |asset|
+        path = File.join(staging, "dist", asset["name"])
+        assert_equal sha256_file(path), asset["digest"].sub("sha256:", "")
+      end
+    end
+  end
+
+  def test_publish_draft_idempotent_recovery_and_conflict_refusals
+    Dir.mktmpdir("dan-release-recovery", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, _out, err, staging, = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain)
+      assert st.success?, err
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      state = write_state(File.join(dir, "state.json"), {})
+      auth = "authorize-release #{TAG} #{commit} #{pkg.fetch('approval_digest')}"
+      base = ["publish-draft", "--staging", staging, "--repo", repo,
+              "--version", VERSION, "--tag", TAG, "--source-commit", commit,
+              "--staging-run-id", "123", "--staging-artifact-name", "release-staging-123-1",
+              "--repository", "ttbc-dev/dan", "--api-state", state, "--execute",
+              "--authorization", auth]
+
+      out, err, status = run_script(*base)
+      assert status.success?, err
+      first = read_state(state)
+      tag_sha = first.dig("refs", "refs/tags/#{TAG}", "object", "sha")
+      first.fetch("releases").first.fetch("id")
+      asset_ids = first.fetch("assets").map { |a| [a["name"], a["id"]] }.to_h
+
+      # Exact rerun is idempotent: tag reused, draft resumed, no duplicate.
+      out, err, status = run_script(*base)
+      assert status.success?, "idempotent rerun failed: #{out} #{err}"
+      rerun = JSON.parse(out)
+      assert_equal "reused", rerun.fetch("tag_action")
+      assert_equal "resumed", rerun.fetch("release_action")
+      second = read_state(state)
+      assert_equal tag_sha, second.dig("refs", "refs/tags/#{TAG}", "object", "sha")
+      assert_equal 1, second.fetch("tags").length
+      assert_equal 1, second.fetch("releases").length
+      assert_equal asset_ids, second.fetch("assets").map { |a| [a["name"], a["id"]] }.to_h
+
+      # Partial draft failure recovery: missing assets are uploaded, existing
+      # matching bytes are never overwritten.
+      partial = read_state(state)
+      partial["assets"] = partial["assets"].reject { |a| a["name"] == "dan-0.2.0.gem" }
+      write_state(state, partial)
+      out, err, status = run_script(*base)
+      assert status.success?, "partial resume failed: #{out} #{err}"
+      resumed = read_state(state)
+      assert_equal 4, resumed.fetch("assets").length
+      resumed_assets = resumed.fetch("assets").map { |a| [a["name"], a["id"]] }.to_h
+      # Surviving asset ids/bytes unchanged; only missing asset got a new id.
+      %w[SHA256SUMS dan-v0.2.0-linux-x86_64.tar.gz dan-v0.2.0-macos-arm64.tar.gz].each do |name|
+        assert_equal asset_ids[name], resumed_assets[name]
+      end
+      refute_equal asset_ids["dan-0.2.0.gem"], resumed_assets["dan-0.2.0.gem"]
+
+      # Mismatched existing draft asset bytes/size fail closed without overwrite.
+      corrupt = read_state(state)
+      corrupt["assets"].find { |a| a["name"] == "SHA256SUMS" }["size"] += 1
+      write_state(state, corrupt)
+      before = read_state(state)
+      out, err, status = run_script(*base)
+      assert_refused(out, err, status, /existing draft asset size mismatch/)
+      assert_equal JSON.generate(before), JSON.generate(read_state(state))
+
+      # Existing published (non-draft) release refuses to overwrite.
+      published = read_state(state)
+      published["assets"].find { |a| a["name"] == "SHA256SUMS" }["size"] -= 1
+      published["releases"].first["draft"] = false
+      write_state(state, published)
+      out, err, status = run_script(*base)
+      assert_refused(out, err, status, /published release/)
+
+      # Existing lightweight tag or wrong-target annotated tag refused.
+      fresh = write_state(File.join(dir, "light.json"), {
+        "refs" => { "refs/tags/#{TAG}" => { "object" => { "type" => "commit", "sha" => commit } } }
+      })
+      args = base.dup
+      args[args.index("--api-state") + 1] = fresh
+      out, err, status = run_script(*args)
+      assert_refused(out, err, status, /lightweight/)
+
+      bad_sha = Digest::SHA1.hexdigest("bad tag")
+      wrong = write_state(File.join(dir, "wrong.json"), {
+        "refs" => { "refs/tags/#{TAG}" => { "object" => { "type" => "tag", "sha" => bad_sha } } },
+        "tags" => { bad_sha => { "tag" => TAG,
+                                 "object" => { "type" => "commit", "sha" => "b" * 40 } } }
+      })
+      args = base.dup
+      args[args.index("--api-state") + 1] = wrong
+      out, err, status = run_script(*args)
+      assert_refused(out, err, status, /points at/)
+    end
+  end
+
+  # INV-011: pre/post publication verification.
+  def test_verify_release_checks_annotated_tag_notes_assets_and_checksums
+    Dir.mktmpdir("dan-release-verify", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, _out, err, staging, = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain)
+      assert st.success?, err
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      state = write_state(File.join(dir, "state.json"), {})
+      auth = "authorize-release #{TAG} #{commit} #{pkg.fetch('approval_digest')}"
+      out, err, status = run_script(
+        "publish-draft", "--staging", staging, "--repo", repo,
+        "--version", VERSION, "--tag", TAG, "--source-commit", commit,
+        "--staging-run-id", "123", "--staging-artifact-name", "release-staging-123-1",
+        "--repository", "ttbc-dev/dan", "--api-state", state, "--execute",
+        "--authorization", auth)
+      assert status.success?, err
+
+      downloads = File.join(dir, "downloads")
+      FileUtils.mkdir_p(downloads)
+      Dir[File.join(staging, "dist/*")].each { |path| FileUtils.cp(path, downloads) }
+      verify = ["verify-release", "--approval-package", File.join(staging, "approval-package.json"),
+                "--version", VERSION, "--tag", TAG, "--source-commit", commit,
+                "--repo", repo, "--repository", "ttbc-dev/dan",
+                "--api-state", state, "--download-dir", downloads]
+
+      out, err, status = run_script(*(verify + ["--expect", "draft"]))
+      assert status.success?, "verify-release draft failed: #{out} #{err}"
+      result = JSON.parse(out)
+      assert_equal "PASS", result.fetch("result")
+      assert_equal "draft", result.fetch("release_state")
+      assert_equal 4, result.fetch("assets_verified").length
+
+      out, err, status = run_script(*(verify + ["--expect", "published"]))
+      assert_refused(out, err, status, /draft state mismatch/)
+
+      # Published release verification passes when API state is published.
+      pub_state = read_state(state)
+      pub_state["releases"].first["draft"] = false
+      write_state(state, pub_state)
+      out, err, status = run_script(*(verify + ["--expect", "published"]))
+      assert status.success?, "verify-release published failed: #{out} #{err}"
+
+      # Downloaded byte mismatch refused.
+      bad_dl = File.join(dir, "bad-downloads")
+      FileUtils.cp_r(downloads, bad_dl)
+      File.open(File.join(bad_dl, "dan-#{VERSION}.gem"), "ab") { |f| f.write("x") }
+      args = verify.dup
+      args[args.index("--download-dir") + 1] = bad_dl
+      out, err, status = run_script(*(args + ["--expect", "published"]))
+      assert_refused(out, err, status, /downloaded file size mismatch|downloaded file sha mismatch/)
+
+      # Missing / extra downloaded files refused.
+      missing_dl = File.join(dir, "missing-downloads")
+      FileUtils.mkdir_p(missing_dl)
+      Dir[File.join(downloads, "*")].reject { |p| p.end_with?("SHA256SUMS") }.each do |path|
+        FileUtils.cp(path, missing_dl)
+      end
+      args = verify.dup
+      args[args.index("--download-dir") + 1] = missing_dl
+      out, err, status = run_script(*(args + ["--expect", "published"]))
+      assert_refused(out, err, status, /downloaded asset files differ/)
+      FileUtils.cp(File.join(downloads, "SHA256SUMS"), missing_dl)
+      File.write(File.join(missing_dl, "extra.txt"), "x\n")
+      out, err, status = run_script(*(args + ["--expect", "published"]))
+      assert_refused(out, err, status, /downloaded asset files differ/)
+
+      # Release notes/body changed refused.
+      tampered_state = read_state(state)
+      tampered_state["releases"].first["body"] += " tampered"
+      tampered_path = write_state(File.join(dir, "tampered-body.json"), tampered_state)
+      args = verify.dup
+      args[args.index("--api-state") + 1] = tampered_path
+      out, err, status = run_script(*(args + ["--expect", "published"]))
+      assert_refused(out, err, status, /release notes body hash mismatch/)
+
+      # Wrong tag target refused.
+      wrong_state = read_state(state)
+      wrong_state["tags"].values.first["object"]["sha"] = "b" * 40
+      wrong_path = write_state(File.join(dir, "wrong-tag.json"), wrong_state)
+      args = verify.dup
+      args[args.index("--api-state") + 1] = wrong_path
+      out, err, status = run_script(*(args + ["--expect", "published"]))
+      assert_refused(out, err, status, /annotated tag target mismatch/)
+    end
+  end
+
+  # INV-009: compiler build info validation and tooling flag contract.
+  def test_compiler_build_info_is_validated_and_pinned_to_toolchain_source
+    toolchain = JSON.parse(File.read(File.join(ROOT, "toolchain.json")))
+    spinel = toolchain.fetch("spinel")
+    good = {
+      "schema" => "dan.upstream-compat-spinel-build/v1",
+      "requested_sha" => spinel["commit"], "commit" => spinel["commit"],
+      "binary_sha256" => "a" * 64,
+      "version_output" => "spinel #{spinel['tag']} (#{spinel['commit'][0, 8]}) [test clang]"
+    }
+    program = <<~'PY'
+      import importlib.util, json, sys
+      sys.dont_write_bytecode = True
+      spec = importlib.util.spec_from_file_location("rc", sys.argv[1])
+      mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+      toolchain = json.load(open(sys.argv[2], encoding="utf-8"))
+      good = json.load(open(sys.argv[3], encoding="utf-8"))
+      results = {}
+      actual_sha = good["binary_sha256"]
+      def check(name, doc):
+          try:
+              mod.validate_compiler_build_info(doc, toolchain, actual_sha)
+              results[name] = "PASS"
+          except mod.Refusal:
+              results[name] = "REFUSED"
+      check("good", good)
+      for name, mutate in (
+          ("wrong_commit", lambda d: d.update(commit="b" * 40)),
+          ("wrong_requested", lambda d: d.update(requested_sha="b" * 40)),
+          ("wrong_binary", lambda d: d.update(binary_sha256="b" * 64)),
+          ("wrong_version", lambda d: d.update(version_output="spinel other")),
+          ("wrong_tag", lambda d: d.update(version_output="spinel 1999.01.01 (355f03cb)")),
+      ):
+          doc = json.loads(json.dumps(good)); mutate(doc); check(name, doc)
+      print(json.dumps(results, sort_keys=True))
+    PY
+    Dir.mktmpdir("dan-compiler-info", "/tmp") do |dir|
+      good_path = File.join(dir, "good.json")
+      File.write(good_path, JSON.generate(good))
+      out, err, st = Open3.capture3("python3", "-B", "-c", program, SCRIPT,
+                                    File.join(ROOT, "toolchain.json"), good_path)
+      assert st.success?, err
+      result = JSON.parse(out)
+      assert_equal "PASS", result.fetch("good")
+      %w[wrong_commit wrong_requested wrong_binary wrong_version wrong_tag].each do |name|
+        assert_equal "REFUSED", result.fetch(name), name
+      end
+
+      # Build tooling rejects mutually exclusive flags and wrong build info
+      # before touching the source build.
+      builder = File.join(ROOT, "experiments/native-artifacts/build_artifacts.sh")
+      _o, err, st = Open3.capture3(builder, "--spinel", "/bin/true",
+                                   "--outdir", File.join(dir, "out"),
+                                   "--repo", ROOT,
+                                   "--compiler-build-info", good_path,
+                                   "--experimental-compiler-commit", spinel["commit"])
+      assert_equal 64, st.exitstatus, err
+      _o, err, st = Open3.capture3(builder, "--spinel", "/bin/true",
+                                   "--outdir", File.join(dir, "out2"),
+                                   "--repo", ROOT,
+                                   "--compiler-build-info", File.join(dir, "missing.json"))
+      assert_equal 64, st.exitstatus, err
+    end
+  end
+
+  # record-verification parsing refusals and success for logs/smoke/parity.
+  def test_record_verification_parses_evidence_and_rejects_failures
+    Dir.mktmpdir("dan-record-verify", "/tmp") do |dir|
+      log = File.join(dir, "regression.log")
+      File.write(log, "Syntax OK\n750 runs, 13000 assertions, 0 failures, 0 errors, 7 skips\n")
+      out, err, st = run_script("record-verification", "--kind", "cruby-regression",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--leg", "oracle-4.1.0", "--matrix", "3.4.13,4.0.10,4.1.0",
+                                "--ruby-version", "4.1.0", "--oracle",
+                                "--rubyopt=--enable-frozen-string-literal",
+                                "--log", log, "--out", File.join(dir, "ok.json"))
+      assert st.success?, err
+      rec = JSON.parse(File.read(File.join(dir, "ok.json")))
+      assert_equal 750, rec.fetch("runs")
+      assert_equal true, rec.fetch("oracle")
+
+      File.write(log, "750 runs, 13000 assertions, 1 failures, 0 errors, 7 skips\n")
+      out, err, st = run_script("record-verification", "--kind", "cruby-regression",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--leg", "cruby-3.4.13", "--matrix", "3.4.13,4.0.10,4.1.0",
+                                "--ruby-version", "3.4.13",
+                                "--log", log, "--out", File.join(dir, "bad.json"))
+      assert_refused(out, err, st, /failures=1/)
+
+      # Smoke parser rejects FAIL line and missing required checks.
+      smoke = File.join(dir, "smoke")
+      FileUtils.mkdir_p(smoke)
+      File.write(File.join(smoke, "smoke.txt"), "PASS source-clean\nexit=0\n")
+      File.write(File.join(smoke, "package-sha256.txt"), "#{'a' * 64}  pkg\n")
+      File.write(File.join(smoke, "summary.json"), JSON.generate({ "mode" => "gem", "package_sha256" => "a" * 64 }))
+      File.write(File.join(smoke, "no-ruby.txt"), "PATH=/tmp\nmask_ruby=0\nmask_ruby_method=none\n")
+      File.write(File.join(smoke, "github-smoke.json"), JSON.generate({
+        "status" => "ok", "complete" => true,
+        "coverage" => { "issues" => "complete", "dependencies" => "complete", "in_flight" => "complete" },
+        "issues_count" => 10, "dependencies_count" => 2,
+        "digest" => "d" * 64, "schema_valid" => true, "token_leaked" => false
+      }))
+      out, err, st = run_script("record-verification", "--kind", "gem-smoke",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--runtime", "4.1.0", "--smoke-dir", smoke,
+                                "--package-sha256", "a" * 64,
+                                "--out", File.join(dir, "smoke.json"))
+      assert_refused(out, err, st, /missing required PASS checks/)
+      File.write(File.join(smoke, "smoke.txt"), "FAIL x\nexit=0\n")
+      out, err, st = run_script("record-verification", "--kind", "gem-smoke",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--runtime", "4.1.0", "--smoke-dir", smoke,
+                                "--package-sha256", "a" * 64,
+                                "--out", File.join(dir, "smoke2.json"))
+      assert_refused(out, err, st, /FAIL lines/)
+    end
+  end
+end

@@ -1,0 +1,312 @@
+# Automated verified release candidates (issue #95)
+
+Status: **manual dispatch only; dry-run default; draft release only with
+exact byte-bound maintainer authorization; final publication is a separate
+manual maintainer step.** This document covers the automated release-candidate
+workflow and its operator commands, checklist, authorization and recovery
+procedures. The historical v0.1.0/v0.1.1 release records, pins, evidence and
+artifacts are unchanged; the manual release procedure remains supported.
+
+Workflow: `.github/workflows/release-candidate.yml`
+Control script: `experiments/release/release_candidate.py`
+Reused tooling: `experiments/release/` (`build_native_distribution.sh`,
+`smoke_distribution.py`, `gem_inspect.rb`), `experiments/native-artifacts/`
+and `experiments/upstream-compat/build_spinel.sh`.
+
+## Security and authority boundaries
+
+- The workflow has **only** a `workflow_dispatch` trigger. It never runs on
+  `push`, `pull_request` or `schedule`, and it never publishes on a PR branch
+  artifact. Repository secrets are not used.
+- Build and verification jobs have read-only `permissions: contents: read`
+  (the stage job additionally reads this run's artifact list). All actions are
+  pinned to full commit SHAs, checkouts use `persist-credentials: false`, and
+  the ephemeral `github.token` is passed to live read-only GitHub observations
+  only on stdin or through a shell variable, never as a repository secret.
+- `dry-run` defaults to strict release-candidate validation: exact version,
+  `v<version>` tag, full 40-hex source commit matching the dispatched commit,
+  clean source tree, committed `toolchain.json`/Spinel source pin, main
+  ancestry and no existing tag or release.
+- `candidate_override=true` is a dry-run-only infrastructure validation escape
+  hatch for a pushed branch head with an existing tag/release. It still
+  requires matching version/tag/commit, a clean tree and the committed pin,
+  and the resulting approval package is explicitly marked
+  `publication_eligible: false`. It can never be used by `release-draft`.
+- Build and verification jobs never write tags, releases or assets. The only
+  authoritative write job is `release-draft`, which runs in the protected
+  `release` environment, requires `mode=release-draft` plus an exact
+  authorization string, and creates only an annotated tag and a **draft**
+  release from already staged bytes. It never performs final publication.
+
+### Protected release environment (maintainer setup)
+
+Configure a GitHub Actions environment named `release` for the repository
+with:
+
+- deployment branches restricted to `main`;
+- required reviewers (at least one maintainer);
+- no stored release credentials required by the workflow (it uses the
+  ephemeral job token with `contents: write` only in `release-draft`).
+
+The workflow references `environment: release`. If the repository environment
+is not configured, the workflow still does not finalize a release: exact-byte
+authorization and the separate manual final publication step remain mandatory
+gates.
+
+## Toolchain pin and hosted compiler provenance
+
+Native builds use the committed Spinel source pin from `toolchain.json`
+(`spinel.tag`, `spinel.commit`, `spinel.source.revision`) on standard
+GitHub-hosted `macos-15` arm64 and `ubuntu-24.04` x86-64 runners. The workflow
+asserts the actual runner OS/architecture and documented ABI/system-library
+baseline (`libSystem` + Homebrew `openssl@3` on macOS; Ubuntu 24.04 glibc +
+system OpenSSL 3 on Linux). It never uses moving upstream master/stable and
+never edits committed pins.
+
+The local manual release pins also record a locally built compiler binary
+SHA256. A GitHub-hosted runner rebuilt from the same exact source commit may
+have a different compiler binary byte hash because the hosted C compiler
+version differs. For that case the workflow passes the explicit
+`--compiler-build-info` file produced by `build_spinel.sh`; the tooling
+requires the exact committed source commit/tag, matching `--version` output
+and actual compiler binary SHA, embeds the build info in archive
+`PROVENANCE.json` and verification provenance, and binds its digest into the
+approval package. Without this explicit build info the existing strict binary
+hash check is unchanged.
+
+## Operator commands
+
+### 1. Strict dry-run (release candidate build, verify and stage only)
+
+Run from `main` with the reviewed full commit:
+
+```sh
+gh workflow run release-candidate.yml --ref main \
+  -f version=0.2.0 \
+  -f tag=v0.2.0 \
+  -f source_commit=<40-hex-reviewed-main-commit> \
+  -f mode=dry-run
+
+gh run watch "$(gh run list --workflow release-candidate.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+Dry-run produces:
+
+- `release-staging-<run_id>-<run_attempt>` artifact containing exactly:
+  - `dist/dan-<version>.gem`
+  - `dist/dan-v<version>-macos-arm64.tar.gz`
+  - `dist/dan-v<version>-linux-x86_64.tar.gz`
+  - `dist/SHA256SUMS`
+  - `approval-package.json` (source commit/tree, staging run/attempt,
+    build/verify artifact IDs, checksums, sizes, verification results,
+    NOT RUN boundaries and `approval_digest`);
+- separate `release-verification-evidence-<run_id>-<run_attempt>` artifact
+  with bounded sanitized logs/records (never inside user archives).
+
+No tag, release, asset or publication is created.
+
+### 2. Hosted infrastructure dry-run on an unmerged branch
+
+This path exists only to exercise both native targets and the stage job on a
+pushed branch before merge:
+
+```sh
+gh workflow run release-candidate.yml --ref issue-95-agent \
+  -f version=0.1.1 -f tag=v0.1.1 \
+  -f source_commit="$(git rev-parse HEAD)" \
+  -f mode=dry-run -f candidate_override=true
+```
+
+The resulting approval package has `publication_eligible: false` and cannot
+be used for `release-draft`.
+
+### 3. Review the approval package
+
+```sh
+RUN_ID=<dry-run-run-id>
+gh run download "$RUN_ID" -n "release-staging-$RUN_ID-1" -D /tmp/dan-staging
+jq . /tmp/dan-staging/approval-package.json
+python3 experiments/release/release_candidate.py verify-staging \
+  --staging /tmp/dan-staging \
+  --version 0.2.0 --tag v0.2.0 --source-commit <commit> \
+  --require-publication-eligible \
+  --staging-run-id "$RUN_ID" \
+  --staging-artifact-name "release-staging-$RUN_ID-1"
+```
+
+Required verification in the package (no skipped/optional surface is claimed
+PASS):
+
+- CRuby regression (`bundle exec rake check`) for every version in
+  `toolchain.json` `compatibility_matrix`, plus the frozen-string-literal
+  oracle from `toolchain.json`;
+- gem clean-install smoke for every supported CRuby matrix leg
+  (`dan`, `dan-selector`, `dan-mcp` optional dependency boundary, gem
+  metadata/allowlist/licensing, schemas, retained replay, Taisan selector
+  contract, live read-only GitHub observation);
+- native clean-runtime smoke and CRuby/native canonical parity for both
+  `macos-arm64` and `linux-x86_64` (`dan`/`dan-selector`, package allowlist,
+  schemas, fixed modes, dynamic-library allowlist, no Ruby runtime,
+  verification-only artifacts excluded);
+- optional CRuby MCP, native MCP, live Taisan launcher/admission and
+  RubyGems.org are recorded as **NOT RUN** boundaries.
+
+### 4. Maintainer authorization bound to exact bytes
+
+The approval package records `approval_digest`, a SHA256 over the canonical
+package content including all four artifact checksums/sizes, verification
+results, source commit/tree, staging run and input artifact IDs. Compute:
+
+```sh
+DIGEST=$(jq -r .approval_digest /tmp/dan-staging/approval-package.json)
+AUTH="authorize-release v0.2.0 <40-hex-source-commit> $DIGEST"
+```
+
+Record the approval in the release tracking issue. Authorization is exact:
+tag, source commit and approval digest must match the downloaded staging
+package; a dry-run result or version alone is never sufficient.
+
+### 5. Authorized annotated tag + draft release (no final publication)
+
+```sh
+gh workflow run release-candidate.yml --ref main \
+  -f version=0.2.0 -f tag=v0.2.0 \
+  -f source_commit=<40-hex-source-commit> \
+  -f mode=release-draft \
+  -f staging_run_id="$RUN_ID" \
+  -f staging_artifact_name="release-staging-$RUN_ID-1" \
+  -f authorization="$AUTH"
+```
+
+Preconditions fail closed on:
+
+- missing/mismatched authorization or a candidate-override/non-eligible
+  staging package;
+- staging run not a successful `workflow_dispatch` run of
+  `release-candidate.yml` from `main`, wrong `head_sha`, expired/missing
+  staging artifact, or staging older than 7 days (`--max-staging-age-hours`);
+- source checkout/version/toolchain/Spinel pin/release notes changed since
+  staging, or staged/dist bytes/checksum mismatch;
+- existing tag that is lightweight or points to another commit, existing
+  published release, or draft assets with mismatched size/hash.
+
+The job creates (or idempotently reuses a matching) annotated tag on the
+exact source commit and a **draft** GitHub Release containing exactly the four
+approved files (`dan-<version>.gem`, both native archives and `SHA256SUMS`)
+with the versioned release notes body. It downloads the draft assets again
+and runs `verify-release --expect draft` to check the annotated tag target,
+release notes, asset metadata, downloaded bytes and `SHA256SUMS`. The job
+never calls final publish, never moves a tag, and never overwrites a published
+release.
+
+### 6. Pre-publication maintainer verification and manual final publication
+
+Before finalizing the draft, a maintainer verifies:
+
+```sh
+gh release download v0.2.0 --dir /tmp/dan-download
+python3 experiments/release/release_candidate.py verify-release \
+  --approval-package /tmp/dan-staging/approval-package.json \
+  --version 0.2.0 --tag v0.2.0 --source-commit <commit> \
+  --repository ttbc-dev/dan --expect draft --download-dir /tmp/dan-download \
+  --repo .
+```
+
+Check the annotated tag target, release notes, exact asset set, sizes and
+SHA256 values. Then finalize manually (never automated):
+
+```sh
+gh release edit v0.2.0 --draft=false --latest
+```
+
+### 7. Post-publication verification
+
+```sh
+gh release download v0.2.0 --dir /tmp/dan-published
+python3 experiments/release/release_candidate.py verify-release \
+  --approval-package /tmp/dan-staging/approval-package.json \
+  --version 0.2.0 --tag v0.2.0 --source-commit <commit> \
+  --repository ttbc-dev/dan --expect published --download-dir /tmp/dan-published
+```
+
+Then re-run the published-artifact smoke checks from the downloaded bytes:
+
+```sh
+# gem clean-install smoke on each supported CRuby leg (repeat for 3.4.13/4.0.10/4.1.0)
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode gem --package /tmp/dan-published/dan-0.2.0.gem \
+  --ruby "$(which ruby)" --source-commit <commit> \
+  --github-observation-pin-out /tmp/dan-postpub-observation.json \
+  --outdir /tmp/dan-postpub-gem --repo "$PWD"
+
+# native clean-runtime smoke (rebuild verification-only driver from the same
+# clean commit/pin, or retain it from the staging verification evidence)
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode native --target macos-arm64 --mask-ruby --allow-rebuilt-compiler \
+  --package /tmp/dan-published/dan-v0.2.0-macos-arm64.tar.gz \
+  --github-driver <verification-driver-path> \
+  --github-observation-pin-out /tmp/dan-postpub-observation-native.json \
+  --outdir /tmp/dan-postpub-native --repo "$PWD"
+```
+
+Record the post-publication result (re-download/checksum/version/startup/
+smoke and README/release link checks) in the release tracking issue and
+evidence document. Optional CRuby/native MCP and live Taisan remain NOT RUN
+unless separately verified; do not report untested surfaces as PASS.
+
+## Release checklist
+
+- [ ] Version in `lib/dan/version.rb` and release notes
+      `docs/release-notes-v<version>.md` committed on `main`; gem allowlist
+      reviewed for the new version if needed; historical pins/artifacts
+      untouched.
+- [ ] CI required checks green on the reviewed source commit.
+- [ ] Strict dry-run run PASS; approval package reviewed; artifact sizes and
+      SHA256 values recorded; all verification results PASS and optional
+      boundaries explicitly NOT RUN.
+- [ ] Maintainer approval recorded with exact `authorize-release <tag>
+      <source_commit> <approval_digest>`.
+- [ ] `release-draft` run PASS in protected `release` environment (annotated
+      tag + draft release only; no final publication).
+- [ ] Maintainer pre-publication `verify-release --expect draft` PASS on
+      downloaded draft assets, tag target, notes and checksums.
+- [ ] Manual final publication (`gh release edit ... --draft=false`).
+- [ ] Post-publication `verify-release --expect published` and artifact
+      smoke/version/link verification PASS recorded.
+
+## Failure recovery and idempotency
+
+- **Partial tag/draft failure:** rerun `release-draft` with the same staging
+  run/artifact and authorization. If an annotated tag already exists and
+  points at the exact source commit it is reused without moving; if a draft
+  release exists with the same name/body and matching existing assets, only
+  missing approved assets are uploaded. Existing assets are never replaced.
+- **Mismatched or corrupt state:** a lightweight tag, a tag pointing to
+  another commit, a published release, a draft with different notes/assets,
+  or an asset with a different size/hash causes a fail-closed refusal. Do not
+  move the tag or overwrite a published release. Inspect the draft/release
+  manually, delete only an incomplete draft after maintainer review, and
+  restart from a new approved dry-run staging package if source/notes
+  changed.
+- **Stale/missing/expired staging:** artifacts are retained 14 days and
+  release-draft rejects staging older than 7 days or missing artifacts. Run a
+  new strict dry-run and obtain a new exact approval.
+- **Changed source:** if `main`, release notes, toolchain pins or any staged
+  byte changed after approval, `release-draft` fails closed. Never rebuild or
+  substitute bytes after approval; stage and approve a new dry-run package.
+- **Authorization mismatch:** regenerate the exact authorization from the
+  reviewed package; do not weaken comparison.
+
+## Resource bounds
+
+- Job timeouts: preflight 10m, gem build 15m, native build+verify 90m,
+  per-CRuby verification 30m, oracle 30m, stage 15m, staging check 10m,
+  draft release 15m.
+- Concurrency is keyed by version + source commit with
+  `cancel-in-progress: false`.
+- Staging/evidence/draft-record artifacts retained 14 days; intermediate
+  build/verify input artifacts 7 days.
+- The workflow is manual only and combines native build+verify per target so
+  Spinel is built once per target per dispatch. It does not run on push/PR/
+  schedule and does not replace the advisory upstream compatibility workflow,
+  avoiding duplicate scheduled macOS runner use.

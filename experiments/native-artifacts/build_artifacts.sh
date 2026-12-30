@@ -11,6 +11,12 @@
 # artifact layout resolved by Dan::Schema.schema_root), and records one
 # compile log per artifact. Exit non-zero if any compile fails.
 #
+# --compiler-build-info FILE accepts a compiler rebuilt by the release
+# workflow from the exact committed Spinel source pin (recorded by
+# build_spinel.sh) only when its source commit/tag/version and actual binary
+# hash all match. It records compiler-build-info.json and still requires the
+# committed source pin; it never allows an unpinned or moving source.
+#
 # --experimental-compiler-commit is the explicit advisory-probe override: it
 # accepts only a full 40-hex upstream commit whose built compiler version
 # short revision matches, skips the committed-pin binary-hash comparison, and
@@ -23,17 +29,27 @@ SPINEL=""
 OUTDIR=""
 REPO=""
 EXPERIMENTAL_COMMIT=""
+COMPILER_BUILD_INFO=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --spinel) SPINEL=${2:-}; shift 2 ;;
     --outdir) OUTDIR=${2:-}; shift 2 ;;
     --repo) REPO=${2:-}; shift 2 ;;
+    --compiler-build-info) COMPILER_BUILD_INFO=${2:-}; shift 2 ;;
     --experimental-compiler-commit) EXPERIMENTAL_COMMIT=${2:-}; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
-[ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR] [--experimental-compiler-commit FULL40HEX]" >&2; exit 64; }
+[ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || { echo "usage: build_artifacts.sh --spinel PATH --outdir DIR [--repo DIR] [--compiler-build-info FILE] [--experimental-compiler-commit FULL40HEX]" >&2; exit 64; }
+if [ -n "$COMPILER_BUILD_INFO" ] && [ -n "$EXPERIMENTAL_COMMIT" ]; then
+  echo "--compiler-build-info and --experimental-compiler-commit are mutually exclusive" >&2
+  exit 64
+fi
+if [ -n "$COMPILER_BUILD_INFO" ] && [ ! -f "$COMPILER_BUILD_INFO" ]; then
+  echo "missing --compiler-build-info file: $COMPILER_BUILD_INFO" >&2
+  exit 64
+fi
 if [ -n "$EXPERIMENTAL_COMMIT" ]; then
   case "$EXPERIMENTAL_COMMIT" in
     *[!0-9a-f]*|"") echo "invalid --experimental-compiler-commit: expected 40 lowercase hex characters" >&2; exit 64 ;;
@@ -91,16 +107,40 @@ with open(sys.argv[1], "rb") as f:
     print(hashlib.sha256(f.read()).hexdigest())
 PY
 ) || { echo "cannot hash spinel binary" >&2; exit 69; }
-if [ -z "$EXPERIMENTAL_COMMIT" ]; then
-  python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" <<'PY' || { echo "unpinned spinel binary: got $SPINEL_SHA256" >&2; exit 69; }
+if [ -z "$EXPERIMENTAL_COMMIT" ] && [ -z "$COMPILER_BUILD_INFO" ]; then
+  python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" <<'PYCHECK' || { echo "unpinned spinel binary: got $SPINEL_SHA256" >&2; exit 69; }
 import json, sys
 data = json.load(open(sys.argv[1]))
 expected = data["spinel"]["binary_sha256"][sys.argv[2]]
 if sys.argv[3] != expected:
     sys.exit("unpinned spinel binary: got %s, expected %s" % (sys.argv[3], expected))
-PY
+PYCHECK
+elif [ -n "$COMPILER_BUILD_INFO" ]; then
+  python3 - "$REPO/toolchain.json" "$SPINEL_TARGET" "$SPINEL_SHA256" "$COMPILER_BUILD_INFO" <<'PYCHECK' || { echo "pinned-source compiler build info rejected" >&2; exit 69; }
+import json, re, sys
+toolchain = json.load(open(sys.argv[1], encoding="utf-8"))
+target, actual_sha, build_info_path = sys.argv[2:5]
+spinel = toolchain["spinel"]
+try:
+    doc = json.load(open(build_info_path, encoding="utf-8"))
+except Exception as exc:
+    sys.exit("invalid compiler build info JSON: %s" % exc)
+if doc.get("schema") not in ("dan.upstream-compat-spinel-build/v1",):
+    sys.exit("unexpected compiler build info schema")
+if doc.get("requested_sha") != spinel["commit"] or doc.get("commit") != spinel["commit"]:
+    sys.exit("compiler build info does not match committed Spinel commit pin")
+if doc.get("binary_sha256") != actual_sha:
+    sys.exit("compiler build info binary_sha256 differs from actual compiler binary")
+version_output = doc.get("version_output")
+expected = "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])
+if not isinstance(version_output, str) or not re.fullmatch(re.escape(expected) + r"(?: \[[^\]]*\])?", version_output.strip()):
+    sys.exit("compiler version output does not match committed pin: %r" % (version_output,))
+PYCHECK
 else
   printf '%s\n' "$EXPERIMENTAL_COMMIT" > "$OUTDIR/spinel-source-commit.txt"
+fi
+if [ -n "$COMPILER_BUILD_INFO" ]; then
+  cp "$COMPILER_BUILD_INFO" "$OUTDIR/compiler-build-info.json"
 fi
 printf '%s\n' "$SPINEL_SHA256" > "$OUTDIR/spinel-sha256.txt"
 printf '%s\n' "$SPINEL_VERSION" > "$OUTDIR/spinel.txt"

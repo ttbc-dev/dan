@@ -673,45 +673,55 @@ def custom_rule_smoke(h, dan_argv, env, inputs, work, version):
 
 
 def validate_github_summary(h, outdir, name, env, argv, token_bytes,
-                           expected_github, expected_schema_root=None):
+                           expected_github, expected_schema_root=None, pin_out=None):
     r = run_capture(h, name, argv, env, 0, stdin_bytes=token_bytes)
-    doc = check_json_output(
-        h, name + "-content", r["stdout"],
-        lambda d: (
-            require(d.get("status") == "ok", "status is not ok: %r" % d.get("status")),
-            require(d.get("complete") is True, "snapshot complete is not true"),
-            require(d.get("schema_valid") is True, "snapshot schema_valid is not true"),
-            require(d.get("token_leaked") is False, "token_leaked is not false"),
-            require(isinstance(d.get("issues_count"), int) and d["issues_count"] >= 1,
-                    "issues_count invalid"),
-            require(isinstance(d.get("dependencies_count"), int) and d["dependencies_count"] >= 1,
-                    "dependencies_count invalid"),
-            require(isinstance(d.get("digest"), str) and re.fullmatch(r"[0-9a-f]{64}", d["digest"]),
-                    "invalid semantic digest"),
-            require(d.get("coverage") == {"issues": "complete", "dependencies": "complete",
-                                          "in_flight": "complete"},
-                    "snapshot coverage is not complete"),
-            require(expected_github is not None, "missing expected GitHub summary pin"),
-            require(d.get("status") == expected_github["status"], "status differs from evidence pin"),
+    keys = ["status", "complete", "coverage", "issues_count",
+            "dependencies_count", "digest", "schema_valid", "token_leaked"]
+
+    def predicate(d):
+        require(d.get("status") == "ok", "status is not ok: %r" % d.get("status"))
+        require(d.get("complete") is True, "snapshot complete is not true")
+        require(d.get("schema_valid") is True, "snapshot schema_valid is not true")
+        require(d.get("token_leaked") is False, "token_leaked is not false")
+        require(isinstance(d.get("issues_count"), int) and d["issues_count"] >= 1,
+                "issues_count invalid")
+        require(isinstance(d.get("dependencies_count"), int) and d["dependencies_count"] >= 1,
+                "dependencies_count invalid")
+        require(isinstance(d.get("digest"), str) and re.fullmatch(r"[0-9a-f]{64}", d["digest"]),
+                "invalid semantic digest")
+        require(d.get("coverage") == {"issues": "complete", "dependencies": "complete",
+                                      "in_flight": "complete"},
+                "snapshot coverage is not complete")
+        if expected_github is not None:
+            require(expected_github is not None, "missing expected GitHub summary pin")
+            require(d.get("status") == expected_github["status"], "status differs from evidence pin")
             require(d.get("complete") == expected_github["complete"],
-                    "complete differs from evidence pin"),
+                    "complete differs from evidence pin")
             require(d.get("coverage") == expected_github["coverage"],
-                    "coverage differs from evidence pin"),
+                    "coverage differs from evidence pin")
             require(d.get("issues_count") == expected_github["issues_count"],
                     "issues_count %r differs from evidence pin %r" %
-                    (d.get("issues_count"), expected_github["issues_count"])),
+                    (d.get("issues_count"), expected_github["issues_count"]))
             require(d.get("dependencies_count") == expected_github["dependencies_count"],
                     "dependencies_count %r differs from evidence pin %r" %
-                    (d.get("dependencies_count"), expected_github["dependencies_count"])),
+                    (d.get("dependencies_count"), expected_github["dependencies_count"]))
             require(d.get("digest") == expected_github["digest"],
                     "digest %r differs from evidence pin %r" %
-                    (d.get("digest"), expected_github["digest"])),
+                    (d.get("digest"), expected_github["digest"]))
             require(d.get("schema_valid") == expected_github["schema_valid"],
-                    "schema_valid differs from evidence pin"),
+                    "schema_valid differs from evidence pin")
             require(d.get("token_leaked") == expected_github["token_leaked"],
-                    "token_leaked differs from evidence pin"),
-        )
-    )
+                    "token_leaked differs from evidence pin")
+
+    doc = check_json_output(h, name + "-content", r["stdout"], predicate)
+    if doc is not None and expected_github is None:
+        require(pin_out, "missing --github-observation-pin-out for live observation pin")
+        summary = {key: doc[key] for key in keys}
+        pin = {"github_smoke": {"legs": {"leg0": {"summary": summary}}}}
+        with open(pin_out, "w", encoding="utf-8") as fh:
+            json.dump(pin, fh, sort_keys=True, indent=2)
+            fh.write("\n")
+        h.pass_("github-observation-pin-recorded")
     if doc and expected_schema_root:
         require(isinstance(doc.get("schema_root"), str) and doc.get("schema_root"),
                 "github smoke summary is missing schema_root")
@@ -942,11 +952,42 @@ def native_mode(args, h, repo, work, helper):
         sp = package_prov.get("spinel") or {}
         require(sp.get("tag") == spinel["tag"], "spinel tag mismatch")
         require(sp.get("commit") == spinel["commit"], "spinel commit mismatch")
-        require(sp.get("binary_sha256") == spinel["binary_sha256"][target],
-                "spinel binary hash mismatch")
-        require(str(sp.get("version", "")).startswith(
-            "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])),
-            "spinel version line mismatch")
+        pin_sha = spinel["binary_sha256"][target]
+        binary_sha = sp.get("binary_sha256")
+        expected_version = "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])
+        require(str(sp.get("version", "")).startswith(expected_version),
+                "spinel version line mismatch")
+        if binary_sha == pin_sha and sp.get("build") is None:
+            pass
+        elif args.allow_rebuilt_compiler:
+            build = sp.get("build") or {}
+            require(isinstance(build, dict), "missing rebuilt compiler build provenance")
+            require(build.get("source_pin_tag") == spinel["tag"],
+                    "rebuilt compiler source pin tag mismatch")
+            require(build.get("source_pin_commit") == spinel["commit"],
+                    "rebuilt compiler source pin commit mismatch")
+            require(build.get("built_from_pinned_source") is True,
+                    "rebuilt compiler source pin flag is not true")
+            require(build.get("binary_sha256") == binary_sha,
+                    "rebuilt compiler binary hash mismatch")
+            require(build.get("pin_binary_sha256") == pin_sha,
+                    "rebuilt compiler pin binary hash mismatch")
+            require(str(build.get("version_output", "")).startswith(expected_version),
+                    "rebuilt compiler version output mismatch")
+            bi = build.get("build_info") or {}
+            require(bi.get("requested_sha") == spinel["commit"]
+                    and bi.get("commit") == spinel["commit"],
+                    "rebuilt compiler build info source commit mismatch")
+            require(bi.get("binary_sha256") == binary_sha,
+                    "rebuilt compiler build info binary hash mismatch")
+            require(str(bi.get("version_output", "")).startswith(expected_version),
+                    "rebuilt compiler build info version mismatch")
+            canonical = json.dumps(bi, sort_keys=True, separators=(",", ":"),
+                                   ensure_ascii=False).encode("utf-8")
+            require(build.get("build_info_sha256") == sha256_bytes(canonical),
+                    "rebuilt compiler build info sha mismatch")
+        else:
+            require(False, "spinel binary hash mismatch (use --allow-rebuilt-compiler for pinned-source rebuilds)")
         files = package_prov.get("files") or {}
         require(set(files.keys()) == set(expected_rel) - {"PROVENANCE.json"},
                 "provenance file set mismatch")
@@ -1206,7 +1247,8 @@ def native_mode(args, h, repo, work, helper):
             h, h.outdir, "github-smoke",
             env, prefix + [github_bin, "ttbc-dev/dan"],
             (token + "\n").encode("utf-8"),
-            args.expected_github
+            args.expected_github,
+            pin_out=args.github_observation_pin_out
         )
         tamper_github_root = os.path.join(work, "github-smoke-tamper")
         os.makedirs(os.path.join(tamper_github_root, "schemas"))
@@ -1518,7 +1560,8 @@ def gem_mode(args, h, repo, work, helper):
             [ruby, os.path.join(inputs, "gem_github_smoke.rb"), "ttbc-dev/dan"],
             (token + "\n").encode("utf-8"),
             args.expected_github,
-            expected_schema_root=expected_schema_root
+            expected_schema_root=expected_schema_root,
+            pin_out=args.github_observation_pin_out
         )
         token_scan(h, h.outdir, token)
 
@@ -1539,6 +1582,8 @@ def main():
     parser.add_argument("--github-driver")
     parser.add_argument("--source-commit")
     parser.add_argument("--expected-github-pin")
+    parser.add_argument("--github-observation-pin-out")
+    parser.add_argument("--allow-rebuilt-compiler", action="store_true")
     parser.add_argument("--mask-ruby", action="store_true")
     args = parser.parse_args()
 
@@ -1557,8 +1602,12 @@ def main():
 
     args.package_version = package_version_from_path(args.package)
     expected_selection_digest(args.package_version)
-    pin_path = args.expected_github_pin or os.path.join(
-        repo, "docs/pins/distribution-v%s.json" % args.package_version)
+    if args.expected_github_pin:
+        pin_path = args.expected_github_pin
+    elif args.github_observation_pin_out:
+        pin_path = None
+    else:
+        pin_path = os.path.join(repo, "docs/pins/distribution-v%s.json" % args.package_version)
 
     work = tempfile.mkdtemp(prefix="dan-release-smoke.", dir="/tmp")
     validate_scratch_dir(helper, "--workdir", work, repo)
@@ -1567,7 +1616,11 @@ def main():
     h = Harness(args.outdir)
     info = {}
     try:
-        args.expected_github = expected_github_summary(repo, pin_path)
+        args.expected_github = (expected_github_summary(repo, pin_path)
+                                if pin_path is not None else None)
+        if args.github_observation_pin_out:
+            os.makedirs(os.path.dirname(os.path.abspath(args.github_observation_pin_out)),
+                        exist_ok=True)
         with open(os.path.join(h.outdir, "environment.txt"), "w", encoding="utf-8") as f:
             f.write("date=%s\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
             f.write("uname=%s %s\n" % (os.uname().sysname, os.uname().machine))
