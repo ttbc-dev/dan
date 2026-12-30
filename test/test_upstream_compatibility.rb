@@ -82,6 +82,18 @@ class TestUpstreamCompatibility < Minitest::Test
     assert_includes lane, "libssl.so.3"
   end
 
+  def test_setup_ruby_pin_matches_required_ci_pin
+    ci_path = File.join(ROOT, ".github/workflows/ci.yml")
+    advisory_refs = workflow_text.scan(%r{ruby/setup-ruby@([^\s#]+)}).flatten
+    ci_refs = File.read(ci_path).scan(%r{ruby/setup-ruby@([^\s#]+)}).flatten
+    refute_empty advisory_refs, "advisory workflow must set up CRuby"
+    refute_empty ci_refs, "required CI workflow must set up CRuby"
+    refs = (advisory_refs + ci_refs).uniq
+    assert_equal 1, refs.length,
+                 "setup-ruby must be pinned to the same reviewed SHA as required CI: #{refs.inspect}"
+    refs.each { |ref| assert_match(/\A[0-9a-f]{40}\z/, ref) }
+  end
+
   def test_resolve_master_and_stable_to_single_full_sha_without_fallback
     now = "2026-12-30T00:00:00Z"
     out, err, st = run_helper("resolve", "--track", "master",
@@ -234,6 +246,32 @@ class TestUpstreamCompatibility < Minitest::Test
     missing_state = dedup("--state" => "/tmp/dan-missing-upstream-state.json")
     assert_equal "verify", missing_state.dig("targets", "macos-arm64").fetch("action")
     assert_equal "missing", missing_state.dig("targets", "macos-arm64").fetch("state")
+
+    # Malformed evidence entries must never be treated as fresh PASS evidence.
+    Dir.mktmpdir("dan-upstream-state", "/tmp") do |dir|
+      path = File.join(dir, "state.json")
+      base = JSON.parse(File.read(File.join(FIXTURES, "dedup-state.json")))
+      malformed_time = JSON.parse(JSON.generate(base))
+      malformed_time["evidence"][0]["verified_at"] = "not-a-timestamp"
+      File.write(path, JSON.generate(malformed_time))
+      result = dedup("--state" => path).dig("targets", "macos-arm64")
+      assert_equal "verify", result.fetch("action")
+      assert_equal "missing", result.fetch("state")
+
+      malformed_tuple = JSON.parse(JSON.generate(base))
+      malformed_tuple["evidence"][0]["tuple"].delete("oracle")
+      File.write(path, JSON.generate(malformed_tuple))
+      result = dedup("--state" => path).dig("targets", "macos-arm64")
+      assert_equal "verify", result.fetch("action")
+      assert_equal "missing", result.fetch("state")
+
+      future = JSON.parse(JSON.generate(base))
+      future["evidence"][0]["verified_at"] = "2027-01-01T00:00:00Z"
+      File.write(path, JSON.generate(future))
+      result = dedup("--state" => path).dig("targets", "macos-arm64")
+      assert_equal "verify", result.fetch("action")
+      assert_equal "future_timestamp", result.fetch("state")
+    end
   end
 
   def build_repo_fixture(dir)
@@ -682,9 +720,35 @@ class TestUpstreamCompatibility < Minitest::Test
     known = state.fetch("last_known_verified")
     assert_equal toolchain.dig("spinel", "tag"), known.fetch("spinel_tag")
     assert_equal toolchain.dig("spinel", "commit"), known.fetch("spinel_commit")
-    assert_equal "NOT RUN", state.dig("upstream_master", "result")
-    assert_equal "NOT RUN", state.dig("upstream_stable", "result")
-    assert_equal [], state.fetch("evidence")
+    assert_equal "PARTIAL", state.dig("upstream_master", "result")
+    assert_equal "PASS", state.dig("upstream_stable", "result")
+    assert_equal "2026.12.22.1", state.dig("upstream_stable", "last_verified_tag")
+    assert_equal "955e161b4b8b7ddd0b366c81505caae6a6588631",
+                 state.dig("upstream_stable", "last_verified_sha")
+    evidence = state.fetch("evidence")
+    assert_equal 2, evidence.length
+    assert_equal %w[linux-x86_64 macos-arm64], evidence.map { |e| e.dig("tuple", "target") }.sort
+    evidence.each do |entry|
+      assert_equal "PASS", entry.fetch("result")
+      tuple = entry.fetch("tuple")
+      assert_equal "955e161b4b8b7ddd0b366c81505caae6a6588631", tuple.fetch("upstream_sha")
+      assert_equal "2026.12.22.1", tuple.fetch("upstream_tag")
+      assert_equal "28534d0602285aa6ed21b18f57ea18fcf2bca63b", tuple.fetch("dan_commit")
+      assert_equal "a40f807fe17d29359d7b89fb6e885e7962cc197a", tuple.fetch("dan_tree")
+      assert_equal "b2694a5c0dbcc9ecff23adb11e3e80a41bf62f18ea058e00b71e9aabf5af5729",
+                   tuple.fetch("toolchain_sha256")
+      assert_equal %w[3.4.13 4.0.10 4.1.0], tuple.fetch("ruby_matrix").sort
+      assert_equal "4.1.0 --enable-frozen-string-literal", tuple.fetch("oracle")
+      assert_equal "https://github.com/ttbc-dev/dan/actions/runs/52701972895",
+                   entry.fetch("run_url")
+      assert_match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/, entry.fetch("verified_at"))
+    end
+    result_doc = File.read(File.join(ROOT, "docs/results/2026-12-30-upstream-compatibility-first-hosted.md"))
+    ["52697653503", "52697645586", "52697823288", "52701972895", "52701981465",
+     "upstream-discovery-failure", "fallback_to_pinned=false", "NOT RUN",
+     "SKIPPED-CURRENT-EVIDENCE"].each do |expected|
+      assert_includes result_doc, expected
+    end
     refute_includes workflow_text, "upstream-compatibility.json\""
     refute_includes workflow_text, "git add"
     assert_includes File.read(HELPER), "fallback_to_committed_pin\": False"

@@ -15,10 +15,18 @@ release pin recorded in [toolchain.json](../toolchain.json) and
   `355f03cb3c2b2fa2ce345dce8986419a0e8b815d` (Dan v0.1.0 native evidence in
   [docs/pins/native-artifacts.json](pins/native-artifacts.json) and
   [docs/results/2026-12-26-native-artifacts.md](results/2026-12-26-native-artifacts.md)).
-- Upstream master advisory lane: **NOT RUN** (no committed evidence entry
-  yet).
-- Upstream stable-release advisory lane: **NOT RUN** (no committed evidence
-  entry yet).
+- Upstream master advisory lane: **PARTIAL** — the first hosted runs exposed
+  a stale `setup-ruby` pin in the advisory workflow (fixed and regression
+  tested); the post-fix branch run verified `linux-x86_64` PASS for master
+  `d13fe3235815a2ea585feebd794f19e32cbbbef2`, while `macos-arm64` was cancelled
+  while queued and its rerun had not completed when recorded. No full-lane
+  PASS is claimed yet.
+- Upstream stable-release advisory lane: **PASS** for Spinel tag
+  `2026.12.22.1`, commit `955e161b4b8b7ddd0b366c81505caae6a6588631` on both
+  `macos-arm64` and `linux-x86_64` in run `52701972895` (advisory evidence
+  from branch commit `28534d0`; not a pin promotion).
+- First hosted observations, root cause, artifact inspection and dedup checks:
+  [docs/results/2026-12-30-upstream-compatibility-first-hosted.md](results/2026-12-30-upstream-compatibility-first-hosted.md).
 
 There is **no continuous compatibility guarantee during unverified gaps**.
 A missing scheduled run, a failed run, a skipped run or a stale evidence entry

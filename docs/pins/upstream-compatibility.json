@@ -17,21 +17,60 @@
       "docs/results/2026-12-26-native-artifacts.md",
       "docs/results/2026-12-29-v0.1.0-release-candidate.md"
     ],
-    "note": "Pinned release evidence only. The advisory upstream master and stable lanes are NOT RUN as committed evidence; do not interpret this entry as continuous upstream compatibility."
+    "note": "Pinned release evidence only. Advisory upstream observations are recorded in docs/results/2026-12-30-upstream-compatibility-first-hosted.md and never move this pin; do not interpret this entry as continuous upstream compatibility."
   },
   "upstream_master": {
     "last_verified_at": null,
     "last_verified_sha": null,
     "last_verified_tag": null,
-    "result": "NOT RUN",
-    "note": "No upstream master advisory verification is committed yet; continuous compatibility is not claimed during unverified gaps."
+    "result": "PARTIAL",
+    "note": "First hosted run 52697645586 FAILed on both targets at run-cruby (dan-or-tooling-defect: setup-ruby SHA resolved 4.1.0-preview2). After the setup-ruby pin fix in 28534d0, run 52701981465 verified linux-x86_64 PASS for matz/spinel master d13fe3235815a2ea585feebd794f19e32cbbbef2; macos-arm64 was cancelled while queued and its rerun had not completed when this state was recorded. No full-lane PASS is claimed yet and continuous compatibility is not claimed during unverified gaps."
   },
   "upstream_stable": {
-    "last_verified_tag": null,
-    "last_verified_sha": null,
-    "last_verified_at": null,
-    "result": "NOT RUN",
-    "note": "Stable release discovery verifies until reviewed evidence entries exist; skipped current tuples are not new PASS."
+    "last_verified_tag": "2026.12.22.1",
+    "last_verified_sha": "955e161b4b8b7ddd0b366c81505caae6a6588631",
+    "last_verified_at": "2026-12-30T07:58:15Z",
+    "result": "PASS",
+    "note": "Run 52701972895 verified both macos-arm64 and linux-x86_64 PASS for Spinel 2026.12.22.1 / 955e161b4b8b7ddd0b366c81505caae6a6588631 against Dan 28534d0 (advisory branch commit containing only the setup-ruby pin fix and test). Advisory evidence only; no pin promotion. Skipped current tuples are never a new PASS."
   },
-  "evidence": []
+  "evidence": [
+    {
+      "tuple": {
+        "upstream_sha": "955e161b4b8b7ddd0b366c81505caae6a6588631",
+        "upstream_tag": "2026.12.22.1",
+        "dan_commit": "28534d0602285aa6ed21b18f57ea18fcf2bca63b",
+        "dan_tree": "a40f807fe17d29359d7b89fb6e885e7962cc197a",
+        "target": "macos-arm64",
+        "toolchain_sha256": "b2694a5c0dbcc9ecff23adb11e3e80a41bf62f18ea058e00b71e9aabf5af5729",
+        "ruby_matrix": [
+          "3.4.13",
+          "4.0.10",
+          "4.1.0"
+        ],
+        "oracle": "4.1.0 --enable-frozen-string-literal"
+      },
+      "result": "PASS",
+      "verified_at": "2026-12-30T07:58:15Z",
+      "run_url": "https://github.com/ttbc-dev/dan/actions/runs/52701972895"
+    },
+    {
+      "tuple": {
+        "upstream_sha": "955e161b4b8b7ddd0b366c81505caae6a6588631",
+        "upstream_tag": "2026.12.22.1",
+        "dan_commit": "28534d0602285aa6ed21b18f57ea18fcf2bca63b",
+        "dan_tree": "a40f807fe17d29359d7b89fb6e885e7962cc197a",
+        "target": "linux-x86_64",
+        "toolchain_sha256": "b2694a5c0dbcc9ecff23adb11e3e80a41bf62f18ea058e00b71e9aabf5af5729",
+        "ruby_matrix": [
+          "3.4.13",
+          "4.0.10",
+          "4.1.0"
+        ],
+        "oracle": "4.1.0 --enable-frozen-string-literal"
+      },
+      "result": "PASS",
+      "verified_at": "2026-12-30T07:35:06Z",
+      "run_url": "https://github.com/ttbc-dev/dan/actions/runs/52701972895"
+    }
+  ]
 }

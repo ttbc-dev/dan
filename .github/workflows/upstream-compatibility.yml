@@ -305,7 +305,7 @@ jobs:
           echo "action=$action" >> "$GITHUB_OUTPUT"
       - name: Set up CRuby oracle runtime
         if: steps.plan.outputs.action == 'verify'
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ needs.source.outputs.ruby_oracle }}
       - name: Run compatibility lane
@@ -432,7 +432,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - name: Set up CRuby oracle runtime
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ needs.source.outputs.ruby_oracle }}
       - name: Run optional MCP CRuby lane
