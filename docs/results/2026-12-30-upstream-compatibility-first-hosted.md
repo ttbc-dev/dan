@@ -102,12 +102,17 @@ performed.
 - Live `missing` => `VERIFY-NO-EVIDENCE` observed in `52697823288` and
   `52701972895`; `counts_as_new_pass` is `false` at dedup time until the lane
   outcome is written.
-- Fresh exact PASS tuple in the updated state now evaluates locally to
-  `action=skip`, `state=current`, `display_state=SKIPPED-CURRENT-EVIDENCE`,
-  `counts_as_new_pass=false` for both targets; `--now` beyond 14 days yields
-  `VERIFY-STALE`; `--force` yields `FORCED-RERUN`. Existing deterministic test
-  `test_dedup_skips_only_fresh_exact_pass_tuple_and_marks_stale` covers these
-  plus `last_failed` and malformed-tuple cases.
+- The fresh exact PASS tuple recorded in the updated state (Dan commit
+  `28534d0`) evaluates locally to `action=skip`, `state=current`,
+  `display_state=SKIPPED-CURRENT-EVIDENCE`, `counts_as_new_pass=false` for both
+  targets; `--now` beyond 14 days yields `VERIFY-STALE`; `--force` yields
+  `FORCED-RERUN`. This skip only applies when that exact tuple is re-run: after
+  merge, main commits have a different `dan_commit`/`dan_tree`, so stable runs
+  conservatively verify until reviewed evidence for the new tuple exists.
+- `test_dedup_skips_only_fresh_exact_pass_tuple_and_marks_stale` covers
+  fresh/stale/forced/manual/master/tuple-field changes, `last_failed`, missing
+  state file, malformed timestamps, malformed tuples and future timestamps
+  (all non-fresh/malformed cases require verification, never skip).
 - A skipped run is never recorded as a new PASS.
 
 ## Artifact inspection
@@ -150,5 +155,6 @@ Downloaded and inspected artifacts from runs `52697653503`, `52697645586`,
 
 - Hosted runs: `52697653503`, `52697645586`, `52697823288` (first main runs),
   `52701972895` (stable PASS), `52701981465` (master `linux-x86_64` PASS).
-- Local checks: `test/test_upstream_compatibility.rb` (14 runs, 501 assertions,
-  0 failures) and the `dedup` CLI evaluations above.
+- Local checks: `test/test_upstream_compatibility.rb` (14 runs, 553 assertions,
+  0 failures), full suite `rake test` (746 runs, 13302 assertions, 0 failures,
+  0 errors, 7 optional Taisan skips) and the `dedup` CLI evaluations above.

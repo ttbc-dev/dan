@@ -246,6 +246,32 @@ class TestUpstreamCompatibility < Minitest::Test
     missing_state = dedup("--state" => "/tmp/dan-missing-upstream-state.json")
     assert_equal "verify", missing_state.dig("targets", "macos-arm64").fetch("action")
     assert_equal "missing", missing_state.dig("targets", "macos-arm64").fetch("state")
+
+    # Malformed evidence entries must never be treated as fresh PASS evidence.
+    Dir.mktmpdir("dan-upstream-state", "/tmp") do |dir|
+      path = File.join(dir, "state.json")
+      base = JSON.parse(File.read(File.join(FIXTURES, "dedup-state.json")))
+      malformed_time = JSON.parse(JSON.generate(base))
+      malformed_time["evidence"][0]["verified_at"] = "not-a-timestamp"
+      File.write(path, JSON.generate(malformed_time))
+      result = dedup("--state" => path).dig("targets", "macos-arm64")
+      assert_equal "verify", result.fetch("action")
+      assert_equal "missing", result.fetch("state")
+
+      malformed_tuple = JSON.parse(JSON.generate(base))
+      malformed_tuple["evidence"][0]["tuple"].delete("oracle")
+      File.write(path, JSON.generate(malformed_tuple))
+      result = dedup("--state" => path).dig("targets", "macos-arm64")
+      assert_equal "verify", result.fetch("action")
+      assert_equal "missing", result.fetch("state")
+
+      future = JSON.parse(JSON.generate(base))
+      future["evidence"][0]["verified_at"] = "2027-01-01T00:00:00Z"
+      File.write(path, JSON.generate(future))
+      result = dedup("--state" => path).dig("targets", "macos-arm64")
+      assert_equal "verify", result.fetch("action")
+      assert_equal "future_timestamp", result.fetch("state")
+    end
   end
 
   def build_repo_fixture(dir)
