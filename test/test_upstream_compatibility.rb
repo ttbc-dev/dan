@@ -82,6 +82,18 @@ class TestUpstreamCompatibility < Minitest::Test
     assert_includes lane, "libssl.so.3"
   end
 
+  def test_setup_ruby_pin_matches_required_ci_pin
+    ci_path = File.join(ROOT, ".github/workflows/ci.yml")
+    advisory_refs = workflow_text.scan(%r{ruby/setup-ruby@([^\s#]+)}).flatten
+    ci_refs = File.read(ci_path).scan(%r{ruby/setup-ruby@([^\s#]+)}).flatten
+    refute_empty advisory_refs, "advisory workflow must set up CRuby"
+    refute_empty ci_refs, "required CI workflow must set up CRuby"
+    refs = (advisory_refs + ci_refs).uniq
+    assert_equal 1, refs.length,
+                 "setup-ruby must be pinned to the same reviewed SHA as required CI: #{refs.inspect}"
+    refs.each { |ref| assert_match(/\A[0-9a-f]{40}\z/, ref) }
+  end
+
   def test_resolve_master_and_stable_to_single_full_sha_without_fallback
     now = "2026-12-30T00:00:00Z"
     out, err, st = run_helper("resolve", "--track", "master",
