@@ -138,8 +138,9 @@ Required verification in the package (no skipped/optional surface is claimed
 PASS):
 
 - CRuby regression (`bundle exec rake check`) for every version in
-  `toolchain.json` `compatibility_matrix`, plus the frozen-string-literal
-  oracle from `toolchain.json`;
+  `toolchain.json` `compatibility_matrix` (the verification job matrix is
+  derived from the committed toolchain manifest by preflight), plus the
+  frozen-string-literal oracle from `toolchain.json`;
 - gem clean-install smoke for every supported CRuby matrix leg
   (`dan`, `dan-selector`, `dan-mcp` optional dependency boundary, gem
   metadata/allowlist/licensing, schemas, retained replay, Taisan selector
@@ -201,9 +202,12 @@ release.
 
 ### 6. Pre-publication maintainer verification and manual final publication
 
-Before finalizing the draft, a maintainer verifies:
+Before finalizing the draft, a maintainer verifies (the API verification
+needs a token to read the draft release; `gh release download` uses the `gh`
+login):
 
 ```sh
+export GH_TOKEN="$(gh auth token)"
 gh release download v0.2.0 --dir /tmp/dan-download
 python3 experiments/release/release_candidate.py verify-release \
   --approval-package /tmp/dan-staging/approval-package.json \
@@ -291,9 +295,10 @@ unless separately verified; do not report untested surfaces as PASS.
 - **Stale/missing/expired staging:** artifacts are retained 14 days and
   release-draft rejects staging older than 7 days or missing artifacts. Run a
   new strict dry-run and obtain a new exact approval.
-- **Changed source:** if `main`, release notes, toolchain pins or any staged
-  byte changed after approval, `release-draft` fails closed. Never rebuild or
-  substitute bytes after approval; stage and approve a new dry-run package.
+- **Changed source:** if the approved source commit is no longer on `main`,
+  or release notes, toolchain pins or any staged byte changed after approval,
+  `release-draft` fails closed. Never rebuild or substitute bytes after
+  approval; stage and approve a new dry-run package.
 - **Authorization mismatch:** regenerate the exact authorization from the
   reviewed package; do not weaken comparison.
 

@@ -125,6 +125,7 @@ class TestReleaseCandidate < Minitest::Test
     write_json_file(File.join(inputs, "gem-build", "build-record.json"), {
       "schema" => "dan.release-build-record/v1", "kind" => "gem",
       "version" => version, "source_commit" => commit, "source_tree" => tree,
+      "run_id" => "123", "run_attempt" => "1",
       "toolchain_sha256" => sha256_file(File.join(repo, "toolchain.json")),
       "spinel_pin" => { "tag" => toolchain.dig("spinel", "tag"),
                         "commit" => toolchain.dig("spinel", "commit") },
@@ -158,6 +159,7 @@ class TestReleaseCandidate < Minitest::Test
         "schema" => "dan.release-build-record/v1", "kind" => "native",
         "target" => target, "version" => version,
         "source_commit" => commit, "source_tree" => tree,
+        "run_id" => "123", "run_attempt" => "1",
         "toolchain_sha256" => sha256_file(File.join(repo, "toolchain.json")),
         "spinel_pin" => { "tag" => toolchain.dig("spinel", "tag"),
                           "commit" => toolchain.dig("spinel", "commit") },
@@ -301,6 +303,13 @@ class TestReleaseCandidate < Minitest::Test
       doc = JSON.parse(out)
       assert_equal false, doc.fetch("publication_eligible")
       assert_includes doc.fetch("warnings"), "existing-tag-allowed-only-for-candidate-override"
+      out, err, st = validate(repo, commit: commit, state: conflict_state,
+                              candidate_override: true, ref: "refs/heads/feature")
+      assert st.success?, "candidate override on repository branch should pass: #{err}"
+      assert_equal "refs/heads/feature", JSON.parse(out).fetch("ref")
+      out, err, st = validate(repo, commit: commit, state: conflict_state,
+                              ref: "refs/heads/feature")
+      assert_refused(out, err, st, /refs\/heads\/main/)
 
       # Non-main ancestry refusal.
       git(repo, "checkout", "-q", "--orphan", "other")
@@ -341,6 +350,22 @@ class TestReleaseCandidate < Minitest::Test
       assert_kind_of Integer, job.fetch("timeout-minutes")
       assert_operator job.fetch("timeout-minutes"), :<=, 90
     end
+    preflight = jobs.fetch("preflight")
+    assert_equal "read", preflight.dig("permissions", "contents")
+    assert_equal "read", preflight.dig("permissions", "actions")
+    refute preflight.fetch("permissions").key?("write")
+    assert_includes jobs.fetch("verify-cruby").dig("strategy", "matrix", "ruby"),
+                    "fromJSON(needs.preflight.outputs.ruby_matrix_json)"
+    assert_equal "${{ needs.preflight.outputs.ruby_development }}",
+                 jobs.dig("build-gem", "steps", 1, "with", "ruby-version")
+    assert_equal "${{ needs.preflight.outputs.ruby_development }}",
+                 jobs.dig("build-native", "steps", 2, "with", "ruby-version")
+    assert_equal "${{ needs.preflight.outputs.oracle_version }}",
+                 jobs.dig("verify-oracle", "steps", 1, "with", "ruby-version")
+    assert_includes workflow_text,
+                    "pattern: release-input-*-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert_includes File.read(File.join(ROOT, "docs/release-candidate.md")),
+                    'GH_TOKEN="$(gh auth token)"'
     draft = jobs.fetch("release-draft")
     assert_equal "release", draft.fetch("environment")
     assert_equal "write", draft.dig("permissions", "contents")
@@ -490,6 +515,32 @@ class TestReleaseCandidate < Minitest::Test
                                 "--artifact-id", "cruby-4.1.0=6",
                                 "--artifact-id", "oracle-4.1.0=7")
       assert_refused(out, err, st, /native parity failed/)
+
+      # Build record from a different run attempt is refused.
+      wrong_run = File.join(dir, "wrong-run")
+      FileUtils.cp_r(inputs, wrong_run)
+      rec_path = File.join(wrong_run, "gem-build/build-record.json")
+      rec = JSON.parse(File.read(rec_path))
+      rec["run_attempt"] = "2"
+      write_json_file(rec_path, rec)
+      out, err, st = run_script("stage", "--repo", repo, "--version", VERSION,
+                                "--tag", TAG, "--source-commit", commit,
+                                "--inputs-dir", wrong_run,
+                                "--staging-out", File.join(dir, "s-wrong-run"),
+                                "--evidence-out", File.join(dir, "e-wrong-run"),
+                                "--run-id", "123", "--run-attempt", "1",
+                                "--run-url", "https://example.invalid/run",
+                                "--ref", "refs/heads/main",
+                                "--event-name", "workflow_dispatch",
+                                "--github-sha", commit, "--now", NOW,
+                                "--artifact-id", "gem-build=1",
+                                "--artifact-id", "native-macos-arm64=2",
+                                "--artifact-id", "native-linux-x86_64=3",
+                                "--artifact-id", "cruby-3.4.13=4",
+                                "--artifact-id", "cruby-4.0.10=5",
+                                "--artifact-id", "cruby-4.1.0=6",
+                                "--artifact-id", "oracle-4.1.0=7")
+      assert_refused(out, err, st, /run id\/attempt mismatch/)
 
       # Verification-only executable in a user archive refused.
       bad_inputs = File.join(dir, "bad-inputs")
@@ -984,6 +1035,27 @@ class TestReleaseCandidate < Minitest::Test
       %w[wrong_commit wrong_requested wrong_binary wrong_version wrong_tag].each do |name|
         assert_equal "REFUSED", result.fetch(name), name
       end
+
+      # Real API mode uses GitHub's tags/<tag> reference path without refs/.
+      url_program = <<~'PY'
+        import importlib.util, json, sys
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("rc", sys.argv[1])
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        api = mod.GitHubAPI("o/r", token="x")
+        seen = {}
+        def fake(method, url, body=None, raw=False, headers=None, allowed_status=()):
+            seen["method"] = method; seen["url"] = url
+            return {"ref": "refs/tags/v1", "object": {"type": "tag", "sha": "a" * 40}}
+        api._request = fake
+        ref = api.get_ref("v1")
+        print(json.dumps({"ref": ref["ref"], "url": seen["url"]}))
+      PY
+      out, err, st = Open3.capture3("python3", "-B", "-c", url_program, SCRIPT)
+      assert st.success?, err
+      url_result = JSON.parse(out)
+      assert_equal "https://api.github.com/repos/o/r/git/ref/tags/v1",
+                   url_result.fetch("url")
 
       # Build tooling rejects mutually exclusive flags and wrong build info
       # before touching the source build.

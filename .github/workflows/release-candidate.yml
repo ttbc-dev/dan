@@ -72,6 +72,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
     outputs:
       version: ${{ steps.validate.outputs.version }}
       tag: ${{ steps.validate.outputs.tag }}
@@ -79,6 +80,8 @@ jobs:
       source_tree: ${{ steps.validate.outputs.source_tree }}
       candidate_override: ${{ steps.validate.outputs.candidate_override }}
       ruby_matrix: ${{ steps.validate.outputs.ruby_matrix }}
+      ruby_matrix_json: ${{ steps.validate.outputs.ruby_matrix_json }}
+      ruby_development: ${{ steps.validate.outputs.ruby_development }}
       oracle_version: ${{ steps.validate.outputs.oracle_version }}
       oracle_flags: ${{ steps.validate.outputs.oracle_flags }}
       spinel_tag: ${{ steps.validate.outputs.spinel_tag }}
@@ -135,6 +138,8 @@ jobs:
               fh.write("source_tree=%s\n" % doc["source_tree"])
               fh.write("candidate_override=%s\n" % ("true" if doc["candidate_override"] else "false"))
               fh.write("ruby_matrix=%s\n" % ",".join(doc["ruby_matrix"]))
+              fh.write("ruby_matrix_json=%s\n" % json.dumps(doc["ruby_matrix"], separators=(",", ":")))
+              fh.write("ruby_development=%s\n" % doc["ruby_development"])
               fh.write("oracle_version=%s\n" % doc["oracle_version"])
               fh.write("oracle_flags=%s\n" % " ".join(doc["oracle_flags"]))
               fh.write("spinel_tag=%s\n" % doc["spinel_tag"])
@@ -170,7 +175,7 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
-          ruby-version: '4.1.0'
+          ruby-version: ${{ needs.preflight.outputs.ruby_development }}
           bundler-cache: false
       - name: Build gem and record metadata
         env:
@@ -260,7 +265,7 @@ jobs:
           echo "runner=$actual_system $actual_machine target=$TARGET"
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
-          ruby-version: '4.1.0'
+          ruby-version: ${{ needs.preflight.outputs.ruby_development }}
           bundler-cache: false
       - name: Build Spinel from the exact committed source pin
         env:
@@ -363,6 +368,7 @@ jobs:
             --out "$OUT/verification-parity.json" > /dev/null
       - name: Sanitize bounded verification evidence
         env:
+          GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
@@ -400,7 +406,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.4.13", "4.0.10", "4.1.0"]
+        ruby: ${{ fromJSON(needs.preflight.outputs.ruby_matrix_json) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -557,7 +563,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: release-input-*
+          pattern: release-input-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/inputs
           merge-multiple: true
       - name: List run input artifact ids

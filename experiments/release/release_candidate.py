@@ -193,6 +193,9 @@ def load_toolchain(repo: str):
     doc = json.loads(raw.decode("utf-8"))
     require(doc.get("schema") == "dan.toolchain/v1", "unexpected toolchain schema")
     ruby = doc.get("ruby") or {}
+    development_version = (ruby.get("development") or {}).get("version")
+    require(isinstance(development_version, str) and VERSION_RE.match(development_version),
+            "toolchain development version is missing or malformed")
     matrix = [e.get("version") for e in (ruby.get("compatibility_matrix") or [])
               if isinstance(e, dict)]
     require(matrix and all(isinstance(v, str) and VERSION_RE.match(v) for v in matrix),
@@ -224,6 +227,7 @@ def load_toolchain(repo: str):
     return doc, {
         "sha256": sha256_bytes(raw),
         "matrix": matrix,
+        "development_version": development_version,
         "oracle_version": oracle_version,
         "oracle_flags": flags,
         "spinel": spinel,
@@ -250,7 +254,7 @@ def validate_ref_and_mode(args, candidate_override: bool):
                 "candidate_override is not allowed for release-draft")
         require(args.ref == "refs/heads/main",
                 "release-draft must be dispatched from refs/heads/main, got %s" % args.ref)
-    else:
+    elif not candidate_override:
         require(args.ref == "refs/heads/main",
                 "dry-run without candidate_override must be dispatched from refs/heads/main, got %s" % args.ref)
     require(SHA_RE.match(args.github_sha or "") is not None,
@@ -436,7 +440,11 @@ class GitHubAPI:
         if self.state_path:
             doc = self._load()
             return doc["refs"].get(ref)
-        doc = self._request("GET", self._url("/repos/%s/git/ref/%s" % (self.repository, ref)),
+        # GitHub's Get a reference endpoint takes `tags/<tag>` / `heads/<branch>`
+        # without the leading `refs/` prefix.
+        short_ref = ref[len("refs/"):] if ref.startswith("refs/") else ref
+        doc = self._request("GET", self._url("/repos/%s/git/ref/%s" %
+                                             (self.repository, short_ref)),
                             allowed_status=(404, 422))
         if doc is None:
             return None
@@ -698,6 +706,7 @@ def cmd_validate(args):
         "publication_eligible": (args.mode == "dry-run" and not args.candidate_override),
         "toolchain_sha256": toolchain["sha256"],
         "ruby_matrix": toolchain["matrix"],
+        "ruby_development": toolchain["development_version"],
         "oracle_version": toolchain["oracle_version"],
         "oracle_flags": toolchain["oracle_flags"],
         "spinel_tag": toolchain["spinel"]["tag"],
@@ -1394,6 +1403,9 @@ def cmd_stage(args):
         require(rec.get("toolchain_sha256") == toolchain["sha256"],
                 "build record toolchain sha mismatch: %s" % kind)
         require(rec.get("version") == args.version, "build record version mismatch: %s" % kind)
+        require(str(rec.get("run_id")) == str(args.run_id)
+                and str(rec.get("run_attempt")) == str(args.run_attempt),
+                "build record run id/attempt mismatch: %s" % kind)
         spinel_pin = rec.get("spinel_pin") or {}
         require(spinel_pin.get("commit") == toolchain["spinel"]["commit"]
                 and spinel_pin.get("tag") == toolchain["spinel"]["tag"],
