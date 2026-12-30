@@ -49,13 +49,16 @@ class TestLicensing < Minitest::Test
       licenses/spinel-MIT.txt licenses/mruby-MIT.txt
       licenses/ruby-json-COPYING.txt licenses/ruby-json-BSDL.txt licenses/ruby-json-LEGAL.txt
       licenses/taisan-MIT.txt licenses/taisan-Apache-2.0.txt
+      docs/release-notes-v0.1.0.md docs/release-notes-v0.1.1.md
     ]
     required.each { |rel| assert_includes spec.files, rel, "gem missing #{rel}" }
 
     forbidden_prefixes = %w[test/ experiments/ .github/ docs/results/ docs/pins/ docs/examples/]
     forbidden = spec.files.select do |rel|
       forbidden_prefixes.any? { |prefix| rel.start_with?(prefix) } ||
-        %w[docs/release-v0.1.md docs/distribution-v0.1.md docs/spinel-upstream-tracker.md
+        %w[docs/release-v0.1.md docs/distribution-v0.1.md
+           docs/release-v0.1.1.md docs/distribution-v0.1.1.md
+           docs/spinel-upstream-tracker.md
            Gemfile dan.gemspec Rakefile].include?(rel)
     end
     assert_empty forbidden, "internal files leaked into gem allowlist: #{forbidden.inspect}"

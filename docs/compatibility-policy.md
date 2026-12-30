@@ -1,7 +1,7 @@
 # Dan 0.x API and schema compatibility policy
 
-Status: **policy for v0.1.x (pre-1.0)**; v0.1.0 shipped CRuby 3.4.x/4.0.x
-support and main prepares v0.1.1 CRuby 4.1.x support (issue #72).
+Status: **policy for v0.1.x (pre-1.0)**; v0.1.1 supports CRuby
+3.4.x/4.0.x/4.1.x (v0.1.0 shipped CRuby 3.4.x/4.0.x).
 
 Dan follows semantic versioning (`MAJOR.MINOR.PATCH`) while remaining below
 `1.0.0`. Because `0.x` releases are pre-1.0, compatibility is guaranteed only
@@ -86,7 +86,7 @@ protocol versions and incomplete coverage fail closed.
   on (v0.1.0 supported 3.4.x/4.0.x), with exact verified patch pins in
   `toolchain.json` and CI. The minimum supported series remains 3.4; the gem
   requirement is `>= 3.4, < 4.2`. CRuby 4.1.0 is the development pin and the
-  frozen-string-literal semantic oracle on main.
+  frozen-string-literal semantic oracle for v0.1.1.
 - Native targets verified for v0.1: `macos-arm64` and `linux-x86_64` only.
 - Optional MCP pins `ruby-mcp` at commit
   `aa67105321418a8180ac6aa0b7017a6b92cb3c18`; no released gem is assumed.

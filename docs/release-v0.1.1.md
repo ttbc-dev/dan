@@ -1,0 +1,171 @@
+# Dan v0.1.1 — Release checklist and verification plan
+
+Status: **release preparation in progress — v0.1.1 is not tagged or released.**
+This document is the v0.1.1 release checklist and evidence index. The published
+v0.1.0 record in [docs/release-v0.1.md](release-v0.1.md), the v0.1.0
+distribution record in [docs/distribution-v0.1.md](distribution-v0.1.md),
+v0.1.0 pins and all v0.1.0 results/release notes are historical and remain
+unchanged.
+
+Release notes: [docs/release-notes-v0.1.1.md](release-notes-v0.1.1.md).
+Distribution procedure and verification matrix:
+[docs/distribution-v0.1.1.md](distribution-v0.1.1.md).
+CRuby 4.1 migration evidence:
+[docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md).
+First GitHub-hosted advisory upstream-compatibility observation:
+[docs/results/2026-12-30-upstream-compatibility-first-hosted.md](results/2026-12-30-upstream-compatibility-first-hosted.md).
+
+## Release identity and policy
+
+| Item | Value |
+| --- | --- |
+| Version | `0.1.1` (`lib/dan/version.rb`, `dan.gemspec`) |
+| Tag target | `v0.1.1` (annotated tag, created only after publication approval) |
+| License | `MIT OR Apache-2.0` |
+| Distribution | GitHub Release (no RubyGems.org publication) |
+| Supported CRuby | `3.4.x` / `4.0.x` / `4.1.x` |
+| Verified CRuby pins | `3.4.13`, `4.0.10`, `4.1.0`; oracle `4.1.0` + `--enable-frozen-string-literal` |
+| Gem requirement | `>= 3.4, < 4.2`, no runtime gem dependencies |
+| Native targets | `macos-arm64`, `linux-x86_64` |
+| Spinel pin | tag `2026.11.29`, commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d` |
+| ruby-mcp pin | committed pin `aa67105321418a8180ac6aa0b7017a6b92cb3c18` (unchanged) |
+| Base before preparation | `main` at `99914f240716fad1d51bf98b2306167dd659f040` (PR #94 merge) |
+
+## Release scope
+
+Merged scope included in v0.1.1:
+
+- CRuby 4.1 support, primary development runtime and oracle migration, stable
+  oracle required-check name (#72 / PR #79).
+- `actions/checkout` pinned to reviewed v7.0.1 for Node.js 24 (#76 / PR #80).
+- Advisory Spinel upstream master/stable compatibility workflow (#78 / PR #89).
+- First GitHub-hosted advisory verification and `ruby/setup-ruby` pin
+  correction (#90 / PR #94).
+- v0.1.1 version, documentation, release checklist and release-tool
+  parameterization in the release preparation PR.
+
+Unchanged product contracts: CLI grammar, `dan.*/v1` schemas, selection
+semantics, Taisan Selector Protocol v1 and the optional MCP contract.
+
+Out of scope / non-blocking: advisory Spinel upstream master/stable results,
+#91–#93 verification infrastructure, #82–#88 Taisan integration, #95 release
+automation, optional native MCP artifact, live Taisan launcher/admission E2E
+rerun and RubyGems.org publication.
+
+## Release preparation checklist
+
+- [x] `Dan::VERSION` updated to `0.1.1`; gemspec version derives from it.
+- [x] Gem allowlist includes `docs/release-notes-v0.1.1.md` and continues to
+  exclude tests, experiments, internal results/pins and release working docs.
+- [x] Native distribution contents unchanged: `dan`, `dan-selector`, frozen
+  `schemas/`, license/notice files, `licenses/`, README, usage/contract docs,
+  example config and `PROVENANCE.json`; verification-only artifacts excluded.
+- [x] README release status and installation instructions updated for v0.1.1,
+  with an explicit statement that publication awaits maintainer approval.
+- [x] `docs/release-notes-v0.1.1.md` finalized for publication review.
+- [x] Release tooling parameterized by version: native archive builder reads
+  `lib/dan/version.rb`; distribution smoke derives the version from the
+  package filename and selects `docs/pins/distribution-v<version>.json`;
+  gem GitHub smoke activates the installed `dan` gem without a hardcoded
+  version.
+- [x] v0.1.0 pins, release notes, publication evidence, native/distribution
+  evidence and release assets were not modified.
+- [ ] Release preparation PR opened with all four required CI jobs PASS
+  (record PR URL and CI run below after CI completes).
+- [ ] Release preparation PR reviewed and merged by the maintainer.
+
+## Mandatory final candidate verification (after preparation PR merge)
+
+Status values are `PENDING`, `PASS`, `FAIL` or `NOT RUN`; skipped/partial
+checks are never reported as PASS. Execute from a clean checkout of the merged
+`main` commit and record logs in a separate verification directory, with
+artifacts in `$HOME/releases/dan-v0.1.1/`.
+
+### Build and distribution
+
+- [ ] Clean checkout of the merged `main` commit (`source_dirty=0`); record
+  commit, tree, manifest digest and toolchain pins.
+- [ ] Build `dan-0.1.1.gem`; inspect metadata, executables, required Ruby
+  bounds and package contents/licensing.
+- [ ] Build `dan-v0.1.1-macos-arm64.tar.gz` and
+  `dan-v0.1.1-linux-x86_64.tar.gz` from the fixed Spinel pin on the respective
+  targets; verify `PROVENANCE.json`, clean source manifest, package allowlist,
+  fixed compile path and dynamic-library dependencies.
+- [ ] Generate and verify `SHA256SUMS`; store all four files in
+  `$HOME/releases/dan-v0.1.1/`.
+
+### CRuby regression
+
+- [ ] Full regression suite (`bundle exec rake check`) PASS on CRuby `3.4.13`,
+  `4.0.10`, `4.1.0` and `4.1.0` frozen-string-literal oracle. Required skips
+  must be documented and never counted as PASS.
+
+### Gem distribution smoke (each of CRuby 3.4.13, 4.0.10, 4.1.0)
+
+- [ ] Clean install and smoke PASS: version/help, configuration validation,
+  selection/explain/replay, custom rules, GitHub observation, Taisan selector
+  contract, gem metadata/Ruby version bounds, package contents/licensing.
+
+### Native distribution smoke (macos-arm64 and linux-x86_64)
+
+- [ ] Clean build from fixed Spinel pin and smoke PASS: `dan`/`dan-selector`
+  operations, no Ruby runtime dependence, CRuby/native canonical parity,
+  dynamic-library dependencies, package allowlist, source provenance and
+  SHA256 verification.
+
+### Security and integrity
+
+- [ ] Credential/secret scan of artifacts and logs: PASS, no leaked token.
+- [ ] No internal verification driver, compiled custom-rule fixture, build log
+  or evidence file in user artifacts.
+- [ ] Public CI and repository security settings unchanged; required checks
+  match the four CI job names.
+- [ ] v0.1.0 tag, GitHub Release assets, pins and historical evidence are
+  unchanged.
+
+### Candidate record
+
+| Item | Value |
+| --- | --- |
+| Final source commit | PENDING (post-merge `main`) |
+| Final source tree | PENDING |
+| CI run URL (all jobs) | PENDING |
+| `dan-0.1.1.gem` size/SHA256 | PENDING |
+| `dan-v0.1.1-macos-arm64.tar.gz` size/SHA256 | PENDING |
+| `dan-v0.1.1-linux-x86_64.tar.gz` size/SHA256 | PENDING |
+| `SHA256SUMS` size/SHA256 | PENDING |
+| Verification evidence directory | PENDING |
+| Verification result | PENDING |
+
+## Publication gate
+
+The repository is already public, so the v0.1.0 Gate 1 (public visibility
+approval) is not required for v0.1.1. Until the maintainer records explicit
+publication approval for the exact candidate bytes listed in the publication
+approval package, do **not**:
+
+- create or push tag `v0.1.1`;
+- create a GitHub Release or draft release;
+- upload assets;
+- publish to RubyGems.org.
+
+After approval, use only the approved artifact bytes; do not rebuild or
+replace them. Post-publication verification covers annotated tag creation and
+push, GitHub Release publication, asset re-download and SHA256 matching,
+startup/version/smoke from published artifacts, README/documentation/release
+links, and release checklist/tracking Issue updates.
+
+## Evidence and NOT RUN log
+
+- Historical v0.1.0 evidence and pins are unchanged.
+- CRuby 4.1 verification evidence from #72 is preserved in
+  [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md).
+- Release preparation verification results:
+  [docs/results/2026-12-30-v0.1.1-release-preparation.md](results/2026-12-30-v0.1.1-release-preparation.md).
+- Final candidate verification results and publication approval package:
+  PENDING (created after preparation PR merge and candidate build).
+- NOT RUN until publication approval: v0.1.1 tag, GitHub Release, asset
+  upload, RubyGems.org publication, post-publication verification.
+- NOT RUN and non-blocking: optional native MCP artifact, other native
+  targets, live Taisan launcher/admission E2E rerun, advisory upstream
+  compatibility results as a release gate, #91–#93, #82–#88, #95.
