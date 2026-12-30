@@ -1,0 +1,12 @@
+== published native macOS arm64 ==
+dan 0.1.1
+dan 0.1.1
+Usage: dan <command> [options]
+
+Commands:
+== published gem CRuby 4.1.0 ==
+dan 0.1.1
+dan 0.1.1
+Usage: dan <command> [options]
+
+Commands:

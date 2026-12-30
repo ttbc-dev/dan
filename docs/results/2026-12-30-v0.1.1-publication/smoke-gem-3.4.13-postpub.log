@@ -1,0 +1,64 @@
+PASS source-clean
+PASS gem-inspect-metadata (rc=0)
+PASS gem-metadata
+PASS gem-contents
+PASS gem-files-match-contents
+PASS gem-inspect-contents (rc=0)
+PASS gem-inspect-contents-match
+PASS gem-ruby-requirement-bounds
+PASS gem-install (rc=0)
+PASS gem-installed-executables
+PASS schema-set-matches-source
+gem-source-files=96
+PASS gem-source-match
+PASS gem-schema-root (rc=0)
+PASS schema-discovery
+PASS gem-schema-root-executable (rc=0)
+PASS schema-discovery-via-executable
+PASS installed-gem-dependencies (rc=0)
+PASS installed-gem-dependencies-content
+PASS optional-mcp-absent (rc=0)
+PASS dan-mcp-optional (rc=1)
+PASS optional-mcp-not-mandatory
+PASS version (rc=0)
+PASS version-content
+PASS help (rc=0)
+PASS help-content
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-invalid-alias-content
+PASS select (rc=0)
+PASS select-content
+PASS select-sidecar-bytes
+PASS select-sidecar-mode
+PASS explain (rc=0)
+PASS explain-content
+PASS explain-record (rc=0)
+PASS explain-record-content
+PASS replay (rc=0)
+PASS replay-byte-identity
+PASS replay-content
+PASS selector (rc=0)
+PASS selector-content
+PASS selector-sidecar-mode
+PASS selector-sidecar-content
+PASS custom-select (rc=0)
+PASS custom-select-content
+PASS custom-select-sidecar-mode
+PASS custom-select-sidecar-bytes
+PASS custom-explain-fail-closed (rc=0)
+PASS custom-explain-fail-closed-content
+PASS custom-replay (rc=0)
+PASS custom-replay-byte-identity
+PASS github-smoke (rc=0)
+PASS github-smoke-content
+PASS github-smoke-schema-root
+PASS github-smoke-token-scan
+mode=gem
+target=ruby-gem
+package_sha256=9b0d486b2ccf12810c891097f006c716c3920453de5f4f82819b088b11347542
+source_commit=a5b6aa8016a58e1c76aa9739ea3f85903d03f5c1
+source_manifest_sha256=268a8cc898507f1ade058b8fa66fc495c88c7ec2a8873c3a286109ce1ba40aae
+runtime=ruby 3.4.13 (2026-11-19 revision 48857d6f2e) +PRISM [arm64-darwin25]
+exit=0

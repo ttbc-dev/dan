@@ -1,0 +1,12 @@
+approved_bytes dan-0.1.1.gem: size=253440 sha256=9b0d486b2ccf12810c891097f006c716c3920453de5f4f82819b088b11347542 match=True
+approved_bytes dan-v0.1.1-macos-arm64.tar.gz: size=5103781 sha256=627e48bf9bf42f2e854e03dd0404905d401066054930d2c099073972ea3ae005 match=True
+approved_bytes dan-v0.1.1-linux-x86_64.tar.gz: size=5400887 sha256=6b25b27338983aa4e52865bb3b77becc1bdb31b8256f09cebc40fdae3f9389e6 match=True
+approved_bytes SHA256SUMS: size=273 sha256=3ced5507c5c5773a1ad3450600a83ed84ca14c0712a46294c01ab44862c3d646 match=True
+tag_target_commit=d993e5393d245e506b0c2178b265512c65586085
+packaged_source_commit=a5b6aa8016a58e1c76aa9739ea3f85903d03f5c1
+changed_paths=9 all_non_shipped=True
+distributed_files=97 byte_identical=True
+provenance macos-arm64: source_commit=a5b6aa8016a58e1c76aa9739ea3f85903d03f5c1 dirty=0 manifest=268a8cc898507f1ade058b8fa66fc495c88c7ec2a8873c3a286109ce1ba40aae spinel=2026.11.29/355f03cb3c2b2fa2ce345dce8986419a0e8b815d
+provenance linux-x86_64: source_commit=a5b6aa8016a58e1c76aa9739ea3f85903d03f5c1 dirty=0 manifest=268a8cc898507f1ade058b8fa66fc495c88c7ec2a8873c3a286109ce1ba40aae spinel=2026.11.29/355f03cb3c2b2fa2ce345dce8986419a0e8b815d
+observation_pin={"github_smoke": {"legs": {"leg0": {"summary": {"complete": true, "coverage": {"dependencies": "complete", "in_flight": "complete", "issues": "complete"}, "dependencies_count": 36, "digest": "d45a38f5aabc6587c6e1f77434f66da5dd198635d4c40c612d9c155dec91091b", "issues_count": 50, "schema_valid": true, "status": "ok", "token_leaked": false}}}}}
+PRECHECK PASS

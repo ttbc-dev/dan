@@ -1,0 +1,58 @@
+== tag/release identity ==
+tag_object=ddf4ee88601bb2c876a677221ec142c5c41c6163
+tag_target=d993e5393d245e506b0c2178b265512c65586085
+remote_tag=ddf4ee88601bb2c876a677221ec142c5c41c6163
+release_url=https://github.com/ttbc-dev/dan/releases/tag/v0.1.1
+release_is_draft=false
+release_is_prerelease=false
+latest_release=v0.1.1 https://github.com/ttbc-dev/dan/releases/tag/v0.1.1
+== asset download links ==
+api_asset dan-0.1.1.gem status=200
+api_asset dan-v0.1.1-linux-x86_64.tar.gz status=200
+api_asset dan-v0.1.1-macos-arm64.tar.gz status=200
+api_asset SHA256SUMS status=200
+== asset browser download URLs ==
+browser_download dan-0.1.1.gem status=200 url=https://github.com/ttbc-dev/dan/releases/download/v0.1.1/dan-0.1.1.gem
+browser_download dan-v0.1.1-linux-x86_64.tar.gz status=200 url=https://github.com/ttbc-dev/dan/releases/download/v0.1.1/dan-v0.1.1-linux-x86_64.tar.gz
+browser_download dan-v0.1.1-macos-arm64.tar.gz status=200 url=https://github.com/ttbc-dev/dan/releases/download/v0.1.1/dan-v0.1.1-macos-arm64.tar.gz
+browser_download SHA256SUMS status=200 url=https://github.com/ttbc-dev/dan/releases/download/v0.1.1/SHA256SUMS
+latest_page_status=200 https://github.com/ttbc-dev/dan/releases/tag/v0.1.1
+== README / release notes at tag v0.1.1 ==
+25:Version `0.1.1` implements the deterministic selection Core, versioned schemas,
+38:> Release notes: [v0.1.1](docs/release-notes-v0.1.1.md) and
+41:> [releases/latest](https://github.com/ttbc-dev/dan/releases/latest)).
+87:[latest GitHub Release](https://github.com/ttbc-dev/dan/releases/latest),
+130:[latest GitHub Release](https://github.com/ttbc-dev/dan/releases/latest), then
+349:- [Release notes for v0.1.1](docs/release-notes-v0.1.1.md)
+1:# Dan v0.1.1 release notes
+5:Dan v0.1.1 is the CRuby 4.1 support and maintenance release. It preserves the
+29:- `dan-0.1.1.gem` — Ruby gem for local installation with CRuby 3.4.x/4.0.x/4.1.x
+73:  artifact remains **NOT RUN** with the pinned Spinel compiler and is not
+113:candidate results. NOT RUN, PARTIAL or SKIPPED is never reported as PASS.
+117:- Supported CRuby series: `3.4.x`, `4.0.x`, `4.1.x` (verified patch pins
+127:- License: original Dan code and documentation remain **MIT OR Apache-2.0**.
+146:- Windows, Linux arm64, macOS x86-64 and other native targets remain NOT RUN.
+LICENSE-MIT: MIT License
+LICENSE-APACHE: 
+== v0.1.0 immutability ==
+docs/pins/distribution-v0.1.0.json: OK
+docs/pins/gate-review-state.json: OK
+docs/pins/github-api-verification.json: OK
+docs/pins/native-artifacts.json: OK
+docs/pins/probe-environment.json: OK
+docs/pins/release-v0.1.0.json: OK
+docs/pins/ruby-4.1-verification.json: OK
+docs/pins/ruby-mcp.json: OK
+docs/pins/taisan-selector-protocol.json: OK
+docs/pins/toolchain-v0.1.0.json: OK
+docs/pins/upstream-compatibility.json: OK
+docs/results/2026-12-29-v0.1.0-publication.md: OK
+docs/release-notes-v0.1.0.md: OK
+docs/release-v0.1.md: OK
+docs/distribution-v0.1.md: OK
+v0.1.0_tag_object=29b85433f6fe02d31e79cad857d96f393b1336ff commit=a8d4771cf8009a14f457cb25b460e17d4bebf000
+v0.1.0_release v0.1.0 draft= False
+v0.1.0_asset SHA256SUMS 273 sha256:0e6e2564e37ec1de38749897d359c495eb07c090da38614b232b45ce0e9e7caa
+v0.1.0_asset dan-0.1.0.gem 249856 sha256:560a4fcbd3462e1166c976ae20e8d5aaa9df1b3d36f32287b1fe0831baaeab55
+v0.1.0_asset dan-v0.1.0-linux-x86_64.tar.gz 5400484 sha256:7261f3ab432d08baa04b4c8cd9f5197f1315bb63cd414428d015c7ba50d478f3
+v0.1.0_asset dan-v0.1.0-macos-arm64.tar.gz 5102788 sha256:4bc447c69f03f4271846a707eb01de6375ad150dea60d81151c45dd790f5bc45

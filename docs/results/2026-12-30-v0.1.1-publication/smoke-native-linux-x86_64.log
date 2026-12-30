@@ -1,0 +1,51 @@
+PASS source-clean
+PASS archive-deterministic-layout
+PASS package-contents
+PASS package-fixed-modes
+PASS package-fixed-modes-applied
+PASS binary-fixed-compile-path
+PASS binary-absent-developer-checkout-path
+PASS package-provenance
+PASS package-source-matches-commit
+PASS github-driver-provenance
+PASS schema-set-matches-source
+PASS runtime-dependencies
+PASS no-ruby-on-path
+PASS mask-ruby-on-path
+PASS mask-ruby-absent
+PASS version (rc=0)
+PASS version-content
+PASS help (rc=0)
+PASS help-content
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-invalid-alias-content
+PASS select (rc=0)
+PASS select-content
+PASS select-sidecar-bytes
+PASS select-sidecar-mode
+PASS explain (rc=0)
+PASS explain-content
+PASS explain-record (rc=0)
+PASS explain-record-content
+PASS replay (rc=0)
+PASS replay-byte-identity
+PASS replay-content
+PASS selector (rc=0)
+PASS selector-content
+PASS selector-sidecar-mode
+PASS selector-sidecar-content
+PASS schema-sibling-tamper (rc=65)
+PASS schema-sibling-tamper-content
+PASS github-smoke (rc=0)
+PASS github-smoke-content
+PASS github-smoke-schema-tamper (rc=1)
+PASS github-smoke-uses-archive-schemas
+PASS github-smoke-token-scan
+mode=native
+target=linux-x86_64
+package_sha256=6b25b27338983aa4e52865bb3b77becc1bdb31b8256f09cebc40fdae3f9389e6
+source_commit=a5b6aa8016a58e1c76aa9739ea3f85903d03f5c1
+source_manifest_sha256=268a8cc898507f1ade058b8fa66fc495c88c7ec2a8873c3a286109ce1ba40aae
+exit=0

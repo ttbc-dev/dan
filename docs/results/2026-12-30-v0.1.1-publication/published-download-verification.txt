@@ -1,0 +1,8 @@
+dan-0.1.1.gem: size=253440 sha256=9b0d486b2ccf12810c891097f006c716c3920453de5f4f82819b088b11347542 matches_approved=True matches_api_digest=True api_size_match=True
+dan-v0.1.1-macos-arm64.tar.gz: size=5103781 sha256=627e48bf9bf42f2e854e03dd0404905d401066054930d2c099073972ea3ae005 matches_approved=True matches_api_digest=True api_size_match=True
+dan-v0.1.1-linux-x86_64.tar.gz: size=5400887 sha256=6b25b27338983aa4e52865bb3b77becc1bdb31b8256f09cebc40fdae3f9389e6 matches_approved=True matches_api_digest=True api_size_match=True
+SHA256SUMS: size=273 sha256=3ced5507c5c5773a1ad3450600a83ed84ca14c0712a46294c01ab44862c3d646 matches_approved=True matches_api_digest=True api_size_match=True
+all_downloaded_assets_verified=true
+dan-0.1.1.gem: OK
+dan-v0.1.1-linux-x86_64.tar.gz: OK
+dan-v0.1.1-macos-arm64.tar.gz: OK
