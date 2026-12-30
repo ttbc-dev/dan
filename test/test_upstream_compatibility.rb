@@ -754,11 +754,3 @@ class TestUpstreamCompatibility < Minitest::Test
     assert_includes File.read(HELPER), "fallback_to_committed_pin\": False"
   end
 end
-
-
-# TEMP hosted dry-run bridge only; reverted before the PR head.
-class TestUpstreamCompatibility
-  def setup
-    skip "temporary hosted dry-run bridge"
-  end
-end
