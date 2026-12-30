@@ -1,0 +1,22 @@
+{
+  "github_smoke": {
+    "legs": {
+      "leg0": {
+        "summary": {
+          "complete": true,
+          "coverage": {
+            "dependencies": "complete",
+            "in_flight": "complete",
+            "issues": "complete"
+          },
+          "dependencies_count": 36,
+          "digest": "d45a38f5aabc6587c6e1f77434f66da5dd198635d4c40c612d9c155dec91091b",
+          "issues_count": 50,
+          "schema_valid": true,
+          "status": "ok",
+          "token_leaked": false
+        }
+      }
+    }
+  }
+}
