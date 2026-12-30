@@ -6,6 +6,17 @@ require "json"
 
 class TestLicensing < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
+  FORBIDDEN_GEM_PREFIXES = %w[test/ experiments/ .github/ docs/results/ docs/pins/ docs/examples/].freeze
+  FORBIDDEN_GEM_FILES = %w[
+    docs/spinel-upstream-tracker.md Gemfile dan.gemspec Rakefile
+  ].freeze
+  GENERIC_INTERNAL_RELEASE_DOC = %r{\Adocs/(?:release|distribution)-v[0-9][^/]*\.md\z}
+
+  def forbidden_gem_file?(rel)
+    FORBIDDEN_GEM_PREFIXES.any? { |prefix| rel.start_with?(prefix) } ||
+      FORBIDDEN_GEM_FILES.include?(rel) ||
+      GENERIC_INTERNAL_RELEASE_DOC.match?(rel)
+  end
 
   def read(rel)
     File.read(File.join(ROOT, rel))
@@ -49,16 +60,32 @@ class TestLicensing < Minitest::Test
       licenses/spinel-MIT.txt licenses/mruby-MIT.txt
       licenses/ruby-json-COPYING.txt licenses/ruby-json-BSDL.txt licenses/ruby-json-LEGAL.txt
       licenses/taisan-MIT.txt licenses/taisan-Apache-2.0.txt
+      docs/release-notes-v0.1.0.md docs/release-notes-v0.1.1.md
     ]
     required.each { |rel| assert_includes spec.files, rel, "gem missing #{rel}" }
 
-    forbidden_prefixes = %w[test/ experiments/ .github/ docs/results/ docs/pins/ docs/examples/]
-    forbidden = spec.files.select do |rel|
-      forbidden_prefixes.any? { |prefix| rel.start_with?(prefix) } ||
-        %w[docs/release-v0.1.md docs/distribution-v0.1.md docs/spinel-upstream-tracker.md
-           Gemfile dan.gemspec Rakefile].include?(rel)
-    end
+    forbidden = spec.files.select { |rel| forbidden_gem_file?(rel) }
     assert_empty forbidden, "internal files leaked into gem allowlist: #{forbidden.inspect}"
+  end
+
+  def test_gem_allowlist_rejects_internal_release_working_docs_for_any_version
+    %w[
+      docs/release-v0.1.md docs/distribution-v0.1.md
+      docs/release-v0.1.1.md docs/distribution-v0.1.1.md
+      docs/release-v0.2.0.md docs/distribution-v9.9.9.md
+      docs/spinel-upstream-tracker.md Gemfile dan.gemspec Rakefile
+    ].each do |rel|
+      assert forbidden_gem_file?(rel), "expected internal file to be forbidden: #{rel}"
+    end
+    %w[
+      docs/release-notes-v0.1.0.md docs/release-notes-v0.1.1.md
+      docs/release-notes-v0.2.0.md docs/cli-v1.md docs/usage-v0.1.md
+    ].each do |rel|
+      refute forbidden_gem_file?(rel), "user-facing file wrongly forbidden: #{rel}"
+    end
+    assert_includes spec.files, "docs/release-notes-v0.1.1.md"
+    refute_includes spec.files, "docs/release-v0.1.1.md"
+    refute_includes spec.files, "docs/distribution-v0.1.1.md"
   end
 
   def test_taisan_schema_origin_pin_and_license_attribution

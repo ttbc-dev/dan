@@ -1,13 +1,13 @@
-# Dan v0.1.0 native distribution usage
+# Dan v0.1.1 native distribution usage
 
 This guide covers the native distribution archives
-`dan-v0.1.0-macos-arm64.tar.gz` and `dan-v0.1.0-linux-x86_64.tar.gz`.
-The Ruby gem (`dan-0.1.0.gem`) has the same CLI; its contract is in
+`dan-v0.1.1-macos-arm64.tar.gz` and `dan-v0.1.1-linux-x86_64.tar.gz`.
+The Ruby gem (`dan-0.1.1.gem`) has the same CLI; its contract is in
 `docs/cli-v1.md`.
 
 ## Contents
 
-Each archive extracts to a single `dan-v0.1.0-<target>/` directory:
+Each archive extracts to a single `dan-v0.1.1-<target>/` directory:
 
 - `dan`, `dan-selector`: native executables (no Ruby runtime required);
 - `schemas/`: the six frozen `dan.*.v1` JSON schemas;
@@ -24,10 +24,10 @@ Each archive extracts to a single `dan-v0.1.0-<target>/` directory:
 ## Install and run
 
 ```sh
-mkdir -p /tmp/dan && tar -xzf dan-v0.1.0-macos-arm64.tar.gz -C /tmp/dan
-/tmp/dan/dan-v0.1.0-macos-arm64/dan version
-/tmp/dan/dan-v0.1.0-macos-arm64/dan help
-/tmp/dan/dan-v0.1.0-macos-arm64/dan validate-config --config /path/to/config.yaml
+mkdir -p /tmp/dan && tar -xzf dan-v0.1.1-macos-arm64.tar.gz -C /tmp/dan
+/tmp/dan/dan-v0.1.1-macos-arm64/dan version
+/tmp/dan/dan-v0.1.1-macos-arm64/dan help
+/tmp/dan/dan-v0.1.1-macos-arm64/dan validate-config --config /path/to/config.yaml
 ```
 
 Selector protocol:

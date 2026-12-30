@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build_native_distribution.sh — build one user-facing native distribution
-# archive for Dan v0.1.0 with the existing pinned-Spinel harness.
+# archive for the version in lib/dan/version.rb with the existing
+# pinned-Spinel harness.
 #
 # Usage:
 #   build_native_distribution.sh --spinel PATH --outdir DIR [--repo DIR]
@@ -59,6 +60,16 @@ TOP_REAL=$(CDPATH='' cd -- "$TOP_REAL" && pwd -P) || {
   echo "distribution build requires --repo to be the git worktree toplevel: $REPO" >&2
   exit 69
 }
+VERSION=$(sed -n 's/^[[:space:]]*VERSION[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO/lib/dan/version.rb" | head -n 1)
+if ! python3 - "$VERSION" <<'PYVER'
+import re, sys
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", sys.argv[1]):
+    sys.exit(1)
+PYVER
+then
+  echo "invalid or missing Dan version in lib/dan/version.rb: '$VERSION'" >&2
+  exit 69
+fi
 . "$REPO/experiments/native-artifacts/source_provenance.sh" || {
   echo "cannot load source provenance helper from $REPO" >&2
   exit 69
@@ -78,7 +89,7 @@ esac
 
 WORK=$(mktemp -d /tmp/dan-release-build.XXXXXX)
 validate_safe_scratch_dir --workdir "$WORK" "$REPO"
-SRC_STAGE=/tmp/dan-release-src-v0.1.0
+SRC_STAGE=/tmp/dan-release-src-v$VERSION
 validate_safe_scratch_dir --src-stage "$SRC_STAGE" "$REPO"
 CREATED_SRC_STAGE=0
 cleanup() {
@@ -129,7 +140,7 @@ BUNDLE="$WORK/bundle"
   exit 69
 }
 
-PKG_NAME="dan-v0.1.0-$TARGET"
+PKG_NAME="dan-v$VERSION-$TARGET"
 STAGE="$WORK/stage/$PKG_NAME"
 mkdir -p "$STAGE/schemas" "$STAGE/docs" "$STAGE/licenses"
 
@@ -169,9 +180,9 @@ PY
 
 # Embed deterministic provenance: source revision, source manifest digest,
 # compiler pin/hash, artifact/schema/file SHA256 hashes.
-python3 - "$STAGE" "$BUNDLE" "$SRC_STAGE/toolchain.json" "$TARGET" <<'PY'
+python3 - "$STAGE" "$BUNDLE" "$SRC_STAGE/toolchain.json" "$TARGET" "$VERSION" <<'PY'
 import hashlib, json, os, sys
-stage, bundle, toolchain_path, target = sys.argv[1:5]
+stage, bundle, toolchain_path, target, version = sys.argv[1:6]
 
 def read_text(path):
     with open(path, "r", encoding="utf-8") as f:
@@ -200,7 +211,7 @@ schemas = {name: files["schemas/" + name] for name in sorted(os.listdir(os.path.
 doc = {
     "schema": "dan.distribution-provenance/v1",
     "name": "dan",
-    "version": "0.1.0",
+    "version": version,
     "target": target,
     "source_commit": read_text(os.path.join(bundle, "source-commit.txt")),
     "source_dirty": int(read_text(os.path.join(bundle, "source-dirty.txt"))),

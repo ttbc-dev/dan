@@ -16,7 +16,7 @@
 # Exit codes: 0 = observation succeeded, 1 = observation failed,
 # 64 = usage error.
 
-gem "dan", "= 0.1.0"
+gem "dan"
 require "dan"
 require "json"
 

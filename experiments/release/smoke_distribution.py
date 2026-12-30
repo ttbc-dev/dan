@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clean-environment smoke test for Dan v0.1.0 distribution packages.
+"""Clean-environment smoke test for Dan distribution packages.
 
 Modes:
   native: extract the actual native tar.gz archive, run dan/dan-selector from
@@ -38,7 +38,10 @@ import tempfile
 import time
 import tarfile
 
-EXPECTED_DIGEST = "fdb9504de90a8cfb7768db38c90302c17273f795431dabd9a502883fc9d4142c"
+EXPECTED_DIGESTS = {
+    "0.1.0": "fdb9504de90a8cfb7768db38c90302c17273f795431dabd9a502883fc9d4142c",
+    "0.1.1": "c2422cb4a2113f7578eb1846eea082091693abb97cfd7fd8f9f0ec33f870ca83",
+}
 EXPECTED_CANDIDATES = [
     "I_crit", "I_explicit", "I_feat", "I_ready_dep", "I_bug_outside", "I_bug_second"
 ]
@@ -51,6 +54,22 @@ SELECTOR_SCHEMA_NAMES = [
     "dan.snapshot.v1.schema.json",
     "taisan.selector-protocol.v1.schema.json",
 ]
+FORBIDDEN_GEM_PREFIXES = (
+    "test/",
+    "experiments/",
+    ".github/",
+    "docs/results/",
+    "docs/pins/",
+    "docs/examples/",
+)
+FORBIDDEN_GEM_FILES = (
+    "docs/spinel-upstream-tracker.md",
+    "Gemfile",
+    "dan.gemspec",
+    "Rakefile",
+)
+GENERIC_INTERNAL_RELEASE_DOC_RE = re.compile(
+    r"^docs/(?:release|distribution)-v[0-9][^/]*\.md$")
 PROJECT_LEGAL_FILES = [
     "LICENSE-MIT",
     "LICENSE-APACHE",
@@ -109,6 +128,36 @@ class Harness:
 def require(condition, message):
     if not condition:
         raise SmokeError(message)
+
+
+def forbidden_gem_content(item):
+    if any(item.startswith(prefix) for prefix in FORBIDDEN_GEM_PREFIXES):
+        return True
+    if item in FORBIDDEN_GEM_FILES:
+        return True
+    if GENERIC_INTERNAL_RELEASE_DOC_RE.match(item):
+        return True
+    if item == "github-smoke" or item.startswith("rules/"):
+        return True
+    return False
+
+
+def package_version_from_path(path):
+    base = os.path.basename(path)
+    match = re.fullmatch(
+        r"dan-v([0-9]+\.[0-9]+\.[0-9]+)-(?:macos-arm64|linux-x86_64)\.tar\.gz",
+        base)
+    if not match:
+        match = re.fullmatch(r"dan-([0-9]+\.[0-9]+\.[0-9]+)\.gem", base)
+    require(match is not None,
+            "package filename does not carry a Dan release version: " + base)
+    return match.group(1)
+
+
+def expected_selection_digest(version):
+    require(version in EXPECTED_DIGESTS,
+            "no expected selection digest for Dan %s" % version)
+    return EXPECTED_DIGESTS[version]
 
 
 def sha256_bytes(data):
@@ -216,6 +265,8 @@ def stage_inputs(repo, work):
                  os.path.join(inputs, "selection/backlog.json"))
     shutil.copy2(os.path.join(repo, "test/fixtures/config/invalid/yaml-alias.yaml"),
                  os.path.join(inputs, "invalid-alias.yaml"))
+    shutil.copytree(os.path.join(repo, "docs/examples/custom-rule"),
+                    os.path.join(inputs, "custom-rule"))
     shutil.copy2(os.path.join(repo, "test/fixtures/taisan/policy-revision.json"),
                  os.path.join(inputs, "taisan/policy-revision.json"))
     shutil.copy2(os.path.join(repo, "test/fixtures/taisan/snapshot.json"),
@@ -399,7 +450,8 @@ def check_schema_set_against_source(h, schema_dir, source_tree):
     write_schema_manifest(h, schema_dir)
 
 
-def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label):
+def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label, version):
+    expected_digest = expected_selection_digest(version)
     config_example = os.path.join(inputs, "config-example.yaml")
     invalid_config = os.path.join(inputs, "invalid-alias.yaml")
     selection_config = os.path.join(inputs, "selection/config.yaml")
@@ -409,7 +461,7 @@ def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label):
     taisan_request = os.path.join(inputs, "taisan/request.json")
 
     r = run_capture(h, "version", dan_argv + ["version"], env, 0)
-    h.check("version-content", r["stdout"] == b"dan 0.1.0\n",
+    h.check("version-content", r["stdout"] == ("dan %s\n" % version).encode("utf-8"),
             "unexpected version stdout: %r" % r["stdout"])
 
     r = run_capture(h, "help", dan_argv + ["help"], env, 0)
@@ -457,7 +509,7 @@ def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label):
 
     def check_select(doc):
         require(doc.get("schema") == "dan.selection-record/v1", "bad record schema")
-        require(doc.get("digest") == EXPECTED_DIGEST,
+        require(doc.get("digest") == expected_digest,
                 "unexpected digest: %r" % doc.get("digest"))
         issues = [c.get("issue") for c in (doc.get("candidates") or [])]
         require(issues == EXPECTED_CANDIDATES, "unexpected candidates: %r" % issues)
@@ -501,7 +553,7 @@ def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label):
         lambda doc: (
             require(doc.get("schema") == "dan.cli-explain/v1", "bad explain schema"),
             require(doc.get("mode") == "record", "bad explain mode"),
-            require(doc.get("selection_digest") == EXPECTED_DIGEST, "bad selection digest"),
+            require(doc.get("selection_digest") == expected_digest, "bad selection digest"),
             require(doc.get("selected") is False, "issue 108 must not be selected"),
             require((doc.get("issue") or {}).get("display_number") == 108, "bad issue number")
         )
@@ -513,7 +565,7 @@ def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label):
     check_json_output(
         h, "replay-content", r["stdout"],
         lambda doc: require(doc.get("schema") == "dan.selection-record/v1" and
-                            doc.get("digest") == EXPECTED_DIGEST,
+                            doc.get("digest") == expected_digest,
                             "unexpected replay record")
     )
 
@@ -547,6 +599,77 @@ def shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, label):
             require(bool(doc.get("candidates")), "selector sidecar has no candidates")
         )
     )
+
+
+def custom_rule_smoke(h, dan_argv, env, inputs, work, version):
+    custom_dir = os.path.join(inputs, "custom-rule")
+    rule_path = os.path.join(custom_dir, "rules/design_guard.rb")
+    require(os.path.isfile(rule_path) and os.access(rule_path, os.X_OK),
+            "staged custom rule is missing or not executable: " + rule_path)
+    config_src = os.path.join(custom_dir, "config.yaml")
+    config = open(config_src, "r", encoding="utf-8").read()
+    relative = "./docs/examples/custom-rule/rules/design_guard.rb"
+    require(relative in config, "custom-rule example config argv path changed")
+    config = config.replace(relative, rule_path)
+    config_path = os.path.join(work, "custom-rule-config.yaml")
+    with open(config_path, "w", encoding="utf-8") as f:
+        f.write(config)
+    backlog = os.path.join(custom_dir, "backlog.json")
+    record_path = os.path.join(work, "custom-rule-record.json")
+
+    r = run_capture(
+        h, "custom-select",
+        dan_argv + ["select", "--snapshot", backlog, "--config", config_path,
+                    "--profile", "feature", "--sidecar", record_path], env, 0
+    )
+    def check_custom_select(doc):
+        require(doc.get("schema") == "dan.selection-record/v1", "bad custom record schema")
+        require(doc.get("selector", {}).get("core_version") == version,
+                "custom record core_version differs from package version")
+        issues = [c.get("issue") for c in (doc.get("candidates") or [])]
+        require(issues == ["I_design_ok"],
+                "unexpected custom-rule candidates: %r" % issues)
+        evaluation = next((e for e in (doc.get("evaluations") or [])
+                           if (e.get("issue") or {}).get("issue") == "I_design_ok"), None)
+        require(evaluation is not None, "missing custom-rule candidate evaluation")
+        rules = ((evaluation.get("readiness") or {}).get("rules") or [])
+        custom = next((rule for rule in rules
+                       if rule.get("rule_id") == "custom/design-approved"), None)
+        require(custom is not None, "custom rule outcome missing")
+        require(custom.get("result") == "PASS", "custom rule did not PASS")
+    check_json_output(h, "custom-select-content", r["stdout"], check_custom_select)
+    h.check("custom-select-sidecar-mode",
+            os.path.isfile(record_path) and
+            (os.stat(record_path).st_mode & 0o777) == 0o600,
+            "custom-rule sidecar missing or mode is not 0600")
+    with open(record_path, "rb") as f:
+        record_bytes = f.read()
+    h.check("custom-select-sidecar-bytes", record_bytes == r["stdout"],
+            "custom-rule sidecar bytes differ from stdout")
+
+    r = run_capture(
+        h, "custom-explain-fail-closed",
+        dan_argv + ["explain", "--issue", "acme/widgets#202",
+                    "--snapshot", backlog, "--config", config_path,
+                    "--profile", "feature"], env, 0
+    )
+    check_json_output(
+        h, "custom-explain-fail-closed-content", r["stdout"],
+        lambda doc: (
+            require(doc.get("schema") == "dan.cli-explain/v1", "bad explain schema"),
+            require(doc.get("selected") is False, "custom-rule FAIL selected"),
+            require(any(rule.get("rule_id") == "custom/design-approved" and
+                        rule.get("result") == "FAIL"
+                        for rule in (((doc.get("evaluation") or {}).get("readiness") or {})
+                                     .get("rules") or [])),
+                    "custom-rule FAIL outcome missing")
+        )
+    )
+
+    r = run_capture(h, "custom-replay",
+                    dan_argv + ["replay", "--record", record_path], env, 0)
+    h.check("custom-replay-byte-identity", r["stdout"] == record_bytes,
+            "custom-rule replay stdout differs from select stdout")
 
 
 def validate_github_summary(h, outdir, name, env, argv, token_bytes,
@@ -690,6 +813,7 @@ def check_driver_provenance(h, driver, package_prov):
 
 def native_mode(args, h, repo, work, helper):
     target = args.target
+    version = args.package_version
     require(target in ("macos-arm64", "linux-x86_64"), "invalid --target")
     package = os.path.abspath(args.package)
     require(os.path.isfile(package), "missing archive: " + package)
@@ -704,7 +828,7 @@ def native_mode(args, h, repo, work, helper):
     h.check("source-clean", current_prov["dirty"] == "0",
             "source tree is not clean (source_dirty=%s)" % current_prov["dirty"])
 
-    root_name = "dan-v0.1.0-" + target
+    root_name = "dan-v%s-%s" % (version, target)
     expected_rel = [
         "PROVENANCE.json", "README.md", "USAGE.md",
         "dan", "dan-selector", "docs/cli-v1.md", "docs/dan.config.example.yaml",
@@ -773,7 +897,7 @@ def native_mode(args, h, repo, work, helper):
                 for rel, mode in fixed_modes.items()),
             "extracted file modes differ from archive modes")
 
-    fixed_marker = b"/tmp/dan-release-src-v0.1.0/lib/dan"
+    fixed_marker = ("/tmp/dan-release-src-v%s/lib/dan" % version).encode("utf-8")
     repo_paths = sorted(set(p.encode("utf-8") for p in
                             (os.path.abspath(repo), os.path.realpath(repo))))
     fixed_missing = []
@@ -808,7 +932,7 @@ def native_mode(args, h, repo, work, helper):
 
     def check_prov():
         require(package_prov.get("schema") == "dan.distribution-provenance/v1", "bad schema")
-        require(package_prov.get("version") == "0.1.0", "bad version")
+        require(package_prov.get("version") == version, "bad version")
         require(package_prov.get("target") == target, "bad target")
         require(is_commit_ancestor(repo, recorded_commit, current_prov["commit"]),
                 "source_commit is not HEAD or an ancestor of HEAD: %r" % recorded_commit)
@@ -1038,7 +1162,7 @@ def native_mode(args, h, repo, work, helper):
     dan_argv = prefix + [os.path.join(pkg_root, "dan")]
     sel_argv = prefix + [os.path.join(pkg_root, "dan-selector")]
 
-    shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, "native")
+    shared_smoke_checks(h, dan_argv, sel_argv, env, inputs, work, "native", version)
 
     # Schema discovery: sibling schemas are used; a tampered complete sibling
     # schema set must fail closed rather than silently falling back.
@@ -1111,6 +1235,7 @@ def native_mode(args, h, repo, work, helper):
 
 
 def gem_mode(args, h, repo, work, helper):
+    version = args.package_version
     package = os.path.abspath(args.package)
     require(os.path.isfile(package), "missing gem: " + package)
     ruby = os.path.abspath(args.ruby)
@@ -1149,7 +1274,7 @@ def gem_mode(args, h, repo, work, helper):
         h, "gem-metadata", r["stdout"],
         lambda m: (
             require(m.get("name") == "dan", "gem name is not dan"),
-            require(m.get("version") == "0.1.0", "gem version is not 0.1.0"),
+            require(m.get("version") == version, "gem version is not %s" % version),
             require("MIT" in (m.get("licenses") or []) and
                     "Apache-2.0" in (m.get("licenses") or []),
                     "gem licenses must declare MIT and Apache-2.0: %r" % (m.get("licenses"),)),
@@ -1184,13 +1309,7 @@ def gem_mode(args, h, repo, work, helper):
         ] + LEGAL_FILES +
             ["schemas/" + name for name in SELECTOR_SCHEMA_NAMES])
         missing = [item for item in required_contents if item not in contents]
-        forbidden = [item for item in contents
-                     if item.startswith("test/") or item.startswith("experiments/") or
-                     item.startswith("docs/results/") or item.startswith("docs/pins/") or
-                     item.startswith("docs/examples/") or
-                     item in ("docs/release-v0.1.md", "docs/distribution-v0.1.md",
-                              "docs/spinel-upstream-tracker.md") or
-                     item == "github-smoke" or item.startswith("rules/")]
+        forbidden = [item for item in contents if forbidden_gem_content(item)]
         h.check("gem-contents", not missing and not forbidden,
                 "missing=%r forbidden=%r" % (missing, forbidden))
         h.check("gem-files-match-contents", meta.get("files") == sorted(contents),
@@ -1264,7 +1383,7 @@ def gem_mode(args, h, repo, work, helper):
         "GEM_PATH": gem_home,
     }
 
-    installed_dir = os.path.join(gem_home, "gems", "dan-0.1.0")
+    installed_dir = os.path.join(gem_home, "gems", "dan-%s" % version)
     expected_schema_root = os.path.realpath(os.path.join(installed_dir, "schemas"))
     check_schema_set_against_source(h, os.path.join(installed_dir, "schemas"),
                                     build_prov["tree"])
@@ -1308,13 +1427,14 @@ def gem_mode(args, h, repo, work, helper):
     r = run_capture(
         h, "gem-schema-root",
         [ruby, "-e",
-         'gem "dan", "= 0.1.0"; require "dan"; puts Dan::VERSION; puts Dan::Schema.schema_root'],
+         'gem "dan", "= %s"; require "dan"; puts Dan::VERSION; puts Dan::Schema.schema_root' % version],
         gem_env, 0
     )
     schema_root_lines = r["stdout"].decode("utf-8", "replace").splitlines()
     def check_schema_root():
         require(len(schema_root_lines) == 2, "unexpected schema root output: %r" % schema_root_lines)
-        require(schema_root_lines[0] == "0.1.0", "unexpected version: %r" % schema_root_lines[0])
+        require(schema_root_lines[0] == version,
+                "unexpected version: %r" % schema_root_lines[0])
         require(os.path.realpath(schema_root_lines[1]) == expected_schema_root,
                 "schema_root %r != %r" % (schema_root_lines[1], expected_schema_root))
     try:
@@ -1326,7 +1446,7 @@ def gem_mode(args, h, repo, work, helper):
     r = run_capture(
         h, "gem-schema-root-executable",
         [ruby, "-e",
-         'gem "dan", "= 0.1.0"; require "dan"; $0 = ARGV[0]; puts Dan::Schema.schema_root',
+         'gem "dan", "= %s"; require "dan"; $0 = ARGV[0]; puts Dan::Schema.schema_root' % version,
          os.path.join(installed_dir, "exe/dan")],
         gem_env, 0
     )
@@ -1340,7 +1460,7 @@ def gem_mode(args, h, repo, work, helper):
     r = run_capture(
         h, "installed-gem-dependencies",
         [ruby, "-rrubygems", "-rjson", "-e",
-         's = Gem::Specification.find_by_name("dan", "= 0.1.0"); '
+         's = Gem::Specification.find_by_name("dan", "= %s"); ' % version +
          'puts JSON.generate({"runtime_dependencies" => s.runtime_dependencies.map(&:name).sort, '
          '"development_dependencies" => s.development_dependencies.map(&:name).sort})'],
         gem_env, 0
@@ -1385,7 +1505,8 @@ def gem_mode(args, h, repo, work, helper):
         f.write("ruby=%s\n" % ruby_version)
         f.write("ruby_sha256=%s\n" % sha256_file(ruby))
 
-    shared_smoke_checks(h, [dan_bin], [sel_bin], gem_env, inputs, work, "gem")
+    shared_smoke_checks(h, [dan_bin], [sel_bin], gem_env, inputs, work, "gem", version)
+    custom_rule_smoke(h, [dan_bin], gem_env, inputs, work, version)
 
     token = sys.stdin.readline().strip()
     if not token:
@@ -1434,8 +1555,10 @@ def main():
     else:
         os.makedirs(args.outdir)
 
+    args.package_version = package_version_from_path(args.package)
+    expected_selection_digest(args.package_version)
     pin_path = args.expected_github_pin or os.path.join(
-        repo, "docs/pins/distribution-v0.1.0.json")
+        repo, "docs/pins/distribution-v%s.json" % args.package_version)
 
     work = tempfile.mkdtemp(prefix="dan-release-smoke.", dir="/tmp")
     validate_scratch_dir(helper, "--workdir", work, repo)

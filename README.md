@@ -22,25 +22,27 @@ development queue.
 - **Ruby and native executables.** Dan is built in Ruby and can be compiled
   into native executables using Spinel.
 
-Version `0.1.0` implements the deterministic selection Core, versioned schemas,
+Version `0.1.1` implements the deterministic selection Core, versioned schemas,
 strict configuration and policy resolution, built-in and external-process
 custom readiness rules, dependency extraction and graph resolution,
 availability, deterministic priority and ranking, immutable selection records
 with offline replay, read-only GitHub observation, the CLI, the bounded Taisan
-selector executable and the optional MCP adapter.
+selector executable and the optional MCP adapter. It supports CRuby
+`3.4.x`, `4.0.x` and `4.1.x` and keeps the frozen `dan.*/v1` contracts and
+selection semantics of v0.1.0 unchanged.
 
 [Quick Start](#quick-start) · [Configuration](#configuration-and-policy) ·
 [Taisan integration](#taisan-integration) · [Limitations](#supported-platforms-and-known-limitations) ·
 [Specs and evidence](#detailed-specifications-and-evidence)
 
-> Release status: v0.1.0 is the initial published release. Release notes are in
-> [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md); release
-> artifacts are published on the
-> [v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0).
-> `main` prepares v0.1.1, which adds verified CRuby 4.1 support (see
-> [docs/release-notes-v0.1.1.md](docs/release-notes-v0.1.1.md)); it is not
-> tagged or released yet. Packaging and verification details for v0.1.0 are in
-> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md).
+> Release notes: [v0.1.1](docs/release-notes-v0.1.1.md) and
+> [v0.1.0](docs/release-notes-v0.1.0.md). Downloadable artifacts are published
+> on [GitHub Releases](https://github.com/ttbc-dev/dan/releases) (latest:
+> [releases/latest](https://github.com/ttbc-dev/dan/releases/latest)).
+> v0.1.0 packaging and evidence are preserved in
+> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md);
+> v0.1.1 release verification is tracked in the non-shipped release checklist
+> and publication approval record.
 
 ## Key capabilities
 
@@ -80,23 +82,24 @@ selector executable and the optional MCP adapter.
 
 ### Native executable (recommended)
 
-Prebuilt native bundles for `v0.1.0` are the recommended installation for
-end users. They require **no Ruby runtime** and include `dan`,
+Prebuilt native bundles are the recommended installation for end users.
+Download the archive for your platform from the
+[latest GitHub Release](https://github.com/ttbc-dev/dan/releases/latest),
+verify `SHA256SUMS`, extract it and run the commands below using the archive
+filename you downloaded. They require **no Ruby runtime** and include `dan`,
 `dan-selector`, the frozen `schemas/` directory, license/third-party notices
 and the user documentation.
 
-Download the archive for your platform from the
-[v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0),
-verify `SHA256SUMS`, extract it and run:
-
 ```sh
-# macOS arm64
-mkdir -p ~/dan && tar -xzf dan-v0.1.0-macos-arm64.tar.gz -C ~/dan
-~/dan/dan-v0.1.0-macos-arm64/dan version
+# macOS arm64 (use the dan-v*-macos-arm64.tar.gz you downloaded)
+ARCHIVE=$(basename "$(ls -t dan-v*-macos-arm64.tar.gz | head -n 1)")
+mkdir -p ~/dan && tar -xzf "$ARCHIVE" -C ~/dan
+"$HOME/dan/$(basename "$ARCHIVE" .tar.gz)/dan" version
 
-# Linux x86-64
-mkdir -p ~/dan && tar -xzf dan-v0.1.0-linux-x86_64.tar.gz -C ~/dan
-~/dan/dan-v0.1.0-linux-x86_64/dan version
+# Linux x86-64 (use the dan-v*-linux-x86_64.tar.gz you downloaded)
+ARCHIVE=$(basename "$(ls -t dan-v*-linux-x86_64.tar.gz | head -n 1)")
+mkdir -p ~/dan && tar -xzf "$ARCHIVE" -C ~/dan
+"$HOME/dan/$(basename "$ARCHIVE" .tar.gz)/dan" version
 ```
 
 Verified targets are **macOS arm64** and **Linux x86-64** only. The binaries
@@ -122,11 +125,14 @@ experiments/release/build_native_distribution.sh \
 The same CLI is available as a Ruby gem for CRuby **3.4.x, 4.0.x or 4.1.x**
 (tested: CRuby `3.4.13`, `4.0.10` and `4.1.0`; see `toolchain.json`). The gem
 requires `>= 3.4, < 4.2` and has no runtime gem dependencies. It is
-distributed as a release asset (no RubyGems.org publication has been made;
-the published asset is `dan-0.1.0.gem`):
+distributed as a release asset (no RubyGems.org publication has been made).
+Download the `dan-<version>.gem` asset and `SHA256SUMS` from the
+[latest GitHub Release](https://github.com/ttbc-dev/dan/releases/latest), then
+install the downloaded file:
 
 ```sh
-gem install --local dan-0.1.0.gem
+GEM_FILE=$(basename "$(ls -t dan-*.gem | head -n 1)")
+gem install --local "$GEM_FILE"
 dan version
 dan help
 ```
@@ -335,13 +341,13 @@ Known v0.1 limitations:
   plus OpenSSL 3; a host without the admitted OpenSSL 3 libraries cannot run
   HTTPS-capable artifacts.
 - Linux x86-64 native Taisan launcher/admission E2E is **NOT RUN**; native
-  wire/sidecar parity is verified. CRuby 4.1 support is verified in `main`
-  for the upcoming v0.1.1 (#72); optional native MCP remains **NOT RUN**.
+  wire/sidecar parity is verified. CRuby 4.1 is supported from v0.1.1;
+  optional native MCP remains **NOT RUN**.
 
 ## Detailed specifications and evidence
 
+- [Release notes for v0.1.1](docs/release-notes-v0.1.1.md)
 - [Release notes for v0.1.0](docs/release-notes-v0.1.0.md)
-- [Prepared release notes for v0.1.1 (unreleased)](docs/release-notes-v0.1.1.md)
 - [Versioning and 0.x compatibility policy](docs/compatibility-policy.md)
 - [Product specification v0.1](docs/dan-v0.1-product-spec.md)
 - [Technical specification v0.1](docs/technical-spec-v0.1.md)
@@ -353,7 +359,9 @@ Known v0.1 limitations:
 - [Optional MCP contract](docs/mcp-v1.md)
 - [Native artifacts contract](docs/native-artifacts-v1.md)
 - [Selection service and record/replay](docs/selection-service-v1.md)
-- [Release packaging, evidence index and checklist](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md)
+- [v0.1.1 release checklist and verification plan](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.1.md)
+- [v0.1.1 distribution procedure](https://github.com/ttbc-dev/dan/blob/main/docs/distribution-v0.1.1.md)
+- [v0.1.0 release packaging, evidence index and checklist](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md)
 - [v0.1 release verification results](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-26-v0.1-release-evidence.md)
 - [Native artifact and clean-runtime results](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-26-native-artifacts.md)
 - [GitHub observation contract](docs/github-observation-v1.md)
