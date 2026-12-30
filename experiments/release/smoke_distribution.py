@@ -54,6 +54,22 @@ SELECTOR_SCHEMA_NAMES = [
     "dan.snapshot.v1.schema.json",
     "taisan.selector-protocol.v1.schema.json",
 ]
+FORBIDDEN_GEM_PREFIXES = (
+    "test/",
+    "experiments/",
+    ".github/",
+    "docs/results/",
+    "docs/pins/",
+    "docs/examples/",
+)
+FORBIDDEN_GEM_FILES = (
+    "docs/spinel-upstream-tracker.md",
+    "Gemfile",
+    "dan.gemspec",
+    "Rakefile",
+)
+GENERIC_INTERNAL_RELEASE_DOC_RE = re.compile(
+    r"^docs/(?:release|distribution)-v[0-9][^/]*\.md$")
 PROJECT_LEGAL_FILES = [
     "LICENSE-MIT",
     "LICENSE-APACHE",
@@ -112,6 +128,18 @@ class Harness:
 def require(condition, message):
     if not condition:
         raise SmokeError(message)
+
+
+def forbidden_gem_content(item):
+    if any(item.startswith(prefix) for prefix in FORBIDDEN_GEM_PREFIXES):
+        return True
+    if item in FORBIDDEN_GEM_FILES:
+        return True
+    if GENERIC_INTERNAL_RELEASE_DOC_RE.match(item):
+        return True
+    if item == "github-smoke" or item.startswith("rules/"):
+        return True
+    return False
 
 
 def package_version_from_path(path):
@@ -1281,13 +1309,7 @@ def gem_mode(args, h, repo, work, helper):
         ] + LEGAL_FILES +
             ["schemas/" + name for name in SELECTOR_SCHEMA_NAMES])
         missing = [item for item in required_contents if item not in contents]
-        forbidden = [item for item in contents
-                     if item.startswith("test/") or item.startswith("experiments/") or
-                     item.startswith("docs/results/") or item.startswith("docs/pins/") or
-                     item.startswith("docs/examples/") or
-                     item in ("docs/release-v0.1.md", "docs/distribution-v0.1.md",
-                              "docs/spinel-upstream-tracker.md") or
-                     item == "github-smoke" or item.startswith("rules/")]
+        forbidden = [item for item in contents if forbidden_gem_content(item)]
         h.check("gem-contents", not missing and not forbidden,
                 "missing=%r forbidden=%r" % (missing, forbidden))
         h.check("gem-files-match-contents", meta.get("files") == sorted(contents),

@@ -35,16 +35,14 @@ selection semantics of v0.1.0 unchanged.
 [Taisan integration](#taisan-integration) · [Limitations](#supported-platforms-and-known-limitations) ·
 [Specs and evidence](#detailed-specifications-and-evidence)
 
-> Release status: v0.1.0 is the published release, available on the
-> [v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0)
-> with notes in [docs/release-notes-v0.1.0.md](docs/release-notes-v0.1.0.md).
-> v0.1.1 (CRuby 4.1 support and maintenance updates) is prepared and awaiting
-> maintainer publication approval; it is not tagged or released yet. Its notes
-> are in [docs/release-notes-v0.1.1.md](docs/release-notes-v0.1.1.md) and its
-> checklist/verification plan is in
-> [docs/release-v0.1.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.1.md).
-> Packaging and verification details for v0.1.0 remain in
-> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md).
+> Release notes: [v0.1.1](docs/release-notes-v0.1.1.md) and
+> [v0.1.0](docs/release-notes-v0.1.0.md). Downloadable artifacts are published
+> on [GitHub Releases](https://github.com/ttbc-dev/dan/releases) (latest:
+> [releases/latest](https://github.com/ttbc-dev/dan/releases/latest)).
+> v0.1.0 packaging and evidence are preserved in
+> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md);
+> v0.1.1 release verification is tracked in the non-shipped release checklist
+> and publication approval record.
 
 ## Key capabilities
 
@@ -84,25 +82,24 @@ selection semantics of v0.1.0 unchanged.
 
 ### Native executable (recommended)
 
-Prebuilt native bundles for `v0.1.1` are the recommended installation for
-end users once the release is published (publication is awaiting maintainer
-approval; the published `v0.1.0` bundles remain available on the
-[v0.1.0 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0)).
-They require **no Ruby runtime** and include `dan`, `dan-selector`, the frozen
-`schemas/` directory, license/third-party notices and the user documentation.
-
-After v0.1.1 publication, download the archive for your platform from the
-[v0.1.1 GitHub Release](https://github.com/ttbc-dev/dan/releases/tag/v0.1.1),
-verify `SHA256SUMS`, extract it and run:
+Prebuilt native bundles are the recommended installation for end users.
+Download the archive for your platform from the
+[latest GitHub Release](https://github.com/ttbc-dev/dan/releases/latest),
+verify `SHA256SUMS`, extract it and run the commands below using the archive
+filename you downloaded. They require **no Ruby runtime** and include `dan`,
+`dan-selector`, the frozen `schemas/` directory, license/third-party notices
+and the user documentation.
 
 ```sh
-# macOS arm64
-mkdir -p ~/dan && tar -xzf dan-v0.1.1-macos-arm64.tar.gz -C ~/dan
-~/dan/dan-v0.1.1-macos-arm64/dan version
+# macOS arm64 (use the dan-v*-macos-arm64.tar.gz you downloaded)
+ARCHIVE=$(basename "$(ls -t dan-v*-macos-arm64.tar.gz | head -n 1)")
+mkdir -p ~/dan && tar -xzf "$ARCHIVE" -C ~/dan
+"$HOME/dan/$(basename "$ARCHIVE" .tar.gz)/dan" version
 
-# Linux x86-64
-mkdir -p ~/dan && tar -xzf dan-v0.1.1-linux-x86_64.tar.gz -C ~/dan
-~/dan/dan-v0.1.1-linux-x86_64/dan version
+# Linux x86-64 (use the dan-v*-linux-x86_64.tar.gz you downloaded)
+ARCHIVE=$(basename "$(ls -t dan-v*-linux-x86_64.tar.gz | head -n 1)")
+mkdir -p ~/dan && tar -xzf "$ARCHIVE" -C ~/dan
+"$HOME/dan/$(basename "$ARCHIVE" .tar.gz)/dan" version
 ```
 
 Verified targets are **macOS arm64** and **Linux x86-64** only. The binaries
@@ -128,12 +125,14 @@ experiments/release/build_native_distribution.sh \
 The same CLI is available as a Ruby gem for CRuby **3.4.x, 4.0.x or 4.1.x**
 (tested: CRuby `3.4.13`, `4.0.10` and `4.1.0`; see `toolchain.json`). The gem
 requires `>= 3.4, < 4.2` and has no runtime gem dependencies. It is
-distributed as a release asset (no RubyGems.org publication has been made;
-the prepared v0.1.1 asset is `dan-0.1.1.gem`, publication pending maintainer
-approval; the published v0.1.0 asset remains `dan-0.1.0.gem`):
+distributed as a release asset (no RubyGems.org publication has been made).
+Download the `dan-<version>.gem` asset and `SHA256SUMS` from the
+[latest GitHub Release](https://github.com/ttbc-dev/dan/releases/latest), then
+install the downloaded file:
 
 ```sh
-gem install --local dan-0.1.1.gem
+GEM_FILE=$(basename "$(ls -t dan-*.gem | head -n 1)")
+gem install --local "$GEM_FILE"
 dan version
 dan help
 ```
@@ -347,7 +346,7 @@ Known v0.1 limitations:
 
 ## Detailed specifications and evidence
 
-- [Release notes for v0.1.1 (prepared, unreleased)](docs/release-notes-v0.1.1.md)
+- [Release notes for v0.1.1](docs/release-notes-v0.1.1.md)
 - [Release notes for v0.1.0](docs/release-notes-v0.1.0.md)
 - [Versioning and 0.x compatibility policy](docs/compatibility-policy.md)
 - [Product specification v0.1](docs/dan-v0.1-product-spec.md)

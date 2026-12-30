@@ -350,7 +350,7 @@ class TestRuby41Evidence < Minitest::Test
     mcp = File.read(File.join(ROOT, "docs/mcp-v1.md"))
     assert_includes mcp, "ruby-mcp\n#103"
     notes = File.read(File.join(ROOT, "docs/release-notes-v0.1.1.md"))
-    assert_includes notes, "not tagged or released"
+    refute_includes notes, "not tagged or released"
     assert_includes notes, "NOT RUN"
     results = File.read(RESULTS_PATH)
     assert_includes results, "PASS"

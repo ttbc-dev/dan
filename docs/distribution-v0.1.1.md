@@ -39,8 +39,9 @@ The release tooling derives the version instead of hardcoding v0.1.0:
 - `experiments/release/smoke_distribution.py` derives `<version>` from the
   package filename (`dan-<version>.gem` or `dan-v<version>-<target>.tar.gz`),
   verifies version output/metadata/provenance and the selection-record digest
-  for that version, and defaults its GitHub observation pin to
-  `docs/pins/distribution-v<version>.json`.
+  for that version, and accepts an explicit verification-only observation pin
+  through `--expected-github-pin` (its in-repo fallback is
+  `docs/pins/distribution-v<version>.json`).
 - `experiments/release/gem_github_smoke.rb` activates the installed `dan` gem
   without a hardcoded version.
 - `experiments/release/verify_release.rb` remains the historical v0.1.0
@@ -105,11 +106,65 @@ PY
   | tee "$VERIFY/SHA256SUMS.check.txt"
 ```
 
-Before the final build, create
-`docs/pins/distribution-v0.1.1.json` containing the live read-only GitHub
-observation summary for this candidate (used by the smoke harness through
-`--expected-github-pin` or the default `docs/pins/distribution-v<version>.json`).
-Do not edit `docs/pins/distribution-v0.1.0.json`.
+### GitHub observation pin without dirtying the build checkout
+
+The build checkout must remain clean before and during artifact creation:
+`git status --porcelain --untracked-files=all` must be empty and the source
+commit must be the approved release source commit. Do **not** create
+`docs/pins/distribution-v0.1.1.json` inside the build checkout before building:
+an untracked file makes `source_dirty=1` and the native builder correctly
+refuses to package, while committing it would change the source commit.
+
+Instead, generate the candidate observation pin in the separate verification
+directory:
+
+```sh
+# After a successful read-only observation against ttbc-dev/dan, validate
+# status/complete/coverage/schema_valid/token_leaked and save the sanitized
+# summary JSON outside the repository.
+cp "$VERIFY/live-observation-summary.json" "$VERIFY/observation-summary.json"
+
+python3 - "$VERIFY/observation-summary.json" \
+         "$VERIFY/distribution-v$VERSION.json" <<'PY'
+import json, sys
+summary = json.load(open(sys.argv[1], encoding="utf-8"))
+required = ["status", "complete", "coverage", "issues_count",
+            "dependencies_count", "digest", "schema_valid", "token_leaked"]
+assert summary.get("status") == "ok", "GitHub observation failed"
+assert summary.get("complete") is True, "GitHub observation incomplete"
+assert summary.get("coverage") == {"issues": "complete",
+                                   "dependencies": "complete",
+                                   "in_flight": "complete"}
+assert summary.get("schema_valid") is True, "snapshot schema invalid"
+assert summary.get("token_leaked") is False, "credential token leaked"
+missing = [key for key in required if key not in summary]
+assert not missing, "observation summary missing fields: %r" % missing
+doc = {"github_smoke": {"legs": {"leg0": {"summary": {
+    key: summary[key] for key in required
+}}}}}
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump(doc, f, sort_keys=True, indent=2)
+    f.write("\n")
+PY
+```
+
+Pass this verification-only file explicitly to every smoke run with
+`--expected-github-pin "$VERIFY/distribution-v$VERSION.json"`. Never overwrite
+`docs/pins/distribution-v0.1.0.json`, and never relax the smoke assertions.
+The historical v0.1.0 pin recorded 36 issues; later repository issue/PR state
+changes (for example the 48 observed after #72) legitimately change the
+observation digest, which is why the final candidate records a new sanitized
+observation pin in the verification directory rather than editing history.
+
+Only after the candidate build and verification complete may a reviewed
+evidence-only commit record
+`docs/pins/distribution-v0.1.1.json` from that verification copy. If the tag
+target/evidence commit differs from the packaged source commit, verify that
+the diff between the commits touches only non-shipped evidence/working files
+and that every distributed file is byte-identical between the two commits
+(for example compare the gemspec file list and the native package file list
+with `git diff --name-only <packaged-commit> <evidence-commit>` and
+`git show <commit>:<path>` hashes).
 
 ## Mandatory verification matrix
 
@@ -137,6 +192,7 @@ gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode gem --package "$DIST/dan-$VERSION.gem" \
   --ruby "$HOME/.local/share/mise/installs/ruby/<version>/bin/ruby" \
   --source-commit "$COMMIT" \
+  --expected-github-pin "$VERIFY/distribution-v$VERSION.json" \
   --outdir "$VERIFY/gem-cruby<version>" --repo "$PWD"
 ```
 
@@ -152,6 +208,7 @@ gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode native --target macos-arm64 --mask-ruby \
   --package "$DIST/dan-v$VERSION-macos-arm64.tar.gz" \
   --github-driver "$VERIFY/native-macos-arm64/macos-arm64/github-smoke" \
+  --expected-github-pin "$VERIFY/distribution-v$VERSION.json" \
   --outdir "$VERIFY/native-smoke-macos-arm64" --repo "$PWD"
 ```
 

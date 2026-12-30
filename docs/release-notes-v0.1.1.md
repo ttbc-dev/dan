@@ -1,28 +1,30 @@
-# Dan v0.1.1 release notes (prepared — unreleased)
+# Dan v0.1.1 release notes
 
-Status: **prepared for v0.1.1; not tagged or released.** The v0.1.1
-distribution candidate is built and verified from the approved `main` commit
-after the release preparation PR merges. Publication, tag creation and GitHub
-Release approval remain separate maintainer decisions. The published release
-is still [v0.1.0](https://github.com/ttbc-dev/dan/releases/tag/v0.1.0); its
-release notes, candidate evidence, artifacts and provenance are preserved
-unchanged in [docs/release-notes-v0.1.0.md](release-notes-v0.1.0.md),
-[docs/release-v0.1.md](release-v0.1.md),
-[docs/distribution-v0.1.md](distribution-v0.1.md) and
-[docs/results/2026-12-29-v0.1.0-release-candidate.md](results/2026-12-29-v0.1.0-release-candidate.md).
+Status: **v0.1.1 release notes.**
+
+Dan v0.1.1 is the CRuby 4.1 support and maintenance release. It preserves the
+v0.1.0 `dan.*/v1` contracts, CLI grammar, Taisan Selector Protocol v1 and
+selection semantics. The v0.1.0 release notes, pins, artifacts and historical
+evidence are preserved unchanged in
+[docs/release-notes-v0.1.0.md](release-notes-v0.1.0.md),
+[docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md),
+[docs/distribution-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/distribution-v0.1.md)
+and
+[docs/results/2026-12-29-v0.1.0-release-candidate.md](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-29-v0.1.0-release-candidate.md).
 
 Release checklist and verification plan:
-[docs/release-v0.1.1.md](release-v0.1.1.md). Distribution procedure:
-[docs/distribution-v0.1.1.md](distribution-v0.1.1.md). CRuby 4.1 verification
-evidence: [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md)
-and machine-readable pin
-[docs/pins/ruby-4.1-verification.json](pins/ruby-4.1-verification.json).
+[docs/release-v0.1.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.1.md).
+Distribution procedure:
+[docs/distribution-v0.1.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/distribution-v0.1.1.md).
+CRuby 4.1 migration evidence:
+[docs/results/2026-12-30-ruby-4.1-verification.md](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-30-ruby-4.1-verification.md)
+and
+[docs/pins/ruby-4.1-verification.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/ruby-4.1-verification.json).
 
 ## Distribution artifacts
 
-The v0.1.1 release consists of these files, generated from the final approved
-`main` commit with the committed Spinel pin (exact sizes and SHA256 values are
-recorded in the v0.1.1 release checklist and publication approval package):
+The v0.1.1 release consists of these files, built from the committed release
+source tree with the committed Spinel pin:
 
 - `dan-0.1.1.gem` — Ruby gem for local installation with CRuby 3.4.x/4.0.x/4.1.x
   (no runtime gem dependencies; no RubyGems.org publication).
@@ -31,7 +33,10 @@ recorded in the v0.1.1 release checklist and publication approval package):
 - `dan-v0.1.1-linux-x86_64.tar.gz` — standalone Linux x86-64 native bundle
   (no Ruby runtime required).
 - `SHA256SUMS` — checksums of the three distribution artifacts above.
-- GitHub-generated source archive — created from the approved `v0.1.1` tag.
+- GitHub-generated source archive — created from the `v0.1.1` tag.
+
+Artifact sizes, SHA256 values and the verification log index are recorded in
+the non-shipped release checklist and publication approval record.
 
 ## What changes in v0.1.1
 
@@ -78,6 +83,8 @@ recorded in the v0.1.1 release checklist and publication approval package):
 
 ## Verification summary
 
+### Completed change verification (merged work evidence)
+
 - CRuby 4.1 migration evidence (#72): full product suite **PASS** on CRuby
   `3.4.13`, `4.0.10`, `4.1.0` and `4.1.0` + `RUBYOPT=--enable-frozen-string-literal`
   with the pinned public `ruby-mcp` revision on the load path (732 runs /
@@ -88,26 +95,28 @@ recorded in the v0.1.1 release checklist and publication approval package):
 - Native build/parity with the unchanged Spinel pin (#72): **PASS** on macOS
   arm64 and Linux x86-64, byte-identical canonical files across all six legs
   (335 MATCH / 0 DIFF).
-- Before publication approval, the v0.1.1 release gate re-runs the mandatory
-  checks against the final candidate artifacts from the merged `main` commit:
-  full regression suites on all four runtime legs, clean-install gem smoke on
-  CRuby 3.4.13/4.0.10/4.1.0, clean-runtime native smoke on macOS arm64 and
-  Linux x86-64, CRuby/native canonical parity, dynamic-library and package
-  allowlists, provenance, SHA256 verification, and credential/secret scans.
-  Results are recorded in the v0.1.1 release checklist and publication
-  approval package; NOT RUN, PARTIAL or SKIPPED is never reported as PASS.
-- Release preparation PR merged with all four required CI jobs **PASS**
-  (recorded in the release checklist and publication approval package).
-- NOT RUN at the time of release-note finalization: final candidate rebuild,
-  v0.1.1 tag/release/publication, optional native MCP artifact, other native
-  OS/architecture targets, RubyGems.org publication, and live Taisan
-  launcher/admission E2E rerun for this release.
+- First GitHub-hosted advisory upstream-compatibility observation (#90): PASS
+  evidence is recorded in
+  [docs/results/2026-12-30-upstream-compatibility-first-hosted.md](https://github.com/ttbc-dev/dan/blob/main/docs/results/2026-12-30-upstream-compatibility-first-hosted.md);
+  the advisory lane is not a v0.1.1 release gate.
+
+### Final release-candidate verification (recorded separately)
+
+The final release-candidate gate runs the mandatory matrix against artifacts
+built from the final release commit: full regression suites on all four
+runtime legs, clean-install gem smoke on CRuby 3.4.13/4.0.10/4.1.0,
+clean-runtime native smoke on macOS arm64 and Linux x86-64, CRuby/native
+canonical parity, dynamic-library and package allowlists, provenance, SHA256
+verification, and credential/secret scans. Those results are recorded in the
+non-shipped release checklist, tracking Issue and publication approval
+package; this document does not claim or substitute for those final
+candidate results. NOT RUN, PARTIAL or SKIPPED is never reported as PASS.
 
 ## Compatibility and distribution
 
 - Supported CRuby series: `3.4.x`, `4.0.x`, `4.1.x` (verified patch pins
   `3.4.13`, `4.0.10`, `4.1.0`; exact pins in `toolchain.json` and CI).
-- Native targets remain `macos-arm64` and `linux-x86_64`.
+- Native targets: `macos-arm64` and `linux-x86_64`.
 - Frozen `dan.*/v1` schemas, CLI grammar, Taisan Selector Protocol v1 and
   selection semantics are unchanged from v0.1.0. Version `0.1.1` appears in
   `dan version` and in selection-record `selector.core_version`.
@@ -116,8 +125,6 @@ recorded in the v0.1.1 release checklist and publication approval package):
   drivers, compiled custom-rule fixtures, logs and internal evidence are not
   shipped in user archives.
 - License: original Dan code and documentation remain **MIT OR Apache-2.0**.
-  Existing v0.1.0 release assets, pins and historical evidence are not
-  modified by v0.1.1.
 
 ## Known limitations
 

@@ -91,6 +91,14 @@ artifacts in `$HOME/releases/dan-v0.1.1/`.
   `dan-v0.1.1-linux-x86_64.tar.gz` from the fixed Spinel pin on the respective
   targets; verify `PROVENANCE.json`, clean source manifest, package allowlist,
   fixed compile path and dynamic-library dependencies.
+- [ ] Record the live read-only GitHub observation pin in the verification
+  directory (not inside the clean build checkout) and pass it explicitly with
+  `--expected-github-pin` to every smoke run; validate schema validity,
+  completeness, coverage, read-only behavior and absence of token leakage.
+- [ ] If an evidence-only commit records the pin/results after the packaged
+  source commit, verify every distributed file is byte-identical between the
+  packaged commit and tag target and that the diff touches only non-shipped
+  files.
 - [ ] Generate and verify `SHA256SUMS`; store all four files in
   `$HOME/releases/dan-v0.1.1/`.
 
