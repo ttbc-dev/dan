@@ -1,12 +1,19 @@
-name: Release candidate
+name: Upstream Spinel compatibility
 
-# Temporary hosted-dry-run bridge on an existing dispatchable workflow path;
-# reverted before the PR head.
+# Advisory continuous compatibility verification against Spinel upstream
+# master (daily) and the latest stable Spinel release (weekly discovery).
+# Pinned required checks remain in ci.yml; this workflow never moves the
+# committed compiler pin, never publishes, and never writes the repository.
+# Discovery failure never falls back to the committed pin.
 on:
+  schedule:
+    # Staggered UTC schedules: daily master lane, weekly stable discovery.
+    - cron: '23 5 * * *'
+    - cron: '47 6 * * 1'
   workflow_dispatch:
     inputs:
       track:
-        description: Unused dispatch bridge input
+        description: Verification track (stable uses weekly dedup unless forced)
         required: false
         default: master
         type: choice
@@ -14,718 +21,481 @@ on:
           - master
           - stable
       dan_ref:
-        description: Exact full 40-hex source commit
+        description: Published Dan tag or full commit to test (default triggering commit)
         required: false
         default: ''
         type: string
       upstream_ref:
-        description: Unused dispatch bridge input
+        description: Explicit Spinel tag or full SHA (manual probe only; no branches)
         required: false
         default: ''
         type: string
       force:
-        description: Unused dispatch bridge input
+        description: Force stable re-verification even when a fresh exact tuple exists
         required: false
         default: false
         type: boolean
 
 permissions:
   contents: read
-
-defaults:
-  run:
-    shell: bash
+  issues: read
+  pull-requests: read
 
 concurrency:
-  group: release-candidate-hosted-dryrun-${{ inputs.dan_ref }}
+  group: upstream-spinel-${{ github.event_name == 'workflow_dispatch' && inputs.track || (github.event.schedule == '47 6 * * 1' && 'stable' || 'master') }}
   cancel-in-progress: false
 
 jobs:
-  preflight:
-    name: Validate release inputs
+  source:
+    name: Resolve Dan source
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
     outputs:
-      version: ${{ steps.validate.outputs.version }}
-      tag: ${{ steps.validate.outputs.tag }}
-      source_commit: ${{ steps.validate.outputs.source_commit }}
-      source_tree: ${{ steps.validate.outputs.source_tree }}
-      candidate_override: ${{ steps.validate.outputs.candidate_override }}
-      ruby_matrix: ${{ steps.validate.outputs.ruby_matrix }}
-      ruby_matrix_json: ${{ steps.validate.outputs.ruby_matrix_json }}
-      ruby_development: ${{ steps.validate.outputs.ruby_development }}
-      oracle_version: ${{ steps.validate.outputs.oracle_version }}
-      oracle_flags: ${{ steps.validate.outputs.oracle_flags }}
-      spinel_tag: ${{ steps.validate.outputs.spinel_tag }}
-      spinel_commit: ${{ steps.validate.outputs.spinel_commit }}
+      dan_commit: ${{ steps.resolve.outputs.dan_commit }}
+      dan_tree: ${{ steps.resolve.outputs.dan_tree }}
+      dan_requested_ref: ${{ steps.validate.outputs.dan_ref }}
+      toolchain_sha: ${{ steps.resolve.outputs.toolchain_sha }}
+      ruby_oracle: ${{ steps.resolve.outputs.ruby_oracle }}
+      ruby_development: ${{ steps.resolve.outputs.ruby_development }}
+      ruby_matrix: ${{ steps.resolve.outputs.ruby_matrix }}
+      oracle_description: ${{ steps.resolve.outputs.oracle_description }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out workflow toolbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.dan_ref }}
-          fetch-depth: 0
+          path: toolbox
+          fetch-depth: 1
           persist-credentials: false
-      - name: Verify runner architecture and Ubuntu version
-        run: |
-          set -euo pipefail
-          test "$(uname -s)" = "Linux"
-          test "$(uname -m)" = "x86_64"
-          grep -q '^VERSION_ID="24\.04"' /etc/os-release
-      - name: Validate exact inputs, source tree, toolchain pin, ancestry and conflicts
+      - name: Validate requested Dan ref
         id: validate
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: '0.1.1'
-          RELEASE_TAG: 'v0.1.1'
-          RELEASE_SOURCE_COMMIT: ${{ inputs.dan_ref }}
-          RELEASE_MODE: dry-run
-          CANDIDATE_OVERRIDE: 'true'
-          STAGING_RUN_ID: ''
-          STAGING_ARTIFACT_NAME: ''
-          AUTHORIZATION: ''
+          INPUT_DAN_REF: ${{ inputs.dan_ref || '' }}
+          TRIGGER_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          if [ "$RELEASE_MODE" = "release-draft" ] && [ -z "$AUTHORIZATION" ]; then
-            echo "release-draft requires explicit authorization" >&2
-            exit 65
+          if [ -n "$INPUT_DAN_REF" ]; then
+            ref=$(python3 toolbox/experiments/upstream-compat/upstream_compat.py validate-ref --kind dan --value "$INPUT_DAN_REF")
+          else
+            ref="$TRIGGER_SHA"
           fi
-          args=(experiments/release/release_candidate.py validate
-            --repo . --version "$RELEASE_VERSION" --tag "$RELEASE_TAG"
-            --source-commit "$RELEASE_SOURCE_COMMIT" --mode "$RELEASE_MODE"
-            --ref "$GITHUB_REF" --event-name "$GITHUB_EVENT_NAME"
-            --github-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY"
-            --output "$RUNNER_TEMP/validation.json")
-          if [ "$CANDIDATE_OVERRIDE" = "true" ]; then args+=(--candidate-override); fi
-          if [ "$RELEASE_MODE" = "release-draft" ]; then
-            args+=(--staging-run-id "$STAGING_RUN_ID" --staging-artifact-name "$STAGING_ARTIFACT_NAME")
-          fi
-          python3 "${args[@]}" > /dev/null
-          python3 - "$RUNNER_TEMP/validation.json" "$GITHUB_OUTPUT" <<'PY'
-          import json, sys
-          doc = json.load(open(sys.argv[1], encoding="utf-8"))
-          with open(sys.argv[2], "a", encoding="utf-8") as fh:
-              fh.write("version=%s\n" % doc["version"])
-              fh.write("tag=%s\n" % doc["tag"])
-              fh.write("source_commit=%s\n" % doc["source_commit"])
-              fh.write("source_tree=%s\n" % doc["source_tree"])
-              fh.write("candidate_override=%s\n" % ("true" if doc["candidate_override"] else "false"))
-              fh.write("ruby_matrix=%s\n" % ",".join(doc["ruby_matrix"]))
-              fh.write("ruby_matrix_json=%s\n" % json.dumps(doc["ruby_matrix"], separators=(",", ":")))
-              fh.write("ruby_development=%s\n" % doc["ruby_development"])
-              fh.write("oracle_version=%s\n" % doc["oracle_version"])
-              fh.write("oracle_flags=%s\n" % " ".join(doc["oracle_flags"]))
-              fh.write("spinel_tag=%s\n" % doc["spinel_tag"])
-              fh.write("spinel_commit=%s\n" % doc["spinel_commit"])
-          PY
-      - name: Summarize validation
-        run: |
-          set -euo pipefail
-          python3 - "$RUNNER_TEMP/validation.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          doc = json.load(open(sys.argv[1], encoding="utf-8"))
-          print("## Release candidate preflight")
-          print("- mode: `%s`" % doc["mode"])
-          print("- version/tag: `%s` / `%s`" % (doc["version"], doc["tag"]))
-          print("- source commit/tree: `%s` / `%s`" % (doc["source_commit"], doc["source_tree"]))
-          print("- publication_eligible: `%s`" % doc["publication_eligible"])
-          print("- warnings: `%s`" % ", ".join(doc.get("warnings") or []))
-          PY
-
-  build-gem:
-    name: Build gem candidate
-    needs: preflight
-    if: ${{ true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          case "$ref" in *[!0-9a-f]*) ;; *) [ "${#ref}" -eq 40 ] || { echo "invalid trigger SHA" >&2; exit 2; } ;; esac
+          echo "dan_ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Check out Dan source under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
+          ref: ${{ steps.validate.outputs.dan_ref }}
+          path: dan-src
+          fetch-depth: 1
           persist-credentials: false
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
-        with:
-          ruby-version: ${{ needs.preflight.outputs.ruby_development }}
-          bundler-cache: false
-      - name: Build gem and record metadata
-        env:
-          VERSION: ${{ needs.preflight.outputs.version }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
+      - name: Resolve Dan commit, tree and supported CRuby matrix
+        id: resolve
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/input-bundle/gem-build"
-          mkdir -p "$OUT/evidence/logs" "$RUNNER_TEMP/logs"
-          gem build dan.gemspec --output "$OUT/dan-$VERSION.gem" \
-            2>&1 | tee "$RUNNER_TEMP/logs/gem-build.raw.log"
-          python3 experiments/release/release_candidate.py record-build \
-            --repo . --kind gem --version "$VERSION" \
-            --source-commit "$SOURCE_COMMIT" \
-            --artifact "$OUT/dan-$VERSION.gem" --ruby "$(which ruby)" \
-            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --out "$OUT/build-record.json" > /dev/null
-          python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
-            --input "$RUNNER_TEMP/logs/gem-build.raw.log" \
-            --output "$OUT/evidence/logs/gem-build.log" --max-bytes 131072
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-input-gem-build-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/input-bundle/
-          if-no-files-found: error
-          retention-days: 7
+          commit=$(git -C dan-src rev-parse HEAD)
+          tree=$(git -C dan-src rev-parse 'HEAD^{tree}')
+          case "$commit" in *[!0-9a-f]*|"") echo "invalid dan commit" >&2; exit 2 ;; esac
+          case "$tree" in *[!0-9a-f]*|"") echo "invalid dan tree" >&2; exit 2 ;; esac
+          [ "${#commit}" -eq 40 ] && [ "${#tree}" -eq 40 ] || { echo "invalid dan commit/tree length" >&2; exit 2; }
+          echo "dan_commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "dan_tree=$tree" >> "$GITHUB_OUTPUT"
+          python3 - dan-src/toolchain.json "$GITHUB_OUTPUT" <<'PY'
+          import hashlib, json, sys
+          path, out = sys.argv[1], sys.argv[2]
+          doc = json.load(open(path, encoding="utf-8"))
+          ruby = doc["ruby"]
+          matrix = [entry["version"] for entry in ruby["compatibility_matrix"]]
+          oracle = ruby["oracle"]
+          oracle_version = oracle["version"]
+          if oracle_version not in matrix:
+              sys.exit("toolchain oracle version is not in compatibility_matrix")
+          flags = oracle.get("flags", [])
+          description = oracle_version + (" " + " ".join(flags) if flags else "")
+          digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+          def emit(key, value):
+              if "\n" in str(value):
+                  sys.exit("invalid multiline output for " + key)
+              with open(out, "a", encoding="utf-8") as fh:
+                  fh.write(key + "=" + str(value) + "\n")
+          emit("toolchain_sha", digest)
+          emit("ruby_development", ruby["development"]["version"])
+          emit("ruby_oracle", oracle_version)
+          emit("ruby_matrix", ",".join(matrix))
+          emit("oracle_description", description)
+          PY
 
-  build-native:
-    name: Build and verify native ${{ matrix.target }}
-    needs: preflight
-    if: ${{ true }}
+  discover:
+    name: Resolve upstream once and evaluate dedup
+    needs: [source]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      track: ${{ steps.resolve.outputs.track }}
+      upstream_sha: ${{ steps.resolve.outputs.upstream_sha }}
+      upstream_tag: ${{ steps.resolve.outputs.upstream_tag }}
+      discovery_json: ${{ steps.resolve.outputs.discovery_json }}
+      dedup_json: ${{ steps.dedup.outputs.dedup_json }}
+      verify_macos_arm64: ${{ steps.dedup.outputs.verify_macos_arm64 }}
+      verify_linux_x86_64: ${{ steps.dedup.outputs.verify_linux_x86_64 }}
+    steps:
+      - name: Check out workflow toolbox and evidence state
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: toolbox
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Resolve upstream master or stable release once
+        id: resolve
+        env:
+          INPUT_TRACK: ${{ inputs.track || '' }}
+          INPUT_UPSTREAM_REF: ${{ inputs.upstream_ref || '' }}
+          SCHEDULE: ${{ github.event.schedule }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          status_dir="$RUNNER_TEMP/dan-upstream-discovery-status"
+          mkdir -p "$status_dir"
+          raw_err=$(mktemp /tmp/dan-discovery-err.XXXXXX)
+          trap 'rm -f "$raw_err"' EXIT
+          run_discovery() (
+            set -euo pipefail
+            track="$INPUT_TRACK"
+            if [ -z "$track" ]; then
+              if [ "$SCHEDULE" = "47 6 * * 1" ]; then track=stable; else track=master; fi
+            fi
+            case "$track" in master|stable) ;; *) echo "invalid track" >&2; exit 2 ;; esac
+            upstream_ref="$INPUT_UPSTREAM_REF"
+            if [ -n "$upstream_ref" ]; then
+              if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+                echo "upstream_ref is only accepted on workflow_dispatch" >&2
+                exit 2
+              fi
+              upstream_ref=$(python3 toolbox/experiments/upstream-compat/upstream_compat.py validate-ref --kind upstream --value "$upstream_ref")
+            fi
+            args=(--track "$track" --repository matz/spinel)
+            if [ -n "$upstream_ref" ]; then args+=(--upstream-ref "$upstream_ref"); fi
+            python3 toolbox/experiments/upstream-compat/upstream_compat.py resolve "${args[@]}" > /tmp/dan-discovery.json
+          )
+          set +e
+          run_discovery 2>"$raw_err"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            python3 toolbox/experiments/upstream-compat/upstream_compat.py sanitize-log \
+              --input "$raw_err" --output "$status_dir/discovery-error.log" --max-bytes 131072 >/dev/null 2>&1 || \
+              printf '[log sanitization failed; raw content omitted]\n' > "$status_dir/discovery-error.log"
+            printf 'result=FAIL\nfailure_class=upstream-discovery-failure\nfallback_to_pinned=false\n' > "$status_dir/status.txt"
+            cat "$status_dir/discovery-error.log" >&2
+            exit "$rc"
+          fi
+          cat /tmp/dan-discovery.json
+          python3 - /tmp/dan-discovery.json "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1], encoding="utf-8"))
+          out = sys.argv[2]
+          compact = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+          with open(out, "a", encoding="utf-8") as fh:
+              fh.write("track=" + doc["track"] + "\n")
+              fh.write("upstream_sha=" + doc["upstream_sha"] + "\n")
+              fh.write("upstream_tag=" + (doc.get("upstream_tag") or "") + "\n")
+              fh.write("discovery_json=" + compact + "\n")
+          PY
+      - name: Evaluate stable tuple evidence and forced/manual flags
+        id: dedup
+        env:
+          TRACK: ${{ steps.resolve.outputs.track }}
+          UPSTREAM_SHA: ${{ steps.resolve.outputs.upstream_sha }}
+          DAN_COMMIT: ${{ needs.source.outputs.dan_commit }}
+          DAN_TREE: ${{ needs.source.outputs.dan_tree }}
+          TOOLCHAIN_SHA: ${{ needs.source.outputs.toolchain_sha }}
+          RUBY_MATRIX: ${{ needs.source.outputs.ruby_matrix }}
+          ORACLE: ${{ needs.source.outputs.oracle_description }}
+          FORCE: ${{ inputs.force || false }}
+          INPUT_UPSTREAM_REF: ${{ inputs.upstream_ref || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          args=(--state toolbox/docs/pins/upstream-compatibility.json
+                --track "$TRACK" --upstream-sha "$UPSTREAM_SHA"
+                --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE"
+                --toolchain-sha "$TOOLCHAIN_SHA" --ruby-matrix "$RUBY_MATRIX"
+                --oracle "$ORACLE" --targets macos-arm64,linux-x86_64
+                --max-age-days 14)
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_UPSTREAM_REF" ]; then
+            args+=(--manual-ref)
+          fi
+          python3 toolbox/experiments/upstream-compat/upstream_compat.py dedup "${args[@]}" > /tmp/dan-dedup.json
+          python3 - /tmp/dan-dedup.json "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1], encoding="utf-8"))
+          out = sys.argv[2]
+          compact = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+          with open(out, "a", encoding="utf-8") as fh:
+              fh.write("dedup_json=" + compact + "\n")
+              for target, key in (("macos-arm64", "verify_macos_arm64"), ("linux-x86_64", "verify_linux_x86_64")):
+                  info = doc["targets"][target]
+                  fh.write(key + "=" + ("true" if info["action"] == "verify" else "false") + "\n")
+          PY
+          cat /tmp/dan-dedup.json
+      - name: Summarize discovery failure without pin fallback
+        if: failure()
+        env:
+          STATUS_DIR: ${{ runner.temp }}/dan-upstream-discovery-status
+          RESOLVE_OUTCOME: ${{ steps.resolve.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$STATUS_DIR"
+          if [ "$RESOLVE_OUTCOME" = "failure" ]; then
+            printf 'result=FAIL\nfailure_class=upstream-discovery-failure\nfallback_to_pinned=false\n' > "$STATUS_DIR/status.txt"
+            printf '%s\n' '## Upstream compatibility discovery — FAIL' \
+              '- **Failure class**: `upstream-discovery-failure` (distinct infrastructure/setup failure)' \
+              '- **Fallback to committed pin**: `false` (not attempted; platform jobs do not run)' \
+              '- **Evidence**: bounded sanitized discovery error artifact retained 14 days' | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' '## Upstream compatibility discovery — FAIL' \
+              '- **Failure class**: `dan-or-tooling-defect` (dedup/state evaluation failed)' \
+              '- **Fallback to committed pin**: `false`' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload discovery failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upstream-compat-discovery-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dan-upstream-discovery-status
+          retention-days: 14
+          if-no-files-found: ignore
+
+  platform:
+    name: ${{ matrix.target }} (${{ needs.discover.outputs.track }})
+    needs: [source, discover]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: macos-arm64
             runner: macos-15
-            system: Darwin
-            machine: arm64
           - target: linux-x86_64
             runner: ubuntu-24.04
-            system: Linux
-            machine: x86_64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out workflow toolbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
+          path: toolbox
+          fetch-depth: 1
           persist-credentials: false
-      - name: Assert runner OS/architecture and documented ABI dependencies
+      - name: Check out Dan source under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.source.outputs.dan_commit }}
+          path: dan-src
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Determine verification action
+        id: plan
         env:
+          DEDUP_JSON: ${{ needs.discover.outputs.dedup_json }}
           TARGET: ${{ matrix.target }}
-          SYSTEM: ${{ matrix.system }}
-          MACHINE: ${{ matrix.machine }}
         run: |
           set -euo pipefail
-          actual_system=$(uname -s)
-          actual_machine=$(uname -m)
-          test "$actual_system" = "$SYSTEM" || { echo "system $actual_system != $SYSTEM" >&2; exit 1; }
-          test "$actual_machine" = "$MACHINE" || { echo "machine $actual_machine != $MACHINE" >&2; exit 1; }
-          cc --version | head -1
-          if [ "$TARGET" = "macos-arm64" ]; then
-            if [ ! -f /opt/homebrew/opt/openssl@3/lib/libssl.3.dylib ]; then
-              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install openssl@3
-            fi
-            test -f /opt/homebrew/opt/openssl@3/lib/libssl.3.dylib
-            test -f /opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib
-            sw_vers
+          action=$(python3 -c 'import json,os; print(json.loads(os.environ["DEDUP_JSON"])["targets"][os.environ["TARGET"]]["action"])')
+          case "$action" in verify|skip) ;; *) echo "invalid dedup action" >&2; exit 2 ;; esac
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+      - name: Set up CRuby oracle runtime
+        if: steps.plan.outputs.action == 'verify'
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: ${{ needs.source.outputs.ruby_oracle }}
+      - name: Run compatibility lane
+        id: lane
+        timeout-minutes: 60
+        env:
+          TARGET: ${{ matrix.target }}
+          TRACK: ${{ needs.discover.outputs.track }}
+          UPSTREAM_SHA: ${{ needs.discover.outputs.upstream_sha }}
+          UPSTREAM_TAG: ${{ needs.discover.outputs.upstream_tag }}
+          DAN_COMMIT: ${{ needs.source.outputs.dan_commit }}
+          DAN_TREE: ${{ needs.source.outputs.dan_tree }}
+          RUBY_MATRIX: ${{ needs.source.outputs.ruby_matrix }}
+          ORACLE: ${{ needs.source.outputs.oracle_description }}
+          DISCOVERY_JSON: ${{ needs.discover.outputs.discovery_json }}
+          DEDUP_JSON: ${{ needs.discover.outputs.dedup_json }}
+          GITHUB_TOKEN: ${{ github.token }}
+          EVIDENCE_DIR: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.target }}
+          SPINEL_BUILD_DIR: /tmp/dan-upstream-spinel-${{ matrix.target }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          action=$(python3 -c 'import json,os; print(json.loads(os.environ["DEDUP_JSON"])["targets"][os.environ["TARGET"]]["action"])')
+          ruby_path=""
+          if [ "$action" = "verify" ]; then
+            ruby_path=$(ruby -e 'print RbConfig.ruby')
           else
-            grep -q '^VERSION_ID="24\.04"' /etc/os-release
-            if [ ! -f /usr/include/openssl/ssl.h ] || ! command -v bwrap >/dev/null 2>&1; then
-              sudo apt-get update -qq
-              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                libssl-dev bubblewrap
+            ruby_path=$(command -v ruby || true)
+          fi
+          python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" validate-ref --kind spinel-sha --value "$UPSTREAM_SHA" >/dev/null
+          "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/run_lane.sh" \
+            --toolbox "$GITHUB_WORKSPACE/toolbox" \
+            --repo "$GITHUB_WORKSPACE/dan-src" \
+            --target "$TARGET" --track "$TRACK" \
+            --upstream-sha "$UPSTREAM_SHA" --upstream-tag "$UPSTREAM_TAG" \
+            --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
+            --ruby "$ruby_path" --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" \
+            --evidence-dir "$EVIDENCE_DIR" \
+            --spinel-build-dir "$SPINEL_BUILD_DIR" \
+            --action "$action" --run-url "$RUN_URL"
+      - name: Finalize outcome and job summary
+        if: always()
+        env:
+          TARGET: ${{ matrix.target }}
+          TRACK: ${{ needs.discover.outputs.track }}
+          UPSTREAM_SHA: ${{ needs.discover.outputs.upstream_sha }}
+          UPSTREAM_TAG: ${{ needs.discover.outputs.upstream_tag }}
+          DAN_COMMIT: ${{ needs.source.outputs.dan_commit }}
+          DAN_TREE: ${{ needs.source.outputs.dan_tree }}
+          RUBY_MATRIX: ${{ needs.source.outputs.ruby_matrix }}
+          ORACLE: ${{ needs.source.outputs.oracle_description }}
+          DISCOVERY_JSON: ${{ needs.discover.outputs.discovery_json }}
+          DEDUP_JSON: ${{ needs.discover.outputs.dedup_json }}
+          EVIDENCE_DIR: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.target }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LANE_OUTCOME: ${{ steps.lane.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR/logs"
+          python3 - "$EVIDENCE_DIR" <<'PY' || true
+          import json, os, sys
+          ev = sys.argv[1]
+          for key, name in (("DISCOVERY_JSON", "discovery.json"), ("DEDUP_JSON", "dedup.json")):
+              raw = os.environ.get(key, "")
+              if raw:
+                  try:
+                      doc = json.loads(raw)
+                  except Exception:
+                      continue
+                  with open(os.path.join(ev, name), "w", encoding="utf-8") as fh:
+                      json.dump(doc, fh, sort_keys=True, indent=2)
+                      fh.write("\n")
+          PY
+          if [ ! -f "$EVIDENCE_DIR/outcome.json" ]; then
+            stage=$(cat "$EVIDENCE_DIR/.current-stage" 2>/dev/null || echo setup)
+            log="$EVIDENCE_DIR/logs/$stage.log"
+            args=(--stage "$stage" --exit-code 1 --log "$log")
+            if [ "${LANE_OUTCOME:-}" = "failure" ]; then
+              args=(--stage "$stage" --exit-code 124 --timed-out --log "$log")
             fi
-            test -f /usr/include/openssl/ssl.h
-            test -f /lib/x86_64-linux-gnu/libssl.so.3
-            test -f /lib/x86_64-linux-gnu/libcrypto.so.3
-            command -v bwrap >/dev/null 2>&1
-            grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
+            python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" classify "${args[@]}" > "$EVIDENCE_DIR/failure.json" 2>/dev/null || {
+              printf '{"schema":"dan.upstream-compatibility-failure/v1","stage":"%s","exit_code":1,"class":"dan-or-tooling-defect","cause":"finalizer-classification-failed","pinned_baseline_required":true,"summary":"lane terminated before writing an outcome"}\n' "$stage" > "$EVIDENCE_DIR/failure.json"
+            }
+            python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" outcome \
+              --output "$EVIDENCE_DIR/outcome.json" \
+              --track "$TRACK" --target "$TARGET" --result FAIL --status-label "FAIL (lane terminated before outcome)" \
+              --upstream-sha "$UPSTREAM_SHA" --upstream-tag "$UPSTREAM_TAG" \
+              --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
+              --compiler-sha "$UPSTREAM_SHA" --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" \
+              --started-at "" --finished-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --run-url "$RUN_URL" --metadata "$EVIDENCE_DIR/metadata.json" \
+              --discovery-json "$EVIDENCE_DIR/discovery.json" \
+              --dedup-json "$EVIDENCE_DIR/dedup.json" \
+              --failure-json "$EVIDENCE_DIR/failure.json" >/dev/null
           fi
-          echo "runner=$actual_system $actual_machine target=$TARGET"
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+          python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" render-outcome \
+            --input "$EVIDENCE_DIR/outcome.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload bounded sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          ruby-version: ${{ needs.preflight.outputs.ruby_development }}
-          bundler-cache: false
-      - name: Build Spinel from the exact committed source pin
-        env:
-          SPINEL_COMMIT: ${{ needs.preflight.outputs.spinel_commit }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/logs"
-          SPINEL_DIR="/tmp/dan-release-spinel-$TARGET"
-          experiments/upstream-compat/build_spinel.sh --sha "$SPINEL_COMMIT" \
-            --outdir "$SPINEL_DIR" --jobs 4 2>&1 | tee "$RUNNER_TEMP/logs/spinel-build.raw.log"
-          test -x "$SPINEL_DIR/compiler/bin/spinel"
-          test -f "$SPINEL_DIR/build-info.json"
-      - name: Build exact native distribution and verification-only bundle
-        env:
-          VERSION: ${{ needs.preflight.outputs.version }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          SPINEL_DIR="/tmp/dan-release-spinel-$TARGET"
-          OUT="$RUNNER_TEMP/input-bundle/native-$TARGET"
-          mkdir -p "$OUT/evidence/logs" "$RUNNER_TEMP/logs"
-          rm -rf "/tmp/dan-release-verify-$TARGET" "/tmp/dan-release-dist-$TARGET"
-          experiments/release/build_native_distribution.sh \
-            --spinel "$SPINEL_DIR/compiler/bin/spinel" \
-            --outdir "/tmp/dan-release-dist-$TARGET" --repo "$PWD" \
-            --verification-outdir "/tmp/dan-release-verify-$TARGET" \
-            --compiler-build-info "$SPINEL_DIR/build-info.json" \
-            2>&1 | tee "$RUNNER_TEMP/logs/native-build.raw.log"
-          ARCHIVE="$OUT/dan-v$VERSION-$TARGET.tar.gz"
-          cp "/tmp/dan-release-dist-$TARGET/dan-v$VERSION-$TARGET.tar.gz" "$ARCHIVE"
-          python3 experiments/release/release_candidate.py record-build \
-            --repo . --kind native --target "$TARGET" --version "$VERSION" \
-            --source-commit "$SOURCE_COMMIT" --artifact "$ARCHIVE" \
-            --compiler-build-info "$SPINEL_DIR/build-info.json" \
-            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --out "$OUT/build-record.json" > /dev/null
-      - name: Native clean-runtime smoke
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.preflight.outputs.version }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/input-bundle/native-$TARGET"
-          ARCHIVE="$OUT/dan-v$VERSION-$TARGET.tar.gz"
-          rm -rf "/tmp/dan-release-smoke-$TARGET" "$RUNNER_TEMP/evidence"
-          mkdir -p "$RUNNER_TEMP/evidence"
-          ARCHIVE_SHA=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ARCHIVE")
-          printf '%s\n' "$GH_TOKEN" | python3 experiments/release/smoke_distribution.py \
-            --mode native --target "$TARGET" --mask-ruby \
-            --allow-rebuilt-compiler \
-            --package "$ARCHIVE" \
-            --github-driver "/tmp/dan-release-verify-$TARGET/$TARGET/github-smoke" \
-            --github-observation-pin-out "$RUNNER_TEMP/evidence/github-observation-pin.json" \
-            --outdir "/tmp/dan-release-smoke-$TARGET" --repo "$PWD" \
-            2>&1 | tee "$RUNNER_TEMP/logs/smoke.raw.log"
-          python3 experiments/release/release_candidate.py record-verification \
-            --kind native-smoke --target "$TARGET" --version "$VERSION" \
-            --source-commit "$SOURCE_COMMIT" --smoke-dir "/tmp/dan-release-smoke-$TARGET" \
-            --package-sha256 "$ARCHIVE_SHA" --out "$OUT/verification-smoke.json" > /dev/null
-          cp "$RUNNER_TEMP/evidence/github-observation-pin.json" \
-            "$OUT/evidence/github-observation-pin.json"
-      - name: CRuby/native canonical parity
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.preflight.outputs.version }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/input-bundle/native-$TARGET"
-          SPINEL_DIR="/tmp/dan-release-spinel-$TARGET"
-          PARITY="/tmp/dan-release-parity-$TARGET"
-          STAGE="/tmp/dan-native-matrix-release-$TARGET"
-          rm -rf "$PARITY" "$STAGE"
-          mkdir -p "$PARITY"
-          RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')
-          printf '%s\n' "$GH_TOKEN" | experiments/native-artifacts/run_matrix.sh \
-            --leg oracle --outdir "$PARITY/oracle" \
-            --ruby "$RUBY_BIN" --repo "$PWD" --stage "$STAGE" --github \
-            > "$RUNNER_TEMP/logs/parity-oracle.raw.log" 2>&1
-          printf '%s\n' "$GH_TOKEN" | experiments/native-artifacts/run_matrix.sh \
-            --leg "native-$TARGET" --outdir "$PARITY/native-$TARGET" \
-            --native-dir "/tmp/dan-release-verify-$TARGET/$TARGET" --repo "$PWD" \
-            --stage "$STAGE" \
-            --compiler-build-info "$SPINEL_DIR/build-info.json" --github \
-            > "$RUNNER_TEMP/logs/parity-native.raw.log" 2>&1
-          experiments/native-artifacts/compare_legs.sh "$PARITY" \
-            oracle "native-$TARGET" > "$RUNNER_TEMP/logs/parity-compare.raw.log" 2>&1
-          python3 experiments/release/release_candidate.py record-verification \
-            --kind native-parity --target "$TARGET" --version "$VERSION" \
-            --source-commit "$SOURCE_COMMIT" \
-            --oracle-dir "$PARITY/oracle" \
-            --native-dir "$PARITY/native-$TARGET" \
-            --comparison-log "$RUNNER_TEMP/logs/parity-compare.raw.log" \
-            --out "$OUT/verification-parity.json" > /dev/null
-      - name: Sanitize bounded verification evidence
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/input-bundle/native-$TARGET"
-          for log in spinel-build native-build smoke parity-oracle parity-native parity-compare; do
-            python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
-              --input "$RUNNER_TEMP/logs/$log.raw.log" \
-              --output "$OUT/evidence/logs/$log.log" --max-bytes 131072
-          done
-          python3 experiments/upstream-compat/upstream_compat.py collect-dir \
-            --src "/tmp/dan-release-smoke-$TARGET" --dest "$OUT/evidence/smoke" \
-            --max-total 2097152 --max-file 131072 \
-            --secret-env GH_TOKEN --secret-env GITHUB_TOKEN > /dev/null
-          for leg in oracle "native-$TARGET"; do
-            python3 experiments/upstream-compat/upstream_compat.py collect-dir \
-              --src "/tmp/dan-release-parity-$TARGET/$leg" --dest "$OUT/evidence/parity-$leg" \
-              --max-total 2097152 --max-file 131072 \
-              --secret-env GH_TOKEN --secret-env GITHUB_TOKEN > /dev/null
-          done
-          cp "/tmp/dan-release-spinel-$TARGET/build-info.json" \
-            "$OUT/evidence/spinel-build-info.json"
-          cp "/tmp/dan-release-verify-$TARGET/$TARGET/verification-provenance.json" \
-            "$OUT/evidence/verification-provenance.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-input-native-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/input-bundle/
+          name: upstream-compat-${{ needs.discover.outputs.track }}-${{ needs.discover.outputs.upstream_sha }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/dan-upstream-evidence-${{ matrix.target }}
+          retention-days: 14
           if-no-files-found: error
-          retention-days: 7
 
-  verify-cruby:
-    name: Verify CRuby ${{ matrix.ruby }} regression and gem smoke
-    needs: [preflight, build-gem]
-    if: ${{ true }}
-    strategy:
-      fail-fast: false
-      matrix:
-        ruby: ${{ fromJSON(needs.preflight.outputs.ruby_matrix_json) }}
+  mcp:
+    name: Optional MCP stdio (CRuby, pinned ruby-mcp)
+    needs: [source]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out workflow toolbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
+          path: toolbox
+          fetch-depth: 1
           persist-credentials: false
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+      - name: Check out Dan source under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ruby-version: ${{ matrix.ruby }}
-          bundler-cache: true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+          ref: ${{ needs.source.outputs.dan_commit }}
+          path: dan-src
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up CRuby oracle runtime
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
-          name: release-input-gem-build-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/downloads/gem
-      - name: Required regression suite
+          ruby-version: ${{ needs.source.outputs.ruby_oracle }}
+      - name: Run optional MCP CRuby lane
+        id: mcp_lane
+        timeout-minutes: 20
         env:
-          RUBY_LEG: ${{ matrix.ruby }}
+          DAN_COMMIT: ${{ needs.source.outputs.dan_commit }}
+          DAN_TREE: ${{ needs.source.outputs.dan_tree }}
+          RUBY_MATRIX: ${{ needs.source.outputs.ruby_matrix }}
+          ORACLE: ${{ needs.source.outputs.oracle_description }}
+          EVIDENCE_DIR: ${{ runner.temp }}/dan-upstream-evidence-mcp
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/logs"
-          bundle exec rake check 2>&1 | tee "$RUNNER_TEMP/logs/regression.raw.log"
-      - name: Gem clean-install smoke
+          ruby_path=$(ruby -e 'print RbConfig.ruby')
+          "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/run_mcp_lane.sh" \
+            --toolbox "$GITHUB_WORKSPACE/toolbox" \
+            --repo "$GITHUB_WORKSPACE/dan-src" \
+            --ruby "$ruby_path" \
+            --evidence-dir "$EVIDENCE_DIR" \
+            --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
+            --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" \
+            --run-url "$RUN_URL"
+      - name: Finalize optional MCP outcome and summary
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUBY_LEG: ${{ matrix.ruby }}
-          VERSION: ${{ needs.preflight.outputs.version }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
+          DAN_COMMIT: ${{ needs.source.outputs.dan_commit }}
+          DAN_TREE: ${{ needs.source.outputs.dan_tree }}
+          RUBY_MATRIX: ${{ needs.source.outputs.ruby_matrix }}
+          ORACLE: ${{ needs.source.outputs.oracle_description }}
+          EVIDENCE_DIR: ${{ runner.temp }}/dan-upstream-evidence-mcp
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MCP_OUTCOME: ${{ steps.mcp_lane.outcome }}
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/input-bundle/cruby-$RUBY_LEG"
-          mkdir -p "$OUT/evidence/logs" "$RUNNER_TEMP/evidence"
-          rm -rf "/tmp/dan-release-gem-smoke-$RUBY_LEG"
-          GEM="$RUNNER_TEMP/downloads/gem/gem-build/dan-$VERSION.gem"
-          test -f "$GEM"
-          GEM_SHA=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$GEM")
-          RUBY_VERSION_NOW=$(ruby -e 'print RUBY_VERSION')
-          RUBY_VERSION_OUT=$(ruby --version)
-          if [ "$RUBY_VERSION_NOW" != "$RUBY_LEG" ]; then
-            echo "resolved Ruby $RUBY_VERSION_NOW does not match matrix $RUBY_LEG" >&2
-            exit 1
+          mkdir -p "$EVIDENCE_DIR/logs"
+          mcp_pin=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$GITHUB_WORKSPACE/dan-src/docs/pins/ruby-mcp.json" 2>/dev/null || true)
+          case "$mcp_pin" in *[!0-9a-f]*|"") mcp_pin="$DAN_COMMIT" ;; esac
+          if [ ! -f "$EVIDENCE_DIR/outcome.json" ]; then
+            args=(--stage optional-mcp --exit-code 1)
+            if [ "${MCP_OUTCOME:-}" = "failure" ]; then
+              args=(--stage optional-mcp --exit-code 124 --timed-out)
+            fi
+            python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" classify "${args[@]}" > "$EVIDENCE_DIR/failure.json" 2>/dev/null || {
+              printf '{"schema":"dan.upstream-compatibility-failure/v1","stage":"optional-mcp","exit_code":1,"class":"dan-or-tooling-defect","cause":"finalizer-classification-failed","pinned_baseline_required":true,"summary":"optional MCP lane terminated before writing an outcome"}\n' > "$EVIDENCE_DIR/failure.json"
+            }
+            python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" outcome \
+              --output "$EVIDENCE_DIR/outcome.json" \
+              --track optional-mcp --target cruby-stdio --result FAIL --status-label "FAIL (lane terminated before outcome)" \
+              --upstream-sha "$mcp_pin" --upstream-tag ruby-mcp-pin \
+              --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
+              --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" \
+              --started-at "" --finished-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --run-url "$RUN_URL" --metadata "$EVIDENCE_DIR/metadata.json" \
+              --failure-json "$EVIDENCE_DIR/failure.json" >/dev/null
           fi
-          printf '%s\n' "$GH_TOKEN" | python3 experiments/release/smoke_distribution.py \
-            --mode gem --package "$GEM" \
-            --ruby "$(ruby -rrbconfig -e 'print RbConfig.ruby')" \
-            --source-commit "$SOURCE_COMMIT" \
-            --github-observation-pin-out "$RUNNER_TEMP/evidence/github-observation-pin.json" \
-            --outdir "/tmp/dan-release-gem-smoke-$RUBY_LEG" --repo "$PWD" \
-            2>&1 | tee "$RUNNER_TEMP/logs/gem-smoke.raw.log"
-          cp "$RUNNER_TEMP/evidence/github-observation-pin.json" \
-            "$OUT/evidence/github-observation-pin.json"
-          python3 experiments/release/release_candidate.py record-verification \
-            --kind gem-smoke --runtime "$RUBY_LEG" \
-            --runtime-version-output "$RUBY_VERSION_OUT" \
-            --version "$VERSION" --source-commit "$SOURCE_COMMIT" \
-            --smoke-dir "/tmp/dan-release-gem-smoke-$RUBY_LEG" --package-sha256 "$GEM_SHA" \
-            --out "$OUT/verification-gem-smoke.json" > /dev/null
-          python3 experiments/release/release_candidate.py record-verification \
-            --kind cruby-regression --leg "cruby-$RUBY_LEG" \
-            --matrix "${{ needs.preflight.outputs.ruby_matrix }}" \
-            --ruby-version "$RUBY_VERSION_NOW" \
-            --ruby-version-output "$RUBY_VERSION_OUT" \
-            --version "$VERSION" --source-commit "$SOURCE_COMMIT" \
-            --log "$RUNNER_TEMP/logs/regression.raw.log" \
-            --out "$OUT/verification-regression.json" > /dev/null
-          python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
-            --input "$RUNNER_TEMP/logs/regression.raw.log" \
-            --output "$OUT/evidence/logs/regression.log" --max-bytes 131072
-          python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
-            --input "$RUNNER_TEMP/logs/gem-smoke.raw.log" \
-            --output "$OUT/evidence/logs/gem-smoke.log" --max-bytes 131072
-          python3 experiments/upstream-compat/upstream_compat.py collect-dir \
-            --src "/tmp/dan-release-gem-smoke-$RUBY_LEG" --dest "$OUT/evidence/smoke" \
-            --max-total 2097152 --max-file 131072 \
-            --secret-env GH_TOKEN --secret-env GITHUB_TOKEN > /dev/null
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" render-outcome \
+            --input "$EVIDENCE_DIR/outcome.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload optional MCP evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-input-cruby-${{ matrix.ruby }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/input-bundle/
-          if-no-files-found: error
-          retention-days: 7
-
-  verify-oracle:
-    name: Verify CRuby oracle (frozen-string-literal)
-    needs: preflight
-    if: ${{ true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
-        with:
-          ruby-version: ${{ needs.preflight.outputs.oracle_version }}
-          bundler-cache: true
-      - name: Oracle regression suite with frozen-string-literal
-        env:
-          ORACLE_FLAGS: ${{ needs.preflight.outputs.oracle_flags }}
-          VERSION: ${{ needs.preflight.outputs.version }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/input-bundle/oracle-${{ needs.preflight.outputs.oracle_version }}"
-          mkdir -p "$OUT/evidence/logs" "$RUNNER_TEMP/logs"
-          RUBY_VERSION_NOW=$(ruby -e 'print RUBY_VERSION')
-          RUBY_VERSION_OUT=$(ruby --version)
-          if [ "$RUBY_VERSION_NOW" != "${{ needs.preflight.outputs.oracle_version }}" ]; then
-            echo "resolved oracle Ruby $RUBY_VERSION_NOW does not match pin" >&2
-            exit 1
-          fi
-          RUBYOPT="$ORACLE_FLAGS" bundle exec rake check \
-            2>&1 | tee "$RUNNER_TEMP/logs/oracle-regression.raw.log"
-          python3 experiments/release/release_candidate.py record-verification \
-            --kind cruby-regression --leg "oracle-$RUBY_VERSION_NOW" \
-            --matrix "${{ needs.preflight.outputs.ruby_matrix }}" \
-            --ruby-version "$RUBY_VERSION_NOW" \
-            --ruby-version-output "$RUBY_VERSION_OUT" --oracle \
-            --rubyopt="$ORACLE_FLAGS" \
-            --version "$VERSION" --source-commit "$SOURCE_COMMIT" \
-            --log "$RUNNER_TEMP/logs/oracle-regression.raw.log" \
-            --out "$OUT/verification-regression.json" > /dev/null
-          python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
-            --input "$RUNNER_TEMP/logs/oracle-regression.raw.log" \
-            --output "$OUT/evidence/logs/oracle-regression.log" --max-bytes 131072
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-input-oracle-${{ needs.preflight.outputs.oracle_version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/input-bundle/
-          if-no-files-found: error
-          retention-days: 7
-
-  stage:
-    name: Stage exact bytes and approval package
-    needs: [preflight, build-gem, build-native, verify-cruby, verify-oracle]
-    if: ${{ true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: release-input-*-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/inputs
-          merge-multiple: true
-      - name: List run input artifact ids
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            > "$RUNNER_TEMP/artifacts.json"
-      - name: Stage exact verified bytes and approval package
-        env:
-          VERSION: ${{ needs.preflight.outputs.version }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-          CANDIDATE_OVERRIDE: ${{ needs.preflight.outputs.candidate_override }}
-        run: |
-          set -euo pipefail
-          args=(experiments/release/release_candidate.py stage
-            --repo . --version "$VERSION" --tag "$TAG"
-            --source-commit "$SOURCE_COMMIT"
-            --inputs-dir "$RUNNER_TEMP/inputs"
-            --staging-out "$RUNNER_TEMP/staging"
-            --evidence-out "$RUNNER_TEMP/evidence-out"
-            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            --ref "$GITHUB_REF" --event-name "$GITHUB_EVENT_NAME"
-            --github-sha "$GITHUB_SHA"
-            --artifact-list-json "$RUNNER_TEMP/artifacts.json")
-          if [ "$CANDIDATE_OVERRIDE" = "true" ]; then args+=(--candidate-override); fi
-          python3 "${args[@]}" > "$RUNNER_TEMP/staging-result.json"
-          cat "$RUNNER_TEMP/staging-result.json"
-          python3 - "$RUNNER_TEMP/staging-result.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          doc = json.load(open(sys.argv[1], encoding="utf-8"))
-          print("## Release staging")
-          print("- approval_digest: `%s`" % doc["approval_digest"])
-          print("- publication_eligible: `%s`" % doc["publication_eligible"])
-          print("- staging_artifact_name: `%s`" % doc["staging_artifact_name"])
-          print("- evidence_artifact_name: `%s`" % doc["evidence_artifact_name"])
-          print("- artifacts: `%s`" % ", ".join(doc["artifact_names"]))
-          PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-staging-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/staging/
-          if-no-files-found: error
+          name: upstream-compat-mcp-${{ needs.source.outputs.dan_commit }}
+          path: ${{ runner.temp }}/dan-upstream-evidence-mcp
           retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-verification-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/evidence-out/
           if-no-files-found: error
-          retention-days: 14
-
-  staging-check:
-    name: Verify staged approval package before draft release
-    needs: preflight
-    if: ${{ false }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Download exact staging artifact from the approved run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_RUN_ID: ''
-          STAGING_ARTIFACT_NAME: ''
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/staged"
-          gh run download "$STAGING_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "$STAGING_ARTIFACT_NAME" --dir "$RUNNER_TEMP/staged"
-      - name: Verify staging bytes, approval package and evidence artifact presence
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.preflight.outputs.version }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-          STAGING_RUN_ID: ''
-          STAGING_ARTIFACT_NAME: ''
-        run: |
-          set -euo pipefail
-          python3 experiments/release/release_candidate.py verify-staging \
-            --staging "$RUNNER_TEMP/staged" --version "$VERSION" --tag "$TAG" \
-            --source-commit "$SOURCE_COMMIT" --require-publication-eligible \
-            --staging-run-id "$STAGING_RUN_ID" \
-            --staging-artifact-name "$STAGING_ARTIFACT_NAME"
-          EVIDENCE_NAME=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["staging"]["evidence_artifact_name"])' "$RUNNER_TEMP/staged/approval-package.json")
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN_ID/artifacts?per_page=100" \
-            > "$RUNNER_TEMP/run-artifacts.json"
-          python3 - "$RUNNER_TEMP/run-artifacts.json" "$EVIDENCE_NAME" "$STAGING_ARTIFACT_NAME" <<'PY'
-          import json, sys
-          doc = json.load(open(sys.argv[1], encoding="utf-8"))
-          names = {a.get("name"): a for a in doc.get("artifacts", [])}
-          for name in (sys.argv[2], sys.argv[3]):
-              entry = names.get(name)
-              if not entry:
-                  sys.exit("required staging-run artifact missing: " + name)
-              if entry.get("expired"):
-                  sys.exit("required staging-run artifact expired: " + name)
-          PY
-
-  release-draft:
-    name: Authorized annotated tag and draft release
-    needs: [preflight, staging-check]
-    if: ${{ false }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: release
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Download exact staging artifact from the approved run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_RUN_ID: ''
-          STAGING_ARTIFACT_NAME: ''
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/staged"
-          gh run download "$STAGING_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "$STAGING_ARTIFACT_NAME" --dir "$RUNNER_TEMP/staged"
-      - name: Verify bytes and exact authorization, create annotated tag and draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_AUTHORIZATION: ''
-          VERSION: ${{ needs.preflight.outputs.version }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-          STAGING_RUN_ID: ''
-          STAGING_ARTIFACT_NAME: ''
-        run: |
-          set -euo pipefail
-          python3 experiments/release/release_candidate.py publish-draft \
-            --staging "$RUNNER_TEMP/staged" --repo . \
-            --version "$VERSION" --tag "$TAG" \
-            --source-commit "$SOURCE_COMMIT" \
-            --staging-run-id "$STAGING_RUN_ID" \
-            --staging-artifact-name "$STAGING_ARTIFACT_NAME" \
-            --repository "$GITHUB_REPOSITORY" \
-            --authorization "$RELEASE_AUTHORIZATION" --execute \
-            --output "$RUNNER_TEMP/release-draft-result.json" > /dev/null
-          cat "$RUNNER_TEMP/release-draft-result.json"
-          python3 - "$RUNNER_TEMP/release-draft-result.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          doc = json.load(open(sys.argv[1], encoding="utf-8"))
-          print("## Draft release created (not published)")
-          print("- tag: `%s` (annotated tag object `%s`)" % (doc["tag"], doc["tag_object_sha256"]))
-          print("- release id: `%s` draft=%s" % (doc["release_id"], doc["release_draft"]))
-          print("- approval_digest: `%s`" % doc["approval_digest"])
-          print("- final_published: `false` — final publication remains a separate manual maintainer step")
-          PY
-      - name: Download draft assets and verify checksums/tag target/notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.preflight.outputs.version }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-          SOURCE_COMMIT: ${{ needs.preflight.outputs.source_commit }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/downloaded"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --dir "$RUNNER_TEMP/downloaded" --clobber
-          python3 experiments/release/release_candidate.py verify-release \
-            --approval-package "$RUNNER_TEMP/staged/approval-package.json" \
-            --version "$VERSION" --tag "$TAG" --source-commit "$SOURCE_COMMIT" \
-            --repo . --repository "$GITHUB_REPOSITORY" \
-            --expect draft --download-dir "$RUNNER_TEMP/downloaded" \
-            --output "$RUNNER_TEMP/draft-verification.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-draft-record-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/release-draft-result.json
-            ${{ runner.temp }}/draft-verification.json
-          if-no-files-found: error
-          retention-days: 14
