@@ -151,7 +151,11 @@ PASS):
 - native clean-runtime smoke and CRuby/native canonical parity for both
   `macos-arm64` and `linux-x86_64` (`dan`/`dan-selector`, package allowlist,
   schemas, fixed modes, dynamic-library allowlist, no Ruby runtime,
-  verification-only artifacts excluded);
+  verification-only artifacts excluded). macOS masks Ruby executables via
+  `sandbox-exec`; GitHub-hosted Ubuntu 24.04 forbids the unprivileged
+  bubblewrap user namespace, so Linux enforces clean runtime with empty
+  `PATH`/`env -i`, no Ruby/gem linkage and CRuby/native parity instead of
+  claiming `--mask-ruby`;
 - optional CRuby MCP, native MCP, live Taisan launcher/admission and
   RubyGems.org are recorded as **NOT RUN** boundaries.
 
@@ -247,7 +251,9 @@ gh auth token | python3 experiments/release/smoke_distribution.py \
   --outdir /tmp/dan-postpub-gem --repo "$PWD"
 
 # native clean-runtime smoke (rebuild verification-only driver from the same
-# clean commit/pin, or retain it from the staging verification evidence)
+# clean commit/pin, or retain it from the staging verification evidence).
+# On Linux GitHub-hosted runners omit --mask-ruby (user namespace unavailable);
+# use empty PATH/env-i and runtime-dependency checks there.
 gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode native --target macos-arm64 --mask-ruby --allow-rebuilt-compiler \
   --package /tmp/dan-published/dan-v0.2.0-macos-arm64.tar.gz \

@@ -395,6 +395,7 @@ class TestReleaseCandidate < Minitest::Test
     assert_equal %w[linux-x86_64 macos-arm64], matrix.map { |e| e.fetch("target") }.sort
     assert_equal %w[macos-15 ubuntu-24.04], matrix.map { |e| e.fetch("runner") }.sort
     assert_includes workflow_text, "--mask-ruby"
+    assert_includes workflow_text, 'if [ "$TARGET" = "macos-arm64" ]; then SMOKE_ARGS+=(--mask-ruby); fi'
     assert_includes workflow_text, "--allow-rebuilt-compiler"
     assert_includes workflow_text, "--compiler-build-info"
     assert_includes workflow_text, "--tag \"$SPINEL_TAG\""

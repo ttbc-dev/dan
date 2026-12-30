@@ -251,15 +251,14 @@ jobs:
             sw_vers
           else
             grep -q '^VERSION_ID="24\.04"' /etc/os-release
-            if [ ! -f /usr/include/openssl/ssl.h ] || ! command -v bwrap >/dev/null 2>&1; then
+            if [ ! -f /usr/include/openssl/ssl.h ]; then
               sudo apt-get update -qq
               sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                libssl-dev bubblewrap
+                libssl-dev
             fi
             test -f /usr/include/openssl/ssl.h
             test -f /lib/x86_64-linux-gnu/libssl.so.3
             test -f /lib/x86_64-linux-gnu/libcrypto.so.3
-            command -v bwrap >/dev/null 2>&1
             grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
           fi
           echo "runner=$actual_system $actual_machine target=$TARGET"
@@ -320,14 +319,18 @@ jobs:
           rm -rf "/tmp/dan-release-smoke-$TARGET" "$RUNNER_TEMP/evidence"
           mkdir -p "$RUNNER_TEMP/evidence"
           ARCHIVE_SHA=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ARCHIVE")
+          # GitHub-hosted Linux forbids the bubblewrap user namespace needed
+          # for --mask-ruby; Linux clean-runtime is enforced by empty PATH/env-i,
+          # dynamic-library allowlist and CRuby/native parity. macOS uses the
+          # built-in sandbox-exec Ruby mask.
+          SMOKE_ARGS=(--mode native --target "$TARGET" --allow-rebuilt-compiler
+            --package "$ARCHIVE"
+            --github-driver "/tmp/dan-release-verify-$TARGET/$TARGET/github-smoke"
+            --github-observation-pin-out "$RUNNER_TEMP/evidence/github-observation-pin.json"
+            --outdir "/tmp/dan-release-smoke-$TARGET" --repo "$PWD")
+          if [ "$TARGET" = "macos-arm64" ]; then SMOKE_ARGS+=(--mask-ruby); fi
           printf '%s\n' "$GH_TOKEN" | python3 experiments/release/smoke_distribution.py \
-            --mode native --target "$TARGET" --mask-ruby \
-            --allow-rebuilt-compiler \
-            --package "$ARCHIVE" \
-            --github-driver "/tmp/dan-release-verify-$TARGET/$TARGET/github-smoke" \
-            --github-observation-pin-out "$RUNNER_TEMP/evidence/github-observation-pin.json" \
-            --outdir "/tmp/dan-release-smoke-$TARGET" --repo "$PWD" \
-            2>&1 | tee "$RUNNER_TEMP/logs/smoke.raw.log"
+            "${SMOKE_ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/logs/smoke.raw.log"
           python3 experiments/release/release_candidate.py record-verification \
             --kind native-smoke --target "$TARGET" --version "$VERSION" \
             --source-commit "$SOURCE_COMMIT" --smoke-dir "/tmp/dan-release-smoke-$TARGET" \
