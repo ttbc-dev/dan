@@ -1127,6 +1127,31 @@ class TestReleaseCandidate < Minitest::Test
                                 "--package-sha256", "a" * 64,
                                 "--out", File.join(dir, "smoke.json"))
       assert_refused(out, err, st, /missing required PASS checks/)
+      # Complete gem smoke PASS check set records successfully.
+      File.write(File.join(smoke, "summary.json"), JSON.generate({
+        "mode" => "gem", "package_sha256" => "a" * 64,
+        "source_commit" => "a" * 40
+      }))
+      required = %w[
+        source-clean schema-set-matches-source github-smoke-content
+        github-smoke-token-scan select-content replay-byte-identity
+        selector-content gem-install gem-contents gem-files-match-contents
+        gem-inspect-contents-match gem-ruby-requirement-bounds
+        gem-source-match schema-discovery installed-gem-dependencies-content
+        optional-mcp-not-mandatory
+      ]
+      File.write(File.join(smoke, "smoke.txt"),
+                 required.map { |name| "PASS #{name}" }.join("\n") + "\nexit=0\n")
+      out, err, st = run_script("record-verification", "--kind", "gem-smoke",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--runtime", "4.1.0", "--smoke-dir", smoke,
+                                "--package-sha256", "a" * 64,
+                                "--out", File.join(dir, "smoke-ok.json"))
+      assert st.success?, "positive gem smoke record failed: #{out} #{err}"
+      rec = JSON.parse(File.read(File.join(dir, "smoke-ok.json")))
+      assert_equal "PASS", rec.fetch("result")
+      assert_equal "gem-4.1.0", rec.fetch("leg")
+      assert_equal "a" * 64, rec.fetch("package_sha256")
       File.write(File.join(smoke, "smoke.txt"), "FAIL x\nexit=0\n")
       out, err, st = run_script("record-verification", "--kind", "gem-smoke",
                                 "--version", VERSION, "--source-commit", "a" * 40,

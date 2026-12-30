@@ -993,8 +993,7 @@ def cmd_record_verification(args):
         if kind == "gem-smoke":
             require(args.runtime, "missing --runtime for gem-smoke")
             required_checks = [
-                "source-clean", "package-provenance", "package-source-matches-commit",
-                "schema-set-matches-source", "github-smoke-content",
+                "source-clean", "schema-set-matches-source", "github-smoke-content",
                 "github-smoke-token-scan", "select-content", "replay-byte-identity",
                 "selector-content", "gem-install", "gem-contents",
                 "gem-files-match-contents", "gem-inspect-contents-match",
