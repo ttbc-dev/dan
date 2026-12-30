@@ -694,9 +694,35 @@ class TestUpstreamCompatibility < Minitest::Test
     known = state.fetch("last_known_verified")
     assert_equal toolchain.dig("spinel", "tag"), known.fetch("spinel_tag")
     assert_equal toolchain.dig("spinel", "commit"), known.fetch("spinel_commit")
-    assert_equal "NOT RUN", state.dig("upstream_master", "result")
-    assert_equal "NOT RUN", state.dig("upstream_stable", "result")
-    assert_equal [], state.fetch("evidence")
+    assert_equal "PARTIAL", state.dig("upstream_master", "result")
+    assert_equal "PASS", state.dig("upstream_stable", "result")
+    assert_equal "2026.12.22.1", state.dig("upstream_stable", "last_verified_tag")
+    assert_equal "955e161b4b8b7ddd0b366c81505caae6a6588631",
+                 state.dig("upstream_stable", "last_verified_sha")
+    evidence = state.fetch("evidence")
+    assert_equal 2, evidence.length
+    assert_equal %w[linux-x86_64 macos-arm64], evidence.map { |e| e.dig("tuple", "target") }.sort
+    evidence.each do |entry|
+      assert_equal "PASS", entry.fetch("result")
+      tuple = entry.fetch("tuple")
+      assert_equal "955e161b4b8b7ddd0b366c81505caae6a6588631", tuple.fetch("upstream_sha")
+      assert_equal "2026.12.22.1", tuple.fetch("upstream_tag")
+      assert_equal "28534d0602285aa6ed21b18f57ea18fcf2bca63b", tuple.fetch("dan_commit")
+      assert_equal "a40f807fe17d29359d7b89fb6e885e7962cc197a", tuple.fetch("dan_tree")
+      assert_equal "b2694a5c0dbcc9ecff23adb11e3e80a41bf62f18ea058e00b71e9aabf5af5729",
+                   tuple.fetch("toolchain_sha256")
+      assert_equal %w[3.4.13 4.0.10 4.1.0], tuple.fetch("ruby_matrix").sort
+      assert_equal "4.1.0 --enable-frozen-string-literal", tuple.fetch("oracle")
+      assert_equal "https://github.com/ttbc-dev/dan/actions/runs/52701972895",
+                   entry.fetch("run_url")
+      assert_match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/, entry.fetch("verified_at"))
+    end
+    result_doc = File.read(File.join(ROOT, "docs/results/2026-12-30-upstream-compatibility-first-hosted.md"))
+    ["52697653503", "52697645586", "52697823288", "52701972895", "52701981465",
+     "upstream-discovery-failure", "fallback_to_pinned=false", "NOT RUN",
+     "SKIPPED-CURRENT-EVIDENCE"].each do |expected|
+      assert_includes result_doc, expected
+    end
     refute_includes workflow_text, "upstream-compatibility.json\""
     refute_includes workflow_text, "git add"
     assert_includes File.read(HELPER), "fallback_to_committed_pin\": False"
