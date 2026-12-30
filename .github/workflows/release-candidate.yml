@@ -270,13 +270,15 @@ jobs:
       - name: Build Spinel from the exact committed source pin
         env:
           SPINEL_COMMIT: ${{ needs.preflight.outputs.spinel_commit }}
+          SPINEL_TAG: ${{ needs.preflight.outputs.spinel_tag }}
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/logs"
           SPINEL_DIR="/tmp/dan-release-spinel-$TARGET"
           experiments/upstream-compat/build_spinel.sh --sha "$SPINEL_COMMIT" \
-            --outdir "$SPINEL_DIR" --jobs 4 2>&1 | tee "$RUNNER_TEMP/logs/spinel-build.raw.log"
+            --tag "$SPINEL_TAG" --outdir "$SPINEL_DIR" --jobs 4 \
+            2>&1 | tee "$RUNNER_TEMP/logs/spinel-build.raw.log"
           test -x "$SPINEL_DIR/compiler/bin/spinel"
           test -f "$SPINEL_DIR/build-info.json"
       - name: Build exact native distribution and verification-only bundle

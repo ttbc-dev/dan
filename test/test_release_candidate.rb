@@ -397,6 +397,7 @@ class TestReleaseCandidate < Minitest::Test
     assert_includes workflow_text, "--mask-ruby"
     assert_includes workflow_text, "--allow-rebuilt-compiler"
     assert_includes workflow_text, "--compiler-build-info"
+    assert_includes workflow_text, "--tag \"$SPINEL_TAG\""
     assert_includes workflow_text, "spinel-build"
     assert_includes workflow_text, "release-staging-${{ github.run_id }}-${{ github.run_attempt }}"
     assert_includes workflow_text, "release-verification-evidence-${{ github.run_id }}-${{ github.run_attempt }}"
@@ -1056,6 +1057,14 @@ class TestReleaseCandidate < Minitest::Test
       url_result = JSON.parse(out)
       assert_equal "https://api.github.com/repos/o/r/git/ref/tags/v1",
                    url_result.fetch("url")
+
+      # build_spinel --tag rejects unsafe tag input before fetching/building.
+      spinel_builder = File.join(ROOT, "experiments/upstream-compat/build_spinel.sh")
+      _o, err, st = Open3.capture3(spinel_builder, "--sha", "a" * 40,
+                                   "--outdir", File.join(dir, "spinel-out"),
+                                   "--tag", "../bad")
+      assert_equal 64, st.exitstatus, err
+      assert_includes err, "invalid --tag"
 
       # Build tooling rejects mutually exclusive flags and wrong build info
       # before touching the source build.
