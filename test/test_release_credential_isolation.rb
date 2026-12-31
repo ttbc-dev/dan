@@ -15,6 +15,7 @@ class TestReleaseCredentialIsolation < Minitest::Test
   RUN_MATRIX = File.join(ROOT, "experiments/native-artifacts/run_matrix.sh")
   SMOKE = File.join(ROOT, "experiments/release/smoke_distribution.py")
   SENTINEL = "ghs_synthetic_credential_0123456789abcdef"
+  PARENT_TOKEN = "ghs_parent_exported_stale_9876543210"
 
   def write_executable(path, content)
     FileUtils.mkdir_p(File.dirname(path))
@@ -121,6 +122,23 @@ class TestReleaseCredentialIsolation < Minitest::Test
     SH
     write_executable(File.join(native, "github-smoke"), driver)
 
+    python_bin = File.join(probe, "bin")
+    python_log = File.join(probe, "python-probe.log")
+    real_python = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).map do |entry|
+      candidate = File.join(entry, "python3")
+      candidate if File.file?(candidate) && File.executable?(candidate)
+    end.compact.first || "python3"
+    write_executable(File.join(python_bin, "python3"), <<~SH)
+      #!/bin/sh
+      {
+        printf '=== argv ===\n'
+        printf '%s\n' "$@"
+        printf '=== env ===\n'
+        /usr/bin/env
+      } >> #{Shellwords.escape(python_log)}
+      exec #{Shellwords.escape(real_python)} "$@"
+    SH
+
     {
       repo: repo, probe: probe, native: native, source_leak: source_leak,
       source_env: source_env, source_args: source_args,
@@ -130,8 +148,28 @@ class TestReleaseCredentialIsolation < Minitest::Test
       selector_leak: File.join(probe, "selector-leak.txt"),
       driver_receipt: receipt,
       driver_env: File.join(probe, "driver-env.txt"),
-      driver_args: File.join(probe, "driver-args.txt")
+      driver_args: File.join(probe, "driver-args.txt"),
+      python_bin: python_bin, python_log: python_log
     }
+  end
+
+  def write_matrix_driver(fixture, outdir, extra_shell = "")
+    receipt = fixture[:driver_receipt]
+    driver = <<~SH
+      #!/bin/sh
+      IFS= read -r __driver_token || true
+      if [ "${__driver_token:-}" = #{Shellwords.escape(SENTINEL)} ]; then
+        printf 'matched\n' > #{Shellwords.escape(receipt)}
+      else
+        printf 'mismatch\n' > #{Shellwords.escape(receipt)}
+      fi
+      #{extra_shell}
+      /usr/bin/env > #{Shellwords.escape(fixture[:driver_env])}
+      printf '%s\n' "$@" > #{Shellwords.escape(fixture[:driver_args])}
+      printf '%s\n' '{"status":"ok","complete":true,"schema_valid":true,"token_leaked":false,"issues_count":1,"dependencies_count":1,"digest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}'
+      exit 0
+    SH
+    write_executable(File.join(fixture[:native], "github-smoke"), driver)
   end
 
   def matrix_command(fixture, outdir, stage)
@@ -153,12 +191,20 @@ class TestReleaseCredentialIsolation < Minitest::Test
       fixture = build_matrix_fixture(dir)
       outdir = File.join(dir, "out")
       stage = File.join(dir, "stage")
-      env = { "SOURCE_COMMIT" => "a" * 40, "SOURCE_DIRTY" => "0" }
-      _out, err, status = Open3.capture3(
+      env = {
+        "SOURCE_COMMIT" => "a" * 40, "SOURCE_DIRTY" => "0",
+        "TOKEN" => PARENT_TOKEN,
+        "PATH" => "#{fixture[:python_bin]}:#{ENV['PATH']}"
+      }
+      out, err, status = Open3.capture3(
         env, *matrix_command(fixture, outdir, stage),
         stdin_data: SENTINEL + "\n"
       )
       log = File.read(File.join(outdir, "leg.txt"))
+      refute_includes out, SENTINEL
+      refute_includes err, SENTINEL
+      refute_includes out, PARENT_TOKEN
+      refute_includes err, PARENT_TOKEN
       assert_includes log, "PASS github-smoke (rc=0)", err
       assert_includes log, "PASS github-smoke-token-scan", err
       assert_equal "matched\n", File.read(fixture[:driver_receipt]),
@@ -175,12 +221,21 @@ class TestReleaseCredentialIsolation < Minitest::Test
         [fixture[:dan_args], "native executable arguments"],
         [fixture[:selector_leak], "native selector stdin"],
         [fixture[:driver_env], "observation driver environment"],
-        [fixture[:driver_args], "observation driver arguments"]
+        [fixture[:driver_args], "observation driver arguments"],
+        [fixture[:python_log], "python subprocess argv/environment log"]
       ].each { |path, label| assert_no_token_in(path, label) }
       assert_empty files_containing(outdir, SENTINEL),
                    "recorded outputs must not contain the credential sentinel"
+      [fixture[:source_env], fixture[:dan_env], fixture[:driver_env],
+       fixture[:source_args], fixture[:dan_args], fixture[:driver_args],
+       fixture[:python_log], File.join(outdir, "leg.txt")].each do |path|
+        next unless File.file?(path)
+        refute_includes File.binread(path), PARENT_TOKEN,
+                        "#{path} must not inherit the parent-exported TOKEN"
+      end
 
-      # Missing credential remains fail-closed.
+      # Missing credential remains fail-closed, and parent-exported TOKEN is
+      # not forwarded to helpers either.
       outdir2 = File.join(dir, "out-missing")
       stage2 = File.join(dir, "stage-missing")
       _o, _e, missing_status = Open3.capture3(
@@ -189,6 +244,78 @@ class TestReleaseCredentialIsolation < Minitest::Test
       refute missing_status.success?, "missing credential must fail closed"
       assert_includes File.read(File.join(outdir2, "leg.txt")),
                       "FAIL github-smoke: missing credential line on stdin"
+      [fixture[:source_env], fixture[:dan_env], fixture[:python_log]].each do |path|
+        next unless File.file?(path)
+        refute_includes File.binread(path), PARENT_TOKEN,
+                        "#{path} must not receive inherited TOKEN"
+        refute_includes File.binread(path), SENTINEL,
+                        "#{path} must not receive stdin credential"
+      end
+    end
+  end
+
+  def test_run_matrix_token_scan_detects_credentials_and_fails_closed_on_errors
+    Dir.mktmpdir("dan-cred-scan", "/tmp") do |dir|
+      fixture = build_matrix_fixture(dir)
+      env = { "SOURCE_COMMIT" => "a" * 40, "SOURCE_DIRTY" => "0" }
+
+      # Detected credential: exit 1 -> FAIL, no PASS, value not logged.
+      outdir_leak = File.join(dir, "out-leak")
+      leaked_file = File.join(outdir_leak, "leaked-output.txt")
+      write_matrix_driver(
+        fixture, outdir_leak,
+        "printf '%s\\n' \"${__driver_token:-}\" > #{Shellwords.escape(leaked_file)} || exit 1"
+      )
+      out, err, _status = Open3.capture3(
+        env, *matrix_command(fixture, outdir_leak, File.join(dir, "stage-leak")),
+        stdin_data: SENTINEL + "\n"
+      )
+      log = File.read(File.join(outdir_leak, "leg.txt"))
+      assert_includes log,
+                      "FAIL github-smoke: credential token appears in recorded outputs"
+      refute_includes log, "PASS github-smoke-token-scan"
+      refute_includes log, SENTINEL
+      refute_includes out, SENTINEL
+      refute_includes err, SENTINEL
+      assert_equal "matched\n", File.read(fixture[:driver_receipt])
+
+      # Deterministic traversal error: dangling symlink in the output tree.
+      outdir_traversal = File.join(dir, "out-traversal")
+      broken_link = File.join(outdir_traversal, "broken-directory-link")
+      write_matrix_driver(
+        fixture, outdir_traversal,
+        "/bin/ln -s /nonexistent-dan-scan-target #{Shellwords.escape(broken_link)} || exit 1"
+      )
+      out, err, _status = Open3.capture3(
+        env, *matrix_command(fixture, outdir_traversal, File.join(dir, "stage-traversal")),
+        stdin_data: SENTINEL + "\n"
+      )
+      log = File.read(File.join(outdir_traversal, "leg.txt"))
+      assert_includes log,
+                      "FAIL github-smoke: credential token scan failed (scanner rc=2)"
+      refute_includes log, "PASS github-smoke-token-scan"
+      refute_includes log, SENTINEL
+      refute_includes out, SENTINEL
+      refute_includes err, SENTINEL
+
+      # Deterministic scanner/file error: unsupported special file (FIFO).
+      outdir_special = File.join(dir, "out-special")
+      special_file = File.join(outdir_special, "special-output.fifo")
+      write_matrix_driver(
+        fixture, outdir_special,
+        "/usr/bin/mkfifo #{Shellwords.escape(special_file)} || exit 1"
+      )
+      out, err, _status = Open3.capture3(
+        env, *matrix_command(fixture, outdir_special, File.join(dir, "stage-special")),
+        stdin_data: SENTINEL + "\n"
+      )
+      log = File.read(File.join(outdir_special, "leg.txt"))
+      assert_includes log,
+                      "FAIL github-smoke: credential token scan failed (scanner rc=2)"
+      refute_includes log, "PASS github-smoke-token-scan"
+      refute_includes log, SENTINEL
+      refute_includes out, SENTINEL
+      refute_includes err, SENTINEL
     end
   end
 

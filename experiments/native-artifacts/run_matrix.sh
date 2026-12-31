@@ -100,7 +100,9 @@ fi
 
 # Consume the single credential line before any helper is sourced or any
 # external command runs, then detach stdin so no later child can read it.
-# TOKEN stays shell-local and is passed only to the observation driver.
+# Clear any inherited value and export attribute first so TOKEN stays
+# shell-local and is passed only to the observation driver/scanner.
+unset TOKEN
 TOKEN=""
 if [ "$DO_GITHUB" -eq 1 ]; then
   IFS= read -r TOKEN || true
@@ -977,22 +979,82 @@ if [ "$DO_GITHUB" -eq 1 ]; then
     fi
     rc=$?
     if [ -n "${TOKEN:-}" ]; then
-      # Scan recorded outputs with shell builtins so the credential is not
-      # exposed in any scanner command line or environment.
-      token_scan_found=0
-      while IFS= read -r -d '' scan_file; do
-        while IFS= read -r scan_line || [ -n "$scan_line" ]; do
-          case "$scan_line" in
-            *"$TOKEN"*) token_scan_found=1; break 2 ;;
-          esac
-        done < "$scan_file" 2>/dev/null
-      done < <(find "$OUTDIR" -type f -print0)
-      if [ "$token_scan_found" -eq 1 ]; then
-        echo "FAIL github-smoke: credential token appears in recorded outputs" >> "$OUTDIR/leg.txt"
-        FAIL=1
-      else
-        echo "PASS github-smoke-token-scan" >> "$OUTDIR/leg.txt"
-      fi
+      # Trusted scanner: credential arrives only on stdin, never in argv or
+      # environment. Exit 0 = complete scan/no match, 1 = detected, 2 = error.
+      scan_code='
+import os, stat, sys
+def scanner_error():
+    sys.exit(2)
+try:
+    marker = sys.stdin.buffer.readline()
+except Exception:
+    scanner_error()
+if not marker:
+    scanner_error()
+if marker.endswith(b"\n"):
+    marker = marker[:-1]
+if not marker or len(sys.argv) != 2:
+    scanner_error()
+def contains(path, marker):
+    overlap = len(marker) - 1
+    tail = b""
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            data = tail + chunk
+            if marker in data:
+                return True
+            tail = data[-overlap:] if overlap else b""
+    return False
+try:
+    stack = [sys.argv[1]]
+    seen = set()
+    while stack:
+        current = stack.pop()
+        st = os.stat(current)
+        if not stat.S_ISDIR(st.st_mode):
+            scanner_error()
+        key = (st.st_dev, st.st_ino)
+        if key in seen:
+            scanner_error()
+        seen.add(key)
+        with os.scandir(current) as entries:
+            items = list(entries)
+        for entry in items:
+            est = entry.stat(follow_symlinks=True)
+            mode = est.st_mode
+            if stat.S_ISDIR(mode):
+                stack.append(entry.path)
+            elif stat.S_ISREG(mode):
+                if contains(entry.path, marker):
+                    sys.exit(1)
+            else:
+                scanner_error()
+except Exception:
+    scanner_error()
+sys.exit(0)
+'
+      token_scan_rc=0
+      printf '%s\n' "$TOKEN" | python3 -c "$scan_code" "$OUTDIR" || token_scan_rc=$?
+      case "$token_scan_rc" in
+        0)
+          echo "PASS github-smoke-token-scan" >> "$OUTDIR/leg.txt"
+          ;;
+        1)
+          echo "FAIL github-smoke: credential token appears in recorded outputs" >> "$OUTDIR/leg.txt"
+          FAIL=1
+          ;;
+        2)
+          echo "FAIL github-smoke: credential token scan failed (scanner rc=2)" >> "$OUTDIR/leg.txt"
+          FAIL=1
+          ;;
+        *)
+          echo "FAIL github-smoke: credential token scan failed (scanner rc=$token_scan_rc)" >> "$OUTDIR/leg.txt"
+          FAIL=1
+          ;;
+      esac
     fi
     unset TOKEN
     echo "$rc" > "$OUTDIR/github-smoke.rc"

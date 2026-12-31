@@ -37,8 +37,9 @@ and `experiments/upstream-compat/build_spinel.sh`.
   launching any subprocess, keep it in a non-exported variable, and detach
   stdin from the credential channel so later children cannot read it.
   Non-observation subprocesses use closed/`DEVNULL` stdin, and only the
-  explicitly invoked GitHub observation driver receives the credential via
-  stdin (never in argv, environment variables, logs or evidence).
+  explicitly invoked GitHub observation driver and the trusted
+  post-observation output token scanner receive the credential via stdin
+  (never in argv, environment variables, logs or evidence).
   At startup, both scripts unset `GH_TOKEN`/`GITHUB_TOKEN`. Token values are never
   printed or written to evidence; log sanitization receives the token value
   only in the sanitizer process environment and redacts it.
