@@ -560,13 +560,21 @@ class TestUpstreamCompatibility < Minitest::Test
       "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
       "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
       "dan.gemspec" => "11b2d5ab9295d5fdc115c4f29cd0d17530a25b33",
-      "experiments/release/smoke_distribution.py" => "8392aea2197244e12bbe02b85cd5c524af31c5c5",
     }
     gem_smoke_blobs.each do |relpath, expected_oid|
       content = File.binread(File.join(ROOT, relpath))
       assert_equal expected_oid, Digest::SHA1.hexdigest("blob #{content.bytesize}\0#{content}"),
                    "#{relpath} drifted from gem smoke source_commit 96613ef"
     end
+    # smoke_distribution.py is release tooling legitimately extended by later
+    # release-automation work (#95). The historical gem smoke evidence remains
+    # bound to commit 96613ef (blob 8392aea...); the current tool must retain
+    # the migrated optional-MCP contract exercised by that evidence.
+    smoke_tool = File.read(File.join(ROOT, "experiments/release/smoke_distribution.py"))
+    assert_includes smoke_tool, 'begin; require "aot_mcp"; exit 1; rescue LoadError; end; '
+    assert_includes smoke_tool, 'b"optional dependency aot_mcp is not available"'
+    assert_includes smoke_tool, 'b"ruby_mcp" not in r["stderr"]'
+    assert_includes smoke_tool, "unrelated ruby_mcp not imported"
 
 
     syntax_log = File.read(File.join(evidence, "syntax.log"))
