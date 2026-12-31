@@ -1,0 +1,6 @@
+dan-0.1.2.gem: OK
+dan-v0.1.2-linux-x86_64.tar.gz: OK
+dan-v0.1.2-macos-arm64.tar.gz: OK
+all_downloaded_assets_match_approved=true
+all_downloaded_assets_match_api_digest=true
+all_downloaded_assets_match_api_size=true

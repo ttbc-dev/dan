@@ -1,0 +1,61 @@
+{
+  "approval_digest": "3d03e49f1ab3c0b44c22fa5572395fecc41d61b5dec54121af588f6ec88ade56",
+  "artifacts": {
+    "SHA256SUMS": {
+      "sha256": "53eaaf0cbed37ba72b10a67dfeeabacf3e75aaa163c48f5754e5a462058e8bff",
+      "size": 273
+    },
+    "dan-0.1.2.gem": {
+      "sha256": "49935428695a1a1ab5920013bbc7b219c229687ec0312453c8fb0a2fef13d3bc",
+      "size": 257024
+    },
+    "dan-v0.1.2-linux-x86_64.tar.gz": {
+      "sha256": "6dc4fd43218c79d3475519bc59709bc8389453fb59abac995096f2f32b0e0e01",
+      "size": 5349037
+    },
+    "dan-v0.1.2-macos-arm64.tar.gz": {
+      "sha256": "ccdc46a86af27441323f7c8787af44812becf5a786857155f5f6b1248859c117",
+      "size": 5125932
+    }
+  },
+  "boundaries": {
+    "live_taisan": {
+      "reason": "live Taisan launcher/admission E2E is not run; only deterministic selector fixtures run in parity legs",
+      "status": "NOT RUN"
+    },
+    "native_mcp": {
+      "reason": "optional native MCP artifact remains NOT RUN",
+      "status": "NOT RUN"
+    },
+    "optional_cruby_mcp": {
+      "reason": "optional CRuby MCP surface is not exercised by the release-candidate workflow",
+      "status": "NOT RUN"
+    },
+    "rubygems_org": {
+      "reason": "RubyGems.org publication is out of scope; GitHub Releases only",
+      "status": "NOT RUN"
+    }
+  },
+  "created_at": "2026-12-31T06:36:10Z",
+  "eligibility_reasons": [],
+  "publication_eligible": true,
+  "release_notes": {
+    "path": "docs/release-notes-v0.1.2.md",
+    "sha256": "0d2e66d0d35860d4bbc7cd900b130fce48ad417e2d7221a059e52dc0107cc2bb"
+  },
+  "schema": "dan.release-approval-package/v1",
+  "source_commit": "ca45cf308f96d796733e6fb0b399c87ef764f081",
+  "source_tree": "779bce34085cecb9647560cc86bfb32dca6ab584",
+  "staging": {
+    "artifact_name": "release-staging-52915263090-1",
+    "evidence_artifact_name": "release-verification-evidence-52915263090-1",
+    "github_sha": "ca45cf308f96d796733e6fb0b399c87ef764f081",
+    "ref": "refs/heads/main",
+    "run_attempt": "1",
+    "run_id": "52915263090",
+    "run_url": "https://github.com/ttbc-dev/dan/actions/runs/52915263090",
+    "workflow": ".github/workflows/release-candidate.yml"
+  },
+  "tag": "v0.1.2",
+  "version": "0.1.2"
+}

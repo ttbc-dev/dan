@@ -106,8 +106,7 @@ class TestReleasePreparation < Minitest::Test
     assert_includes checklist, "EXPECTED_DIGESTS"
     assert_includes checklist, "approval_digest"
     assert_includes checklist, "release-candidate.yml"
-    assert_includes checklist, "environment named `release`"
-    assert_includes checklist, "not yet configured"
+    assert_includes checklist, "Release environment named `release` configured"
 
     distribution = read("docs/distribution-v0.1.2.md")
     assert_includes distribution, "release-candidate.yml"

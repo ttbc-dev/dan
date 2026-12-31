@@ -1,0 +1,49 @@
+FAIL source-clean: source tree is not clean (source_dirty=1)
+PASS archive-deterministic-layout
+PASS package-contents
+PASS package-fixed-modes
+PASS package-fixed-modes-applied
+PASS binary-fixed-compile-path
+PASS binary-absent-developer-checkout-path
+PASS package-provenance
+PASS package-source-matches-commit
+PASS github-driver-provenance
+PASS schema-set-matches-source
+PASS runtime-dependencies
+PASS no-ruby-on-path
+PASS version (rc=0)
+PASS version-content
+PASS help (rc=0)
+PASS help-content
+PASS validate-config (rc=0)
+PASS validate-config-content
+PASS validate-invalid-alias (rc=65)
+PASS validate-invalid-alias-content
+PASS select (rc=0)
+PASS select-content
+PASS select-sidecar-bytes
+PASS select-sidecar-mode
+PASS explain (rc=0)
+PASS explain-content
+PASS explain-record (rc=0)
+PASS explain-record-content
+PASS replay (rc=0)
+PASS replay-byte-identity
+PASS replay-content
+PASS selector (rc=0)
+PASS selector-content
+PASS selector-sidecar-mode
+PASS selector-sidecar-content
+PASS schema-sibling-tamper (rc=65)
+PASS schema-sibling-tamper-content
+PASS github-smoke (rc=0)
+PASS github-smoke-content
+PASS github-smoke-schema-tamper (rc=1)
+PASS github-smoke-uses-archive-schemas
+PASS github-smoke-token-scan
+mode=native
+target=linux-x86_64
+package_sha256=6dc4fd43218c79d3475519bc59709bc8389453fb59abac995096f2f32b0e0e01
+source_commit=ca45cf308f96d796733e6fb0b399c87ef764f081
+source_manifest_sha256=71ce4f2b239e36a9d9ac5a46ef597b22f92713e67b29bffa6779138cc890e1ee
+exit=1

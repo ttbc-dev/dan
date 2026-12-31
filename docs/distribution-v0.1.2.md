@@ -1,8 +1,11 @@
 # Dan v0.1.2 distribution packaging and verification
 
-Status: **release preparation in progress — final v0.1.2 candidate not yet
-built.** This document is the v0.1.2 distribution procedure for the automated
-release-candidate workflow. The published v0.1.1 procedure and evidence in
+Status: **PUBLISHED and post-publication verified (2026-12-31 UTC).** This
+document is the v0.1.2 distribution procedure for the automated
+release-candidate workflow. The strict dry-run (run `52915263090`) and
+authorized release-draft run (`52917807881`) completed; see the publication
+report [docs/results/2026-12-31-v0.1.2-publication.md](results/2026-12-31-v0.1.2-publication.md).
+The published v0.1.1 procedure and evidence in
 [docs/distribution-v0.1.1.md](distribution-v0.1.1.md) and all v0.1.0 records
 remain historical and are not rewritten. Release checklist:
 [docs/release-v0.1.2.md](release-v0.1.2.md). Release notes:
@@ -112,12 +115,12 @@ pre-publication `verify-release --expect draft` passes. The protected `release`
 environment must be configured by the maintainer with deployment branches
 restricted to `main` and at least one required reviewer before `release-draft`.
 
-## NOT RUN
+## Status of verification and NOT RUN
 
-- Final candidate build, final verification and publication approval package:
-  NOT RUN until the preparation PR merges and the strict dry-run is dispatched.
-- Tag/release/asset publication, post-publication verification and RubyGems.org
-  publication: NOT RUN.
+- Completed: strict dry-run, byte-bound publication approval, authorized
+  annotated tag + draft release, final publication and post-publication
+  verification (see publication report and checklist).
+- NOT RUN (out of scope): RubyGems.org publication.
 - Optional native MCP artifact, other native targets, live Taisan
-  launcher/admission E2E rerun and advisory upstream checks as release gates:
-  NOT RUN / non-blocking.
+  launcher/admission E2E rerun, optional `TAISAN_BIN` tests and advisory
+  upstream checks as release gates: NOT RUN / non-blocking.

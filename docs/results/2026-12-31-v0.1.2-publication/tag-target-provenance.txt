@@ -1,0 +1,6 @@
+tag=v0.1.2
+tag_object=e94a55ced0b0f36fdf27b92778439196c9595be9
+tag_target=ca45cf308f96d796733e6fb0b399c87ef764f081
+tag_type=annotated
+launch_commit=ca45cf308f96d796733e6fb0b399c87ef764f081
+post_publication_evidence_commit=recorded separately after publication; does not move tag or alter artifacts

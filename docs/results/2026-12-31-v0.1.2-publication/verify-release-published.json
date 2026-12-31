@@ -1,0 +1,20 @@
+{
+  "approval_digest": "3d03e49f1ab3c0b44c22fa5572395fecc41d61b5dec54121af588f6ec88ade56",
+  "assets_verified": [
+    "SHA256SUMS",
+    "dan-0.1.2.gem",
+    "dan-v0.1.2-linux-x86_64.tar.gz",
+    "dan-v0.1.2-macos-arm64.tar.gz"
+  ],
+  "release_id": 505014319,
+  "release_state": "published",
+  "release_url": "https://github.com/ttbc-dev/dan/releases/tag/v0.1.2",
+  "result": "PASS",
+  "schema": "dan.release-verification-result/v1",
+  "smoke_surfaces": "NOT RUN by verify-release; run documented post-publication smoke separately",
+  "tag": "v0.1.2",
+  "tag_object_sha256": "e94a55ced0b0f36fdf27b92778439196c9595be9",
+  "tag_target": "ca45cf308f96d796733e6fb0b399c87ef764f081",
+  "verification_scope": "annotated tag target, release notes/body, release asset metadata, downloaded asset bytes and SHA256SUMS",
+  "version": "0.1.2"
+}

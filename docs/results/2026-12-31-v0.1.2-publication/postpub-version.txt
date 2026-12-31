@@ -1,0 +1,25 @@
+=== gem CRuby 3.4.13 ===
+dan 0.1.2
+dan 0.1.2
+Usage: dan <command> [options]
+
+=== gem CRuby 4.0.10 ===
+dan 0.1.2
+dan 0.1.2
+Usage: dan <command> [options]
+
+=== gem CRuby 4.1.0 ===
+dan 0.1.2
+dan 0.1.2
+Usage: dan <command> [options]
+
+=== native macos-arm64 ===
+dan 0.1.2
+dan 0.1.2
+Usage: dan <command> [options]
+
+=== native linux-x86_64 ===
+dan 0.1.2
+dan 0.1.2
+Usage: dan <command> [options]
+
