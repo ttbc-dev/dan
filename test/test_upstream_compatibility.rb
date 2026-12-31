@@ -508,12 +508,14 @@ class TestUpstreamCompatibility < Minitest::Test
     pin = JSON.parse(File.read(File.join(ROOT, "docs/pins/aot-mcp.json")))
     result_doc = File.read(File.join(ROOT, "docs/results/2026-12-31-aot-mcp-migration.md"))
 
-    expected_commit = "67364d282ab4fbcbafc6faac7065763d47382f3a"
-    expected_tree = "1ff094d859258141c71d8a5dbc10deb77d2c461e"
+    expected_commit = "e1a197bbbcdf7fb2038992f2f4257dcfabeeed35"
+    expected_tree = "25dc57adcb790cd767352ed048b3126b459394f0"
     product_blobs = {
       "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
       "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
-      "docs/pins/aot-mcp.json" => "9e5928fa5fc03454103e7fe3eec5a3812adf6972"
+      "docs/pins/aot-mcp.json" => "9e5928fa5fc03454103e7fe3eec5a3812adf6972",
+      "experiments/upstream-compat/run_mcp_lane.sh" => "36c5456ae85373263abcf628bbc366999f5dc73e",
+      ".github/workflows/upstream-compatibility.yml" => "7c012f92c00da5b3923479e77916a1d9a7433224"
     }
 
     assert_equal "dan.upstream-compat-outcome/v1", outcome.fetch("schema")
@@ -588,7 +590,7 @@ class TestUpstreamCompatibility < Minitest::Test
       "#{match[1]} runs, #{match[2]} assertions"
     end
     assert_equal 1, summaries.uniq.length, "full-suite logs must agree on run/assertion counts"
-    assert_equal [summaries.first], result_doc.scan(/756 runs, \d+ assertions/).uniq
+    assert_equal [summaries.first], result_doc.gsub(/\s+/, " ").scan(/756 runs, \d+ assertions/).uniq
     assert !result_doc.include?("13606 assertions"), "stale assertion count remains in result doc"
     assert_includes result_doc, "three added provenance-guard/evidence tests"
   end

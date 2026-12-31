@@ -17,16 +17,15 @@ remains optional.
 - Date: 2026-12-31 (UTC).
 - Host: macOS arm64 (`Darwin 25.6.0 arm64`).
 - Dan source: branch `issue-98-agent` at migrated commit
-  `67364d282ab4fbcbafc6faac7065763d47382f3a` (tree
-  `1ff094d859258141c71d8a5dbc10deb77d2c461e`), which includes the issue #98
-  migration changes and the new pin. The upstream-compatibility optional-MCP
-  lane was re-run with the provenance guard enabled on this clean migrated
-  commit, so `metadata.json` and `outcome.json` bind the PASS (and
-  `counts_as_new_pass: true`) to that migrated commit/tree rather than to the
-  pre-migration base. Earlier
-  implementation-worktree logs remain evidence for the same migration code;
-  later review-follow-up commits change only lane provenance checks, tests and
-  evidence, not the migrated optional MCP consumer.
+  `e1a197bbbcdf7fb2038992f2f4257dcfabeeed35` (tree
+  `25dc57adcb790cd767352ed048b3126b459394f0`), which includes the issue #98
+  migration changes, the new pin, and the reviewed lane provenance guard. The
+  upstream-compatibility optional-MCP lane was re-run with the provenance
+  guard enabled on this clean migrated commit, so `metadata.json` and
+  `outcome.json` bind the PASS (and `counts_as_new_pass: true`) to that
+  migrated commit/tree and its reviewed lane implementation. Any later commits
+  in this PR are evidence/test/doc updates only and do not change the lane
+  implementation, product code or pin.
 - Upstream pinned source: `https://github.com/ttbc-dev/aot_mcp` commit
   `3298425be4127a0bd43b8f968291064de041306c` (tree
   `a3157ea26b92652c51e336d3391ac8720bc45b65`, `AotMCP::VERSION == "0.1.1"`),
@@ -109,11 +108,15 @@ experiments/upstream-compat/run_mcp_lane.sh \
 | Installed gem release smoke (`smoke_distribution.py` gem mode), CRuby 4.1.0 | gem has no runtime MCP dependency; optional MCP absent; `dan-mcp` reports missing `aot_mcp`; all gem smoke checks pass | exit 0; `optional-mcp-absent`, `dan-mcp-optional`, `optional-mcp-not-mandatory` PASS; all package/smoke checks PASS | PASS | [gem-smoke-4.1.0.log](2026-12-31-aot-mcp-migration/gem-smoke-4.1.0.log) |
 
 The lane `outcome.json` and `metadata.json` record the clean migrated Dan
-source `67364d282ab4fbcbafc6faac7065763d47382f3a` / tree
-`1ff094d859258141c71d8a5dbc10deb77d2c461e` and `counts_as_new_pass: true`;
+source `e1a197bbbcdf7fb2038992f2f4257dcfabeeed35` / tree
+`25dc57adcb790cd767352ed048b3126b459394f0` and `counts_as_new_pass: true`;
 native MCP remains `NOT RUN`. The lane was run locally (no hosted run URL);
 `run_mcp_lane.sh` explicitly passes `--counts-as-new-pass` after all three
 stages pass, so `run_url` is `null` and the PASS is bound to that migrated tree.
+The drift-guard test pins the blob OIDs of the reviewed lane implementation
+(`experiments/upstream-compat/run_mcp_lane.sh`) and workflow
+(`.github/workflows/upstream-compatibility.yml`) as well as the product/pin
+files.
 
 Note on the gem smoke: the live read-only GitHub observation digest changed
 since the historical v0.1.1 `docs/pins/distribution-v0.1.1.json` evidence pin,
@@ -123,9 +126,9 @@ procedure (the committed historical pin was not rewritten).
 
 Evidence binding note on the gem smoke: the committed `gem-smoke-4.1.0.log`
 records `source_commit=96613effa6121e89a7cc4f5378505252b68f7474`, a migrated
-issue #98 branch commit rather than the later `67364d2` review-fix tree. The
-gem/product code is unchanged between `96613ef` and `67364d2`:
-`git diff --stat 96613ef..67364d2 -- exe/dan-mcp lib/dan/adapters/mcp.rb
+issue #98 branch commit rather than the review tree `e1a197bb`. The
+gem/product code is unchanged between `96613ef` and `e1a197bb`:
+`git diff --stat 96613ef..e1a197bb -- exe/dan-mcp lib/dan/adapters/mcp.rb
 dan.gemspec experiments/release/smoke_distribution.py docs/pins/aot-mcp.json`
 is empty, and the blob OIDs for those paths match in both trees. This log is
 bound to the migrated commit and covers that unchanged gem/smoke code.
@@ -137,11 +140,11 @@ bound to the migrated commit and covers that unchanged gem/smoke code.
 | Syntax check (all shipped Ruby files) | all `Syntax OK` | all clean | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
 | Python syntax check (`python3 -m py_compile experiments/release/smoke_distribution.py experiments/upstream-compat/upstream_compat.py`) | clean compile, exit 0 | exit 0, no output (recorded in syntax log) | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
 | Shell syntax check (`bash -n experiments/upstream-compat/run_mcp_lane.sh`) | exit 0 | exit 0, no output (recorded in syntax log) | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
-| Full CRuby suite, 3.4.13 / 4.0.10 / 4.1.0 / 4.1.0 frozen oracle | 0 failures/errors | 756 runs, 13648 assertions, 0 failures, 0 errors, 7 skips on each leg | PASS | [full-3.4.13.log](2026-12-31-aot-mcp-migration/full-3.4.13.log), [full-4.0.10.log](2026-12-31-aot-mcp-migration/full-4.0.10.log), [full-4.1.0.log](2026-12-31-aot-mcp-migration/full-4.1.0.log), [full-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/full-4.1.0-oracle.log) |
+| Full CRuby suite, 3.4.13 / 4.0.10 / 4.1.0 / 4.1.0 frozen oracle | 0 failures/errors | 756 runs, 13650 assertions, 0 failures, 0 errors, 7 skips on each leg | PASS | [full-3.4.13.log](2026-12-31-aot-mcp-migration/full-3.4.13.log), [full-4.0.10.log](2026-12-31-aot-mcp-migration/full-4.0.10.log), [full-4.1.0.log](2026-12-31-aot-mcp-migration/full-4.1.0.log), [full-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/full-4.1.0-oracle.log) |
 
 The committed `full-*.log` files were all regenerated on the post-review-fix
 tree with the three added provenance-guard/evidence tests included: 756 runs,
-13648 assertions, 0 failures, 0 errors and 7 skips on each of the four legs
+13650 assertions, 0 failures, 0 errors and 7 skips on each of the four legs
 (CRuby 3.4.13, 4.0.10, 4.1.0 and 4.1.0 frozen oracle).
 
 ### Dan native CLI/selector and native MCP evidence boundaries
