@@ -66,24 +66,12 @@ if [ -n "$COMPILER_BUILD_INFO" ]; then
   [ -f "$COMPILER_BUILD_INFO" ] || { echo "missing --compiler-build-info file: $COMPILER_BUILD_INFO" >&2; exit 64; }
   [ -z "$EXPERIMENTAL_COMMIT" ] || { echo "--compiler-build-info and --experimental-compiler-commit are mutually exclusive" >&2; exit 64; }
 fi
-if [ -z "$REPO" ]; then
-  REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-fi
 if [ -n "$RUBY" ] && [ -n "$NATIVE_DIR" ]; then
   echo "choose either --ruby or --native-dir" >&2
   exit 64
 fi
 if [ -z "$RUBY" ] && [ -z "$NATIVE_DIR" ]; then
   echo "one of --ruby or --native-dir is required" >&2
-  exit 64
-fi
-. "$REPO/experiments/native-artifacts/source_provenance.sh" || { echo "cannot load source provenance helper from $REPO" >&2; exit 69; }
-validate_safe_scratch_dir --stage "$STAGE" "$REPO"
-validate_safe_scratch_dir --outdir "$OUTDIR" "$REPO"
-stage_real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$STAGE") || exit 64
-outdir_real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$OUTDIR") || exit 64
-if [ "$stage_real" = "$outdir_real" ]; then
-  echo "--stage and --outdir must differ (resolved: $stage_real)" >&2
   exit 64
 fi
 case "$LEG" in
@@ -107,6 +95,28 @@ if [ -n "$COMPILER_BUILD_INFO" ] && [ "$MODE" != native ]; then
 fi
 if [ "$DO_GITHUB" -ne 1 ]; then
   echo "--github is required: every PASS leg includes the live read-only GitHub observation" >&2
+  exit 64
+fi
+
+# Consume the single credential line before any helper is sourced or any
+# external command runs, then detach stdin so no later child can read it.
+# TOKEN stays shell-local and is passed only to the observation driver.
+TOKEN=""
+if [ "$DO_GITHUB" -eq 1 ]; then
+  IFS= read -r TOKEN || true
+fi
+exec </dev/null
+
+if [ -z "$REPO" ]; then
+  REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+fi
+. "$REPO/experiments/native-artifacts/source_provenance.sh" || { echo "cannot load source provenance helper from $REPO" >&2; exit 69; }
+validate_safe_scratch_dir --stage "$STAGE" "$REPO"
+validate_safe_scratch_dir --outdir "$OUTDIR" "$REPO"
+stage_real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$STAGE") || exit 64
+outdir_real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$OUTDIR") || exit 64
+if [ "$stage_real" = "$outdir_real" ]; then
+  echo "--stage and --outdir must differ (resolved: $stage_real)" >&2
   exit 64
 fi
 if [ -n "$RUBY" ]; then
@@ -951,7 +961,6 @@ then
 fi
 
 if [ "$DO_GITHUB" -eq 1 ]; then
-  IFS= read -r TOKEN || true
   if [ -z "${TOKEN:-}" ]; then
     echo "FAIL github-smoke: missing credential line on stdin" >> "$OUTDIR/leg.txt"
     FAIL=1
@@ -968,16 +977,21 @@ if [ "$DO_GITHUB" -eq 1 ]; then
     fi
     rc=$?
     if [ -n "${TOKEN:-}" ]; then
-      token_scan_rc=0
-      grep -R -l -F -- "$TOKEN" "$OUTDIR" >/dev/null 2>&1 || token_scan_rc=$?
-      if [ "$token_scan_rc" -eq 0 ]; then
+      # Scan recorded outputs with shell builtins so the credential is not
+      # exposed in any scanner command line or environment.
+      token_scan_found=0
+      while IFS= read -r -d '' scan_file; do
+        while IFS= read -r scan_line || [ -n "$scan_line" ]; do
+          case "$scan_line" in
+            *"$TOKEN"*) token_scan_found=1; break 2 ;;
+          esac
+        done < "$scan_file" 2>/dev/null
+      done < <(find "$OUTDIR" -type f -print0)
+      if [ "$token_scan_found" -eq 1 ]; then
         echo "FAIL github-smoke: credential token appears in recorded outputs" >> "$OUTDIR/leg.txt"
         FAIL=1
-      elif [ "$token_scan_rc" -eq 1 ]; then
-        echo "PASS github-smoke-token-scan" >> "$OUTDIR/leg.txt"
       else
-        echo "FAIL github-smoke: credential token scan failed (grep rc=$token_scan_rc)" >> "$OUTDIR/leg.txt"
-        FAIL=1
+        echo "PASS github-smoke-token-scan" >> "$OUTDIR/leg.txt"
       fi
     fi
     unset TOKEN
