@@ -376,6 +376,8 @@ class TestReleaseCandidate < Minitest::Test
     assert_includes docs, 'GH_TOKEN="$(gh auth token)"'
     assert_includes docs, "EXPECTED_DIGESTS"
     assert_includes docs, "never shipped in user archives"
+    assert_includes docs, "RUN_ATTEMPT"
+    assert_equal 2, workflow_text.scan("--allow-live-observation-pin").length
     draft = jobs.fetch("release-draft")
     assert_equal "release", draft.fetch("environment")
     assert_equal "write", draft.dig("permissions", "contents")
@@ -1225,9 +1227,11 @@ class TestReleaseCandidate < Minitest::Test
           "coverage": {"issues": "complete", "dependencies": "complete",
                        "in_flight": "complete"}
       }
+      bad_doc = dict(doc, token_leaked=True)
       def fake_run_capture(h, name, argv, env, expected=0, stdin_bytes=None, **kwargs):
           h.pass_(name + " (rc=0)")
-          return {"name": name, "rc": 0, "stdout": json.dumps(doc).encode(), "stderr": b""}
+          payload = bad_doc if name == "github-smoke-bad" else doc
+          return {"name": name, "rc": 0, "stdout": json.dumps(payload).encode(), "stderr": b""}
       mod.run_capture = fake_run_capture
       pin_path = os.path.join(outdir, "observation-pin.json")
       with contextlib.redirect_stdout(io.StringIO()):
@@ -1243,6 +1247,33 @@ class TestReleaseCandidate < Minitest::Test
               if os.path.isfile(pin_path) else None,
           "smoke_log": open(os.path.join(outdir, "smoke.txt")).read()
       }
+      # Rejected summary must not write a pin or a PASS pin-recorded line.
+      pin2 = os.path.join(outdir, "bad-pin.json")
+      with contextlib.redirect_stdout(io.StringIO()):
+          mod.validate_github_summary(
+              h, outdir, "github-smoke-bad", {}, ["gh"], b"token\n", None, pin_out=pin2)
+      bad_log = open(os.path.join(outdir, "smoke.txt")).read()
+      result["bad_pin_exists"] = os.path.isfile(pin2)
+      result["bad_has_fail"] = "FAIL github-smoke-bad-content" in bad_log
+      result["pin_pass_count"] = bad_log.count("PASS github-observation-pin-recorded")
+      # Explicit pin resolution semantics.
+      repo = tempfile.mkdtemp(prefix="dan-smoke-pin-repo-")
+      pins = os.path.join(repo, "docs/pins")
+      os.makedirs(pins)
+      committed = os.path.join(pins, "distribution-v9.9.9.json")
+      json.dump({"github_smoke": {"legs": {}}}, open(committed, "w"))
+      def resolve(**kw):
+          try:
+              return {"value": mod.resolve_github_pin(repo, "9.9.9", kw.get("explicit"),
+                                                      kw.get("pin_out"), kw.get("allow")), "error": None}
+          except Exception as exc:
+              return {"value": None, "error": str(exc)}
+      result["pin_default_committed"] = resolve()["value"] == committed
+      result["pin_out_blocked"] = resolve(pin_out="/tmp/x")["error"] is not None
+      result["pin_out_allowed"] = resolve(pin_out="/tmp/x", allow=True)["value"] is None
+      result["pin_both_blocked"] = resolve(explicit="/tmp/e", pin_out="/tmp/x")["error"] is not None
+      result["pin_new_version_out"] = mod.resolve_github_pin(
+          repo, "8.8.8", None, "/tmp/x", False) is None
       print(json.dumps(result))
     PY
     out, err, st = Open3.capture3("python3", "-B", "-c", program, smoke)
@@ -1253,6 +1284,14 @@ class TestReleaseCandidate < Minitest::Test
     assert_equal true, result.fetch("pin_exists")
     assert_equal "d" * 64, result.fetch("pin_digest")
     assert_includes result.fetch("smoke_log"), "PASS github-observation-pin-recorded"
+    assert_equal false, result.fetch("bad_pin_exists")
+    assert_equal true, result.fetch("bad_has_fail")
+    assert_equal 1, result.fetch("pin_pass_count")
+    assert_equal true, result.fetch("pin_default_committed")
+    assert_equal true, result.fetch("pin_out_blocked")
+    assert_equal true, result.fetch("pin_out_allowed")
+    assert_equal true, result.fetch("pin_both_blocked")
+    assert_equal true, result.fetch("pin_new_version_out")
   end
 
   # record-verification parsing refusals and success for logs/smoke/parity.
@@ -1278,6 +1317,69 @@ class TestReleaseCandidate < Minitest::Test
                                 "--ruby-version", "3.4.13",
                                 "--log", log, "--out", File.join(dir, "bad.json"))
       assert_refused(out, err, st, /failures=1/)
+
+      # Native parity parser requires complete coverage, leg/source metadata
+      # and rejects mismatched legs.
+      parity = File.join(dir, "parity")
+      ["oracle", "native-macos-arm64"].each do |leg|
+        leg_dir = File.join(parity, leg)
+        FileUtils.mkdir_p(leg_dir)
+        mode = leg == "oracle" ? "cruby" : "native"
+        extra = leg == "oracle" ? "oracle_frozen_literal=verified\n" : ""
+        File.write(File.join(leg_dir, "leg.txt"),
+                   "leg=#{leg}\nmode=#{mode}\nsource_commit=#{'a' * 40}\nsource_dirty=0\n" +
+                   extra + "PASS github-smoke-token-scan\nexit=0\n")
+        File.write(File.join(leg_dir, "github-smoke.json"), JSON.generate({
+          "status" => "ok", "complete" => true,
+          "coverage" => { "issues" => "complete", "dependencies" => "complete",
+                          "in_flight" => "complete" },
+          "issues_count" => 5, "dependencies_count" => 1,
+          "digest" => "d" * 64, "schema_valid" => true, "token_leaked" => false
+        }))
+      end
+      comparison = File.join(dir, "comparison.log")
+      File.write(comparison, "MATCH x\ncompared_files=10 comparisons=10\n")
+      out, err, st = run_script("record-verification", "--kind", "native-parity",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--target", "macos-arm64",
+                                "--oracle-dir", File.join(parity, "oracle"),
+                                "--native-dir", File.join(parity, "native-macos-arm64"),
+                                "--comparison-log", comparison,
+                                "--out", File.join(dir, "parity.json"))
+      assert st.success?, "positive parity record failed: #{out} #{err}"
+      prec = JSON.parse(File.read(File.join(dir, "parity.json")))
+      assert_equal "PASS", prec.fetch("result")
+      assert_equal "complete", prec.dig("legs", "oracle", "github_observation", "coverage", "issues")
+      bad_parity = JSON.parse(File.read(File.join(parity, "oracle/github-smoke.json")))
+      bad_parity["coverage"]["issues"] = "partial"
+      File.write(File.join(parity, "oracle/github-smoke.json"), JSON.generate(bad_parity))
+      out, err, st = run_script("record-verification", "--kind", "native-parity",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--target", "macos-arm64",
+                                "--oracle-dir", File.join(parity, "oracle"),
+                                "--native-dir", File.join(parity, "native-macos-arm64"),
+                                "--comparison-log", comparison,
+                                "--out", File.join(dir, "parity-bad.json"))
+      assert_refused(out, err, st, /coverage is not complete/)
+      # Wrong source_commit in leg.txt refused.
+      File.write(File.join(parity, "oracle/github-smoke.json"), JSON.generate({
+        "status" => "ok", "complete" => true,
+        "coverage" => { "issues" => "complete", "dependencies" => "complete",
+                        "in_flight" => "complete" },
+        "issues_count" => 5, "dependencies_count" => 1,
+        "digest" => "d" * 64, "schema_valid" => true, "token_leaked" => false
+      }))
+      File.write(File.join(parity, "oracle/leg.txt"),
+                 "leg=oracle\nmode=cruby\nsource_commit=#{'b' * 40}\nsource_dirty=0\n" +
+                 "oracle_frozen_literal=verified\nPASS github-smoke-token-scan\nexit=0\n")
+      out, err, st = run_script("record-verification", "--kind", "native-parity",
+                                "--version", VERSION, "--source-commit", "a" * 40,
+                                "--target", "macos-arm64",
+                                "--oracle-dir", File.join(parity, "oracle"),
+                                "--native-dir", File.join(parity, "native-macos-arm64"),
+                                "--comparison-log", comparison,
+                                "--out", File.join(dir, "parity-bad2.json"))
+      assert_refused(out, err, st, /source_commit does not match/)
 
       # Smoke parser rejects FAIL line and missing required checks.
       smoke = File.join(dir, "smoke")

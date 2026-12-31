@@ -329,6 +329,7 @@ jobs:
             --package "$ARCHIVE"
             --github-driver "/tmp/dan-release-verify-$TARGET/$TARGET/github-smoke"
             --github-observation-pin-out "$RUNNER_TEMP/evidence/github-observation-pin.json"
+            --allow-live-observation-pin
             --outdir "/tmp/dan-release-smoke-$TARGET" --repo "$PWD")
           if [ "$TARGET" = "macos-arm64" ]; then SMOKE_ARGS+=(--mask-ruby); fi
           printf '%s\n' "$GH_TOKEN" | python3 experiments/release/smoke_distribution.py \
@@ -504,6 +505,7 @@ jobs:
             --ruby "$(ruby -rrbconfig -e 'print RbConfig.ruby')" \
             --source-commit "$SOURCE_COMMIT" \
             --github-observation-pin-out "$RUNNER_TEMP/evidence/github-observation-pin.json" \
+            --allow-live-observation-pin \
             --outdir "/tmp/dan-release-gem-smoke-$RUBY_LEG" --repo "$PWD" \
             2>&1 | tee "$RUNNER_TEMP/logs/gem-smoke.raw.log"
           cp "$RUNNER_TEMP/evidence/github-observation-pin.json" \

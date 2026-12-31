@@ -127,14 +127,16 @@ be used for `release-draft`.
 
 ```sh
 RUN_ID=<dry-run-run-id>
-gh run download "$RUN_ID" -n "release-staging-$RUN_ID-1" -D /tmp/dan-staging
+RUN_ATTEMPT=<run attempt shown for the run; 1 for a first attempt>
+STAGING_ARTIFACT="release-staging-$RUN_ID-$RUN_ATTEMPT"
+gh run download "$RUN_ID" -n "$STAGING_ARTIFACT" -D /tmp/dan-staging
 jq . /tmp/dan-staging/approval-package.json
 python3 experiments/release/release_candidate.py verify-staging \
   --staging /tmp/dan-staging \
   --version 0.2.0 --tag v0.2.0 --source-commit <commit> \
   --require-publication-eligible \
   --staging-run-id "$RUN_ID" \
-  --staging-artifact-name "release-staging-$RUN_ID-1"
+  --staging-artifact-name "$STAGING_ARTIFACT"
 ```
 
 Required verification in the package (no skipped/optional surface is claimed
@@ -182,7 +184,7 @@ gh workflow run release-candidate.yml --ref main \
   -f source_commit=<40-hex-source-commit> \
   -f mode=release-draft \
   -f staging_run_id="$RUN_ID" \
-  -f staging_artifact_name="release-staging-$RUN_ID-1" \
+  -f staging_artifact_name="$STAGING_ARTIFACT" \
   -f authorization="$AUTH"
 ```
 
@@ -240,7 +242,11 @@ python3 experiments/release/release_candidate.py verify-release \
   --repository ttbc-dev/dan --expect published --download-dir /tmp/dan-published
 ```
 
-Then re-run the published-artifact smoke checks from the downloaded bytes:
+Then re-run the published-artifact smoke checks from the downloaded bytes.
+`--allow-live-observation-pin` explicitly allows generating a verification-only
+live observation pin even when a committed historical distribution pin exists;
+without it smoke refuses to ignore an existing committed pin (use
+`--expected-github-pin` for exact-pin verification):
 
 ```sh
 # gem clean-install smoke on each supported CRuby leg (repeat for 3.4.13/4.0.10/4.1.0)
@@ -248,6 +254,7 @@ gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode gem --package /tmp/dan-published/dan-0.2.0.gem \
   --ruby "$(which ruby)" --source-commit <commit> \
   --github-observation-pin-out /tmp/dan-postpub-observation.json \
+  --allow-live-observation-pin \
   --outdir /tmp/dan-postpub-gem --repo "$PWD"
 
 # native clean-runtime smoke. The verification-only github-smoke driver and
@@ -262,6 +269,7 @@ gh auth token | python3 experiments/release/smoke_distribution.py \
   --package /tmp/dan-published/dan-v0.2.0-macos-arm64.tar.gz \
   --github-driver <verification-driver-path> \
   --github-observation-pin-out /tmp/dan-postpub-observation-native.json \
+  --allow-live-observation-pin \
   --outdir /tmp/dan-postpub-native --repo "$PWD"
 ```
 

@@ -713,8 +713,19 @@ def validate_github_summary(h, outdir, name, env, argv, token_bytes,
             require(d.get("token_leaked") == expected_github["token_leaked"],
                     "token_leaked differs from evidence pin")
 
-    doc = check_json_output(h, name + "-content", r["stdout"], predicate)
-    if doc is not None and expected_github is None:
+    try:
+        doc = json.loads(r["stdout"].decode("utf-8"))
+    except Exception as exc:
+        h.fail(name + "-content", "invalid JSON: %s" % exc)
+        return None
+    try:
+        predicate(doc)
+        h.pass_(name + "-content")
+        predicate_ok = True
+    except Exception as exc:
+        h.fail(name + "-content", str(exc))
+        predicate_ok = False
+    if predicate_ok and expected_github is None:
         require(pin_out, "missing --github-observation-pin-out for live observation pin")
         summary = {key: doc[key] for key in keys}
         pin = {"github_smoke": {"legs": {"leg0": {"summary": summary}}}}
@@ -1571,6 +1582,22 @@ def gem_mode(args, h, repo, work, helper):
             "ruby_version": ruby_version}
 
 
+def resolve_github_pin(repo, version, explicit_pin, pin_out, allow_live):
+    committed = os.path.join(repo, "docs/pins/distribution-v%s.json" % version)
+    if explicit_pin and pin_out:
+        raise SmokeError("--expected-github-pin and --github-observation-pin-out are mutually exclusive")
+    if explicit_pin:
+        return explicit_pin
+    if pin_out:
+        if os.path.isfile(committed) and not allow_live:
+            raise SmokeError(
+                "committed GitHub observation pin exists (%s); refusing to ignore it "
+                "for --github-observation-pin-out without --allow-live-observation-pin"
+                % committed)
+        return None
+    return committed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["native", "gem"], required=True)
@@ -1583,6 +1610,7 @@ def main():
     parser.add_argument("--source-commit")
     parser.add_argument("--expected-github-pin")
     parser.add_argument("--github-observation-pin-out")
+    parser.add_argument("--allow-live-observation-pin", action="store_true")
     parser.add_argument("--allow-rebuilt-compiler", action="store_true")
     parser.add_argument("--mask-ruby", action="store_true")
     args = parser.parse_args()
@@ -1602,12 +1630,9 @@ def main():
 
     args.package_version = package_version_from_path(args.package)
     expected_selection_digest(args.package_version)
-    if args.expected_github_pin:
-        pin_path = args.expected_github_pin
-    elif args.github_observation_pin_out:
-        pin_path = None
-    else:
-        pin_path = os.path.join(repo, "docs/pins/distribution-v%s.json" % args.package_version)
+    pin_path = resolve_github_pin(
+        repo, args.package_version, args.expected_github_pin,
+        args.github_observation_pin_out, args.allow_live_observation_pin)
 
     work = tempfile.mkdtemp(prefix="dan-release-smoke.", dir="/tmp")
     validate_scratch_dir(helper, "--workdir", work, repo)

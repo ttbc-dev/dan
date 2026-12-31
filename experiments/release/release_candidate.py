@@ -1085,6 +1085,8 @@ def cmd_record_verification(args):
                 (comparisons, compared_files))
         legs = {}
         for label, d in (("oracle", args.oracle_dir), ("native", args.native_dir)):
+            expected_leg = "oracle" if label == "oracle" else "native-" + args.target
+            expected_mode = "cruby" if label == "oracle" else "native"
             leg_txt = os.path.join(d, "leg.txt")
             require(os.path.isfile(leg_txt), "missing leg.txt in " + d)
             text = open(leg_txt, "r", encoding="utf-8").read()
@@ -1093,12 +1095,37 @@ def cmd_record_verification(args):
                     "leg %s recorded FAIL" % label)
             require("PASS github-smoke-token-scan" in text,
                     "leg %s missing github token scan PASS" % label)
+            lines = text.splitlines()
+            require(f"leg={expected_leg}" in lines,
+                    "leg %s has unexpected leg metadata" % label)
+            require(f"mode={expected_mode}" in lines,
+                    "leg %s has unexpected mode metadata" % label)
+            require(f"source_commit={args.source_commit}" in lines,
+                    "leg %s source_commit does not match requested commit" % label)
+            require("source_dirty=0" in lines,
+                    "leg %s source tree is not clean" % label)
+            if label == "oracle":
+                require("oracle_frozen_literal=verified" in text,
+                        "oracle leg did not verify frozen-string-literal")
             gh = read_json(os.path.join(d, "github-smoke.json"))
             require(gh.get("status") == "ok" and gh.get("complete") is True
                     and gh.get("schema_valid") is True and gh.get("token_leaked") is False,
                     "leg %s github observation invalid" % label)
+            require(gh.get("coverage") == {
+                "issues": "complete", "dependencies": "complete", "in_flight": "complete"},
+                "leg %s github coverage is not complete" % label)
+            require(isinstance(gh.get("issues_count"), int) and gh["issues_count"] >= 1
+                    and isinstance(gh.get("dependencies_count"), int)
+                    and gh["dependencies_count"] >= 1,
+                    "leg %s github counts invalid" % label)
+            require(isinstance(gh.get("digest"), str)
+                    and DIGEST_RE.match(gh["digest"]) is not None,
+                    "leg %s github digest invalid" % label)
             legs[label] = {
                 "log_sha256": sha256_file(leg_txt),
+                "leg": expected_leg,
+                "mode": expected_mode,
+                "source_commit": args.source_commit,
                 "github_observation": {
                     key: gh[key] for key in (
                         "status", "complete", "coverage", "issues_count",
