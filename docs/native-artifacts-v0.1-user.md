@@ -38,7 +38,7 @@ working directory, and a partial directory is ignored.
 
 ## Approved dynamic libraries
 
-No artifact links CRuby, libruby, gems, an in-process LLM or RubyMCP.
+No artifact links CRuby, libruby, gems, an in-process LLM or MCP libraries.
 The only non-system dependency admitted is OpenSSL 3 for HTTPS/TLS. Only the
 exact paths below are approved; any other dynamic library is unsupported.
 

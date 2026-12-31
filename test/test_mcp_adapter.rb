@@ -7,10 +7,11 @@ require "rbconfig"
 require "json"
 require "tmpdir"
 
-# Pure adapter tests for the optional ruby-mcp consumer adapter (issue #22).
+# Pure adapter tests for the optional aot_mcp consumer adapter (issue #22,
+# migrated to the renamed aot_mcp/AotMCP project in issue #98).
 # These tests exercise Dan's tool declarations and dispatch directly without
-# loading ruby-mcp; the real ruby-mcp stdio transport/lifecycle integration is
-# covered by test/test_mcp_stdio.rb when the pinned library is on RUBY_MCP_LIB.
+# loading aot_mcp; the real aot_mcp stdio transport/lifecycle integration is
+# covered by test/test_mcp_stdio.rb when the pinned library is on AOT_MCP_LIB.
 class TestMcpAdapter < Minitest::Test
   SELECTION_FIXTURES = File.expand_path("fixtures/selection", __dir__)
   CONFIG_FIXTURES = File.expand_path("fixtures/config", __dir__)
@@ -252,7 +253,7 @@ class TestMcpAdapter < Minitest::Test
   end
 
   # INV-001: malformed `repositories` types must fail closed at the adapter
-  # boundary. A direct invoke bypasses ruby-mcp inputSchema validation, so a
+  # boundary. A direct invoke bypasses aot_mcp inputSchema validation, so a
   # non-Array value (or a non-String element) must never be silently dropped,
   # which would widen selection scope to the unrestricted snapshot scope.
   def test_repositories_malformed_types_fail_closed
@@ -462,15 +463,27 @@ class TestMcpAdapter < Minitest::Test
     assert_equal true, expected_result.dig("checks", "unknown_tool_fails")
   end
 
-  def test_stdio_integration_rejects_invalid_ruby_mcp_lib_env
+  def test_stdio_integration_rejects_invalid_aot_mcp_lib_env
     Dir.mktmpdir("dan-mcp-invalid-lib") do |dir|
       out, err, status = Open3.capture3(
-        { "RUBY_MCP_LIB" => dir },
+        { "AOT_MCP_LIB" => dir },
         RbConfig.ruby, "-Ilib", "-Itest", File.join(REPO_ROOT, "test/test_mcp_stdio.rb"),
         chdir: REPO_ROOT
       )
-      refute status.success?, "RUBY_MCP_LIB pointing at an invalid directory must fail, not skip"
-      assert_includes(out + err, "ruby_mcp.rb")
+      refute status.success?, "AOT_MCP_LIB pointing at an invalid directory must fail, not skip"
+      assert_includes(out + err, "aot_mcp.rb")
+
+      # A directory holding only the unrelated/legacy ruby_mcp.rb must not
+      # satisfy the renamed fixture check or silently load the old gem name.
+      File.write(File.join(dir, "ruby_mcp.rb"), "module RubyMCP; end\n")
+      out, err, status = Open3.capture3(
+        { "AOT_MCP_LIB" => dir },
+        RbConfig.ruby, "-Ilib", "-Itest", File.join(REPO_ROOT, "test/test_mcp_stdio.rb"),
+        chdir: REPO_ROOT
+      )
+      refute status.success?, "AOT_MCP_LIB without aot_mcp.rb must fail even when ruby_mcp.rb exists"
+      assert_includes(out + err, "aot_mcp.rb")
+      refute_includes(out + err, "RubyMCP")
     end
   end
 
@@ -478,7 +491,7 @@ class TestMcpAdapter < Minitest::Test
     Dir.mktmpdir("dan-mcp-sdk-stub") do |dir|
       lib = File.join(dir, "lib")
       Dir.mkdir(lib)
-      File.write(File.join(lib, "ruby_mcp.rb"), "# stub\n")
+      File.write(File.join(lib, "aot_mcp.rb"), "# stub\n")
       failure_body =
         case failure_mode
         when :timeout then 'raise Timeout::Error, "stubbed timeout"'
@@ -520,7 +533,7 @@ class TestMcpAdapter < Minitest::Test
       RUBY
       smoke = File.join(REPO_ROOT, "experiments/mcp/sdk_client_smoke.rb")
       stdout, stderr, status = Open3.capture3(
-        RbConfig.ruby, "-I", lib, smoke, "--ruby-mcp-lib", lib
+        RbConfig.ruby, "-I", lib, smoke, "--aot-mcp-lib", lib
       )
       result = stdout.strip.empty? ? {} : JSON.parse(stdout)
       [result, stderr, status]
@@ -543,42 +556,65 @@ class TestMcpAdapter < Minitest::Test
     refute_includes serialized, "no implicit conversion"
   end
 
-  def test_dan_and_cli_remain_independent_without_ruby_mcp
+  def test_adapter_and_entrypoint_use_only_aot_mcp_contract
+    adapter = File.read(File.join(REPO_ROOT, "lib/dan/adapters/mcp.rb"))
+    entrypoint = File.read(File.join(REPO_ROOT, "exe/dan-mcp"))
+    assert_includes adapter, "::AotMCP::Server.new("
+    assert_includes entrypoint, 'require "aot_mcp"'
+    refute_match(/RubyMCP|ruby_mcp|ruby-mcp/, adapter + entrypoint,
+                 "active optional MCP code must not require legacy ruby-mcp names")
+  end
+
+  def test_dan_and_cli_remain_independent_without_aot_mcp
     stdout, stderr, status = Open3.capture3(
-      { "RUBYLIB" => nil }, RbConfig.ruby, CLI_EXE, "version"
+      { "RUBYLIB" => nil, "AOT_MCP_LIB" => nil }, RbConfig.ruby, CLI_EXE, "version"
     )
     assert status.success?, stderr
     assert_equal "dan #{Dan::VERSION}", stdout.strip
 
-    script = <<~RUBY
-      $LOAD_PATH.unshift #{File.join(REPO_ROOT, "lib").dump}
-      require "dan"
-      foreign = $LOADED_FEATURES.select { |f| f.include?("ruby_mcp") }
-      missing_adapter = !Dan.const_defined?(:Adapters) || !Dan::Adapters.const_defined?(:MCP)
-      exit(foreign.empty? && missing_adapter ? 0 : 1)
-    RUBY
-    _out, err, status = Open3.capture3(
-      { "RUBYLIB" => nil }, RbConfig.ruby, "--disable-gems", "-e", script
-    )
-    assert status.success?, "require 'dan' must not load ruby-mcp or the MCP adapter:\n#{err}"
-
     Dir.mktmpdir("dan-mcp-absent") do |dir|
+      # An unrelated published ruby_mcp gem/load path must never be imported
+      # implicitly by Dan, the CLI or dan-mcp.
+      File.write(File.join(dir, "ruby_mcp.rb"), <<~RUBY)
+        module RubyMCP; end
+        raise "unrelated ruby_mcp was loaded"
+      RUBY
+
+      script = <<~RUBY
+        $LOAD_PATH.unshift #{File.join(REPO_ROOT, "lib").dump}
+        $LOAD_PATH.unshift #{dir.dump}
+        require "dan"
+        foreign = $LOADED_FEATURES.select { |f| f.include?("ruby_mcp") || f.include?("aot_mcp") }
+        missing_adapter = !Dan.const_defined?(:Adapters) || !Dan::Adapters.const_defined?(:MCP)
+        exit(foreign.empty? && missing_adapter ? 0 : 1)
+      RUBY
+      _out, err, status = Open3.capture3(
+        { "RUBYLIB" => nil, "AOT_MCP_LIB" => nil }, RbConfig.ruby, "--disable-gems", "-e", script
+      )
+      assert status.success?, "require 'dan' must not load aot_mcp, ruby_mcp or the MCP adapter:\n#{err}"
+
       out, err, status = Open3.capture3(
-        { "RUBYLIB" => dir }, RbConfig.ruby, "--disable-gems", MCP_EXE
+        { "RUBYLIB" => dir, "AOT_MCP_LIB" => nil }, RbConfig.ruby, "--disable-gems", MCP_EXE
       )
       assert_equal 1, status.exitstatus
       assert_equal "", out
-      assert_includes err, "ruby-mcp"
+      assert_includes err, "aot_mcp"
+      assert_includes err, "optional dependency aot_mcp is not available"
+      refute_includes err, "unrelated ruby_mcp was loaded"
     end
   end
 
   def test_pin_record_matches_adapter_contract
-    pin_path = File.join(REPO_ROOT, "docs/pins/ruby-mcp.json")
+    pin_path = File.join(REPO_ROOT, "docs/pins/aot-mcp.json")
     pin = JSON.parse(File.read(pin_path))
-    assert_equal "dan.ruby-mcp-pin/v1", pin["schema"]
-    assert_equal "https://github.com/ttbc-dev/ruby-mcp", pin["repository"]
+    assert_equal "dan.aot-mcp-pin/v1", pin["schema"]
+    assert_equal "aot_mcp", pin["library"]
+    assert_equal "https://github.com/ttbc-dev/aot_mcp", pin["repository"]
+    assert_equal "3298425be4127a0bd43b8f968291064de041306c", pin["commit"]
     assert_match(/\A[0-9a-f]{40}\z/, pin["commit"])
     assert_equal "2025-11-25", pin["protocol_revision"]
+    assert_equal "AotMCP::Server", pin.dig("api_surface", "server_class")
+    assert_equal "lib/aot_mcp.rb", pin.dig("api_surface", "library_file")
     assert_equal Dan::Adapters::MCP::TOOLS.map { |tool| tool["name"] }, pin["tool_names"]
     assert_equal "closed", pin.dig("gate", "ruby_migration_issue", "state")
     assert_equal "closed", pin.dig("gate", "m2_gate_issue", "state")
@@ -589,10 +625,21 @@ class TestMcpAdapter < Minitest::Test
     assert_equal "closed", pin.dig("public_disclosure_verification", "issue_15_public", "state")
     assert_equal "not_planned",
                  pin.dig("public_disclosure_verification", "issue_15_public", "state_reason")
+    assert_equal "docs/pins/ruby-mcp.json", pin.dig("history", "previous_pin")
+    assert_equal "aa67105321418a8180ac6aa0b7017a6b92cb3c18", pin.dig("history", "previous_commit")
+    assert_equal true, pin.dig("history", "no_legacy_alias_or_require_shim")
+
+    # Historical pre-rename pin stays immutable for v0.1.0/v0.1.1 evidence and links.
+    historical = JSON.parse(File.read(File.join(REPO_ROOT, "docs/pins/ruby-mcp.json")))
+    assert_equal "dan.ruby-mcp-pin/v1", historical["schema"]
+    assert_equal "https://github.com/ttbc-dev/ruby-mcp", historical["repository"]
+    assert_equal "aa67105321418a8180ac6aa0b7017a6b92cb3c18", historical["commit"]
 
     spec = Dir.chdir(REPO_ROOT) { Gem::Specification.load("dan.gemspec") }
-    refute_includes spec.files, "docs/pins/ruby-mcp.json",
-                    "internal pin records (including ruby-mcp.json) must stay out of the user-facing gem"
+    %w[docs/pins/ruby-mcp.json docs/pins/aot-mcp.json].each do |internal_pin|
+      refute_includes spec.files, internal_pin,
+                      "internal pin records (including #{internal_pin}) must stay out of the user-facing gem"
+    end
 
     doc_path = File.join(REPO_ROOT, "docs/mcp-v1.md")
     assert File.file?(doc_path), "docs/mcp-v1.md is missing"
@@ -600,6 +647,9 @@ class TestMcpAdapter < Minitest::Test
     Dan::Adapters::MCP::TOOLS.each do |tool|
       assert_includes doc, tool["name"]
     end
+    assert_includes doc, "docs/pins/aot-mcp.json"
+    assert_includes doc, "AotMCP::Server"
+    assert_includes doc, "AOT_MCP_LIB"
     assert_includes File.read(File.join(REPO_ROOT, "README.md")), "docs/mcp-v1.md"
 
     names = Dan::Adapters::MCP::TOOLS.map { |tool| tool["metadata"]["name"] }

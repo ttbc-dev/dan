@@ -108,7 +108,7 @@ fact is emitted.
   issue. It changes on issue mutations and is the only issue-level
   revision value GitHub exposes.
 - `node_id` is identity, not a revision. `lastEditedAt` (GraphQL) only
-  changes on title/body edits (verified: ruby-mcp#15 has `lastEditedAt`
+  changes on title/body edits (verified: aot_mcp#15, renamed from ruby-mcp#15, has `lastEditedAt`
   equal to `closed_at` and one second before `updatedAt`; dan#8 has
   `lastEditedAt: null` even though `updatedAt` moved when its PR merged),
   so it is not a source revision.
@@ -127,7 +127,7 @@ fact is emitted.
 GitHub exposes the closure reason as `state_reason` (REST enum
 `completed | reopened | not_planned | duplicate`) and `stateReason`
 (GraphQL `COMPLETED | NOT_PLANNED | REOPENED | DUPLICATE`). Verified live:
-`completed` (cli/cli#15366), `not_planned` (ruby-mcp#15),
+`completed` (cli/cli#15366), `not_planned` (aot_mcp#15),
 `duplicate` (cli/cli#15399), `reopened` (an issue reopened during issue #62
 verification, observed on an open issue); other open issues carry `null`.
 
@@ -294,7 +294,7 @@ All fixtures are sanitized recordings under `test/fixtures/github/`
 | `rest-pr-merged-1.json` | merged PR payload returned by REST `/issues/1` (`pull_request.merged_at` set) |
 | `rest-pull-35.json` | REST `/pulls/35` state fields (`state`, `draft`, `merged`, `merged_at`) |
 | `rest-issue-empty-body.json` | cli/cli#15366: `body: null`, closed/completed |
-| `rest-issue-not-planned.json` | ttbc-dev/ruby-mcp#15: closed/not_planned |
+| `rest-issue-not-planned.json` | ttbc-dev/aot_mcp#15 (renamed from ruby-mcp): closed/not_planned |
 | `rest-issue-duplicate.json` | cli/cli#15399: closed/duplicate |
 | `rest-dependencies.json` | live empty `blocked_by`/`blocking` arrays for #13 |
 | `rest-errors.json` | recorded 401 and 404 bodies with status |

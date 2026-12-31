@@ -1,7 +1,7 @@
 # Continuous upstream Spinel compatibility (advisory)
 
 Status: **advisory verification infrastructure (issue #78), aligned with the
-ruby-mcp#105 three-track model**. The committed Spinel pin remains the
+aot_mcp#105 three-track model**. The committed Spinel pin remains the
 authoritative required gate. This workflow never changes `toolchain.json`,
 never promotes upstream bytes, and never publishes, tags or merges anything.
 
@@ -41,7 +41,7 @@ required CI/release gates remain the contract for shipped artifacts.
 | Upstream master | `main` (or manual `dan_ref`) | latest `matz/spinel` `master` resolved once to full commit SHA | daily schedule + manual, advisory | early warning; never a pin change |
 | Upstream stable release | `main` (or manual `dan_ref`) | latest non-draft/non-prerelease `matz/spinel` release tag resolved once to full commit SHA | weekly discovery + manual; deduped by exact tuple; advisory | released-upstream baseline |
 | Manual probe | explicit published Dan tag (`dan_ref`) | explicit upstream tag or full SHA (`upstream_ref`) | authorized `workflow_dispatch` | checks shipped source independently of development main |
-| Optional MCP (separate) | selected Dan source | CRuby + committed `ruby-mcp` pin | separate job on CRuby only | optional MCP stdio contract; not native Spinel proof |
+| Optional MCP (separate) | selected Dan source | CRuby + committed `aot_mcp` pin | separate job on CRuby only | optional MCP stdio contract; not native Spinel proof |
 | Native MCP | selected Dan source | upstream Spinel | **NOT RUN** | v0.1.0 records native MCP NOT RUN; do not claim PASS |
 | Taisan integration boundary | selected Dan source | local selector contract only | deterministic fixtures inside native/CRuby parity legs | live launcher/admission remains a separate manual record |
 
@@ -194,17 +194,18 @@ visibility; no external alert or automatic upstream comment is sent. Triage:
    build-host/oracle Ruby, expected vs actual output and bounded logs. File or
    link an upstream issue/PR manually through maintainer review; do not post
    automatically and do not add speculative workarounds to Dan.
-5. Coordinate findings with ruby-mcp#105 where the compiler/runtime behavior
+5. Coordinate findings with aot_mcp#105 where the compiler/runtime behavior
    overlaps, while keeping Dan's native CLI/selector and optional MCP contracts
    as separate surfaces.
 
 ## Optional MCP and Taisan evidence boundaries
 
 - Optional MCP is verified in a separate CRuby job against Dan's committed
-  `ruby-mcp` pin read from the tested source's `docs/pins/ruby-mcp.json`
-  (currently `aa67105321418a8180ac6aa0b7017a6b92cb3c18`). It runs
-  `test/test_mcp_adapter.rb`, `test/test_mcp_stdio.rb` and the fixture session
-  clean-runtime check. Standalone ruby-mcp results are never treated as proof
+  `aot_mcp` pin read from the tested source's `docs/pins/aot-mcp.json`
+  (currently `3298425be4127a0bd43b8f968291064de041306c`; the historical
+  pre-rename `docs/pins/ruby-mcp.json` pin remains for v0.1.0/v0.1.1 evidence).
+  It runs `test/test_mcp_adapter.rb`, `test/test_mcp_stdio.rb` and the fixture
+  session clean-runtime check. Standalone aot_mcp results are never treated as proof
   of Dan integration. Native MCP remains **NOT RUN** (v0.1.0 records the native
   MCP artifact NOT RUN); this lane does not add native MCP verification or
   silently change the published support contract.
@@ -246,7 +247,7 @@ is manual and requires:
 4. A separate reviewed PR updating `toolchain.json` (and required evidence
    pins/results) — **no automatic merges, tags, releases or publication**.
 
-Keep compiler-pin changes separate from ruby-mcp dependency-pin updates and
+Keep compiler-pin changes separate from aot_mcp dependency-pin updates and
 from CRuby runtime migrations (for example #72) wherever possible; each has
 independent regression evidence. This workflow never writes the pin.
 

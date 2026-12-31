@@ -7,7 +7,7 @@
     "stateReason": "COMPLETED"
    }
   },
-  "ruby_mcp": {
+  "aot_mcp": {
    "issue": {
     "number": 15,
     "state": "CLOSED",

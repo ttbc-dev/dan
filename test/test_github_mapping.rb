@@ -1000,7 +1000,7 @@ class TestGitHubMapping < Minitest::Test
     # GraphQL enum values mirror the REST strings (recorded evidence).
     graphql = fixture("graphql-closed-reasons")["data"]
     assert_equal "COMPLETED", graphql["taisan"]["issue"]["stateReason"]
-    assert_equal "NOT_PLANNED", graphql["ruby_mcp"]["issue"]["stateReason"]
+    assert_equal "NOT_PLANNED", graphql["aot_mcp"]["issue"]["stateReason"]
     assert_equal "DUPLICATE", graphql["cli"]["issue"]["stateReason"]
     assert_equal %w[completed reopened not_planned duplicate], Mapping::STATE_REASONS
 
@@ -1137,10 +1137,10 @@ class TestGitHubMapping < Minitest::Test
     assert issue8.key?("lastEditedAt"), "dan#8 capture must request lastEditedAt (verification doc cites it)"
     assert_nil issue8["lastEditedAt"]
 
-    # Doc claim: on ruby-mcp#15 lastEditedAt equals closed_at and is one
+    # Doc claim: on aot_mcp#15 (renamed from ruby-mcp#15) lastEditedAt equals closed_at and is one
     # second before updatedAt.
     not_planned = fixture("rest-issue-not-planned")
-    ruby15 = fixture("graphql-closed-reasons")["data"]["ruby_mcp"]["issue"]
+    ruby15 = fixture("graphql-closed-reasons")["data"]["aot_mcp"]["issue"]
     assert_equal not_planned["closed_at"], ruby15["lastEditedAt"]
     assert_equal "2026-12-14T08:34:55Z", ruby15["lastEditedAt"]
     assert_equal "2026-12-14T08:34:56Z", ruby15["updatedAt"]

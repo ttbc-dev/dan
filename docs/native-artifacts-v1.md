@@ -57,7 +57,7 @@ dynamically linked, not statically linked.
 
 ## Approved outer host dependencies and dynamic-library policy
 
-No artifact links CRuby, libruby, gems, an in-process LLM, or RubyMCP.
+No artifact links CRuby, libruby, gems, an in-process LLM, or MCP libraries.
 The only non-system dependency admitted is OpenSSL 3 for HTTPS/TLS:
 
 | Target | Approved libraries | Policy |
@@ -90,9 +90,10 @@ evidence. Canonical stdout bytes are compared across all legs; artifact
 SHA256, compiler/Ruby pins, OS/arch, commands, logs and review state are bound
 in the evidence pin. `NOT RUN` legs are never recorded as PASS.
 
-The optional MCP native artifact is **NOT RUN** under this pin: the pinned
-ruby-mcp API surface is refused by Spinel `355f03cb` and MCP is optional for
-v0.1 (see [docs/results/2026-12-23-mcp-consumer.md](results/2026-12-23-mcp-consumer.md)).
+The optional MCP native artifact is **NOT RUN** under this pin: the historical
+pre-rename `ruby-mcp` API surface was refused by Spinel `355f03cb` (see
+[docs/results/2026-12-23-mcp-consumer.md](results/2026-12-23-mcp-consumer.md)),
+and no native `aot_mcp` artifact is built or claimed; MCP is optional for v0.1.
 Cross-compilation, Windows and other architectures are out of scope.
 
 ## Reproduce

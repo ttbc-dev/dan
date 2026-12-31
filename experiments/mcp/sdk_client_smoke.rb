@@ -3,11 +3,11 @@
 
 # Official ruby-sdk real-client smoke for Dan's optional MCP adapter
 # (issue #22). Harness-only: the SDK is loaded from a pinned checkout via
-# -I and is never a Dan or ruby-mcp runtime dependency.
+# -I and is never a Dan or aot_mcp runtime dependency.
 #
 #   RUBY=$HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby
 #   $RUBY -I $HOME/.local/src/ruby-sdk/lib experiments/mcp/sdk_client_smoke.rb \
-#     --ruby-mcp-lib $HOME/.local/src/ruby-mcp-aa67105/lib
+#     --aot-mcp-lib $HOME/.local/src/aot_mcp-3298425/lib
 #
 # Prints one JSON result document and exits 0 only when every check passes.
 
@@ -22,15 +22,15 @@ SDK_PIN = "87cb94cc67996bfe15186984e58a128848b20f11"
 SMOKE_TIMEOUT = 30
 
 def main
-  opts = { "ruby" => RbConfig.ruby, "ruby_mcp_lib" => ENV["RUBY_MCP_LIB"], "server" => File.join(REPO_ROOT, "exe/dan-mcp") }
+  opts = { "ruby" => RbConfig.ruby, "aot_mcp_lib" => ENV["AOT_MCP_LIB"], "server" => File.join(REPO_ROOT, "exe/dan-mcp") }
   OptionParser.new do |o|
     o.on("--ruby PATH") { |v| opts["ruby"] = v }
-    o.on("--ruby-mcp-lib PATH") { |v| opts["ruby_mcp_lib"] = v }
+    o.on("--aot-mcp-lib PATH") { |v| opts["aot_mcp_lib"] = v }
     o.on("--server PATH") { |v| opts["server"] = v }
   end.parse!
 
-  unless opts["ruby_mcp_lib"] && File.file?(File.join(opts["ruby_mcp_lib"], "ruby_mcp.rb"))
-    warn "sdk_client_smoke: --ruby-mcp-lib must name the pinned ruby-mcp lib directory"
+  unless opts["aot_mcp_lib"] && File.file?(File.join(opts["aot_mcp_lib"], "aot_mcp.rb"))
+    warn "sdk_client_smoke: --aot-mcp-lib must name the pinned aot_mcp lib directory"
     exit 2
   end
 
@@ -48,7 +48,7 @@ def main
     "sdk_commit" => sdk_commit,
     "pinned_sdk_commit" => SDK_PIN,
     "server_command" => [opts["ruby"], opts["server"]],
-    "ruby_mcp_lib" => opts["ruby_mcp_lib"],
+    "aot_mcp_lib" => opts["aot_mcp_lib"],
     "checks" => checks
   }
   checks["sdk_checkout_is_pin"] = sdk_commit == SDK_PIN
@@ -57,7 +57,7 @@ def main
 
   begin
     Timeout.timeout(SMOKE_TIMEOUT) do
-      env = { "RUBYLIB" => opts["ruby_mcp_lib"], "GITHUB_TOKEN" => secret }
+      env = { "RUBYLIB" => opts["aot_mcp_lib"], "GITHUB_TOKEN" => secret }
       transport = MCP::Client::Stdio.new(command: opts["ruby"], args: [opts["server"]], env: env)
       client = MCP::Client.new(transport: transport)
       client.connect(

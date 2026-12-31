@@ -460,9 +460,13 @@ class TestUpstreamCompatibility < Minitest::Test
     assert_includes mcp_run, "run_mcp_lane.sh"
     refute_includes workflow_text, "build_artifacts.sh.*dan-mcp"
     script = File.read(RUN_MCP_LANE)
-    assert_includes script, "docs/pins/ruby-mcp.json"
-    assert_includes script, "https://github.com/ttbc-dev/ruby-mcp"
-    assert_includes script, 'fetch --depth=1 --no-tags origin "$RUBY_MCP_PIN"'
+    assert_includes script, "docs/pins/aot-mcp.json"
+    assert_includes script, "https://github.com/ttbc-dev/aot_mcp"
+    assert_includes script, 'fetch --depth=1 --no-tags origin "$AOT_MCP_PIN"'
+    assert_includes script, "lib/aot_mcp.rb"
+    assert_includes script, "AOT_MCP_LIB"
+    assert_includes workflow_text, "docs/pins/aot-mcp.json"
+    refute_includes script, "ruby_mcp"
     assert_includes script, "test/test_mcp_adapter.rb"
     assert_includes script, "test/test_mcp_stdio.rb"
     assert_includes script, "native MCP is NOT RUN"
@@ -697,7 +701,7 @@ class TestUpstreamCompatibility < Minitest::Test
       "last known verified", "Last known verified upstream revision",
       "no continuous compatibility guarantee during unverified gaps",
       "skipped", "NOT RUN", "failure classification", "upstream issue",
-      "ruby-mcp#105", "read-only", "SHA-pinned actions", "ephemeral"
+      "aot_mcp#105", "read-only", "SHA-pinned actions", "ephemeral"
     ].each do |phrase|
       assert_includes docs.downcase, phrase.downcase, "docs missing: #{phrase}"
     end
@@ -709,7 +713,7 @@ class TestUpstreamCompatibility < Minitest::Test
       assert_includes docs, phrase
     end
     assert_includes docs, "no automatic merges, tags, releases or publication"
-    assert_includes docs, "compiler-pin changes separate from ruby-mcp"
+    assert_includes docs, "compiler-pin changes separate from aot_mcp"
     assert_includes docs, "CRuby"
     refute_match(/auto[- ]merge\s*:/i, workflow_text)
 

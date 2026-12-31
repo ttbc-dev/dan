@@ -4,7 +4,7 @@
   "issue": 78,
   "mode": "read-only-consumed-by-advisory-workflow",
   "note": "The scheduled/manual upstream compatibility workflow only reads this state file. It never writes pins, releases or this file. Maintainers update evidence entries by reviewed pull request after confirming retained workflow artifacts. Empty evidence means stable runs always verify; skipped checks are never recorded as a new PASS.",
-  "reference_model": "ruby-mcp#105 (same three-track model: pinned required gate, daily upstream master, weekly stable discovery); Dan native CLI/selector and optional MCP contracts remain separate surfaces.",
+  "reference_model": "aot_mcp#105 (same three-track model: pinned required gate, daily upstream master, weekly stable discovery; previously ruby-mcp#105); Dan native CLI/selector and optional MCP contracts remain separate surfaces.",
   "last_known_verified": {
     "lane": "pinned",
     "spinel_tag": "2026.11.29",

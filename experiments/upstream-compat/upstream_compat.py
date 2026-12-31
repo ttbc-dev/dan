@@ -557,7 +557,7 @@ def classify_failure(args) -> dict:
         else:
             result["class"] = "dan-or-tooling-defect"
             result["cause"] = "optional-mcp-cruby-contract-failure"
-            result["summary"] = "Optional MCP CRuby stdio contract failed against the committed ruby-mcp pin."
+            result["summary"] = "Optional MCP CRuby stdio contract failed against the committed aot_mcp pin."
     return result
 
 def sanitize_text(text: str, secrets: list[str]) -> str:

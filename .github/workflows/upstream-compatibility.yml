@@ -413,7 +413,7 @@ jobs:
           if-no-files-found: error
 
   mcp:
-    name: Optional MCP stdio (CRuby, pinned ruby-mcp)
+    name: Optional MCP stdio (CRuby, pinned aot_mcp)
     needs: [source]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -469,7 +469,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$EVIDENCE_DIR/logs"
-          mcp_pin=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$GITHUB_WORKSPACE/dan-src/docs/pins/ruby-mcp.json" 2>/dev/null || true)
+          mcp_pin=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$GITHUB_WORKSPACE/dan-src/docs/pins/aot-mcp.json" 2>/dev/null || true)
           case "$mcp_pin" in *[!0-9a-f]*|"") mcp_pin="$DAN_COMMIT" ;; esac
           if [ ! -f "$EVIDENCE_DIR/outcome.json" ]; then
             args=(--stage optional-mcp --exit-code 1)
@@ -482,7 +482,7 @@ jobs:
             python3 "$GITHUB_WORKSPACE/toolbox/experiments/upstream-compat/upstream_compat.py" outcome \
               --output "$EVIDENCE_DIR/outcome.json" \
               --track optional-mcp --target cruby-stdio --result FAIL --status-label "FAIL (lane terminated before outcome)" \
-              --upstream-sha "$mcp_pin" --upstream-tag ruby-mcp-pin \
+              --upstream-sha "$mcp_pin" --upstream-tag aot-mcp-pin \
               --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
               --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" \
               --started-at "" --finished-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \

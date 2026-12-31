@@ -41,7 +41,7 @@ separately linked dynamic libraries.
 | OpenSSL 3 (`libssl`, `libcrypto`) | External dynamic library required at runtime by the native executables for HTTPS/TLS; resolved from the host (`/opt/homebrew/opt/openssl@3` on macOS, system OpenSSL 3 on Ubuntu Linux) | Not bundled, copied or statically linked. The host installation's own license applies. |
 | Spinel compiler (`bin/spinel`, with libprism and RBS) | Build-time compiler | Not embedded in or distributed with the gem or user native archives. |
 | CRuby, RubyGems/Bundler, minitest, rake | Development/test toolchain | Not bundled; development dependencies only. |
-| `ruby-mcp` | Optional external library for `exe/dan-mcp` when supplied on the Ruby load path | Not vendored, copied or bundled; no runtime gem dependency and no native MCP artifact in v0.1. |
+| `aot_mcp` (renamed from `ruby-mcp`) | Optional external library (`https://github.com/ttbc-dev/aot_mcp`) for `exe/dan-mcp` when supplied on the Ruby load path | Not vendored, copied or bundled; no runtime gem dependency and no native MCP artifact in v0.1. |
 | Taisan executable | External optional integration runtime for `dan-selector` | Not vendored, copied or bundled. |
 
 ## Separately licensed artwork

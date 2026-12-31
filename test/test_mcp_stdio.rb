@@ -8,8 +8,9 @@ require "json"
 require "tmpdir"
 
 # Real stdio integration tests for the separate dan-mcp entry point and the
-# pinned ruby-mcp M2 library (issue #22). They run only when the pinned
-# ruby-mcp lib directory is supplied via RUBY_MCP_LIB; absence skips the
+# pinned aot_mcp library (issue #22; renamed from ruby-mcp/M2). They run
+# only when the pinned aot_mcp lib directory is supplied via AOT_MCP_LIB;
+# absence skips the
 # integration leg explicitly instead of claiming a pass.
 class TestMcpStdio < Minitest::Test
   REPO_ROOT = File.expand_path("..", __dir__)
@@ -18,17 +19,17 @@ class TestMcpStdio < Minitest::Test
   CONFIG_FIXTURES = File.expand_path("fixtures/config", __dir__)
   SECRET_MARKER = "DAN_SECRET_ENV_MARKER_5d9c2f"
 
-  def ruby_mcp_lib
-    lib = ENV["RUBY_MCP_LIB"]
+  def aot_mcp_lib
+    lib = ENV["AOT_MCP_LIB"]
     return nil if lib.nil? || lib.empty?
-    return lib if File.file?(File.join(lib, "ruby_mcp.rb"))
+    return lib if File.file?(File.join(lib, "aot_mcp.rb"))
 
-    raise "RUBY_MCP_LIB=#{lib.inspect} does not contain ruby_mcp.rb; " \
+    raise "AOT_MCP_LIB=#{lib.inspect} does not contain aot_mcp.rb; " \
           "unset it to skip the MCP stdio integration tests"
   end
 
   def setup
-    skip "set RUBY_MCP_LIB to the pinned ruby-mcp lib directory to run MCP stdio integration" if ruby_mcp_lib.nil?
+    skip "set AOT_MCP_LIB to the pinned aot_mcp lib directory to run MCP stdio integration" if aot_mcp_lib.nil?
   end
 
   def selection_fixture(name)
@@ -37,7 +38,7 @@ class TestMcpStdio < Minitest::Test
 
   def run_stdio(lines, extra_env = {})
     env = {
-      "RUBYLIB" => ruby_mcp_lib,
+      "RUBYLIB" => aot_mcp_lib,
       "GITHUB_TOKEN" => SECRET_MARKER,
       "GH_TOKEN" => SECRET_MARKER
     }.merge(extra_env)
