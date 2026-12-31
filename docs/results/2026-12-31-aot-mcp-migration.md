@@ -1,0 +1,137 @@
+# Result: migrate optional MCP consumer to aot_mcp (issue #98)
+
+Status: **PASS** for the optional MCP CRuby stdio surface against the renamed
+`ttbc-dev/aot_mcp` pinned source; **NOT RUN** for native MCP and **NOT RUN**
+for renewed Dan native CLI/selector evidence (existing v0.1.1 native evidence
+is unchanged and was not rebuilt for this migration).
+
+Issue: #98 — migrate Dan's optional MCP consumer, tests, documentation, pin
+record, fixtures and upstream-compatibility lane from `ruby-mcp` / `RubyMCP`
+to the renamed `aot_mcp` / `AotMCP` project. This is a downstream migration;
+published Dan v0.1.0/v0.1.1 artifacts, release notes, historical pins and
+historical results are unchanged. Dan Core remains independent and MCP
+remains optional.
+
+## Reproduction
+
+- Date: 2026-12-31 (UTC).
+- Host: macOS arm64 (`Darwin 25.6.0 arm64`).
+- Dan source: worktree branch `issue-98-agent`, base `origin/main`
+  `ce98527ca9ea9d8b479f868ee00a10d7045a9b1c`, with the issue #98 migration
+  changes applied.
+- Upstream pinned source: `https://github.com/ttbc-dev/aot_mcp` commit
+  `3298425be4127a0bd43b8f968291064de041306c` (tree
+  `a3157ea26b92652c51e336d3391ac8720bc45b65`, `AotMCP::VERSION == "0.1.1"`),
+  extracted read-only to `$HOME/.local/src/aot_mcp-3298425`. Pin record:
+  [docs/pins/aot-mcp.json](../../docs/pins/aot-mcp.json).
+- Historical pre-rename pin retained unchanged:
+  [docs/pins/ruby-mcp.json](../../docs/pins/ruby-mcp.json) at
+  `aa67105321418a8180ac6aa0b7017a6b92cb3c18` (`RubyMCP::VERSION == "0.0.0"`).
+- Upstream rename references: [ADR 0008](https://github.com/ttbc-dev/aot_mcp/blob/main/docs/decisions/0008-rename-to-aot-mcp.md),
+  [rename result](https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-30-aot-mcp-rename.md),
+  [repository migration result](https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-30-aot-mcp-repository-migration.md).
+  Upstream ships no `RubyMCP` alias or `ruby_mcp` require shim; the unrelated
+  published `ruby_mcp` gem is not imported by Dan.
+- CRuby toolchains (from `toolchain.json`): `3.4.13`, `4.0.10`, `4.1.0`;
+  oracle `4.1.0` with `RUBYOPT=--enable-frozen-string-literal`.
+- Official Ruby SDK client pin (harness-only): `87cb94cc67996bfe15186984e58a128848b20f11`.
+
+Exact commands:
+
+```sh
+MCPLIB=$HOME/.local/src/aot_mcp-3298425/lib
+R3413=$HOME/.local/share/mise/installs/ruby/3.4.13/bin/ruby
+R40=$HOME/.local/share/mise/installs/ruby/4.0.10/bin/ruby
+R41=$HOME/.local/share/mise/installs/ruby/4.1.0/bin/ruby
+
+# Optional MCP adapter + real stdio integration against the renamed pinned source
+for R in "$R3413" "$R40" "$R41"; do
+  AOT_MCP_LIB=$MCPLIB "$R" -Ilib -Itest \
+    -e 'require "test_mcp_adapter"; require "test_mcp_stdio"'
+done
+RUBYOPT=--enable-frozen-string-literal AOT_MCP_LIB=$MCPLIB "$R41" -Ilib -Itest \
+  -e 'require "test_mcp_adapter"; require "test_mcp_stdio"'
+
+# CRuby full suite (syntax separately via rake syntax) on all four legs
+AOT_MCP_LIB=$MCPLIB "$R3413" -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+AOT_MCP_LIB=$MCPLIB "$R40" -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+AOT_MCP_LIB=$MCPLIB "$R41" -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+RUBYOPT=--enable-frozen-string-literal AOT_MCP_LIB=$MCPLIB "$R41" -Ilib -Itest \
+  -e 'Dir["test/test_*.rb"].sort.each { |f| require File.expand_path(f) }'
+
+# Missing optional dependency path (no aot_mcp on the load path)
+"$R41" -Ilib -Itest -e 'require "test_mcp_adapter"; require "test_mcp_stdio"'
+
+# Clean-runtime fixture session (no RubyGems, inherited env cleared)
+for R in "$R3413" "$R40" "$R41"; do
+  env -i RUBYLIB=$MCPLIB GITHUB_TOKEN=DAN_SECRET_MARKER_clean_runtime \
+    "$R" --disable-gems "$PWD/exe/dan-mcp" < test/fixtures/mcp/session.jsonl
+done
+
+# Official Ruby SDK smoke (CRuby 4.1.0)
+"$R41" -I $HOME/.local/src/ruby-sdk/lib experiments/mcp/sdk_client_smoke.rb \
+  --aot-mcp-lib $MCPLIB
+
+# End-to-end upstream compatibility lane (fetches the exact pinned commit)
+experiments/upstream-compat/run_mcp_lane.sh \
+  --toolbox "$PWD" --repo "$PWD" --ruby "$R41" \
+  --evidence-dir /tmp/dan-issue98-evidence/mcp-lane \
+  --dan-commit "$(git rev-parse HEAD)" --dan-tree "$(git rev-parse 'HEAD^{tree}')" \
+  --ruby-matrix 3.4.13,4.0.10,4.1.0 \
+  --oracle '4.1.0 --enable-frozen-string-literal'
+```
+
+## Observations
+
+### Optional MCP CRuby evidence (separate surface)
+
+| Check | Expected | Actual | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| Optional MCP adapter + stdio integration, CRuby 3.4.13 | 19 runs, 0 failures/errors/skips | 19 runs, 503 assertions, 0 failures, 0 errors, 0 skips | PASS | [optional-mcp-3.4.13.log](2026-12-31-aot-mcp-migration/optional-mcp-3.4.13.log) |
+| Optional MCP adapter + stdio integration, CRuby 4.0.10 | same | 19 runs, 503 assertions, 0 failures, 0 errors, 0 skips | PASS | [optional-mcp-4.0.10.log](2026-12-31-aot-mcp-migration/optional-mcp-4.0.10.log) |
+| Optional MCP adapter + stdio integration, CRuby 4.1.0 | same | 19 runs, 503 assertions, 0 failures, 0 errors, 0 skips | PASS | [optional-mcp-4.1.0.log](2026-12-31-aot-mcp-migration/optional-mcp-4.1.0.log) |
+| Optional MCP adapter + stdio integration, CRuby 4.1.0 frozen oracle | same | 19 runs, 503 assertions, 0 failures, 0 errors, 0 skips | PASS | [optional-mcp-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/optional-mcp-4.1.0-oracle.log) |
+| Clean-runtime fixture session (`env -i`, `--disable-gems`), 3.4.13/4.0.10/4.1.0 | 6 JSON-RPC lines, stderr empty, exit 0 | 6 lines, 0-byte stderr, exit 0 on each series | PASS | [clean-runtime-3.4.13.jsonl](2026-12-31-aot-mcp-migration/clean-runtime-3.4.13.jsonl), [clean-runtime-4.0.10.jsonl](2026-12-31-aot-mcp-migration/clean-runtime-4.0.10.jsonl), [clean-runtime-4.1.0.jsonl](2026-12-31-aot-mcp-migration/clean-runtime-4.1.0.jsonl) |
+| Official Ruby SDK client interop, CRuby 4.1.0 | all SDK checks true | all checks true; `status: PASS` | PASS | [sdk-smoke-4.1.0.json](2026-12-31-aot-mcp-migration/sdk-smoke-4.1.0.json) |
+| Upstream compatibility optional-MCP lane against exact pin | fetch exact commit, run adapter/stdio and clean-runtime stages | `optional-mcp`, `mcp-cruby`, `mcp-cruby-clean-runtime` all PASS for `3298425be4127a0bd43b8f968291064de041306c` | PASS | [mcp-lane.log](2026-12-31-aot-mcp-migration/mcp-lane.log), [outcome.json](2026-12-31-aot-mcp-migration/mcp-lane/outcome.json) |
+| Missing optional `aot_mcp` library / unrelated `ruby_mcp` isolation | clean failure on `dan-mcp`; no implicit load; stdio integration explicitly skips | focused adapter+stdio: 19 runs, 264 assertions, 0 failures, 4 explicit stdio skips; decoy `ruby_mcp.rb` not loaded and `dan-mcp` fails before frames with exit 1, empty stdout, stderr naming `aot_mcp` | PASS | [optional-mcp-no-lib.log](2026-12-31-aot-mcp-migration/optional-mcp-no-lib.log) |
+
+### CRuby broad regression (not native evidence)
+
+| Check | Expected | Actual | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| Syntax check (all shipped Ruby files) | all `Syntax OK` | all clean | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
+| Full CRuby suite, 3.4.13 / 4.0.10 / 4.1.0 / 4.1.0 frozen oracle | 0 failures/errors | 753 runs, 13528 assertions, 0 failures, 0 errors, 7 skips (Taisan + optional MCP without env where applicable) on each leg | PASS | [full-3.4.13.log](2026-12-31-aot-mcp-migration/full-3.4.13.log), [full-4.0.10.log](2026-12-31-aot-mcp-migration/full-4.0.10.log), [full-4.1.0.log](2026-12-31-aot-mcp-migration/full-4.1.0.log), [full-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/full-4.1.0-oracle.log) |
+
+### Dan native CLI/selector and native MCP evidence boundaries
+
+| Surface | Result | Note |
+| --- | --- | --- |
+| Dan native CLI/selector (`macos-arm64` / `linux-x86_64` artifacts) | NOT RUN | Issue #98 did not rebuild or re-verify native artifacts; v0.1.1 native CLI/selector evidence is unchanged and not claimed as renewed by this migration. |
+| Optional MCP native artifact (`exe/dan-mcp` under pinned Spinel) | NOT RUN | No native MCP artifact was built or verified for `aot_mcp`; MCP remains optional and native MCP is not claimed as PASS. |
+| Native MCP promotion | Not claimed | The optional MCP PASS above is CRuby stdio evidence only. |
+
+## Migration summary
+
+- Active adapter/entry point use `AotMCP::Server` and `require "aot_mcp"`;
+  `lib/dan/adapters/mcp.rb` and `exe/dan-mcp` contain no legacy names.
+- `test/test_mcp_stdio.rb` / `test/test_mcp_adapter.rb` / SDK smoke use
+  `AOT_MCP_LIB` and require `lib/aot_mcp.rb`; invalid or legacy
+  `ruby_mcp.rb`-only directories fail explicitly instead of skipping.
+- New pin record `docs/pins/aot-mcp.json` pins exact commit
+  `3298425be4127a0bd43b8f968291064de041306c` at canonical
+  `https://github.com/ttbc-dev/aot_mcp`; historical
+  `docs/pins/ruby-mcp.json` remains immutable.
+- Upstream compatibility workflow/lane reads the new pin, fetches
+  `https://github.com/ttbc-dev/aot_mcp.git`, checks `lib/aot_mcp.rb` and runs
+  with `AOT_MCP_LIB`.
+- Active docs/README/THIRD_PARTY/compatibility policy/technical spec and GitHub
+  observation fixture references use current `aot_mcp` naming/canonical
+  repository URLs. Historical v0.1.0/v0.1.1 release notes, evidence, pins and
+  released artifacts are unchanged.
+- Dan Core/CLI/selector remain independent; `require "dan"` loads neither
+  `aot_mcp`, the MCP adapter nor the unrelated `ruby_mcp` gem, and the gem has
+  no runtime dependency on either.
