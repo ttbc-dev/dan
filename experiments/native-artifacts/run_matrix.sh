@@ -4,7 +4,7 @@
 # Usage:
 #   run_matrix.sh --leg NAME --outdir DIR --ruby PATH   [--repo DIR] [--stage DIR] --github
 #   run_matrix.sh --leg NAME --outdir DIR --native-dir DIR [--repo DIR] [--stage DIR]
-#     [--experimental-compiler-commit FULL40HEX] --github
+#     [--compiler-build-info FILE] [--experimental-compiler-commit FULL40HEX] --github
 #
 # NAME is one of cruby3413, cruby40, cruby41, oracle, native-macos-arm64 or
 # native-linux-x86_64. --github is required (every PASS leg includes the
@@ -26,6 +26,10 @@
 
 set -u
 
+# The live observation credential is supplied only on stdin; never inherit
+# ambient GitHub token environment variables into executed code under test.
+unset GITHUB_TOKEN GH_TOKEN
+
 LEG=""
 OUTDIR=""
 REPO=""
@@ -34,6 +38,7 @@ NATIVE_DIR=""
 STAGE="/tmp/dan-native-matrix"
 DO_GITHUB=0
 EXPERIMENTAL_COMMIT=""
+COMPILER_BUILD_INFO=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -43,6 +48,7 @@ while [ $# -gt 0 ]; do
     --ruby) RUBY=${2:-}; shift 2 ;;
     --native-dir) NATIVE_DIR=${2:-}; shift 2 ;;
     --stage) STAGE=${2:-}; shift 2 ;;
+    --compiler-build-info) COMPILER_BUILD_INFO=${2:-}; shift 2 ;;
     --experimental-compiler-commit) EXPERIMENTAL_COMMIT=${2:-}; shift 2 ;;
     --github) DO_GITHUB=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
@@ -55,6 +61,10 @@ if [ -n "$EXPERIMENTAL_COMMIT" ]; then
     *[!0-9a-f]*|"") echo "invalid --experimental-compiler-commit: expected 40 lowercase hex characters" >&2; exit 64 ;;
   esac
   [ "${#EXPERIMENTAL_COMMIT}" -eq 40 ] || { echo "invalid --experimental-compiler-commit length" >&2; exit 64; }
+fi
+if [ -n "$COMPILER_BUILD_INFO" ]; then
+  [ -f "$COMPILER_BUILD_INFO" ] || { echo "missing --compiler-build-info file: $COMPILER_BUILD_INFO" >&2; exit 64; }
+  [ -z "$EXPERIMENTAL_COMMIT" ] || { echo "--compiler-build-info and --experimental-compiler-commit are mutually exclusive" >&2; exit 64; }
 fi
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -89,6 +99,10 @@ if [ "$MODE" != "$EXPECTED_MODE" ]; then
 fi
 if [ -n "$EXPERIMENTAL_COMMIT" ] && [ "$MODE" != native ]; then
   echo "--experimental-compiler-commit is only valid with --native-dir" >&2
+  exit 64
+fi
+if [ -n "$COMPILER_BUILD_INFO" ] && [ "$MODE" != native ]; then
+  echo "--compiler-build-info is only valid with --native-dir" >&2
   exit 64
 fi
 if [ "$DO_GITHUB" -ne 1 ]; then
@@ -312,8 +326,60 @@ PY
       echo "invalid experimental compiler metadata in $NATIVE_DIR" >&2
       exit 69
     fi
+  elif [ -n "$COMPILER_BUILD_INFO" ]; then
+    if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$NATIVE_DIR/spinel.txt" "$LEG" "$COMPILER_BUILD_INFO" "$NATIVE_DIR/compiler-build-info.json" <<'PYCHECK'
+import json, re, sys
+toolchain_path, recorded_path, version_path, leg, info_path, native_info = sys.argv[1:7]
+target = leg[len("native-"):]
+toolchain = json.load(open(toolchain_path, encoding="utf-8"))
+spinel = toolchain["spinel"]
+try:
+    expected = spinel["binary_sha256"][target]
+    actual = open(recorded_path, encoding="utf-8").read().strip()
+    version = open(version_path, encoding="utf-8").read().strip()
+    info = json.load(open(info_path, encoding="utf-8"))
+except Exception as exc:
+    print("missing or unreadable pinned-source compiler metadata: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if info.get("schema") not in ("dan.upstream-compat-spinel-build/v1",):
+    print("unexpected compiler build info schema", file=sys.stderr)
+    sys.exit(1)
+if info.get("requested_sha") != spinel["commit"] or info.get("commit") != spinel["commit"]:
+    print("compiler build info does not match committed Spinel commit pin", file=sys.stderr)
+    sys.exit(1)
+if info.get("binary_sha256") != actual:
+    print("compiler build info binary hash differs from recorded compiler", file=sys.stderr)
+    sys.exit(1)
+version_output = info.get("version_output")
+pin_expected = "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])
+if not isinstance(version_output, str) or not re.fullmatch(
+        re.escape(pin_expected) + r"(?: \[[^\]]*\])?", version_output.strip()):
+    print("compiler version output does not match committed pin", file=sys.stderr)
+    sys.exit(1)
+# The native dir must carry the same build info when using a rebuilt compiler.
+try:
+    native_doc = json.load(open(native_info, encoding="utf-8"))
+except Exception as exc:
+    print("missing native compiler build info: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+if native_doc != info:
+    print("native dir compiler build info differs from supplied build info", file=sys.stderr)
+    sys.exit(1)
+if actual == expected:
+    pass
+elif not actual or not re.fullmatch(r"[0-9a-f]{64}", actual):
+    print("invalid compiler binary hash", file=sys.stderr)
+    sys.exit(1)
+if not version.startswith(pin_expected):
+    print("packaged compiler version line mismatch: %r" % version, file=sys.stderr)
+    sys.exit(1)
+PYCHECK
+    then
+      echo "missing or invalid pinned-source compiler metadata for $NATIVE_DIR" >&2
+      exit 69
+    fi
   else
-    if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PY'
+    if ! python3 - "$REPO/toolchain.json" "$NATIVE_DIR/spinel-sha256.txt" "$LEG" <<'PYCHECK'
 import json, sys
 toolchain_path, recorded_path, leg = sys.argv[1:4]
 target = leg[len("native-"):]
@@ -326,7 +392,7 @@ except Exception as exc:
 if actual != expected:
     print("Spinel compiler hash mismatch: got %s expected %s" % (actual, expected), file=sys.stderr)
     sys.exit(1)
-PY
+PYCHECK
     then
       echo "missing or mismatched packaged Spinel compiler hash: $NATIVE_DIR/spinel-sha256.txt" >&2
       exit 69

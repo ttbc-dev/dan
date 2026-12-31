@@ -2,7 +2,12 @@
 # build_spinel.sh — build one exact upstream Spinel commit from source.
 #
 # Usage:
-#   build_spinel.sh --sha FULL40HEX --outdir DIR [--jobs N]
+#   build_spinel.sh --sha FULL40HEX --outdir DIR [--jobs N] [--tag TAG]
+#
+# --tag TAG additionally fetches the exact release tag and verifies it points
+# at SHA before building so the compiler's git-derived version output matches
+# the committed tag pin (release-candidate builds). Without --tag behavior is
+# unchanged (advisory lanes accept unreleased version output).
 #
 # The source is fetched by exact commit SHA into a fresh build directory,
 # built with the upstream Makefile (`make deps` then `make`), and installed
@@ -16,20 +21,28 @@ set -euo pipefail
 
 SHA=""
 OUTDIR=""
+TAG=""
 JOBS="${SPINEL_BUILD_JOBS:-4}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --sha) SHA=${2:-}; shift 2 ;;
     --outdir) OUTDIR=${2:-}; shift 2 ;;
+    --tag) TAG=${2:-}; shift 2 ;;
     --jobs) JOBS=${2:-}; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
 if [ -z "$SHA" ] || [ -z "$OUTDIR" ]; then
-  echo "usage: build_spinel.sh --sha FULL40HEX --outdir DIR [--jobs N]" >&2
+  echo "usage: build_spinel.sh --sha FULL40HEX --outdir DIR [--jobs N] [--tag TAG]" >&2
   exit 64
+fi
+if [ -n "$TAG" ]; then
+  case "$TAG" in
+    *..*|*[!A-Za-z0-9._+-]*|"") echo "invalid --tag: expected release tag characters only" >&2; exit 64 ;;
+  esac
+  [ "${#TAG}" -le 128 ] || { echo "invalid --tag length" >&2; exit 64; }
 fi
 case "$SHA" in
   *[!0-9a-f]*|"") echo "invalid --sha: expected 40 lowercase hex characters" >&2; exit 64 ;;
@@ -76,6 +89,18 @@ ACTUAL=$(git -C "$SRC" rev-parse HEAD)
 if [ "$ACTUAL" != "$SHA" ]; then
   log "FETCH-SHA-MISMATCH got=$ACTUAL expected=$SHA"
   exit 20
+fi
+if [ -n "$TAG" ]; then
+  if ! git -C "$SRC" fetch --depth=1 --no-tags origin "refs/tags/$TAG:refs/tags/$TAG" >>"$LOG" 2>&1; then
+    log "TAG-FETCH-FAIL tag=$TAG"
+    exit 20
+  fi
+  TAG_COMMIT=$(git -C "$SRC" rev-list -n 1 "refs/tags/$TAG" 2>/dev/null || true)
+  if [ "$TAG_COMMIT" != "$SHA" ]; then
+    log "TAG-SHA-MISMATCH tag=$TAG got=$TAG_COMMIT expected=$SHA"
+    exit 20
+  fi
+  log "tag=$TAG"
 fi
 
 PRISM_VERSION=$(sed -n -E 's/^PRISM_VERSION[[:space:]]*(\?=|=)[[:space:]]*//p' "$SRC/Makefile" | head -1)

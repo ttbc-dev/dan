@@ -5,7 +5,7 @@
 #
 # Usage:
 #   build_native_distribution.sh --spinel PATH --outdir DIR [--repo DIR]
-#     [--verification-outdir DIR]
+#     [--verification-outdir DIR] [--compiler-build-info FILE]
 #
 # Reuses experiments/native-artifacts/build_artifacts.sh unchanged (same
 # pinned Spinel compiler hash/version and per-file source manifest) and then
@@ -27,20 +27,26 @@ SPINEL=""
 OUTDIR=""
 REPO=""
 VERIFY_OUTDIR=""
+COMPILER_BUILD_INFO=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --spinel) SPINEL=${2:-}; shift 2 ;;
     --outdir) OUTDIR=${2:-}; shift 2 ;;
     --repo) REPO=${2:-}; shift 2 ;;
     --verification-outdir) VERIFY_OUTDIR=${2:-}; shift 2 ;;
+    --compiler-build-info) COMPILER_BUILD_INFO=${2:-}; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 64 ;;
   esac
 done
 
 [ -n "$SPINEL" ] && [ -n "$OUTDIR" ] || {
-  echo "usage: build_native_distribution.sh --spinel PATH --outdir DIR [--repo DIR] [--verification-outdir DIR]" >&2
+  echo "usage: build_native_distribution.sh --spinel PATH --outdir DIR [--repo DIR] [--verification-outdir DIR] [--compiler-build-info FILE]" >&2
   exit 64
 }
+if [ -n "$COMPILER_BUILD_INFO" ] && [ ! -f "$COMPILER_BUILD_INFO" ]; then
+  echo "missing --compiler-build-info file: $COMPILER_BUILD_INFO" >&2
+  exit 64
+fi
 if [ -z "$REPO" ]; then
   REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 fi
@@ -129,9 +135,16 @@ git -C "$REPO" archive --format=tar "$C" | tar -xf - -C "$SRC_STAGE"
 export SOURCE_COMMIT="$C" SOURCE_DIRTY="$D"
 
 BUNDLE="$WORK/bundle"
-# Reuse the verified native build harness unchanged.
-"$REPO/experiments/native-artifacts/build_artifacts.sh" \
-  --spinel "$SPINEL" --outdir "$BUNDLE" --repo "$SRC_STAGE"
+# Reuse the verified native build harness unchanged. A rebuilt compiler is
+# accepted only with explicit build info pinned to the committed source SHA.
+if [ -n "$COMPILER_BUILD_INFO" ]; then
+  "$REPO/experiments/native-artifacts/build_artifacts.sh" \
+    --spinel "$SPINEL" --outdir "$BUNDLE" --repo "$SRC_STAGE" \
+    --compiler-build-info "$COMPILER_BUILD_INFO"
+else
+  "$REPO/experiments/native-artifacts/build_artifacts.sh" \
+    --spinel "$SPINEL" --outdir "$BUNDLE" --repo "$SRC_STAGE"
+fi
 
 [ "$(cat "$BUNDLE/source-commit.txt")" = "$C" ] || { echo "source commit changed during build" >&2; exit 69; }
 [ "$(cat "$BUNDLE/source-dirty.txt")" = "$D" ] || { echo "source dirty marker changed during build" >&2; exit 69; }
@@ -229,7 +242,29 @@ doc = {
     "schemas": schemas,
     "files": files,
 }
-if doc["spinel"]["binary_sha256"] != spinel["binary_sha256"][target]:
+build_info_path = os.path.join(bundle, "compiler-build-info.json")
+if os.path.isfile(build_info_path):
+    with open(build_info_path, "rb") as bf:
+        build_raw = bf.read()
+    build_info = json.loads(build_raw.decode("utf-8"))
+    build_info_sha = hashlib.sha256(
+        json.dumps(build_info, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    if build_info.get("requested_sha") != spinel["commit"] or build_info.get("commit") != spinel["commit"]:
+        sys.exit("compiler build info does not match committed Spinel pin")
+    if build_info.get("binary_sha256") != doc["spinel"]["binary_sha256"]:
+        sys.exit("compiler build info binary hash differs from built compiler")
+    doc["spinel"]["build"] = {
+        "source_pin_tag": spinel["tag"],
+        "source_pin_commit": spinel["commit"],
+        "built_from_pinned_source": True,
+        "binary_sha256": doc["spinel"]["binary_sha256"],
+        "pin_binary_sha256": spinel["binary_sha256"][target],
+        "version_output": build_info.get("version_output"),
+        "build_info_sha256": build_info_sha,
+        "build_info": build_info,
+    }
+if doc["spinel"]["binary_sha256"] != spinel["binary_sha256"][target] and "build" not in doc["spinel"]:
     sys.exit("compiler hash in build bundle does not match toolchain target pin")
 with open(os.path.join(stage, "PROVENANCE.json"), "w", encoding="utf-8") as f:
     f.write(json.dumps(doc, sort_keys=True, indent=2) + "\n")
@@ -273,10 +308,19 @@ chmod 0644 "$ARCHIVE"
 if [ -n "$VERIFY_OUTDIR" ]; then
   mkdir -p "$VERIFY_OUTDIR/$TARGET/rules" "$VERIFY_OUTDIR/$TARGET/compile-logs"
   install -m 0755 "$BUNDLE/github-smoke" "$VERIFY_OUTDIR/$TARGET/github-smoke"
+  install -m 0755 "$BUNDLE/dan" "$VERIFY_OUTDIR/$TARGET/dan"
+  install -m 0755 "$BUNDLE/dan-selector" "$VERIFY_OUTDIR/$TARGET/dan-selector"
+  cp "$BUNDLE/spinel-sha256.txt" "$VERIFY_OUTDIR/$TARGET/spinel-sha256.txt"
+  cp "$BUNDLE/spinel.txt" "$VERIFY_OUTDIR/$TARGET/spinel.txt"
+  mkdir -p "$VERIFY_OUTDIR/$TARGET/schemas"
+  cp "$BUNDLE"/schemas/*.json "$VERIFY_OUTDIR/$TARGET/schemas/"
   for rule in echo_rule crash_rule malformed_rule hang_rule stubborn_rule; do
     install -m 0755 "$BUNDLE/rules/$rule" "$VERIFY_OUTDIR/$TARGET/rules/$rule"
   done
   cp "$BUNDLE/compile-logs/"*.log "$VERIFY_OUTDIR/$TARGET/compile-logs/"
+  if [ -f "$BUNDLE/compiler-build-info.json" ]; then
+    cp "$BUNDLE/compiler-build-info.json" "$VERIFY_OUTDIR/$TARGET/compiler-build-info.json"
+  fi
   python3 - "$VERIFY_OUTDIR/$TARGET" "$BUNDLE" "$SRC_STAGE/toolchain.json" "$TARGET" <<'PYV'
 import hashlib, json, os, sys
 outdir, bundle, toolchain_path, target = sys.argv[1:5]
@@ -308,6 +352,31 @@ doc = {
     },
     "github_smoke_driver_sha256": sha256(os.path.join(outdir, "github-smoke")),
 }
+build_info_path = os.path.join(bundle, "compiler-build-info.json")
+if os.path.isfile(build_info_path):
+    with open(build_info_path, "rb") as bf:
+        build_raw = bf.read()
+    build_info = json.loads(build_raw.decode("utf-8"))
+    build_info_sha = hashlib.sha256(
+        json.dumps(build_info, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    doc["compiler_build_info_sha256"] = build_info_sha
+    doc["compiler_build"] = {
+        "source_pin_tag": spinel["tag"],
+        "source_pin_commit": spinel["commit"],
+        "binary_sha256": doc["spinel"]["binary_sha256"],
+        "version_output": build_info.get("version_output"),
+    }
+    doc["spinel"]["build"] = {
+        "source_pin_tag": spinel["tag"],
+        "source_pin_commit": spinel["commit"],
+        "built_from_pinned_source": True,
+        "binary_sha256": doc["spinel"]["binary_sha256"],
+        "pin_binary_sha256": spinel["binary_sha256"][target],
+        "version_output": build_info.get("version_output"),
+        "build_info_sha256": build_info_sha,
+        "build_info": build_info,
+    }
 with open(os.path.join(outdir, "verification-provenance.json"), "w", encoding="utf-8") as f:
     f.write(json.dumps(doc, sort_keys=True, indent=2) + "\n")
 PYV
