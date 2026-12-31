@@ -33,6 +33,19 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -d "$TOOLBOX" ] && [ -d "$REPO" ] || { echo "--toolbox and --repo required" >&2; exit 64; }
+# Evidence must be bound to the exact clean checkout being tested.
+if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "--repo must be a git worktree" >&2; exit 64
+fi
+if [ "$(git -C "$REPO" rev-parse HEAD)" != "$DAN_COMMIT" ]; then
+  echo "--dan-commit does not match repository HEAD" >&2; exit 64
+fi
+if [ "$(git -C "$REPO" rev-parse 'HEAD^{tree}')" != "$DAN_TREE" ]; then
+  echo "--dan-tree does not match repository HEAD tree" >&2; exit 64
+fi
+if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+  echo "--repo worktree must be clean before recording evidence" >&2; exit 64
+fi
 [ -x "$RUBY" ] || { echo "--ruby must be executable" >&2; exit 64; }
 [ -n "$EVIDENCE_DIR" ] || { echo "--evidence-dir required" >&2; exit 64; }
 case "$EVIDENCE_DIR" in /*) ;; *) echo "--evidence-dir must be absolute" >&2; exit 64 ;; esac
