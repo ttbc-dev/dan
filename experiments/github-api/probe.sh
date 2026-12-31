@@ -49,7 +49,7 @@ get rest_issue_15 repos/ttbc-dev/dan/issues/15
 get rest_pr_35 repos/ttbc-dev/dan/issues/35
 get rest_issue_empty_body repos/cli/cli/issues/15366
 get rest_issue_duplicate repos/cli/cli/issues/15399
-get rest_issue_not_planned repos/ttbc-dev/ruby-mcp/issues/15
+get rest_issue_not_planned repos/ttbc-dev/aot_mcp/issues/15
 get rest_pr_1 repos/ttbc-dev/dan/issues/1
 
 # Pull-request state fields: REST /pulls/{n} carries state, draft, merged
@@ -160,7 +160,7 @@ graphql graphql_issue_12 '{
 
 graphql graphql_closed_reasons '{
   taisan: repository(owner:"ttbc-dev", name:"taisan") { issue(number:713) { number state stateReason } }
-  ruby_mcp: repository(owner:"ttbc-dev", name:"ruby-mcp") { issue(number:15) { number state stateReason updatedAt lastEditedAt } }
+  aot_mcp: repository(owner:"ttbc-dev", name:"aot_mcp") { issue(number:15) { number state stateReason updatedAt lastEditedAt } }
   cli: repository(owner:"cli", name:"cli") { issue(number:15399) { number state stateReason } }
 }'
 

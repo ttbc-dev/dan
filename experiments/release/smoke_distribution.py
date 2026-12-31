@@ -1620,7 +1620,7 @@ def gem_mode(args, h, repo, work, helper):
                     "installed gem has runtime dependencies: %r" % d.get("runtime_dependencies")),
             require(sorted(d.get("development_dependencies") or []) == ["minitest", "rake"],
                     "unexpected development dependencies"),
-            require(not any(name in ("mcp", "ruby_mcp", "ruby-mcp")
+            require(not any(name in ("mcp", "aot_mcp", "aot-mcp", "ruby_mcp", "ruby-mcp")
                             for name in (d.get("runtime_dependencies") or [])),
                     "optional MCP became a mandatory runtime dependency")
         )
@@ -1634,18 +1634,20 @@ def gem_mode(args, h, repo, work, helper):
     r = run_capture(
         h, "optional-mcp-absent",
         [ruby, "-e",
+         'begin; require "aot_mcp"; exit 1; rescue LoadError; end; ' \
          'begin; require "ruby_mcp"; exit 1; rescue LoadError; exit 0; end'],
         gem_env, 0
     )
     r = run_capture(h, "dan-mcp-optional", [mcp_bin], gem_env, 1)
     h.check("optional-mcp-not-mandatory",
-            b"optional dependency ruby-mcp is not available" in r["stderr"] and
+            b"optional dependency aot_mcp is not available" in r["stderr"] and
+            b"ruby_mcp" not in r["stderr"] and
             r["stdout"] == b"",
             "dan-mcp did not fail with optional dependency message: %r" % r["stderr"][:300])
     with open(os.path.join(h.outdir, "runtime-deps.txt"), "w", encoding="utf-8") as f:
         f.write("gem_runtime_dependencies=[]\n")
         f.write("ruby=CRuby\n")
-        f.write("optional_mcp=not installed; dan/dan-selector work; dan-mcp reports missing optional ruby-mcp\n")
+        f.write("optional_mcp=not installed; dan/dan-selector work; dan-mcp reports missing optional aot_mcp; unrelated ruby_mcp not imported\n")
 
     ruby_version = subprocess.run([ruby, "--version"], env={"PATH": ruby_bin + ":/usr/bin:/bin"},
                                   stdout=subprocess.PIPE, text=True).stdout.strip()

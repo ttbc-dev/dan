@@ -456,13 +456,36 @@ class TestUpstreamCompatibility < Minitest::Test
     mcp_job = jobs.fetch("mcp")
     assert_equal ["source"], mcp_job.fetch("needs")
     assert_equal "ubuntu-24.04", mcp_job.fetch("runs-on")
+    assert_includes mcp_job.fetch("if").to_s, "mcp_pin_available"
+    assert jobs.fetch("source").fetch("outputs").key?("mcp_pin_available"),
+           "source job must expose mcp_pin_available output"
+    assert_includes workflow_text, "docs/pins/aot-mcp.json"
+    source_run = jobs.fetch("source").fetch("steps").map { |s| s["run"] }.compact.join("\n")
+    assert_includes source_run, "if [ -f dan-src/docs/pins/aot-mcp.json ]"
+    assert_includes source_run, "mcp_pin_available=true"
+    assert_includes source_run, "mcp_pin_available=false"
+    source_checkout = jobs.fetch("source").fetch("steps").find do |step|
+      step["uses"].to_s.start_with?("actions/checkout@") && step.dig("with", "path") == "dan-src"
+    end
+    refute_nil source_checkout, "source job must check out Dan source into dan-src for the pin check"
+    source_steps = jobs.fetch("source").fetch("steps")
+    resolve_step = source_steps.find { |step| step["id"] == "resolve" }
+    refute_nil resolve_step
+    assert_operator source_steps.index(source_checkout), :<, source_steps.index(resolve_step),
+                    "dan-src checkout must precede the resolve step that checks the pin"
     mcp_run = mcp_job.fetch("steps").map { |s| s["run"] }.compact.join("\n")
     assert_includes mcp_run, "run_mcp_lane.sh"
+    assert_includes mcp_run, "--dan-commit"
+    assert_includes mcp_run, "--dan-tree"
     refute_includes workflow_text, "build_artifacts.sh.*dan-mcp"
     script = File.read(RUN_MCP_LANE)
-    assert_includes script, "docs/pins/ruby-mcp.json"
-    assert_includes script, "https://github.com/ttbc-dev/ruby-mcp"
-    assert_includes script, 'fetch --depth=1 --no-tags origin "$RUBY_MCP_PIN"'
+    assert_includes script, "docs/pins/aot-mcp.json"
+    assert_includes script, "https://github.com/ttbc-dev/aot_mcp"
+    assert_includes script, 'fetch --depth=1 --no-tags origin "$AOT_MCP_PIN"'
+    assert_includes script, "lib/aot_mcp.rb"
+    assert_includes script, "AOT_MCP_LIB"
+    assert_includes workflow_text, "docs/pins/aot-mcp.json"
+    refute_includes script, "ruby_mcp"
     assert_includes script, "test/test_mcp_adapter.rb"
     assert_includes script, "test/test_mcp_stdio.rb"
     assert_includes script, "native MCP is NOT RUN"
@@ -476,6 +499,153 @@ class TestUpstreamCompatibility < Minitest::Test
     docs = File.read(DOCS)
     assert_includes docs, "Native MCP remains **NOT RUN**"
     refute_match(/native MCP.*PASS/i, docs.gsub(/never claim PASS|not claim PASS/i, ""))
+  end
+
+  def test_optional_mcp_evidence_outcome_is_bound_to_migrated_tree
+    evidence = File.join(ROOT, "docs/results/2026-12-31-aot-mcp-migration")
+    outcome = JSON.parse(File.read(File.join(evidence, "outcome.json")))
+    metadata = JSON.parse(File.read(File.join(evidence, "metadata.json")))
+    pin = JSON.parse(File.read(File.join(ROOT, "docs/pins/aot-mcp.json")))
+    result_doc = File.read(File.join(ROOT, "docs/results/2026-12-31-aot-mcp-migration.md"))
+
+    expected_commit = "e1a197bbbcdf7fb2038992f2f4257dcfabeeed35"
+    expected_tree = "25dc57adcb790cd767352ed048b3126b459394f0"
+    product_blobs = {
+      "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
+      "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
+      "experiments/upstream-compat/run_mcp_lane.sh" => "36c5456ae85373263abcf628bbc366999f5dc73e",
+      ".github/workflows/upstream-compatibility.yml" => "7c012f92c00da5b3923479e77916a1d9a7433224"
+    }
+
+    assert_equal "dan.upstream-compat-outcome/v1", outcome.fetch("schema")
+    assert_equal "PASS", outcome.fetch("result")
+    assert_equal [true, false], [outcome.fetch("counts_as_new_pass"), metadata.key?("counts_as_new_pass")]
+    assert_equal "optional-mcp", outcome.fetch("track")
+    assert_equal "cruby-stdio", outcome.fetch("target")
+    assert_equal "NOT RUN", outcome.fetch("native_mcp")
+    assert_equal pin.fetch("commit"), outcome.fetch("upstream_sha")
+    assert_equal pin.fetch("commit"), metadata.fetch("aot_mcp_pin")
+    assert_equal "NOT RUN", metadata.fetch("native_mcp")
+    assert_equal expected_commit, outcome.fetch("dan_commit")
+    assert_equal expected_tree, outcome.fetch("dan_tree")
+    assert_equal expected_commit, metadata.fetch("dan_commit")
+    assert_equal expected_tree, metadata.fetch("dan_tree")
+    assert_includes result_doc, expected_commit
+    assert_includes result_doc, expected_tree
+    assert_includes File.read(File.join(evidence, "mcp-lane.log")),
+                    "PASS optional-mcp-cruby #{pin.fetch('commit')}"
+
+    blob = lambda do |relpath|
+      content = File.binread(File.join(ROOT, relpath))
+      Digest::SHA1.hexdigest("blob #{content.bytesize}\0#{content}")
+    end
+    product_blobs.each do |relpath, expected_oid|
+      assert_equal expected_oid, blob.call(relpath),
+                   "#{relpath} drifted from the evidence-bound migrated source"
+    end
+  end
+
+  def test_gem_smoke_and_full_suite_evidence_disclose_source_binding
+    evidence = File.join(ROOT, "docs/results/2026-12-31-aot-mcp-migration")
+    result_doc = File.read(File.join(ROOT, "docs/results/2026-12-31-aot-mcp-migration.md"))
+    gem_log = File.read(File.join(evidence, "gem-smoke-4.1.0.log"))
+    match = gem_log.match(/^source_commit=([0-9a-f]{40})$/)
+    refute_nil match, "gem smoke log must record source_commit"
+    gem_commit = match[1]
+    assert_equal "96613effa6121e89a7cc4f5378505252b68f7474", gem_commit
+    assert_includes result_doc, gem_commit
+    assert_includes result_doc, "bound to the migrated commit"
+
+    gem_smoke_blobs = {
+      "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
+      "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
+      "dan.gemspec" => "11b2d5ab9295d5fdc115c4f29cd0d17530a25b33",
+      "experiments/release/smoke_distribution.py" => "8392aea2197244e12bbe02b85cd5c524af31c5c5",
+    }
+    gem_smoke_blobs.each do |relpath, expected_oid|
+      content = File.binread(File.join(ROOT, relpath))
+      assert_equal expected_oid, Digest::SHA1.hexdigest("blob #{content.bytesize}\0#{content}"),
+                   "#{relpath} drifted from gem smoke source_commit 96613ef"
+    end
+
+
+    syntax_log = File.read(File.join(evidence, "syntax.log"))
+    assert_includes syntax_log,
+                    "$ python3 -m py_compile experiments/release/smoke_distribution.py experiments/upstream-compat/upstream_compat.py"
+    assert_includes syntax_log, "exit=0 output_bytes=0"
+    assert_includes syntax_log,
+                    "$ bash -n experiments/upstream-compat/run_mcp_lane.sh\nexit=0 output_bytes=0"
+    assert_includes result_doc, "[syntax.log](2026-12-31-aot-mcp-migration/syntax.log)"
+    refute_includes result_doc, "command output recorded in this result; no generated file committed"
+
+    summaries = %w[full-3.4.13.log full-4.0.10.log full-4.1.0.log full-4.1.0-oracle.log].map do |name|
+      log = File.read(File.join(evidence, name))
+      assert_includes log, "AOT_MCP_LIB_SET=true", name
+      assert_includes log, "skipped_status_lines:", name
+      refute_includes log.lines.grep(/ = S$/).join, "TestMcpStdio", name
+      match = log.match(/(\d+) runs, (\d+) assertions, 0 failures, 0 errors, 7 skips/)
+      refute_nil match, "missing suite summary in #{name}"
+      "#{match[1]} runs, #{match[2]} assertions"
+    end
+    assert_equal 1, summaries.uniq.length, "full-suite logs must agree on run/assertion counts"
+    assert_equal [summaries.first], result_doc.gsub(/\s+/, " ").scan(/756 runs, \d+ assertions/).uniq
+    assert !result_doc.include?("13606 assertions"), "stale assertion count remains in result doc"
+    assert_includes result_doc, "three added provenance-guard/evidence tests"
+  end
+
+  def test_optional_mcp_lane_refuses_dirty_or_mismatched_source_checkout
+    Dir.mktmpdir("dan-lane-provenance", "/tmp") do |dir|
+      repo = File.join(dir, "repo")
+      FileUtils.mkdir_p(repo)
+      File.write(File.join(repo, "a.txt"), "a\n")
+      _o, err, st = Open3.capture3("git", "-C", repo, "init", "-q")
+      assert st.success?, err
+      _o, err, st = Open3.capture3("git", "-C", repo, "add", "-A")
+      assert st.success?, err
+      _o, err, st = Open3.capture3("git", "-C", repo, "-c", "user.name=t",
+                                   "-c", "user.email=t@example.invalid",
+                                   "commit", "-q", "-m", "init")
+      assert st.success?, err
+      commit = Open3.capture3("git", "-C", repo, "rev-parse", "HEAD").first.strip
+      tree = Open3.capture3("git", "-C", repo, "rev-parse", "HEAD^{tree}").first.strip
+
+      mcp_args = lambda do |evidence, dan_commit, dan_tree|
+        [RUN_MCP_LANE, "--toolbox", ROOT, "--repo", repo, "--ruby", "/bin/true",
+         "--evidence-dir", evidence, "--dan-commit", dan_commit, "--dan-tree", dan_tree,
+         "--ruby-matrix", "4.1.0", "--oracle", "4.1.0 --enable-frozen-string-literal"]
+      end
+      [["mcp", mcp_args]].each do |prefix, builder|
+        [
+          ["wrong commit", "f" * 40, tree, /dan-commit does not match/],
+          ["wrong tree", commit, "e" * 40, /dan-tree does not match/]
+        ].each_with_index do |(label, dan_commit, dan_tree, pattern), index|
+          evidence = File.join(dir, "ev-#{prefix}-#{index}")
+          args = builder.call(evidence, dan_commit, dan_tree)
+          _out, stderr, status = Open3.capture3(*args)
+          assert_equal 64, status.exitstatus, "#{label}: #{stderr}"
+          assert_match pattern, stderr
+          refute Dir.exist?(evidence), "#{label} must fail before writing evidence"
+        end
+
+        File.write(File.join(repo, "a.txt"), "dirty\n")
+        evidence = File.join(dir, "ev-#{prefix}-dirty")
+        args = builder.call(evidence, commit, tree)
+        _out, stderr, status = Open3.capture3(*args)
+        assert_equal 64, status.exitstatus, "dirty tree: #{stderr}"
+        assert_match(/worktree must be clean/, stderr)
+        refute Dir.exist?(evidence), "dirty tree must fail before writing evidence"
+        File.write(File.join(repo, "a.txt"), "a\n")
+
+        File.write(File.join(repo, "untracked.txt"), "untracked\n")
+        evidence = File.join(dir, "ev-#{prefix}-untracked")
+        args = builder.call(evidence, commit, tree)
+        _out, stderr, status = Open3.capture3(*args)
+        assert_equal 64, status.exitstatus, "untracked file: #{stderr}"
+        assert_match(/worktree must be clean/, stderr)
+        refute Dir.exist?(evidence), "untracked file must fail before writing evidence"
+        FileUtils.rm(File.join(repo, "untracked.txt"))
+      end
+    end
   end
 
   def test_taisan_evidence_boundary_is_preserved_in_docs_and_workflow
@@ -544,6 +714,13 @@ class TestUpstreamCompatibility < Minitest::Test
       out, _err, st = run_helper("classify", "--stage", "run-native", "--exit-code", "1", "--log", log)
       assert st.success?
       assert_equal "upstream-compiler-or-dependency-regression", JSON.parse(out).fetch("class")
+
+      out, _err, st = run_helper("classify", "--stage", "mcp-cruby", "--exit-code", "1", "--log", log)
+      assert st.success?
+      mcp_failure = JSON.parse(out)
+      assert_equal "dan-or-tooling-defect", mcp_failure.fetch("class")
+      assert_includes mcp_failure.fetch("summary"), "aot_mcp pin"
+      refute_includes mcp_failure.fetch("summary"), "ruby-mcp pin"
 
       secret = "ghp_SECRETMARKER1234567890"
       raw = File.join(dir, "secret.log")
@@ -697,7 +874,7 @@ class TestUpstreamCompatibility < Minitest::Test
       "last known verified", "Last known verified upstream revision",
       "no continuous compatibility guarantee during unverified gaps",
       "skipped", "NOT RUN", "failure classification", "upstream issue",
-      "ruby-mcp#105", "read-only", "SHA-pinned actions", "ephemeral"
+      "aot_mcp#105", "read-only", "SHA-pinned actions", "ephemeral"
     ].each do |phrase|
       assert_includes docs.downcase, phrase.downcase, "docs missing: #{phrase}"
     end
@@ -709,7 +886,7 @@ class TestUpstreamCompatibility < Minitest::Test
       assert_includes docs, phrase
     end
     assert_includes docs, "no automatic merges, tags, releases or publication"
-    assert_includes docs, "compiler-pin changes separate from ruby-mcp"
+    assert_includes docs, "compiler-pin changes separate from aot_mcp"
     assert_includes docs, "CRuby"
     refute_match(/auto[- ]merge\s*:/i, workflow_text)
 

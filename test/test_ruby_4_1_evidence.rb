@@ -348,7 +348,7 @@ class TestRuby41Evidence < Minitest::Test
     assert_includes native, "CRuby 4.1.0"
     assert_includes native, "docs/results/2026-12-30-ruby-4.1-verification.md"
     mcp = File.read(File.join(ROOT, "docs/mcp-v1.md"))
-    assert_includes mcp, "ruby-mcp\n#103"
+    assert_includes mcp, "ruby-mcp #103"
     notes = File.read(File.join(ROOT, "docs/release-notes-v0.1.1.md"))
     refute_includes notes, "not tagged or released"
     assert_includes notes, "NOT RUN"

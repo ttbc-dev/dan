@@ -1,0 +1,44 @@
+AOT_MCP_LIB=/Users/shin/.local/src/aot_mcp-3298425/lib
+AOT_MCP_LIB_SET=true
+RUBYOPT=<unset>
+Run options: -v --seed 42720
+skipped_status_lines:
+TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work = 0.00 s = S
+TestTaisanIntegration#test_dan_failure_responses_admit_zero_work = 0.00 s = S
+TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work = 0.00 s = S
+TestTaisanIntegration#test_expired_deadline_is_bounded_wire_rejection = 0.00 s = S
+TestTaisanIntegration#test_malformed_response_admits_zero_work = 0.00 s = S
+TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar = 0.00 s = S
+TestTaisanIntegration#test_ownership_race_rejects_candidates_with_zero_new_work = 0.00 s = S
+
+Finished in 88.628269s, 8.5300 runs/s, 154.0592 assertions/s.
+
+  1) Skipped:
+TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  2) Skipped:
+TestTaisanIntegration#test_dan_failure_responses_admit_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  3) Skipped:
+TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  4) Skipped:
+TestTaisanIntegration#test_expired_deadline_is_bounded_wire_rejection [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  5) Skipped:
+TestTaisanIntegration#test_malformed_response_admits_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  6) Skipped:
+TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  7) Skipped:
+TestTaisanIntegration#test_ownership_race_rejects_candidates_with_zero_new_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+756 runs, 13654 assertions, 0 failures, 0 errors, 7 skips

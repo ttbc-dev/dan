@@ -5,9 +5,9 @@ require_relative "../../dan/schema/canonical_json"
 
 module Dan
   module Adapters
-    # Optional ruby-mcp stdio consumer adapter (technical-spec section 11,
+    # Optional aot_mcp stdio consumer adapter (technical-spec section 11,
     # D-02). This module is not loaded by `require "dan"` and never requires
-    # ruby-mcp itself: the dan-mcp entry point loads the pinned ruby-mcp
+    # aot_mcp itself: the dan-mcp entry point loads the pinned aot_mcp
     # library first, then builds the server from these tool declarations.
     # Every tool is read-only and reuses the frozen CLI/Core loaders and
     # Selection::Service; no selection or ranking logic is reimplemented.
@@ -107,7 +107,7 @@ module Dan
       ].freeze
 
       # Handler with the fixed call(arguments) consumer interface required
-      # by ruby-mcp. It knows nothing about protocol/transport internals.
+      # by aot_mcp. It knows nothing about protocol/transport internals.
       class ToolHandler
         def initialize(tool_name)
           @tool_name = tool_name
@@ -122,7 +122,7 @@ module Dan
       module_function
 
       def build_server
-        server = ::RubyMCP::Server.new(
+        server = ::AotMCP::Server.new(
           server_info: { "name" => SERVER_NAME, "version" => Dan::VERSION },
           instructions: INSTRUCTIONS
         )
@@ -296,7 +296,7 @@ module Dan
         # Fail closed on malformed types: a silently-dropped restriction
         # would widen selection scope to the whole snapshot. An explicit
         # null is a present key, not omission, and must be rejected too.
-        # ruby-mcp inputSchema validation normally rejects these before the
+        # aot_mcp inputSchema validation normally rejects these before the
         # handler runs; this boundary holds for direct invoke/ToolHandler
         # calls.
         unless values.is_a?(Array)

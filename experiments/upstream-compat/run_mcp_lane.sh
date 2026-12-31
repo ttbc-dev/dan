@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run_mcp_lane.sh — verify Dan's optional MCP adapter on CRuby against the
-# committed ruby-mcp pin. This is a separate verification surface from the
+# committed aot_mcp pin. This is a separate verification surface from the
 # native Spinel lane; native MCP remains NOT RUN.
 #
 # Usage:
@@ -33,6 +33,19 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -d "$TOOLBOX" ] && [ -d "$REPO" ] || { echo "--toolbox and --repo required" >&2; exit 64; }
+# Evidence must be bound to the exact clean checkout being tested.
+if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "--repo must be a git worktree" >&2; exit 64
+fi
+if [ "$(git -C "$REPO" rev-parse HEAD)" != "$DAN_COMMIT" ]; then
+  echo "--dan-commit does not match repository HEAD" >&2; exit 64
+fi
+if [ "$(git -C "$REPO" rev-parse 'HEAD^{tree}')" != "$DAN_TREE" ]; then
+  echo "--dan-tree does not match repository HEAD tree" >&2; exit 64
+fi
+if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+  echo "--repo worktree must be clean before recording evidence" >&2; exit 64
+fi
 [ -x "$RUBY" ] || { echo "--ruby must be executable" >&2; exit 64; }
 [ -n "$EVIDENCE_DIR" ] || { echo "--evidence-dir required" >&2; exit 64; }
 case "$EVIDENCE_DIR" in /*) ;; *) echo "--evidence-dir must be absolute" >&2; exit 64 ;; esac
@@ -63,7 +76,7 @@ sanitize_to() {
 
 write_metadata() {
   python3 - "$REPO" "$EVIDENCE_DIR/metadata.json" "$RUBY" "$DAN_COMMIT" "$DAN_TREE" \
-    "$RUBY_MATRIX" "$ORACLE" "$RUN_URL" "$STARTED_AT" "${RUBY_MCP_PIN:-}" "${RUBY_MCP_REMOTE:-}" <<'PY'
+    "$RUBY_MATRIX" "$ORACLE" "$RUN_URL" "$STARTED_AT" "${AOT_MCP_PIN:-}" "${AOT_MCP_REMOTE:-}" <<'PY'
 import json, platform, subprocess, sys, time
 (repo, out, ruby, dan_commit, dan_tree, matrix, oracle, run_url,
  started_at, pin, remote) = sys.argv[1:12]
@@ -79,8 +92,8 @@ doc = {
     "track": "optional-mcp",
     "dan_commit": dan_commit,
     "dan_tree": dan_tree,
-    "ruby_mcp_pin": pin or None,
-    "ruby_mcp_remote": remote or None,
+    "aot_mcp_pin": pin or None,
+    "aot_mcp_remote": remote or None,
     "ruby_runtime": run([ruby, "--version"]),
     "ruby_path": ruby,
     "supported_cruby_matrix": [v for v in matrix.split(",") if v],
@@ -90,7 +103,7 @@ doc = {
     "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     "run_url": run_url or None,
     "native_mcp": "NOT RUN",
-    "note": "Optional MCP stdio contract verified under CRuby with the committed ruby-mcp pin; standalone ruby-mcp results are not used as Dan integration proof; native MCP is NOT RUN.",
+    "note": "Optional MCP stdio contract verified under CRuby with the committed aot_mcp pin; standalone aot_mcp results are not used as Dan integration proof; native MCP is NOT RUN.",
 }
 with open(out, "w", encoding="utf-8") as fh:
     json.dump(doc, fh, sort_keys=True, indent=2)
@@ -107,7 +120,7 @@ fail_lane() {
   python3 "$HELPER" outcome \
     --output "$EVIDENCE_DIR/outcome.json" \
     --track optional-mcp --target cruby-stdio --result FAIL --status-label FAIL \
-    --upstream-sha "${RUBY_MCP_PIN:-$DAN_COMMIT}" --upstream-tag ruby-mcp-pin \
+    --upstream-sha "${AOT_MCP_PIN:-$DAN_COMMIT}" --upstream-tag aot-mcp-pin \
     --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
     --compiler-sha "" \
     --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" --os-arch "$(uname -srm)" \
@@ -131,38 +144,38 @@ run_stage() {
   echo "== $stage PASS =="
 }
 
-PIN_FILE="$REPO/docs/pins/ruby-mcp.json"
-[ -f "$PIN_FILE" ] || { echo "missing committed ruby-mcp pin: $PIN_FILE" >&2; exit 64; }
-RUBY_MCP_PIN=$(python3 - "$PIN_FILE" <<'PY'
+PIN_FILE="$REPO/docs/pins/aot-mcp.json"
+[ -f "$PIN_FILE" ] || { echo "missing committed aot_mcp pin: $PIN_FILE" >&2; exit 64; }
+AOT_MCP_PIN=$(python3 - "$PIN_FILE" <<'PY'
 import json, re, sys
 doc = json.load(open(sys.argv[1], encoding="utf-8"))
-if doc.get("repository") != "https://github.com/ttbc-dev/ruby-mcp":
-    sys.exit("ruby-mcp pin repository is not the committed ttbc-dev/ruby-mcp URL")
+if doc.get("repository") != "https://github.com/ttbc-dev/aot_mcp":
+    sys.exit("aot_mcp pin repository is not the committed ttbc-dev/aot_mcp URL")
 commit = doc.get("commit")
 if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
-    sys.exit("ruby-mcp pin commit is not a full 40-hex SHA")
+    sys.exit("aot_mcp pin commit is not a full 40-hex SHA")
 print(commit)
 PY
 ) || exit 64
-RUBY_MCP_REMOTE="https://github.com/ttbc-dev/ruby-mcp.git"
+AOT_MCP_REMOTE="https://github.com/ttbc-dev/aot_mcp.git"
 write_metadata
 
 fetch_mcp() {
-  MCP_WORK=$(mktemp -d /tmp/dan-upstream-ruby-mcp.XXXXXX)
+  MCP_WORK=$(mktemp -d /tmp/dan-upstream-aot-mcp.XXXXXX)
   git init -q "$MCP_WORK"
-  git -C "$MCP_WORK" remote add origin "$RUBY_MCP_REMOTE"
-  git -C "$MCP_WORK" fetch --depth=1 --no-tags origin "$RUBY_MCP_PIN"
+  git -C "$MCP_WORK" remote add origin "$AOT_MCP_REMOTE"
+  git -C "$MCP_WORK" fetch --depth=1 --no-tags origin "$AOT_MCP_PIN"
   git -C "$MCP_WORK" checkout -q --detach FETCH_HEAD
   actual=$(git -C "$MCP_WORK" rev-parse HEAD)
-  [ "$actual" = "$RUBY_MCP_PIN" ] || { echo "ruby-mcp checkout mismatch: $actual"; return 1; }
-  [ -f "$MCP_WORK/lib/ruby_mcp.rb" ] || { echo "ruby-mcp lib/ruby_mcp.rb missing at pin"; return 1; }
+  [ "$actual" = "$AOT_MCP_PIN" ] || { echo "aot_mcp checkout mismatch: $actual"; return 1; }
+  [ -f "$MCP_WORK/lib/aot_mcp.rb" ] || { echo "aot_mcp lib/aot_mcp.rb missing at pin"; return 1; }
 }
 
 MCP_LIB=""
 run_mcp_stdio_tests() {
   MCP_LIB="$MCP_WORK/lib"
   cd "$REPO"
-  RUBY_MCP_LIB="$MCP_LIB" "$RUBY" -Ilib -Itest \
+  AOT_MCP_LIB="$MCP_LIB" "$RUBY" -Ilib -Itest \
     -e 'require File.expand_path("test/test_mcp_adapter.rb"); require File.expand_path("test/test_mcp_stdio.rb")'
 }
 
@@ -199,11 +212,11 @@ python3 "$HELPER" outcome \
   --output "$EVIDENCE_DIR/outcome.json" \
   --track optional-mcp --target cruby-stdio --result PASS --status-label PASS \
   --counts-as-new-pass \
-  --upstream-sha "$RUBY_MCP_PIN" --upstream-tag ruby-mcp-pin \
+  --upstream-sha "$AOT_MCP_PIN" --upstream-tag aot-mcp-pin \
   --dan-commit "$DAN_COMMIT" --dan-tree "$DAN_TREE" \
   --compiler-sha "" \
   --ruby-matrix "$RUBY_MATRIX" --oracle "$ORACLE" --os-arch "$(uname -srm)" \
   --started-at "$STARTED_AT" --finished-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --run-url "$RUN_URL" --metadata "$EVIDENCE_DIR/metadata.json" \
-  --note "Separate optional MCP CRuby surface PASS against committed ruby-mcp pin; native MCP NOT RUN." >/dev/null
-echo "PASS optional-mcp-cruby $RUBY_MCP_PIN"
+  --note "Separate optional MCP CRuby surface PASS against committed aot_mcp pin; native MCP NOT RUN." >/dev/null
+echo "PASS optional-mcp-cruby $AOT_MCP_PIN"

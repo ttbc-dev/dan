@@ -3,13 +3,13 @@
 Status: **Draft 0.1 — review required**  
 Date: 2026-12-17  
 Product contract: [Dan v0.1 Product Specification](dan-v0.1-product-spec.md)  
-Feasibility gate: [ruby-mcp M0-G — CONDITIONAL GO](https://github.com/ttbc-dev/ruby-mcp/issues/8#issuecomment-7785174045)
+Feasibility gate: [aot_mcp M0-G — CONDITIONAL GO](https://github.com/ttbc-dev/aot_mcp/issues/8#issuecomment-7785174045)
 
 ## 1. Purpose and decision status
 
 Dan is a deterministic, read-only **Work Selection Engine**. Its output is an ordered list of single-issue candidates plus explainable decisions; it neither authorizes work nor changes issues. This technical design implements the Product Spec without importing the predecessor Devflow's orchestration, planning or PR triage features.
 
-**Baseline decision:** Write Dan in explicit Ruby compatible with the required CRuby 3.4.x/4.0.x/4.1.x matrix and the pinned Spinel compiler, using the same Core for every interface. Integrate `ruby-mcp` only through an optional MCP server adapter; its M0 verdict permits Dan development **now**, not an assumption that the library's M1–M4 API and distribution are complete. No mandatory selection behavior requires an LLM.
+**Baseline decision:** Write Dan in explicit Ruby compatible with the required CRuby 3.4.x/4.0.x/4.1.x matrix and the pinned Spinel compiler, using the same Core for every interface. Integrate `aot_mcp` (renamed from `ruby-mcp` on 2026-12-30) only through an optional MCP server adapter; its M0 verdict permits Dan development **now**, not an assumption that the library's M1–M4 API and distribution are complete. No mandatory selection behavior requires an LLM.
 
 **Classification:** Statements marked **Contract** are proposed, testable v0.1 semantics. Statements marked **Gate** require implementation evidence before shipping. **Review point** identifies an assumption needing caller/host validation. This document becomes normative only after design review and PR merge.
 
@@ -27,7 +27,7 @@ Caller exclusions -------------------------+      | normalize + validate
                                            SelectionRecord
                                            /      |       \
                                          CLI   Taisan     MCP (optional)
-                                               wire      ruby-mcp stdio
+                                               wire      aot_mcp stdio
 ```
 
 **Contract:**
@@ -59,10 +59,10 @@ Favor explicit classes and tables, not `eval`, `method_missing`, reflection or d
 - **Contract:** One Ruby source implementation, developed/tested on CRuby and compiled with Spinel. Avoid runtime engine branches and unsupported metaprogramming.
 - **Contract — Ruby version policy:** Minimum supported Ruby series is 3.4 (no 3.3 support commitment). Daily development uses CRuby 4.1.0. Required CRuby compatibility checks run on 3.4.x, 4.0.x and 4.1.x with exact patch versions recorded in the toolchain manifest and CI (`3.4.13`, `4.0.10`, `4.1.0`). Do not require 4.0-only or 4.1-only language/library features. Add future Ruby series to the matrix only after stable release and explicit validation (Ruby 4.1 validation: [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md)).
 - **Contract — Spinel semantic oracle:** CRuby 4.1.0 with `--enable-frozen-string-literal`, separately from ordinary CRuby compatibility checks. The oracle is for language-level comparisons, not a substitute for cross-runtime application and protocol conformance. CRuby 4.0.10 remains in the ordinary compatibility matrix.
-- **Initial compiler pin (from ruby-mcp M0):** Spinel tag `2026.11.29`, commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`. Keep the compiler and Ruby pins independently recorded in a machine-readable Dan toolchain manifest, with source/target metadata. Compiler upgrades require their own cross-runtime regression evidence.
-- **Gate — version migration:** ruby-mcp's M0 evidence used CRuby 3.3.6; preserve that historical evidence. The new Ruby baseline is a target, not an already-validated support claim. See [ruby-mcp #31](https://github.com/ttbc-dev/ruby-mcp/issues/31) for migration. Establish Dan's own required CRuby matrix and pinned native verification before release; the migration does not block Dan's Core development.
-- **Known constraints:** avoid the documented R01 Set/Struct dispatch shape; do not use `Hash#inspect` for serialization (D01). R01/D01 are ruby-mcp M0 verdict finding IDs (see References) — distinct from this document's D-xx decision register. Prefer `JSON.generate` and stable explicit types. These are disciplined workarounds, not broad assertions of Ruby library compatibility.
-- **Gate:** Actual Dan GitHub HTTP/auth, YAML config parsing, process launch, hashing, file IO and native packaging paths have **not** been validated by the ruby-mcp M0 spike. Exercise every such dependency in Dan-specific CRuby/native contract tests before committing it as production-supported. Do not assume common gems compile under Spinel.
+- **Initial compiler pin (from aot_mcp, then ruby-mcp, M0):** Spinel tag `2026.11.29`, commit `355f03cb3c2b2fa2ce345dce8986419a0e8b815d`. Keep the compiler and Ruby pins independently recorded in a machine-readable Dan toolchain manifest, with source/target metadata. Compiler upgrades require their own cross-runtime regression evidence.
+- **Gate — version migration:** the M0 evidence used CRuby 3.3.6; preserve that historical evidence. The new Ruby baseline is a target, not an already-validated support claim. See [aot_mcp #31](https://github.com/ttbc-dev/aot_mcp/issues/31) for migration. Establish Dan's own required CRuby matrix and pinned native verification before release; the migration does not block Dan's Core development.
+- **Known constraints:** avoid the documented R01 Set/Struct dispatch shape; do not use `Hash#inspect` for serialization (D01). R01/D01 are aot_mcp (then `ruby-mcp`) M0 verdict finding IDs (see References) — distinct from this document's D-xx decision register. Prefer `JSON.generate` and stable explicit types. These are disciplined workarounds, not broad assertions of Ruby library compatibility.
+- **Gate:** Actual Dan GitHub HTTP/auth, YAML config parsing, process launch, hashing, file IO and native packaging paths have **not** been validated by the M0 spike. Exercise every such dependency in Dan-specific CRuby/native contract tests before committing it as production-supported. Do not assume common gems compile under Spinel.
 - Keep external dependencies minimal and explicit; prefer stdlib where tested. Network, TLS and process-management feasibility must be separately established in Dan, including failure handling.
 - Initial native targets: macOS arm64 and Linux x86-64; pin build environment and record artifact hash, dynamic-library policy and clean-runtime tests. Native means AOT-distributed, **not** automatically statically linked.
 - While private, CI can use Blacksmith. When public, CI uses standard GitHub-hosted Actions, following TTBC policy.
@@ -200,11 +200,11 @@ Canonical semantic digests exclude observation timestamps, volatile API paginati
 - **Review point:** Validate Taisan current deployed request/response conformance, exact issue ID mapping, revision/digest calculation, and policy_revision bump mechanics with fixture-level tests. A protocol schema match is necessary but not sufficient.
 - **Gate:** Spawn an actual Dan binary through Taisan's selector launcher; verify zero admission on malformed results and correct candidate mapping for valid singletons.
 
-## 11. Optional MCP interface (ruby-mcp)
+## 11. Optional MCP interface (aot_mcp)
 
-Dan's **mandatory** v0.1 surfaces are CLI and Taisan selector; MCP is an optional interface added once `ruby-mcp` M1–M2 stabilizes. Maintain a `SelectionService` contract independent of MCP tool registration. This is compatible with Product Spec §11, which leaves initial MCP inclusion open.
+Dan's **mandatory** v0.1 surfaces are CLI and Taisan selector; MCP is an optional interface added once `aot_mcp` M1–M2 stabilizes. Maintain a `SelectionService` contract independent of MCP tool registration. This is compatible with Product Spec §11, which leaves initial MCP inclusion open.
 
-- Use `ruby-mcp` as a library; do not bundle the experimental M0 echo slice as a production API or clone its implementation.
+- Use `aot_mcp` (renamed from `ruby-mcp`) as a library; do not bundle the experimental M0 echo slice as a production API or clone its implementation.
 - Protocol revision `2025-11-25`, stdio transport initially; advertise only implemented tools. Keep output/data framing independent of CLI diagnostics (stdout must remain clean MCP).
 - Proposed tools: `dan.select`, `dan.explain`, `dan.validate_config` (tool names/JSON schemas subject to M2 API verification). Tools are read-only; do not expose credentials or raw private snapshots by default.
 - Prove consumer-defined tool registration and calls from a separate **Dan** entry point under CRuby and pinned Spinel, with official SDK interoperability and artifact-bound clean-runtime smoke on both target platforms.
@@ -219,7 +219,7 @@ Dan's **mandatory** v0.1 surfaces are CLI and Taisan selector; MCP is an optiona
 5. **Live GitHub + CLI:** read-only authenticated pagination, API failures, deterministic fixture parity and rate-limit behavior.
 6. **Taisan contract:** schema + semantic + adversarial tests, source digest and proposal-key vectors, real launcher integration.
 7. **Custom-process/native release gate:** bound enforcement, crashed/slow/malformed rule adapters, native subprocess viability; packaging on macOS arm64 and Linux x86-64. Keep exact artifact SHA256 per test leg.
-8. **Optional MCP consumer gate:** after ruby-mcp M1/M2: initialization, list, call, schema errors and clean stdio on both runtimes; do not mark untested surfaces PASS.
+8. **Optional MCP consumer gate:** after aot_mcp M1/M2: initialization, list, call, schema errors and clean stdio on both runtimes; do not mark untested surfaces PASS.
 
 For every gate record command, pin, OS/arch, test vectors, observed result, log, artifact hash and independent review state. No generic M0 feasibility spike is required again; **Dan-specific** integration tests are required. A non-run check is NOT RUN, never PASS.
 
@@ -228,7 +228,7 @@ For every gate record command, pin, OS/arch, test vectors, observed result, log,
 | ID | Proposed decision | Required closure evidence |
 | --- | --- | --- |
 | D-01 | Spinel + CRuby single Ruby Core, fixed toolchain pin | Dan native capability matrix, CRuby 3.4.x/4.0.x/4.1.x compatibility, flagged 4.1.0 semantic oracle and runtime parity |
-| D-02 | MCP outside Core, optional v0.1 | Dan consumer integration after ruby-mcp M2 |
+| D-02 | MCP outside Core, optional v0.1 | Dan consumer integration after aot_mcp M2 |
 | D-03 | External-process custom rules with bounded JSON | Spawn/bounds/cleanup verification, fallback host boundary |
 | D-04 | YAML safe-data config, versioned structural predicates | Spinel parser gate, schema fixtures |
 | D-05 | GitHub native + Markdown dependency extractors | Actual API coverage, reconciliation tests |
@@ -238,13 +238,13 @@ For every gate record command, pin, OS/arch, test vectors, observed result, log,
 | D-09 | Stable semantic digests, full snapshot replay | CRuby/native golden vectors |
 | D-10 | Deterministic priority and tie-breaking | Repeated runs/permutation invariance |
 
-**Design review required before implementation:** resolve all Contract ambiguities against the Product Spec, identify blocked native APIs, confirm caller wire mappings, then split implementation into independently verifiable Issues. The draft does **not** claim production-ready ruby-mcp, GitHub-native dependencies, or arbitrary native subprocess support.
+**Design review required before implementation:** resolve all Contract ambiguities against the Product Spec, identify blocked native APIs, confirm caller wire mappings, then split implementation into independently verifiable Issues. The draft does **not** claim production-ready aot_mcp, GitHub-native dependencies, or arbitrary native subprocess support.
 
 ## References
 
 - [Dan Product Spec](dan-v0.1-product-spec.md)
-- [ruby-mcp #8 accepted M0 CONDITIONAL GO](https://github.com/ttbc-dev/ruby-mcp/issues/8#issuecomment-7785174045)
-- [ruby-mcp roadmap](https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/roadmap.md)
-- [ruby-mcp M0 vertical slice](https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/results/2026-12-15-vertical-slice.md)
-- [ruby-mcp M0 cross-platform](https://github.com/ttbc-dev/ruby-mcp/blob/main/docs/results/2026-12-15-cross-platform.md)
+- [aot_mcp #8 accepted M0 CONDITIONAL GO](https://github.com/ttbc-dev/aot_mcp/issues/8#issuecomment-7785174045)
+- [aot_mcp roadmap](https://github.com/ttbc-dev/aot_mcp/blob/main/docs/roadmap.md)
+- [aot_mcp M0 vertical slice](https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-15-vertical-slice.md)
+- [aot_mcp M0 cross-platform](https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-15-cross-platform.md)
 - [Taisan Selector Protocol v1](https://github.com/ttbc-dev/taisan/blob/main/docs/selector-protocol.md)

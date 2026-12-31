@@ -1,0 +1,4 @@
+== optional-mcp PASS ==
+== mcp-cruby PASS ==
+== mcp-cruby-clean-runtime PASS ==
+PASS optional-mcp-cruby 3298425be4127a0bd43b8f968291064de041306c
