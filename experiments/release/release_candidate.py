@@ -503,12 +503,21 @@ class GitHubAPI:
             if not matches:
                 return None
             return sorted(matches, key=lambda r: int(r.get("id", 0)))[-1]
-        doc = self._request("GET", self._url("/repos/%s/releases/tags/%s" %
-                                             (self.repository, urllib.parse.quote(tag, safe=""))),
-                            allowed_status=(404, 422))
-        if doc is None or doc.get("message") == "Not Found":
-            return None
-        return doc
+        # List releases rather than GET /releases/tags/<tag>: the tags
+        # endpoint is not reliable for drafts, while listing with an
+        # authorized token exposes drafts so release-draft can resume them.
+        for page in range(1, 11):
+            doc = self._request(
+                "GET", self._url("/repos/%s/releases?per_page=100&page=%d" %
+                                 (self.repository, page)))
+            if not isinstance(doc, list):
+                raise ConflictError("unexpected releases list response")
+            matches = [r for r in doc if r.get("tag_name") == tag]
+            if matches:
+                return sorted(matches, key=lambda r: int(r.get("id", 0)))[-1]
+            if len(doc) < 100:
+                return None
+        raise ConflictError("release listing exceeded bounded pagination")
 
     def create_release(self, tag, name, body, draft, prerelease, target_commitish):
         if self.state_path:
@@ -687,7 +696,8 @@ def cmd_validate(args):
             "run_id": str(args.staging_run_id),
             "artifact_name": args.staging_artifact_name,
             "artifact_id": str(artifact.get("id", "")),
-            "artifact_size": int(artifact.get("size", 0) or 0),
+            "artifact_size": int(artifact.get("size_in_bytes",
+                                              artifact.get("size", 0)) or 0),
             "head_sha": run.get("head_sha"),
             "created_at": created,
         }

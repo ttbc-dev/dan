@@ -375,6 +375,7 @@ class TestReleaseCandidate < Minitest::Test
     docs = File.read(File.join(ROOT, "docs/release-candidate.md"))
     assert_includes docs, 'GH_TOKEN="$(gh auth token)"'
     assert_includes docs, "EXPECTED_DIGESTS"
+    assert_includes docs, "never shipped in user archives"
     draft = jobs.fetch("release-draft")
     assert_equal "release", draft.fetch("environment")
     assert_equal "write", draft.dig("permissions", "contents")
@@ -763,7 +764,7 @@ class TestReleaseCandidate < Minitest::Test
         "run_id" => 55,
         "name" => "release-staging-55-1",
         "expired" => false,
-        "size" => 12345,
+        "size_in_bytes" => 12345,
         "created_at" => "2026-01-01T00:30:00Z"
       }
       write_state(state_path, { "runs" => { "55" => base_run },
@@ -772,7 +773,9 @@ class TestReleaseCandidate < Minitest::Test
                               mode: "release-draft", staging_run_id: "55",
                               staging_artifact_name: "release-staging-55-1")
       assert st.success?, "valid release-draft preflight failed: #{out} #{err}"
-      assert_equal true, JSON.parse(out).fetch("valid")
+      validated = JSON.parse(out)
+      assert_equal true, validated.fetch("valid")
+      assert_equal 12345, validated.dig("staging_run", "artifact_size")
 
       bad_cases = [
         [{ "conclusion" => "failure" }, /successful/],
@@ -1156,6 +1159,29 @@ class TestReleaseCandidate < Minitest::Test
       url_result = JSON.parse(out)
       assert_equal "https://api.github.com/repos/o/r/git/ref/tags/v1",
                    url_result.fetch("url")
+
+      release_program = <<~'PY'
+        import importlib.util, json, sys
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("rc", sys.argv[1])
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        api = mod.GitHubAPI("o/r", token="x")
+        seen = []
+        def fake(method, url, body=None, raw=False, headers=None, allowed_status=()):
+            seen.append((method, url))
+            if url.endswith("/releases?per_page=100&page=1"):
+                return [{"id": 2, "tag_name": "v1", "draft": True}]
+            return []
+        api._request = fake
+        release = api.get_release_by_tag("v1")
+        print(json.dumps({"id": release["id"], "url": seen[0][1]}))
+      PY
+      out, err, st = Open3.capture3("python3", "-B", "-c", release_program, SCRIPT)
+      assert st.success?, err
+      release_result = JSON.parse(out)
+      assert_equal 2, release_result.fetch("id")
+      assert_equal "https://api.github.com/repos/o/r/releases?per_page=100&page=1",
+                   release_result.fetch("url")
 
       # build_spinel --tag rejects unsafe tag input before fetching/building.
       spinel_builder = File.join(ROOT, "experiments/upstream-compat/build_spinel.sh")

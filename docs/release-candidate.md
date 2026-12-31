@@ -250,8 +250,11 @@ gh auth token | python3 experiments/release/smoke_distribution.py \
   --github-observation-pin-out /tmp/dan-postpub-observation.json \
   --outdir /tmp/dan-postpub-gem --repo "$PWD"
 
-# native clean-runtime smoke (rebuild verification-only driver from the same
-# clean commit/pin, or retain it from the staging verification evidence).
+# native clean-runtime smoke. The verification-only github-smoke driver and
+# custom-rule fixtures are never shipped in user archives or uploaded in the
+# bounded evidence artifact; rebuild them from the same clean commit and
+# committed Spinel pin (build_native_distribution.sh --verification-outdir)
+# before running this post-publication smoke.
 # On Linux GitHub-hosted runners omit --mask-ruby (user namespace unavailable);
 # use empty PATH/env-i and runtime-dependency checks there.
 gh auth token | python3 experiments/release/smoke_distribution.py \
