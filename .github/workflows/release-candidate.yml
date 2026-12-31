@@ -776,7 +776,7 @@ jobs:
           print("- approval_digest: `%s`" % doc["approval_digest"])
           print("- final_published: `false` — final publication remains a separate manual maintainer step")
           PY
-      - name: Download draft assets and verify checksums/tag target/notes
+      - name: Download draft assets via API and verify checksums/tag target/notes
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.preflight.outputs.version }}
@@ -785,8 +785,30 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/downloaded"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --dir "$RUNNER_TEMP/downloaded" --clobber
+          # Draft releases are resolved through the releases list; the
+          # releases/tags endpoint is unreliable for drafts and gh release
+          # download does not resolve drafts.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          RELEASE_ID=$(python3 - "$RUNNER_TEMP/releases.json" "$TAG" <<'PY'
+          import json, sys
+          releases = [r for r in json.load(open(sys.argv[1], encoding="utf-8"))
+                      if r.get("tag_name") == sys.argv[2]]
+          if not releases:
+              sys.exit("draft release not found for tag " + sys.argv[2])
+          release = sorted(releases, key=lambda r: int(r.get("id", 0)))[-1]
+          if release.get("draft") is not True:
+              sys.exit("release is not draft for tag " + sys.argv[2])
+          print(release["id"])
+          PY
+          )
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
+            --jq '.[] | "\(.id)\t\(.name)"' > "$RUNNER_TEMP/assets.tsv"
+          while IFS=$'\t' read -r asset_id asset_name; do
+            [ -n "$asset_id" ] || continue
+            gh api -H "Accept: application/octet-stream" \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
+              > "$RUNNER_TEMP/downloaded/$asset_name"
+          done < "$RUNNER_TEMP/assets.tsv"
           python3 experiments/release/release_candidate.py verify-release \
             --approval-package "$RUNNER_TEMP/staged/approval-package.json" \
             --version "$VERSION" --tag "$TAG" --source-commit "$SOURCE_COMMIT" \

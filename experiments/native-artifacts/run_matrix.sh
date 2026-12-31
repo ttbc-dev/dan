@@ -97,6 +97,10 @@ if [ -n "$EXPERIMENTAL_COMMIT" ] && [ "$MODE" != native ]; then
   echo "--experimental-compiler-commit is only valid with --native-dir" >&2
   exit 64
 fi
+if [ -n "$COMPILER_BUILD_INFO" ] && [ "$MODE" != native ]; then
+  echo "--compiler-build-info is only valid with --native-dir" >&2
+  exit 64
+fi
 if [ "$DO_GITHUB" -ne 1 ]; then
   echo "--github is required: every PASS leg includes the live read-only GitHub observation" >&2
   exit 64

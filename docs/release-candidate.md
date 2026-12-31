@@ -217,7 +217,16 @@ login):
 
 ```sh
 export GH_TOKEN="$(gh auth token)"
-gh release download v0.2.0 --dir /tmp/dan-download
+# Draft releases must be resolved through the releases list and asset API;
+# `gh release download <tag>` does not resolve draft releases.
+mkdir -p /tmp/dan-download
+gh api "repos/ttbc-dev/dan/releases?per_page=100" > /tmp/dan-releases.json
+RELEASE_ID=$(python3 -c 'import json,sys; rs=[r for r in json.load(open(sys.argv[1])) if r["tag_name"]==sys.argv[2]]; r=sorted(rs,key=lambda x:x["id"])[-1]; assert r["draft"] is True; print(r["id"])' /tmp/dan-releases.json v0.2.0)
+gh api "repos/ttbc-dev/dan/releases/$RELEASE_ID/assets?per_page=100" \
+  --jq '.[] | "\(.id)\t\(.name)"' | while IFS=$'\t' read -r id name; do
+  gh api -H "Accept: application/octet-stream" "repos/ttbc-dev/dan/releases/assets/$id" \
+    > "/tmp/dan-download/$name"
+done
 python3 experiments/release/release_candidate.py verify-release \
   --approval-package /tmp/dan-staging/approval-package.json \
   --version 0.2.0 --tag v0.2.0 --source-commit <commit> \

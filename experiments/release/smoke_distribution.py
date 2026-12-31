@@ -986,13 +986,20 @@ def native_mode(args, h, repo, work, helper):
             require(str(build.get("version_output", "")).startswith(expected_version),
                     "rebuilt compiler version output mismatch")
             bi = build.get("build_info") or {}
+            require(isinstance(bi, dict), "rebuilt compiler build info must be an object")
+            require(bi.get("schema") == "dan.upstream-compat-spinel-build/v1",
+                    "rebuilt compiler build info schema mismatch")
             require(bi.get("requested_sha") == spinel["commit"]
                     and bi.get("commit") == spinel["commit"],
                     "rebuilt compiler build info source commit mismatch")
             require(bi.get("binary_sha256") == binary_sha,
                     "rebuilt compiler build info binary hash mismatch")
-            require(str(bi.get("version_output", "")).startswith(expected_version),
-                    "rebuilt compiler build info version mismatch")
+            require(bi.get("version_output") == build.get("version_output"),
+                    "rebuilt compiler build info version differs from provenance")
+            require(re.fullmatch(
+                re.escape(expected_version) + r"(?: \[[^\]]*\])?",
+                str(bi.get("version_output", "")).strip()) is not None,
+                "rebuilt compiler build info version mismatch")
             canonical = json.dumps(bi, sort_keys=True, separators=(",", ":"),
                                    ensure_ascii=False).encode("utf-8")
             require(build.get("build_info_sha256") == sha256_bytes(canonical),

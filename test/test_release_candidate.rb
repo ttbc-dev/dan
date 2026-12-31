@@ -415,6 +415,8 @@ class TestReleaseCandidate < Minitest::Test
     assert_includes workflow_text, "release-staging-${{ github.run_id }}-${{ github.run_attempt }}"
     assert_includes workflow_text, "release-verification-evidence-${{ github.run_id }}-${{ github.run_attempt }}"
     assert_includes workflow_text, "retention-days: 14"
+    assert_includes workflow_text, "releases/assets/$asset_id"
+    refute_includes workflow_text, 'gh release download "$TAG"'
   end
 
   # INV-003 / INV-004 / INV-008 / INV-010: staging, verification matrix,
@@ -587,6 +589,39 @@ class TestReleaseCandidate < Minitest::Test
                                 "--artifact-id", "cruby-4.1.0=6",
                                 "--artifact-id", "oracle-4.1.0=7")
       assert_refused(out, err, st, /verification-only/)
+
+      # Archive path traversal is refused even when prefixed with the root.
+      traversal_inputs = File.join(dir, "traversal-inputs")
+      FileUtils.cp_r(inputs, traversal_inputs)
+      tarchive = File.join(traversal_inputs, "native-linux-x86_64",
+                            "dan-v#{VERSION}-linux-x86_64.tar.gz")
+      root = "dan-v#{VERSION}-linux-x86_64"
+      write_tar_gz(tarchive, {
+        "#{root}/PROVENANCE.json" => "{}",
+        "#{root}/../evil" => "bad"
+      })
+      tbuild = JSON.parse(File.read(File.join(traversal_inputs, "native-linux-x86_64/build-record.json")))
+      tbuild["artifact"]["sha256"] = sha256_file(tarchive)
+      tbuild["artifact"]["size"] = File.size(tarchive)
+      write_json_file(File.join(traversal_inputs, "native-linux-x86_64/build-record.json"), tbuild)
+      out, err, st = run_script("stage", "--repo", repo, "--version", VERSION,
+                                "--tag", TAG, "--source-commit", commit,
+                                "--inputs-dir", traversal_inputs,
+                                "--staging-out", File.join(dir, "s5"),
+                                "--evidence-out", File.join(dir, "e5"),
+                                "--run-id", "123", "--run-attempt", "1",
+                                "--run-url", "https://example.invalid/run",
+                                "--ref", "refs/heads/main",
+                                "--event-name", "workflow_dispatch",
+                                "--github-sha", commit, "--now", NOW,
+                                "--artifact-id", "gem-build=1",
+                                "--artifact-id", "native-macos-arm64=2",
+                                "--artifact-id", "native-linux-x86_64=3",
+                                "--artifact-id", "cruby-3.4.13=4",
+                                "--artifact-id", "cruby-4.0.10=5",
+                                "--artifact-id", "cruby-4.1.0=6",
+                                "--artifact-id", "oracle-4.1.0=7")
+      assert_refused(out, err, st, /unsafe path segment/)
     end
   end
 
@@ -993,6 +1028,31 @@ class TestReleaseCandidate < Minitest::Test
       args[args.index("--api-state") + 1] = wrong
       out, err, status = run_script(*args)
       assert_refused(out, err, status, /points at/)
+
+      # Published release with missing tag must fail before creating a tag.
+      orphan_pub = write_state(File.join(dir, "orphan-pub.json"), {
+        "releases" => [{ "id" => 9, "tag_name" => TAG, "draft" => false,
+                         "name" => "Dan #{TAG}", "body" => "" }]
+      })
+      args = base.dup
+      args[args.index("--api-state") + 1] = orphan_pub
+      out, err, status = run_script(*args)
+      assert_refused(out, err, status, /published release/)
+      assert_empty read_state(orphan_pub).fetch("refs", {})
+      assert_empty read_state(orphan_pub).fetch("tags", {})
+
+      # Orphan draft with missing tag refuses without creating a tag.
+      orphan_draft = write_state(File.join(dir, "orphan-draft.json"), {
+        "releases" => [{ "id" => 9, "tag_name" => TAG, "draft" => true,
+                         "name" => "Dan #{TAG}",
+                         "body" => File.read(File.join(repo, "docs/release-notes-v#{VERSION}.md")) }]
+      })
+      args = base.dup
+      args[args.index("--api-state") + 1] = orphan_draft
+      out, err, status = run_script(*args)
+      assert_refused(out, err, status, /no matching annotated tag/)
+      assert_empty read_state(orphan_draft).fetch("refs", {})
+      assert_empty read_state(orphan_draft).fetch("tags", {})
     end
   end
 
@@ -1184,6 +1244,18 @@ class TestReleaseCandidate < Minitest::Test
       assert_equal 2, release_result.fetch("id")
       assert_equal "https://api.github.com/repos/o/r/releases?per_page=100&page=1",
                    release_result.fetch("url")
+
+      run_matrix = File.join(ROOT, "experiments/native-artifacts/run_matrix.sh")
+      rm_outdir = File.join(dir, "rm-out")
+      rm_stage = File.join(dir, "rm-stage")
+      _o, err, st = Open3.capture3(
+        run_matrix, "--leg", "oracle", "--ruby", "/bin/true", "--github",
+        "--repo", ROOT, "--stage", rm_stage, "--outdir", rm_outdir,
+        "--compiler-build-info", good_path)
+      assert_equal 64, st.exitstatus, err
+      assert_includes err, "--compiler-build-info is only valid with --native-dir"
+      assert_includes File.read(File.join(ROOT, "experiments/release/smoke_distribution.py")),
+                      'bi.get("schema") == "dan.upstream-compat-spinel-build/v1"'
 
       # build_spinel --tag rejects unsafe tag input before fetching/building.
       spinel_builder = File.join(ROOT, "experiments/upstream-compat/build_spinel.sh")

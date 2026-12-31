@@ -1233,14 +1233,29 @@ def validate_artifact_content(version, target, path):
         return
     root = "dan-v%s-%s" % (version, target)
     with tarfile.open(path, "r:gz") as tf:
-        names = tf.getnames()
-        require(all(n.startswith(root + "/") for n in names),
-                "archive has unexpected root entries")
+        members = tf.getmembers()
+        names = []
+        for member in members:
+            require(member.isfile(), "archive contains non-regular entry: %s" % member.name)
+            require(not member.name.startswith("/"),
+                    "archive contains absolute path: %s" % member.name)
+            parts = member.name.split("/")
+            require(".." not in parts and "." not in parts,
+                    "archive contains unsafe path segment: %s" % member.name)
+            require(member.name.startswith(root + "/"),
+                    "archive has unexpected root entry: %s" % member.name)
+            names.append(member.name)
+        require(len(names) == len(set(names)), "archive contains duplicate entries")
         require(root + "/PROVENANCE.json" in names, "archive missing PROVENANCE.json")
         forbidden = [n for n in names if os.path.basename(n) in (
             "github-smoke", "echo_rule", "crash_rule", "malformed_rule",
             "hang_rule", "stubborn_rule") or "/rules/" in n]
         require(not forbidden, "verification-only files in user archive: %r" % forbidden[:5])
+    with tarfile.open(path, "r:gz") as tf:
+        for member in tf.getmembers():
+            require(os.path.join(os.sep, member.name).startswith(os.sep + root + os.sep)
+                    and os.path.normpath("/" + member.name) == "/" + member.name,
+                    "archive path escapes root: %s" % member.name)
 
 
 def compute_approval_digest(package_doc: dict) -> str:
@@ -1848,7 +1863,24 @@ def cmd_publish_draft(args):
     tag = args.tag
     source_commit = args.source_commit
 
+    # Check existing release state before any tag mutation so a refusal
+    # (published release, orphan draft or mismatch) never creates/moves a tag.
+    release = api.get_release_by_tag(tag)
     tag_ref = api.get_ref(tag)
+    if release is not None:
+        require(release.get("draft") is True,
+                "existing published release for %s; refusing to overwrite" % tag)
+        require(release.get("tag_name") == tag, "existing draft tag mismatch")
+        require(release.get("name") == "Dan %s" % tag,
+                "existing draft name mismatch; refusing to overwrite")
+        require((release.get("body") or "") == notes_text,
+                "existing draft release notes differ; refusing to overwrite")
+        require(tag_ref is not None,
+                "existing draft release has no matching annotated tag; refusing to create one")
+        release_action = "resumed"
+    else:
+        release_action = "created"
+
     if tag_ref is not None:
         obj = tag_ref.get("object") or {}
         require(obj.get("type") == "tag",
@@ -1873,22 +1905,11 @@ def cmd_publish_draft(args):
                     "tag ref creation conflict with different tag object")
         tag_action = "created"
 
-    release = api.get_release_by_tag(tag)
-    if release is not None:
-        require(release.get("draft") is True,
-                "existing published release for %s; refusing to overwrite" % tag)
-        require(release.get("tag_name") == tag, "existing draft tag mismatch")
-        require(release.get("name") == "Dan %s" % tag,
-                "existing draft name mismatch; refusing to overwrite")
-        require((release.get("body") or "") == notes_text,
-                "existing draft release notes differ; refusing to overwrite")
-        release_action = "resumed"
-    else:
+    if release is None:
         release = api.create_release(
             tag, name="Dan %s" % tag, body=notes_text, draft=True,
             prerelease=False, target_commitish=source_commit)
         require(release.get("draft") is True, "created release is not a draft")
-        release_action = "created"
     release_id = release["id"]
 
     existing_assets = {a.get("name"): a for a in api.list_release_assets(release_id)}
