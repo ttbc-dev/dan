@@ -101,12 +101,20 @@ experiments/upstream-compat/run_mcp_lane.sh \
 | Official Ruby SDK client interop, CRuby 4.1.0 | all SDK checks true | all checks true; `status: PASS` | PASS | [sdk-smoke-4.1.0.json](2026-12-31-aot-mcp-migration/sdk-smoke-4.1.0.json) |
 | Upstream compatibility optional-MCP lane against exact pin | fetch exact commit, run adapter/stdio and clean-runtime stages | `optional-mcp`, `mcp-cruby`, `mcp-cruby-clean-runtime` all PASS for `3298425be4127a0bd43b8f968291064de041306c` | PASS | [mcp-lane.log](2026-12-31-aot-mcp-migration/mcp-lane.log), [outcome.json](2026-12-31-aot-mcp-migration/outcome.json) |
 | Missing optional `aot_mcp` library / unrelated `ruby_mcp` isolation | clean failure on `dan-mcp`; no implicit load; stdio integration explicitly skips | focused adapter+stdio: 19 runs, 264 assertions, 0 failures, 4 explicit stdio skips; decoy `ruby_mcp.rb` not loaded and `dan-mcp` fails before frames with exit 1, empty stdout, stderr naming `aot_mcp` | PASS | [optional-mcp-no-lib.log](2026-12-31-aot-mcp-migration/optional-mcp-no-lib.log) |
+| Installed gem release smoke (`smoke_distribution.py` gem mode), CRuby 4.1.0 | gem has no runtime MCP dependency; optional MCP absent; `dan-mcp` reports missing `aot_mcp`; all gem smoke checks pass | exit 0; `optional-mcp-absent`, `dan-mcp-optional`, `optional-mcp-not-mandatory` PASS; all package/smoke checks PASS | PASS | [gem-smoke-4.1.0.log](2026-12-31-aot-mcp-migration/gem-smoke-4.1.0.log) |
+
+Note on the gem smoke: the live read-only GitHub observation digest changed
+since the historical v0.1.1 `docs/pins/distribution-v0.1.1.json` evidence pin,
+so the smoke was run with a verification-only expected pin generated outside
+the repository from that live summary, following the v0.1.1 distribution
+procedure (the committed historical pin was not rewritten).
 
 ### CRuby broad regression (not native evidence)
 
 | Check | Expected | Actual | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | Syntax check (all shipped Ruby files) | all `Syntax OK` | all clean | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
+| Python syntax check (`python3 -m py_compile experiments/release/smoke_distribution.py experiments/upstream-compat/upstream_compat.py`) | clean compile | PASS | PASS | command output recorded in this result; no generated file committed |
 | Full CRuby suite, 3.4.13 / 4.0.10 / 4.1.0 / 4.1.0 frozen oracle | 0 failures/errors | 753 runs, 13528 assertions, 0 failures, 0 errors, 7 skips (Taisan + optional MCP without env where applicable) on each leg | PASS | [full-3.4.13.log](2026-12-31-aot-mcp-migration/full-3.4.13.log), [full-4.0.10.log](2026-12-31-aot-mcp-migration/full-4.0.10.log), [full-4.1.0.log](2026-12-31-aot-mcp-migration/full-4.1.0.log), [full-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/full-4.1.0-oracle.log) |
 
 ### Dan native CLI/selector and native MCP evidence boundaries

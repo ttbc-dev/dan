@@ -551,6 +551,13 @@ class TestUpstreamCompatibility < Minitest::Test
       assert st.success?
       assert_equal "upstream-compiler-or-dependency-regression", JSON.parse(out).fetch("class")
 
+      out, _err, st = run_helper("classify", "--stage", "mcp-cruby", "--exit-code", "1", "--log", log)
+      assert st.success?
+      mcp_failure = JSON.parse(out)
+      assert_equal "dan-or-tooling-defect", mcp_failure.fetch("class")
+      assert_includes mcp_failure.fetch("summary"), "aot_mcp pin"
+      refute_includes mcp_failure.fetch("summary"), "ruby-mcp pin"
+
       secret = "ghp_SECRETMARKER1234567890"
       raw = File.join(dir, "secret.log")
       outpath = File.join(dir, "sanitized.log")
