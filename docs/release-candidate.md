@@ -54,6 +54,20 @@ and `experiments/upstream-compat/build_spinel.sh`.
   `release` environment, requires `mode=release-draft` plus an exact
   authorization string, and creates only an annotated tag and a **draft**
   release from already staged bytes. It never performs final publication.
+- Release control scripts are separated from the source under test.
+  `preflight`, `stage`, `staging-check` and `release-draft` check out a
+  `toolbox` tree at the dispatched workflow commit (`github.sha`) and run
+  `toolbox/experiments/release/release_candidate.py` from it. In
+  `preflight`, `stage` and `release-draft`, the caller-supplied source commit
+  is checked out separately as `source` data; `staging-check` does not consume
+  the source tree. The trusted toolbox preflight validates the source commit
+  (full commit, clean tree, committed toolchain, main ancestry and conflict
+  checks) before downstream jobs run; for `release-draft`, the trusted
+  validation enforces `--ref refs/heads/main`, so `github.sha` is trusted
+  `main`. `release-draft` never executes release/publish control code from
+  `source_commit`. Read-only build/verify jobs build and test the validated
+  source tree (including its record/verification helper calls) without write
+  authority.
 
 ### Protected release environment (maintainer setup)
 

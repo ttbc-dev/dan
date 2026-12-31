@@ -415,6 +415,56 @@ class TestReleaseCandidate < Minitest::Test
     assert_includes workflow_text, "release-staging-${{ github.run_id }}-${{ github.run_attempt }}"
     assert_includes workflow_text, "release-verification-evidence-${{ github.run_id }}-${{ github.run_attempt }}"
     assert_includes workflow_text, "retention-days: 14"
+    # Trusted toolbox checkouts are separate from caller-supplied source data.
+    checkout_step = lambda do |job_name, path|
+      jobs.fetch(job_name).fetch("steps").find do |step|
+        step["uses"].to_s.start_with?("actions/checkout@") && step.dig("with", "path") == path
+      end
+    end
+    %w[preflight stage staging-check release-draft].each do |job|
+      box = checkout_step.call(job, "toolbox")
+      refute_nil box, "#{job} must check out trusted toolbox"
+      assert_equal "${{ github.sha }}", box.dig("with", "ref"), job
+      assert_equal false, box.dig("with", "persist-credentials"), job
+    end
+    source_refs = {
+      "preflight" => "${{ inputs.source_commit }}",
+      "stage" => "${{ needs.preflight.outputs.source_commit }}",
+      "release-draft" => "${{ needs.preflight.outputs.source_commit }}"
+    }
+    source_refs.each do |job, expected_ref|
+      src = checkout_step.call(job, "source")
+      refute_nil src, "#{job} must check out source under test separately"
+      assert_equal expected_ref, src.dig("with", "ref"), job
+      assert_equal false, src.dig("with", "persist-credentials"), job
+    end
+    assert_nil checkout_step.call("staging-check", "source")
+    %w[preflight stage staging-check release-draft].each do |job|
+      jobs.fetch(job).fetch("steps").each do |step|
+        run = step["run"].to_s
+        next if run.empty?
+        refute_match(%r{(?<!toolbox/)experiments/release/release_candidate\.py}, run,
+                     "#{job} must run release_candidate.py from toolbox only")
+      end
+    end
+    preflight_run = jobs.fetch("preflight").fetch("steps").find { |s| s["id"] == "validate" }["run"]
+    assert_includes preflight_run, "toolbox/experiments/release/release_candidate.py validate"
+    assert_includes preflight_run, "--repo source"
+    assert_includes preflight_run, "git -C source fetch"
+    stage_run = jobs.fetch("stage").fetch("steps").find { |s| s["run"].to_s.include?("release_candidate.py stage") }["run"]
+    assert_includes stage_run, "toolbox/experiments/release/release_candidate.py stage"
+    assert_includes stage_run, "--repo source"
+    verify_run = jobs.fetch("staging-check").fetch("steps").find { |s| s["run"].to_s.include?("verify-staging") }["run"]
+    assert_includes verify_run, "toolbox/experiments/release/release_candidate.py verify-staging"
+    publish_run = jobs.fetch("release-draft").fetch("steps").find { |s| s["run"].to_s.include?("publish-draft") }["run"]
+    assert_includes publish_run, "toolbox/experiments/release/release_candidate.py publish-draft"
+    assert_includes publish_run, "--repo source"
+    verify_release_run = jobs.fetch("release-draft").fetch("steps").find { |s| s["run"].to_s.include?("verify-release") }["run"]
+    assert_includes verify_release_run, "toolbox/experiments/release/release_candidate.py verify-release"
+    assert_includes verify_release_run, "--repo source"
+    docs_boundary = File.read(File.join(ROOT, "docs/release-candidate.md"))
+    assert_match(%r{never executes release/publish\s+control code from\s+`source_commit`},
+                 docs_boundary)
     assert_includes workflow_text, "releases/assets/$asset_id"
     refute_includes workflow_text, 'gh release download "$TAG"'
     assert_operator workflow_text.scan("unset GH_TOKEN GITHUB_TOKEN").length, :>=, 3
@@ -476,6 +526,14 @@ class TestReleaseCandidate < Minitest::Test
                                 "--require-publication-eligible",
                                 "--authorization", auth)
       assert st.success?, "verify-staging failed: #{out} #{err}"
+      empty_cwd = File.join(dir, "empty-cwd")
+      FileUtils.mkdir_p(empty_cwd)
+      out, err, st = run_script("verify-staging", "--staging", staging,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", commit,
+                                "--require-publication-eligible",
+                                "--authorization", auth, cwd: empty_cwd)
+      assert st.success?, "verify-staging must not depend on cwd git repo: #{out} #{err}"
       out, err, st = run_script("verify-staging", "--staging", staging,
                                 "--version", VERSION, "--tag", TAG,
                                 "--source-commit", commit, "--authorization", "wrong")

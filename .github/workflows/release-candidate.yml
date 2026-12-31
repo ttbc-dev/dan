@@ -87,9 +87,18 @@ jobs:
       spinel_tag: ${{ steps.validate.outputs.spinel_tag }}
       spinel_commit: ${{ steps.validate.outputs.spinel_commit }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out trusted release toolbox from the dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: toolbox
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out source under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_commit }}
+          path: source
           fetch-depth: 0
           persist-credentials: false
       - name: Verify runner architecture and Ubuntu version
@@ -112,13 +121,13 @@ jobs:
           AUTHORIZATION: ${{ inputs.authorization }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git -C source fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           if [ "$RELEASE_MODE" = "release-draft" ] && [ -z "$AUTHORIZATION" ]; then
             echo "release-draft requires explicit authorization" >&2
             exit 65
           fi
-          args=(experiments/release/release_candidate.py validate
-            --repo . --version "$RELEASE_VERSION" --tag "$RELEASE_TAG"
+          args=(toolbox/experiments/release/release_candidate.py validate
+            --repo source --version "$RELEASE_VERSION" --tag "$RELEASE_TAG"
             --source-commit "$RELEASE_SOURCE_COMMIT" --mode "$RELEASE_MODE"
             --ref "$GITHUB_REF" --event-name "$GITHUB_EVENT_NAME"
             --github-sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY"
@@ -611,9 +620,18 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out trusted release toolbox from the dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: toolbox
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out source under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.preflight.outputs.source_commit }}
+          path: source
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -634,8 +652,8 @@ jobs:
           CANDIDATE_OVERRIDE: ${{ needs.preflight.outputs.candidate_override }}
         run: |
           set -euo pipefail
-          args=(experiments/release/release_candidate.py stage
-            --repo . --version "$VERSION" --tag "$TAG"
+          args=(toolbox/experiments/release/release_candidate.py stage
+            --repo source --version "$VERSION" --tag "$TAG"
             --source-commit "$SOURCE_COMMIT"
             --artifact-root-dir "$RUNNER_TEMP/downloaded-artifacts"
             --staging-out "$RUNNER_TEMP/staging"
@@ -681,9 +699,11 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out trusted release toolbox from the dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.preflight.outputs.source_commit }}
+          ref: ${{ github.sha }}
+          path: toolbox
           fetch-depth: 0
           persist-credentials: false
       - name: Download exact staging artifact from the approved run
@@ -706,7 +726,7 @@ jobs:
           STAGING_ARTIFACT_NAME: ${{ inputs.staging_artifact_name }}
         run: |
           set -euo pipefail
-          python3 experiments/release/release_candidate.py verify-staging \
+          python3 toolbox/experiments/release/release_candidate.py verify-staging \
             --staging "$RUNNER_TEMP/staged" --version "$VERSION" --tag "$TAG" \
             --source-commit "$SOURCE_COMMIT" --require-publication-eligible \
             --staging-run-id "$STAGING_RUN_ID" \
@@ -737,9 +757,18 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out trusted release toolbox from the dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: toolbox
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out source under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.preflight.outputs.source_commit }}
+          path: source
           fetch-depth: 0
           persist-credentials: false
       - name: Download exact staging artifact from the approved run
@@ -763,8 +792,8 @@ jobs:
           STAGING_ARTIFACT_NAME: ${{ inputs.staging_artifact_name }}
         run: |
           set -euo pipefail
-          python3 experiments/release/release_candidate.py publish-draft \
-            --staging "$RUNNER_TEMP/staged" --repo . \
+          python3 toolbox/experiments/release/release_candidate.py publish-draft \
+            --staging "$RUNNER_TEMP/staged" --repo source \
             --version "$VERSION" --tag "$TAG" \
             --source-commit "$SOURCE_COMMIT" \
             --staging-run-id "$STAGING_RUN_ID" \
@@ -815,10 +844,10 @@ jobs:
               "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
               > "$RUNNER_TEMP/downloaded/$asset_name"
           done < "$RUNNER_TEMP/assets.tsv"
-          python3 experiments/release/release_candidate.py verify-release \
+          python3 toolbox/experiments/release/release_candidate.py verify-release \
             --approval-package "$RUNNER_TEMP/staged/approval-package.json" \
             --version "$VERSION" --tag "$TAG" --source-commit "$SOURCE_COMMIT" \
-            --repo . --repository "$GITHUB_REPOSITORY" \
+            --repo source --repository "$GITHUB_REPOSITORY" \
             --expect draft --download-dir "$RUNNER_TEMP/downloaded" \
             --output "$RUNNER_TEMP/draft-verification.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
