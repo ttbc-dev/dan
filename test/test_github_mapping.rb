@@ -1003,6 +1003,12 @@ class TestGitHubMapping < Minitest::Test
     assert_equal "NOT_PLANNED", graphql["ruby_mcp"]["issue"]["stateReason"]
     assert_equal "DUPLICATE", graphql["cli"]["issue"]["stateReason"]
     assert_equal %w[completed reopened not_planned duplicate], Mapping::STATE_REASONS
+    assert_equal "https://api.github.com/repos/ttbc-dev/ruby-mcp",
+                 fixture("rest-issue-not-planned")["repository_url"]
+    assert_equal "77286c456ae11c4b5aea0ca881a521873288c7453b2a097d6bd82510d730ba74",
+                 Digest::SHA256.file(File.join(FIXTURES, "rest-issue-not-planned.json")).hexdigest
+    assert_equal "cf8d652862459e6514a29732020f29cdaadc7464e3eb5f8d8e768c9e0156d686",
+                 Digest::SHA256.file(File.join(FIXTURES, "graphql-closed-reasons.json")).hexdigest
 
     # Downstream resolution: completed resolves, not_planned/duplicate
     # block, an unknown closure reason stays UNKNOWN.
@@ -1137,8 +1143,8 @@ class TestGitHubMapping < Minitest::Test
     assert issue8.key?("lastEditedAt"), "dan#8 capture must request lastEditedAt (verification doc cites it)"
     assert_nil issue8["lastEditedAt"]
 
-    # Doc claim: on ruby-mcp#15 lastEditedAt equals closed_at and is one
-    # second before updatedAt.
+    # Doc claim: on ruby-mcp#15 (renamed to aot_mcp#15) lastEditedAt equals closed_at and is one
+    # second before updatedAt; historical fixtures keep the pre-rename key/url.
     not_planned = fixture("rest-issue-not-planned")
     ruby15 = fixture("graphql-closed-reasons")["data"]["ruby_mcp"]["issue"]
     assert_equal not_planned["closed_at"], ruby15["lastEditedAt"]

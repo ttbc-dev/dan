@@ -8,30 +8,35 @@ semantics.
 
 ## Dependency and entry point
 
-Dan consumes `ruby-mcp` as a library from a separate optional stdio entry point,
-`exe/dan-mcp`. `require "dan"`, the CLI and the Taisan selector never require or
-load `ruby-mcp`; if `ruby-mcp` is unavailable only `dan-mcp` fails, before any
-MCP frame is read or written, with a message on stderr, empty stdout and exit 1.
+Dan consumes `aot_mcp` (renamed from `ruby-mcp` by upstream issue #124) as a
+library from a separate optional stdio entry point, `exe/dan-mcp`.
+`require "dan"`, the CLI and the Taisan selector never require or load
+`aot_mcp` or the unrelated published `ruby_mcp` gem; if `aot_mcp` is
+unavailable only `dan-mcp` fails, before any MCP frame is read or written,
+with a message on stderr, empty stdout and exit 1.
 
-Verified library pin: [docs/pins/ruby-mcp.json](pins/ruby-mcp.json) records
-`ttbc-dev/ruby-mcp` commit `aa67105321418a8180ac6aa0b7017a6b92cb3c18`,
+Verified library pin: [docs/pins/aot-mcp.json](pins/aot-mcp.json) records
+`ttbc-dev/aot_mcp` commit `3298425be4127a0bd43b8f968291064de041306c`,
 protocol revision `2025-11-25`, and the verified API surface
-(`RubyMCP::Server.new(server_info:, instructions:)`, `#register(declaration,
-handler)`, `#seal`, `#serve_stdio`). The gate was verified before implementation:
-ruby-mcp #31 (Ruby 3.4+/4.0.10 migration) is closed, and all M1 (9/9) and M2
-(9/9) issues, including the M2-H gate #47, are closed. For Dan's CRuby 4.1
-migration (issue #72), the same public pinned revision `aa67105` was verified
-on CRuby 3.4.13, 4.0.10, 4.1.0 and the 4.1.0 frozen-string oracle; ruby-mcp
-#103 (Ruby 4.1 migration) is tracked in parallel and no unreleased revision is
-assumed. `ruby-mcp`'s public
-consumer API remains provisional until its M4 API-freeze issue #68; Dan pins the
-exact commit it consumes and never vendors or copies the M0 echo slice.
+(`AotMCP::Server.new(server_info:, instructions:)`, `#register(declaration,
+handler)`, `#seal`, `#serve_stdio`). The gate was verified before the optional
+adapter implementation: `ruby-mcp #31` (Ruby 3.4+/4.0.10 migration) is closed,
+and all M1 (9/9) and M2 (9/9) issues, including the M2-H gate #47, are closed.
+For Dan's CRuby 4.1 migration (issue #72), the pre-rename public pinned revision
+`aa67105` was verified on CRuby 3.4.13, 4.0.10, 4.1.0 and the 4.1.0
+frozen-string oracle, and the historical `ruby-mcp #103` tracking issue has no
+effect on the pinned commit. Upstream renamed the project and public API to
+`aot_mcp` / `AotMCP` at the pinned commit; no `RubyMCP` alias or `ruby_mcp`
+require shim is shipped because the unrelated published `ruby_mcp` gem owns
+those names. Dan pins the exact commit it consumes and never vendors or copies
+the M0 echo slice. Historical pre-rename pins and evidence remain in
+[docs/pins/ruby-mcp.json](pins/ruby-mcp.json) and are not rewritten.
 
-No released ruby-mcp gem existed at the pinned commit, so launch with the pinned
-library on the load path:
+No released `aot_mcp` gem existed at the pinned commit (the v0.1.1 gem is an
+unpublished candidate), so launch with the pinned library on the load path:
 
 ```sh
-RUBYLIB=/path/to/ruby-mcp/lib ruby exe/dan-mcp
+RUBYLIB=/path/to/aot_mcp/lib ruby exe/dan-mcp
 ```
 
 The server is `dan-mcp` (`server_info = {"name":"dan-mcp","version":
@@ -44,19 +49,19 @@ CLI option grammar/loaders and the same `Dan::Selection::Service` pipeline.
 - MCP revision `2025-11-25`, stdio transport, bounded LF JSON-RPC framing.
 - `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`
   and the standard JSON-RPC/envelope errors are provided by the pinned
-  `RubyMCP::Server`. Capabilities are exactly `{"tools":{}}`.
+  `AotMCP::Server`. Capabilities are exactly `{"tools":{}}`.
 - stdout carries only complete MCP JSON-RPC messages followed by one LF. Dan
   writes no diagnostics to stdout and configures the stdout stream as UTF-8
   before serving (the same explicit defense as the CLI, verified under
   `-EUS-ASCII`/`LANG=C` with non-ASCII snapshot/config data).
 - Notifications and inbound response-shaped frames are silent. Clean EOF exits
-  0 and fatal read/write failure exits 1 (`RubyMCP::Server#serve_stdio`).
+  0 and fatal read/write failure exits 1 (`AotMCP::Server#serve_stdio`).
 - Schema-invalid tool arguments and tool execution/validation failures are
-  in-band `isError: true` results (ruby-mcp M1-H policy D-7/D-11). Unknown tool
+  in-band `isError: true` results (aot_mcp M1-H policy D-7/D-11). Unknown tool
   names are JSON-RPC `-32602`, unknown methods `-32601`, duplicate initialize
   `-32600`, malformed JSON `-32700`, and unreadable/oversized frames follow the
-  pinned ruby-mcp transport rules.
-- The adapter uses only ruby-mcp's bounded JSON Schema subset in `inputSchema`
+  pinned aot_mcp transport rules.
+- The adapter uses only aot_mcp's bounded JSON Schema subset in `inputSchema`
   (no `$ref`, `pattern`, `oneOf`/`anyOf`). `outputSchema` is intentionally not
   declared: Dan's `dan.selection-record/v1` schema uses keywords outside that
   subset, and the record is validated by Dan's own frozen schema before return.
@@ -65,7 +70,7 @@ CLI option grammar/loaders and the same `Dan::Selection::Service` pipeline.
 
 ## Tools
 
-Tool names follow the verified ruby-mcp allowed alphabet
+Tool names follow the verified aot_mcp allowed alphabet
 (`[A-Za-z0-9_.-]`, 1–128 characters).
 
 ### `dan.select`
@@ -181,7 +186,7 @@ carries only bounded scalar values (integers/booleans); configuration, snapshot
 and record content never appears in `message` or `detail`.
 Unexpected internal failures are sanitized to `code: "internal_error"`,
 `exit_code: 70`, message `"internal error"` with no exception class, message,
-backtrace or secret. Schema-invalid `arguments` are rejected by ruby-mcp before
+backtrace or secret. Schema-invalid `arguments` are rejected by aot_mcp before
 the handler runs and return the pinned sanitized in-band text
 `Invalid arguments for tool <name>: <path> (<keyword>)`.
 
@@ -197,9 +202,9 @@ the handler runs and return the pinned sanitized in-band text
   credential denylist, and restricted files are untouched.
 - No LLM fallback, grouping, execution management, custom DSL, HTTP/OAuth
   transport, client mode, resources/prompts/sampling/tasks, or new protocol
-  generation. Public API names/args here are Dan's tool contract; ruby-mcp's own
+  generation. Public API names/args here are Dan's tool contract; aot_mcp's own
   API remains provisional until its M4 freeze.
-- Known inherited limit from ruby-mcp M2: the server is synchronous
+- Known inherited limit from aot_mcp M2: the server is synchronous
   single-reader/single-writer, so `ping` cannot be answered during a long
   handler and EOF/cancellation is observed only after the handler returns.
 
@@ -208,7 +213,7 @@ the handler runs and return the pinned sanitized in-band text
 - Authored public request sequence: [test/fixtures/mcp/session.jsonl](../test/fixtures/mcp/session.jsonl).
 - Tool-declaration/redaction/error contract tests:
   [test/test_mcp_adapter.rb](../test/test_mcp_adapter.rb).
-- Real stdio lifecycle/list/call/error tests against pinned ruby-mcp:
+- Real stdio lifecycle/list/call/error tests against pinned aot_mcp:
   [test/test_mcp_stdio.rb](../test/test_mcp_stdio.rb).
 - Recorded gate, CRuby/pinned Spinel/clean-runtime and official SDK interop
   evidence with exact commands, revisions and PASS/NOT RUN status:
@@ -217,15 +222,18 @@ the handler runs and return the pinned sanitized in-band text
   3.4.13/4.0.10/4.1.0 and the 4.1.0 frozen oracle; optional native MCP
   artifact NOT RUN):
   [docs/results/2026-12-30-ruby-4.1-verification.md](results/2026-12-30-ruby-4.1-verification.md).
+- Rename migration verification against the pinned `aot_mcp` commit (PASS on
+  CRuby 3.4.13/4.0.10/4.1.0 and the 4.1.0 frozen oracle; native MCP NOT RUN):
+  [docs/results/2026-12-31-aot-mcp-migration.md](results/2026-12-31-aot-mcp-migration.md).
 
 Run the integration leg locally with the pinned library:
 
 ```sh
-RUBY_MCP_LIB=/path/to/ruby-mcp/lib ruby -Ilib -Itest test/test_mcp_stdio.rb
+AOT_MCP_LIB=/path/to/aot_mcp/lib ruby -Ilib -Itest test/test_mcp_stdio.rb
 ```
 
-If `RUBY_MCP_LIB` is absent or empty the integration tests skip explicitly
-(NOT RUN in that environment); if it is set but does not contain `ruby_mcp.rb`
+If `AOT_MCP_LIB` is absent or empty the integration tests skip explicitly
+(NOT RUN in that environment); if it is set but does not contain `aot_mcp.rb`
 the suite fails explicitly instead of skipping. The pure adapter/contract tests
-still run without ruby-mcp. This optional adapter is not a v0.1 release blocker,
+still run without aot_mcp. This optional adapter is not a v0.1 release blocker,
 and unrun platform/runtime legs are recorded as NOT RUN, never PASS.

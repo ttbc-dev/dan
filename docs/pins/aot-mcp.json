@@ -1,0 +1,138 @@
+{
+  "schema": "dan.aot-mcp-pin/v1",
+  "recorded_at": "2026-12-31",
+  "library": "aot_mcp",
+  "repository": "https://github.com/ttbc-dev/aot_mcp",
+  "commit": "3298425be4127a0bd43b8f968291064de041306c",
+  "commit_tree": "a3157ea26b92652c51e336d3391ac8720bc45b65",
+  "version": "0.1.1",
+  "protocol_revision": "2025-11-25",
+  "distribution": "No released gem exists at the pinned commit (aot_mcp v0.1.1 is an unpublished candidate); Dan treats aot_mcp as an optional library loaded from its pinned lib directory (RUBYLIB or -I), never vendored or copied. The unrelated published ruby_mcp gem is not imported and upstream ships no RubyMCP alias or ruby_mcp require shim.",
+  "api_surface": {
+    "library_file": "lib/aot_mcp.rb",
+    "server_class": "AotMCP::Server",
+    "constructor": "Server.new(server_info:, instructions:)",
+    "register": "Server#register(declaration, handler)",
+    "seal": "Server#seal",
+    "serve": "Server#serve_stdio(input: $stdin, output: $stdout) returning Integer 0 on clean EOF and 1 on fatal read/write failure",
+    "handler": "#call(arguments) returning a CallToolResult-shaped Hash",
+    "tool_name_pattern": "1-128 characters of [A-Za-z0-9_.-]",
+    "schema_subset": "bounded JSON Schema 2020-12 subset: type, properties, required, additionalProperties, items (single), enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems; annotations title/description/default; no $ref, pattern, oneOf/anyOf/allOf"
+  },
+  "tool_names": [
+    "dan.select",
+    "dan.explain",
+    "dan.validate_config"
+  ],
+  "gate": {
+    "verified_at": "2026-12-31",
+    "ruby_migration_issue": {
+      "number": 31,
+      "state": "closed",
+      "closed_at": "2026-12-16T20:59:59Z"
+    },
+    "m1_milestone": {
+      "number": 2,
+      "title": "M1 — Protocol Core",
+      "closed_issues": 9,
+      "open_issues": 0
+    },
+    "m2_milestone": {
+      "number": 3,
+      "title": "M2 — Stdio Tool Server",
+      "closed_issues": 9,
+      "open_issues": 0
+    },
+    "m2_gate_issue": {
+      "number": 47,
+      "state": "closed",
+      "closed_at": "2026-12-21T20:16:35Z"
+    },
+    "notes": "Verified on GitHub before the issue #98 migration: aot_mcp #31 closed; all M1 (9/9) and M2 (9/9) issues closed including M2-H #47. API inspected at commit 3298425be4127a0bd43b8f968291064de041306c (ttbc-dev/aot_mcp main on 2026-12-30): AotMCP::Server.new(server_info:, instructions:), #register, #seal, #serve_stdio. MCP wire behavior and protocol revision 2025-11-25 are unchanged by the upstream rename (#124)."
+  },
+  "public_disclosure_verification": {
+    "verified_at": "2026-12-31",
+    "repository_visibility": "public",
+    "canonical_url": "https://github.com/ttbc-dev/aot_mcp",
+    "historical_pre_rename_url": "https://github.com/ttbc-dev/ruby-mcp",
+    "pinned_commit_public": true,
+    "pinned_commit_ancestor_of": [
+      "main"
+    ],
+    "v0_1_0_release": {
+      "tag": "v0.1.0",
+      "tag_commit": "1c701a81bbf7562d5c2d7a12ce4dab8df81179b0",
+      "url": "https://github.com/ttbc-dev/aot_mcp/releases/tag/v0.1.0",
+      "published_at": "2026-12-29T12:21:16Z",
+      "note": "Historical pre-rename release and assets are unchanged by the repository rename."
+    },
+    "issue_15_public": {
+      "url": "https://github.com/ttbc-dev/aot_mcp/issues/15",
+      "state": "closed",
+      "state_reason": "not_planned",
+      "closed_at": "2026-12-14T08:34:55Z",
+      "fixture": "test/fixtures/github/rest-issue-not-planned.json",
+      "fixture_match": "Historical pre-rename sanitized capture of ttbc-dev/ruby-mcp#15 preserved unchanged (repository_url remains https://api.github.com/repos/ttbc-dev/ruby-mcp as recorded before the repository rename); number/title/state/state_reason/closed_at/created_at/updated_at/node_id/id match the post-rename canonical ttbc-dev/aot_mcp#15 issue, and the body keeps its historical links with expected external-owner NEWS link sanitization."
+    },
+    "gate_public": {
+      "issue_31_closed_at": "2026-12-16T20:59:59Z",
+      "issue_47_closed_at": "2026-12-21T20:16:35Z",
+      "m1_milestone": {
+        "number": 2,
+        "closed_issues": 9,
+        "open_issues": 0
+      },
+      "m2_milestone": {
+        "number": 3,
+        "closed_issues": 9,
+        "open_issues": 0
+      }
+    },
+    "referenced_public_links_checked": [
+      "https://github.com/ttbc-dev/aot_mcp",
+      "https://github.com/ttbc-dev/aot_mcp/issues/8",
+      "https://github.com/ttbc-dev/aot_mcp/issues/8#issuecomment-7785174045",
+      "https://github.com/ttbc-dev/aot_mcp/issues/15",
+      "https://github.com/ttbc-dev/aot_mcp/issues/31",
+      "https://github.com/ttbc-dev/aot_mcp/issues/47",
+      "https://github.com/ttbc-dev/aot_mcp/issues/124",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/decisions/0008-rename-to-aot-mcp.md",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-30-aot-mcp-rename.md",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-30-aot-mcp-repository-migration.md",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/roadmap.md",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-15-vertical-slice.md",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-15-cross-platform.md",
+      "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/decisions/0004-runtime-compatibility-and-oracles.md"
+    ],
+    "evidence": "docs/results/2026-12-31-aot-mcp-migration.md"
+  },
+  "history": {
+    "previous_pin": "docs/pins/ruby-mcp.json",
+    "previous_repository": "https://github.com/ttbc-dev/ruby-mcp",
+    "previous_commit": "aa67105321418a8180ac6aa0b7017a6b92cb3c18",
+    "previous_require": "ruby_mcp",
+    "previous_namespace": "RubyMCP",
+    "upstream_rename_issue": "https://github.com/ttbc-dev/aot_mcp/issues/124",
+    "decision": "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/decisions/0008-rename-to-aot-mcp.md",
+    "results": "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-30-aot-mcp-rename.md",
+    "repository_migration_results": "https://github.com/ttbc-dev/aot_mcp/blob/main/docs/results/2026-12-30-aot-mcp-repository-migration.md",
+    "no_legacy_alias_or_require_shim": true,
+    "unrelated_ruby_mcp_gem_imported": false,
+    "historical_v0_1_0_and_v0_1_1_evidence_preserved": true
+  },
+  "migration_verification": {
+    "recorded_at": "2026-12-31",
+    "issue": 98,
+    "evidence": "docs/results/2026-12-31-aot-mcp-migration.md",
+    "optional_mcp_stdlib_fixture_env": "AOT_MCP_LIB",
+    "supported_cruby_series": [
+      "3.4.13",
+      "4.0.10",
+      "4.1.0"
+    ],
+    "oracle": "4.1.0 --enable-frozen-string-literal",
+    "optional_mcp_cruby_stdio": "PASS",
+    "native_mcp": "NOT RUN",
+    "native_mcp_reason": "No native MCP artifact was rebuilt or verified for issue #98; MCP remains optional and native MCP is not claimed as PASS."
+  }
+}

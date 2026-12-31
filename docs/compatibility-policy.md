@@ -71,7 +71,7 @@ The following surfaces are versioned with Dan:
 - **Custom rules:** `dan.rule/v1` request/response contract and bounded
   process host behavior.
 - **Optional MCP:** tool names `dan.select`, `dan.explain` and
-  `dan.validate_config` over the pinned `ruby-mcp` protocol revision.
+  `dan.validate_config` over the pinned `aot_mcp` protocol revision.
 
 Additive optional fields are permitted only where the frozen schema explicitly
 allows them. Unknown fields, duplicate keys, unknown rule versions, unsupported
@@ -88,10 +88,13 @@ protocol versions and incomplete coverage fail closed.
   requirement is `>= 3.4, < 4.2`. CRuby 4.1.0 is the development pin and the
   frozen-string-literal semantic oracle for v0.1.1.
 - Native targets verified for v0.1: `macos-arm64` and `linux-x86_64` only.
-- Optional MCP pins `ruby-mcp` at commit
-  `aa67105321418a8180ac6aa0b7017a6b92cb3c18`; no released gem is assumed.
-  That public revision is verified on CRuby 3.4.13/4.0.10/4.1.0 and the 4.1.0
-  frozen-string oracle; the native MCP artifact remains NOT RUN.
+- Optional MCP pins `aot_mcp` (renamed from `ruby-mcp`) at commit
+  `3298425be4127a0bd43b8f968291064de041306c`; no released gem is assumed and
+  no `RubyMCP` alias or `ruby_mcp` require shim exists. The pre-rename pin
+  `aa67105321418a8180ac6aa0b7017a6b92cb3c18` remains historical in
+  `docs/pins/ruby-mcp.json`. That public extension is verified on CRuby
+  3.4.13/4.0.10/4.1.0 and the 4.1.0 frozen-string oracle; the native MCP
+  artifact remains NOT RUN.
 - Taisan selector pins Selector Protocol v1; the protocol pin and its hashes
   are recorded in `docs/pins/taisan-selector-protocol.json`.
 

@@ -138,7 +138,7 @@ dan help
 ```
 
 `dan` and `dan-selector` work with the installed gem. The optional
-`dan-mcp` entry point requires the pinned `ruby-mcp` library on the load
+`dan-mcp` entry point requires the pinned `aot_mcp` library on the load
 path; it is not required by Core, the CLI or the selector.
 
 ### Build from source (development)
@@ -291,19 +291,23 @@ Contracts: [docs/taisan-selector-v1.md](docs/taisan-selector-v1.md) and
 
 The optional read-only stdio entry point `exe/dan-mcp` exposes `dan.select`,
 `dan.explain` and `dan.validate_config` over the same Core. It works only when
-the pinned `ruby-mcp` library (commit `aa67105`, see
-[docs/pins/ruby-mcp.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/ruby-mcp.json)) is on the load path:
+the pinned `aot_mcp` library (commit `3298425`, see
+[docs/pins/aot-mcp.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/aot-mcp.json)) is on the load path:
 
 ```sh
-RUBYLIB=/path/to/ruby-mcp/lib ruby exe/dan-mcp
+RUBYLIB=/path/to/aot_mcp/lib ruby exe/dan-mcp
 ```
 
 MCP is optional and is not required by `require "dan"`, the CLI or the Taisan
-selector. Default `dan.select` output omits the raw snapshot payload
+selector. The unrelated published `ruby_mcp` gem is not imported and upstream
+ships no `RubyMCP` alias or `ruby_mcp` require shim; the historical pre-rename
+pin remains at
+[docs/pins/ruby-mcp.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/ruby-mcp.json).
+Default `dan.select` output omits the raw snapshot payload
 (`snapshot.payload` is `null` with a derived `snapshot_ref`);
 `include_snapshot: true` is the explicit opt-in. CRuby legs with the pinned
-library are verified; the native MCP artifact is **NOT RUN** (the pinned
-Spinel compiler refuses the pinned `ruby-mcp` surface). Contract:
+library are verified; the native MCP artifact is **NOT RUN** and no native MCP
+PASS is claimed for `aot_mcp`. Contract:
 [docs/mcp-v1.md](docs/mcp-v1.md).
 
 ## Supported platforms and known limitations
@@ -312,7 +316,7 @@ Spinel compiler refuses the pinned `ruby-mcp` surface). Contract:
 | --- | --- | --- |
 | CRuby | `3.4.13`, `4.0.10`, `4.1.0`; `4.1.0` frozen-string-literal oracle | Ruby series outside 3.4.x/4.0.x/4.1.x |
 | Native executables | `macos-arm64`, `linux-x86_64` | Windows, Linux arm64, macOS x86-64, other targets |
-| Optional MCP | CRuby with pinned `ruby-mcp` commit `aa67105` | Native MCP artifact |
+| Optional MCP | CRuby with pinned `aot_mcp` commit `3298425` | Native MCP artifact |
 | Taisan live launcher/admission | Taisan `482ce118` on CRuby 4.0.10, 3.4.13, frozen oracle and macOS native `dan-selector`; Taisan main `3d32c17c` on CRuby 4.0.10 and macOS native `dan-selector` (historical local-only `f09179d1` evidence retained as upstream-unverifiable) | Linux x86-64 native launcher/admission E2E; CI integration leg without `TAISAN_BIN` |
 
 Known v0.1 limitations:

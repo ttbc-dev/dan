@@ -45,7 +45,7 @@ is used; a partial or unreadable schema directory fails closed.
 
 The native binaries are AOT-distributed and dynamically linked (not
 statically linked). They need no Ruby runtime and do not link CRuby,
-libruby, gems or RubyMCP.
+libruby, gems or MCP libraries.
 
 | Target | Required system libraries |
 | --- | --- |
@@ -58,7 +58,7 @@ supported.
 
 ## Other distribution forms
 
-- Ruby gem: CRuby 3.4.x, 4.0.x or 4.1.x, no runtime gem dependencies. `ruby-mcp` is
+- Ruby gem: CRuby 3.4.x, 4.0.x or 4.1.x, no runtime gem dependencies. `aot_mcp` is
   optional; `dan` and `dan-selector` work without it, and `dan-mcp` exits
   with an explicit optional-dependency message when it is absent.
 - Read-only GitHub observation is a library adapter

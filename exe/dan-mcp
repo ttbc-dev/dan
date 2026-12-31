@@ -2,10 +2,10 @@
 # frozen_string_literal: true
 
 begin
-  require "ruby_mcp"
+  require "aot_mcp"
 rescue LoadError => e
-  warn "dan-mcp: optional dependency ruby-mcp is not available: " + e.message
-  warn "dan-mcp: check out the pinned ruby-mcp revision and add its lib directory to RUBYLIB"
+  warn "dan-mcp: optional dependency aot_mcp is not available: " + e.message
+  warn "dan-mcp: check out the pinned aot_mcp revision and add its lib directory to RUBYLIB"
   exit 1
 end
 
