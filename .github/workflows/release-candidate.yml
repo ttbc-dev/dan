@@ -316,6 +316,8 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
+          TOKEN="$GH_TOKEN"
+          unset GH_TOKEN GITHUB_TOKEN
           OUT="$RUNNER_TEMP/input-bundle/native-$TARGET"
           ARCHIVE="$OUT/dan-v$VERSION-$TARGET.tar.gz"
           rm -rf "/tmp/dan-release-smoke-$TARGET" "$RUNNER_TEMP/evidence"
@@ -332,7 +334,7 @@ jobs:
             --allow-live-observation-pin
             --outdir "/tmp/dan-release-smoke-$TARGET" --repo "$PWD")
           if [ "$TARGET" = "macos-arm64" ]; then SMOKE_ARGS+=(--mask-ruby); fi
-          printf '%s\n' "$GH_TOKEN" | python3 experiments/release/smoke_distribution.py \
+          printf '%s\n' "$TOKEN" | python3 experiments/release/smoke_distribution.py \
             "${SMOKE_ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/logs/smoke.raw.log"
           python3 experiments/release/release_candidate.py record-verification \
             --kind native-smoke --target "$TARGET" --version "$VERSION" \
@@ -348,6 +350,8 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
+          TOKEN="$GH_TOKEN"
+          unset GH_TOKEN GITHUB_TOKEN
           OUT="$RUNNER_TEMP/input-bundle/native-$TARGET"
           SPINEL_DIR="/tmp/dan-release-spinel-$TARGET"
           PARITY="/tmp/dan-release-parity-$TARGET"
@@ -355,11 +359,11 @@ jobs:
           rm -rf "$PARITY" "$STAGE"
           mkdir -p "$PARITY"
           RUBY_BIN=$(ruby -rrbconfig -e 'print RbConfig.ruby')
-          printf '%s\n' "$GH_TOKEN" | experiments/native-artifacts/run_matrix.sh \
+          printf '%s\n' "$TOKEN" | experiments/native-artifacts/run_matrix.sh \
             --leg oracle --outdir "$PARITY/oracle" \
             --ruby "$RUBY_BIN" --repo "$PWD" --stage "$STAGE" --github \
             > "$RUNNER_TEMP/logs/parity-oracle.raw.log" 2>&1
-          printf '%s\n' "$GH_TOKEN" | experiments/native-artifacts/run_matrix.sh \
+          printf '%s\n' "$TOKEN" | experiments/native-artifacts/run_matrix.sh \
             --leg "native-$TARGET" --outdir "$PARITY/native-$TARGET" \
             --native-dir "/tmp/dan-release-verify-$TARGET/$TARGET" --repo "$PWD" \
             --stage "$STAGE" \
@@ -500,7 +504,9 @@ jobs:
             echo "resolved Ruby $RUBY_VERSION_NOW does not match matrix $RUBY_LEG" >&2
             exit 1
           fi
-          printf '%s\n' "$GH_TOKEN" | python3 experiments/release/smoke_distribution.py \
+          TOKEN="$GH_TOKEN"
+          unset GH_TOKEN GITHUB_TOKEN
+          printf '%s\n' "$TOKEN" | python3 experiments/release/smoke_distribution.py \
             --mode gem --package "$GEM" \
             --ruby "$(ruby -rrbconfig -e 'print RbConfig.ruby')" \
             --source-commit "$SOURCE_COMMIT" \
@@ -524,13 +530,13 @@ jobs:
             --version "$VERSION" --source-commit "$SOURCE_COMMIT" \
             --log "$RUNNER_TEMP/logs/regression.raw.log" \
             --out "$OUT/verification-regression.json" > /dev/null
-          python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
+          GH_TOKEN="$TOKEN" python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
             --input "$RUNNER_TEMP/logs/regression.raw.log" \
             --output "$OUT/evidence/logs/regression.log" --max-bytes 131072
-          python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
+          GH_TOKEN="$TOKEN" python3 experiments/upstream-compat/upstream_compat.py sanitize-log \
             --input "$RUNNER_TEMP/logs/gem-smoke.raw.log" \
             --output "$OUT/evidence/logs/gem-smoke.log" --max-bytes 131072
-          python3 experiments/upstream-compat/upstream_compat.py collect-dir \
+          GH_TOKEN="$TOKEN" python3 experiments/upstream-compat/upstream_compat.py collect-dir \
             --src "/tmp/dan-release-gem-smoke-$RUBY_LEG" --dest "$OUT/evidence/smoke" \
             --max-total 2097152 --max-file 131072 \
             --secret-env GH_TOKEN --secret-env GITHUB_TOKEN > /dev/null

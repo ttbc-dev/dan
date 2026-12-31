@@ -26,6 +26,10 @@
 
 set -u
 
+# The live observation credential is supplied only on stdin; never inherit
+# ambient GitHub token environment variables into executed code under test.
+unset GITHUB_TOKEN GH_TOKEN
+
 LEG=""
 OUTDIR=""
 REPO=""

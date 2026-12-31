@@ -18,11 +18,28 @@ and `experiments/upstream-compat/build_spinel.sh`.
 - The workflow has **only** a `workflow_dispatch` trigger. It never runs on
   `push`, `pull_request` or `schedule`, and it never publishes on a PR branch
   artifact. Repository secrets are not used.
-- Build and verification jobs have read-only `permissions: contents: read`
-  (the stage job additionally reads this run's artifact list). All actions are
-  pinned to full commit SHAs, checkouts use `persist-credentials: false`, and
-  the ephemeral `github.token` is passed to live read-only GitHub observations
-  only on stdin or through a shell variable, never as a repository secret.
+- Build and verification jobs are read-only: `build-gem` and `verify-oracle`
+  use `contents: read`; `build-native` adds `issues: read` and
+  `pull-requests: read` for live read-only observations; `verify-cruby` adds
+  `issues: read`, `pull-requests: read` and `actions: read` (to resolve its
+  gem-build artifact across rerun attempts); `preflight`, `stage` and
+  `staging-check` add `actions: read` for run/artifact metadata. Only
+  `release-draft` has `contents: write` (plus `actions: read`) and runs in the
+  protected `release` environment. All actions are pinned to full commit SHAs,
+  checkouts use `persist-credentials: false`, and repository secrets are never
+  used.
+- The ephemeral `github.token` is exposed as a step-scoped environment
+  variable only to steps that call the GitHub API/`gh` or perform
+  secret-redacting evidence sanitization (never at workflow/job scope and
+  never as a repository secret). Steps that run code under test
+  (`smoke_distribution.py` and `run_matrix.sh`) capture the token into a
+  non-exported shell variable and unset `GH_TOKEN`/`GITHUB_TOKEN` before
+  invoking repository executables or custom-rule wrappers; the live
+  observation credential is passed on **stdin**, `smoke_distribution.py` also
+  strips ambient `GH_TOKEN`/`GITHUB_TOKEN` at startup, and `run_matrix.sh`
+  unsets them at startup. Token values are never printed or written to
+  evidence; log sanitization receives the token value only in the sanitizer
+  process environment and redacts it.
 - `dry-run` defaults to strict release-candidate validation: exact version,
   `v<version>` tag, full 40-hex source commit matching the dispatched commit,
   clean source tree, committed `toolchain.json`/Spinel source pin, main

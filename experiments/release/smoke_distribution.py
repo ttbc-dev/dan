@@ -832,6 +832,55 @@ def check_driver_provenance(h, driver, package_prov):
     return vprov
 
 
+def validate_package_spinel_provenance(sp, spinel, target, allow_rebuilt):
+    pin_sha = spinel["binary_sha256"][target]
+    binary_sha = sp.get("binary_sha256")
+    expected_version = "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])
+    require(str(sp.get("version", "")).startswith(expected_version),
+            "spinel version line mismatch")
+    build = sp.get("build")
+    if binary_sha == pin_sha:
+        # Strict hash match passes; still validate explicit build provenance
+        # if present instead of rejecting a legitimately pinned rebuild.
+        if build is None:
+            return None
+    elif not allow_rebuilt:
+        require(False, "spinel binary hash mismatch (use --allow-rebuilt-compiler for pinned-source rebuilds)")
+    require(isinstance(build, dict), "missing rebuilt compiler build provenance")
+    require(build.get("source_pin_tag") == spinel["tag"],
+            "rebuilt compiler source pin tag mismatch")
+    require(build.get("source_pin_commit") == spinel["commit"],
+            "rebuilt compiler source pin commit mismatch")
+    require(build.get("built_from_pinned_source") is True,
+            "rebuilt compiler source pin flag is not true")
+    require(build.get("binary_sha256") == binary_sha,
+            "rebuilt compiler binary hash mismatch")
+    require(build.get("pin_binary_sha256") == pin_sha,
+            "rebuilt compiler pin binary hash mismatch")
+    require(str(build.get("version_output", "")).startswith(expected_version),
+            "rebuilt compiler version output mismatch")
+    bi = build.get("build_info") or {}
+    require(isinstance(bi, dict), "rebuilt compiler build info must be an object")
+    require(bi.get("schema") == "dan.upstream-compat-spinel-build/v1",
+            "rebuilt compiler build info schema mismatch")
+    require(bi.get("requested_sha") == spinel["commit"]
+            and bi.get("commit") == spinel["commit"],
+            "rebuilt compiler build info source commit mismatch")
+    require(bi.get("binary_sha256") == binary_sha,
+            "rebuilt compiler build info binary hash mismatch")
+    require(bi.get("version_output") == build.get("version_output"),
+            "rebuilt compiler build info version differs from provenance")
+    require(re.fullmatch(
+        re.escape(expected_version) + r"(?: \[[^\]]*\])?",
+        str(bi.get("version_output", "")).strip()) is not None,
+        "rebuilt compiler build info version mismatch")
+    canonical = json.dumps(bi, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False).encode("utf-8")
+    require(build.get("build_info_sha256") == sha256_bytes(canonical),
+            "rebuilt compiler build info sha mismatch")
+    return build
+
+
 def native_mode(args, h, repo, work, helper):
     target = args.target
     version = args.package_version
@@ -963,49 +1012,8 @@ def native_mode(args, h, repo, work, helper):
         sp = package_prov.get("spinel") or {}
         require(sp.get("tag") == spinel["tag"], "spinel tag mismatch")
         require(sp.get("commit") == spinel["commit"], "spinel commit mismatch")
-        pin_sha = spinel["binary_sha256"][target]
-        binary_sha = sp.get("binary_sha256")
-        expected_version = "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])
-        require(str(sp.get("version", "")).startswith(expected_version),
-                "spinel version line mismatch")
-        if binary_sha == pin_sha and sp.get("build") is None:
-            pass
-        elif args.allow_rebuilt_compiler:
-            build = sp.get("build") or {}
-            require(isinstance(build, dict), "missing rebuilt compiler build provenance")
-            require(build.get("source_pin_tag") == spinel["tag"],
-                    "rebuilt compiler source pin tag mismatch")
-            require(build.get("source_pin_commit") == spinel["commit"],
-                    "rebuilt compiler source pin commit mismatch")
-            require(build.get("built_from_pinned_source") is True,
-                    "rebuilt compiler source pin flag is not true")
-            require(build.get("binary_sha256") == binary_sha,
-                    "rebuilt compiler binary hash mismatch")
-            require(build.get("pin_binary_sha256") == pin_sha,
-                    "rebuilt compiler pin binary hash mismatch")
-            require(str(build.get("version_output", "")).startswith(expected_version),
-                    "rebuilt compiler version output mismatch")
-            bi = build.get("build_info") or {}
-            require(isinstance(bi, dict), "rebuilt compiler build info must be an object")
-            require(bi.get("schema") == "dan.upstream-compat-spinel-build/v1",
-                    "rebuilt compiler build info schema mismatch")
-            require(bi.get("requested_sha") == spinel["commit"]
-                    and bi.get("commit") == spinel["commit"],
-                    "rebuilt compiler build info source commit mismatch")
-            require(bi.get("binary_sha256") == binary_sha,
-                    "rebuilt compiler build info binary hash mismatch")
-            require(bi.get("version_output") == build.get("version_output"),
-                    "rebuilt compiler build info version differs from provenance")
-            require(re.fullmatch(
-                re.escape(expected_version) + r"(?: \[[^\]]*\])?",
-                str(bi.get("version_output", "")).strip()) is not None,
-                "rebuilt compiler build info version mismatch")
-            canonical = json.dumps(bi, sort_keys=True, separators=(",", ":"),
-                                   ensure_ascii=False).encode("utf-8")
-            require(build.get("build_info_sha256") == sha256_bytes(canonical),
-                    "rebuilt compiler build info sha mismatch")
-        else:
-            require(False, "spinel binary hash mismatch (use --allow-rebuilt-compiler for pinned-source rebuilds)")
+        validate_package_spinel_provenance(sp, spinel, target,
+                                           bool(args.allow_rebuilt_compiler))
         files = package_prov.get("files") or {}
         require(set(files.keys()) == set(expected_rel) - {"PROVENANCE.json"},
                 "provenance file set mismatch")
@@ -1606,6 +1614,10 @@ def resolve_github_pin(repo, version, explicit_pin, pin_out, allow_live):
 
 
 def main():
+    # The live observation credential is accepted only on stdin; never inherit
+    # ambient GitHub token variables into repository-script/subprocess envs.
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        os.environ.pop(name, None)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["native", "gem"], required=True)
     parser.add_argument("--package", required=True)

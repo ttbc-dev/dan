@@ -417,6 +417,20 @@ class TestReleaseCandidate < Minitest::Test
     assert_includes workflow_text, "retention-days: 14"
     assert_includes workflow_text, "releases/assets/$asset_id"
     refute_includes workflow_text, 'gh release download "$TAG"'
+    assert_operator workflow_text.scan("unset GH_TOKEN GITHUB_TOKEN").length, :>=, 3
+    assert_includes workflow_text, 'TOKEN="$GH_TOKEN"'
+    assert_includes File.read(File.join(ROOT, "experiments/native-artifacts/run_matrix.sh")),
+                    "unset GITHUB_TOKEN GH_TOKEN"
+    assert_equal 2, workflow_text.scan(
+      'GH_TOKEN="$TOKEN" python3 experiments/upstream-compat/upstream_compat.py sanitize-log'
+    ).length
+    assert_includes File.read(File.join(ROOT, "experiments/release/smoke_distribution.py")),
+                    'os.environ.pop(name, None)'
+    docs_text = File.read(File.join(ROOT, "docs/release-candidate.md"))
+    assert_includes docs_text, "unset `GH_TOKEN`/`GITHUB_TOKEN`"
+    ["issues: read", "pull-requests: read", "actions: read"].each do |token|
+      assert_includes docs_text, token
+    end
   end
 
   # INV-003 / INV-004 / INV-008 / INV-010: staging, verification matrix,
@@ -1328,6 +1342,54 @@ class TestReleaseCandidate < Minitest::Test
       result["bad_pin_exists"] = os.path.isfile(pin2)
       result["bad_has_fail"] = "FAIL github-smoke-bad-content" in bad_log
       result["pin_pass_count"] = bad_log.count("PASS github-observation-pin-recorded")
+      # Strict smoke provenance: matching binary pin with build provenance is
+      # accepted even without --allow-rebuilt-compiler; rebuilt mismatches
+      # require the flag and valid schema.
+      toolchain = {"spinel": {
+          "tag": "2026.11.29", "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+          "binary_sha256": {"macos-arm64": "a" * 64}
+      }}
+      spinel = toolchain["spinel"]
+      expected_version = "spinel %s (%s)" % (spinel["tag"], spinel["commit"][:8])
+      import hashlib
+      def make_build(binary_sha):
+          bi = {"schema": "dan.upstream-compat-spinel-build/v1",
+                "requested_sha": spinel["commit"], "commit": spinel["commit"],
+                "binary_sha256": binary_sha,
+                "version_output": expected_version + " [test clang]"}
+          canonical = json.dumps(bi, sort_keys=True, separators=(",", ":"),
+                                 ensure_ascii=False).encode("utf-8")
+          return {
+            "source_pin_tag": spinel["tag"], "source_pin_commit": spinel["commit"],
+            "built_from_pinned_source": True, "binary_sha256": binary_sha,
+            "pin_binary_sha256": "a" * 64,
+            "version_output": bi["version_output"],
+            "build_info": bi,
+            "build_info_sha256": hashlib.sha256(canonical).hexdigest(),
+          }
+      def prov(binary_sha, build_doc, allow):
+          sp = {"tag": spinel["tag"], "commit": spinel["commit"],
+                "binary_sha256": binary_sha, "version": expected_version + " [x]"}
+          if build_doc is not None:
+              sp["build"] = build_doc
+          try:
+              mod.validate_package_spinel_provenance(sp, spinel, "macos-arm64", allow)
+              return "PASS"
+          except mod.SmokeError:
+              return "REFUSED"
+      result["strict_pin_with_build"] = prov("a" * 64, make_build("a" * 64), False)
+      rebuilt = make_build("b" * 64)
+      result["strict_mismatch_no_flag"] = prov("b" * 64, rebuilt, False)
+      result["rebuilt_valid_with_flag"] = prov("b" * 64, rebuilt, True)
+      bad_schema = dict(rebuilt)
+      bi_bad = json.loads(json.dumps(rebuilt["build_info"]))
+      bi_bad["schema"] = "wrong"
+      bad_canon = json.dumps(bi_bad, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")
+      bad_schema["build_info"] = bi_bad
+      bad_schema["build_info_sha256"] = hashlib.sha256(bad_canon).hexdigest()
+      result["rebuilt_bad_schema"] = prov("b" * 64, bad_schema, True)
+
       # Explicit pin resolution semantics.
       repo = tempfile.mkdtemp(prefix="dan-smoke-pin-repo-")
       pins = os.path.join(repo, "docs/pins")
@@ -1364,6 +1426,68 @@ class TestReleaseCandidate < Minitest::Test
     assert_equal true, result.fetch("pin_out_allowed")
     assert_equal true, result.fetch("pin_both_blocked")
     assert_equal true, result.fetch("pin_new_version_out")
+    assert_equal "PASS", result.fetch("strict_pin_with_build")
+    assert_equal "REFUSED", result.fetch("strict_mismatch_no_flag")
+    assert_equal "PASS", result.fetch("rebuilt_valid_with_flag")
+    assert_equal "REFUSED", result.fetch("rebuilt_bad_schema")
+  end
+
+  # Shadow FIND-034 regression: strict smoke accepts a matching pin even when
+  # pinned-source build provenance is present; rebuilt mismatches need the flag.
+  def test_smoke_strict_mode_accepts_matching_pin_with_build_provenance
+    smoke = File.join(ROOT, "experiments/release/smoke_distribution.py")
+    program = <<~'PY'
+      import hashlib, importlib.util, json, sys
+      sys.dont_write_bytecode = True
+      spec = importlib.util.spec_from_file_location("smoke_distribution", sys.argv[1])
+      mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+      spinel = {"tag": "2026.11.29", "commit": "355f03cb3c2b2fa2ce345dce8986419a0e8b815d",
+                "binary_sha256": {"macos-arm64": "a" * 64}}
+      expected = "spinel 2026.11.29 (355f03cb)"
+      def build_for(binary):
+          bi = {"schema": "dan.upstream-compat-spinel-build/v1",
+                "requested_sha": spinel["commit"], "commit": spinel["commit"],
+                "binary_sha256": binary, "version_output": expected + " [test]"}
+          canon = json.dumps(bi, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")
+          return {"source_pin_tag": spinel["tag"], "source_pin_commit": spinel["commit"],
+                  "built_from_pinned_source": True, "binary_sha256": binary,
+                  "pin_binary_sha256": "a" * 64, "version_output": bi["version_output"],
+                  "build_info": bi, "build_info_sha256": hashlib.sha256(canon).hexdigest()}
+      def outcome(binary, build_doc, allow):
+          sp = {"tag": spinel["tag"], "commit": spinel["commit"],
+                "binary_sha256": binary, "version": expected + " [x]"}
+          if build_doc is not None:
+              sp["build"] = build_doc
+          try:
+              mod.validate_package_spinel_provenance(sp, spinel, "macos-arm64", allow)
+              return "PASS"
+          except mod.SmokeError:
+              return "REFUSED"
+      out = {
+        "strict_pin_no_build": outcome("a" * 64, None, False),
+        "strict_pin_with_build": outcome("a" * 64, build_for("a" * 64), False),
+        "strict_mismatch_without_flag": outcome("b" * 64, build_for("b" * 64), False),
+        "rebuilt_with_flag": outcome("b" * 64, build_for("b" * 64), True),
+        "rebuilt_missing_provenance": outcome("b" * 64, None, True),
+      }
+      bad = build_for("b" * 64)
+      bad["build_info"] = dict(bad["build_info"], schema="wrong")
+      canon = json.dumps(bad["build_info"], sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False).encode("utf-8")
+      bad["build_info_sha256"] = hashlib.sha256(canon).hexdigest()
+      out["rebuilt_bad_schema"] = outcome("b" * 64, bad, True)
+      print(json.dumps(out))
+    PY
+    out, err, st = Open3.capture3("python3", "-B", "-c", program, smoke)
+    assert st.success?, err
+    result = JSON.parse(out)
+    assert_equal "PASS", result.fetch("strict_pin_no_build")
+    assert_equal "PASS", result.fetch("strict_pin_with_build")
+    assert_equal "REFUSED", result.fetch("strict_mismatch_without_flag")
+    assert_equal "PASS", result.fetch("rebuilt_with_flag")
+    assert_equal "REFUSED", result.fetch("rebuilt_missing_provenance")
+    assert_equal "REFUSED", result.fetch("rebuilt_bad_schema")
   end
 
   # record-verification parsing refusals and success for logs/smoke/parity.
