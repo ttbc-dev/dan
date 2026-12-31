@@ -519,7 +519,7 @@ class TestUpstreamCompatibility < Minitest::Test
 
     assert_equal "dan.upstream-compat-outcome/v1", outcome.fetch("schema")
     assert_equal "PASS", outcome.fetch("result")
-    assert_equal true, outcome.fetch("counts_as_new_pass")
+    assert_equal [true, false], [outcome.fetch("counts_as_new_pass"), metadata.key?("counts_as_new_pass")]
     assert_equal "optional-mcp", outcome.fetch("track")
     assert_equal "cruby-stdio", outcome.fetch("target")
     assert_equal "NOT RUN", outcome.fetch("native_mcp")

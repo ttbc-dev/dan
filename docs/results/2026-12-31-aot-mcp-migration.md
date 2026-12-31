@@ -21,9 +21,10 @@ remains optional.
   `25dc57adcb790cd767352ed048b3126b459394f0`), which includes the issue #98
   migration changes, the new pin, and the reviewed lane provenance guard. The
   upstream-compatibility optional-MCP lane was re-run with the provenance
-  guard enabled on this clean migrated commit, so `metadata.json` and
-  `outcome.json` bind the PASS (and `counts_as_new_pass: true`) to that
-  migrated commit/tree and its reviewed lane implementation. Any later commits
+  guard enabled on this clean migrated commit, so `outcome.json` records the
+  PASS with `counts_as_new_pass: true` (and `metadata.json` records the same
+  source commit/tree), binding the PASS to that migrated commit/tree and its
+  reviewed lane implementation. Any later commits
   in this PR are evidence/test/doc updates only and do not change the lane
   implementation, product code or pin.
 - Upstream pinned source: `https://github.com/ttbc-dev/aot_mcp` commit
@@ -107,10 +108,12 @@ experiments/upstream-compat/run_mcp_lane.sh \
 | Missing optional `aot_mcp` library / unrelated `ruby_mcp` isolation | clean failure on `dan-mcp`; no implicit load; stdio integration explicitly skips | focused adapter+stdio: 19 runs, 264 assertions, 0 failures, 4 explicit stdio skips; decoy `ruby_mcp.rb` not loaded and `dan-mcp` fails before frames with exit 1, empty stdout, stderr naming `aot_mcp` | PASS | [optional-mcp-no-lib.log](2026-12-31-aot-mcp-migration/optional-mcp-no-lib.log) |
 | Installed gem release smoke (`smoke_distribution.py` gem mode), CRuby 4.1.0 | gem has no runtime MCP dependency; optional MCP absent; `dan-mcp` reports missing `aot_mcp`; all gem smoke checks pass | exit 0; `optional-mcp-absent`, `dan-mcp-optional`, `optional-mcp-not-mandatory` PASS; all package/smoke checks PASS | PASS | [gem-smoke-4.1.0.log](2026-12-31-aot-mcp-migration/gem-smoke-4.1.0.log) |
 
-The lane `outcome.json` and `metadata.json` record the clean migrated Dan
-source `e1a197bbbcdf7fb2038992f2f4257dcfabeeed35` / tree
-`25dc57adcb790cd767352ed048b3126b459394f0` and `counts_as_new_pass: true`;
-native MCP remains `NOT RUN`. The lane was run locally (no hosted run URL);
+The lane `outcome.json` records the clean migrated Dan source
+`e1a197bbbcdf7fb2038992f2f4257dcfabeeed35` / tree
+`25dc57adcb790cd767352ed048b3126b459394f0` with `counts_as_new_pass: true`;
+`metadata.json` records the same source commit/tree, aot_mcp pin and
+`native_mcp: NOT RUN` (it has no `counts_as_new_pass` field). Native MCP
+remains `NOT RUN`. The lane was run locally (no hosted run URL);
 `run_mcp_lane.sh` explicitly passes `--counts-as-new-pass` after all three
 stages pass, so `run_url` is `null` and the PASS is bound to that migrated tree.
 The drift-guard test pins the blob OIDs of the reviewed lane implementation
