@@ -356,6 +356,13 @@ class TestReleaseCandidate < Minitest::Test
     refute preflight.fetch("permissions").key?("write")
     assert_includes jobs.fetch("verify-cruby").dig("strategy", "matrix", "ruby"),
                     "fromJSON(needs.preflight.outputs.ruby_matrix_json)"
+    assert_equal "read", jobs.dig("build-native", "permissions", "issues")
+    assert_equal "read", jobs.dig("build-native", "permissions", "pull-requests")
+    assert_equal "read", jobs.dig("verify-cruby", "permissions", "issues")
+    assert_equal "read", jobs.dig("verify-cruby", "permissions", "pull-requests")
+    assert_equal "read", jobs.dig("verify-cruby", "permissions", "actions")
+    assert_includes workflow_text, "id: gem_artifact"
+    assert_includes workflow_text, "release-input-gem-build-%s-"
     assert_equal "${{ needs.preflight.outputs.ruby_development }}",
                  jobs.dig("build-gem", "steps", 1, "with", "ruby-version")
     assert_equal "${{ needs.preflight.outputs.ruby_development }}",
@@ -1173,6 +1180,53 @@ class TestReleaseCandidate < Minitest::Test
                                    "--compiler-build-info", File.join(dir, "missing.json"))
       assert_equal 64, st.exitstatus, err
     end
+  end
+
+  # Shadow FIND-013 regression: smoke writes github-smoke.json and pin file.
+  def test_smoke_github_summary_writes_observation_json_and_pin
+    smoke = File.join(ROOT, "experiments/release/smoke_distribution.py")
+    program = <<~'PY'
+      import contextlib, importlib.util, io, json, os, sys, tempfile
+      sys.dont_write_bytecode = True
+      spec = importlib.util.spec_from_file_location("smoke_distribution", sys.argv[1])
+      mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+      outdir = tempfile.mkdtemp(prefix="dan-smoke-summary-")
+      h = mod.Harness(outdir)
+      doc = {
+          "status": "ok", "complete": True, "schema_valid": True,
+          "token_leaked": False, "issues_count": 2, "dependencies_count": 1,
+          "digest": "d" * 64,
+          "coverage": {"issues": "complete", "dependencies": "complete",
+                       "in_flight": "complete"}
+      }
+      def fake_run_capture(h, name, argv, env, expected=0, stdin_bytes=None, **kwargs):
+          h.pass_(name + " (rc=0)")
+          return {"name": name, "rc": 0, "stdout": json.dumps(doc).encode(), "stderr": b""}
+      mod.run_capture = fake_run_capture
+      pin_path = os.path.join(outdir, "observation-pin.json")
+      with contextlib.redirect_stdout(io.StringIO()):
+          returned = mod.validate_github_summary(
+              h, outdir, "github-smoke", {}, ["gh"], b"token\n", None, pin_out=pin_path)
+      summary_path = os.path.join(outdir, "github-smoke.json")
+      result = {
+          "returned_ok": returned.get("status") == "ok",
+          "summary_exists": os.path.isfile(summary_path),
+          "summary_matches": json.load(open(summary_path)) == doc if os.path.isfile(summary_path) else False,
+          "pin_exists": os.path.isfile(pin_path),
+          "pin_digest": json.load(open(pin_path))["github_smoke"]["legs"]["leg0"]["summary"]["digest"]
+              if os.path.isfile(pin_path) else None,
+          "smoke_log": open(os.path.join(outdir, "smoke.txt")).read()
+      }
+      print(json.dumps(result))
+    PY
+    out, err, st = Open3.capture3("python3", "-B", "-c", program, smoke)
+    assert st.success?, err
+    result = JSON.parse(out)
+    assert_equal true, result.fetch("summary_exists")
+    assert_equal true, result.fetch("summary_matches")
+    assert_equal true, result.fetch("pin_exists")
+    assert_equal "d" * 64, result.fetch("pin_digest")
+    assert_includes result.fetch("smoke_log"), "PASS github-observation-pin-recorded"
   end
 
   # record-verification parsing refusals and success for logs/smoke/parity.
