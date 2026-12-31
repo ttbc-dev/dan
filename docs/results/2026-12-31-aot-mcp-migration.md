@@ -18,7 +18,10 @@ remains optional.
 - Host: macOS arm64 (`Darwin 25.6.0 arm64`).
 - Dan source: worktree branch `issue-98-agent`, base `origin/main`
   `ce98527ca9ea9d8b479f868ee00a10d7045a9b1c`, with the issue #98 migration
-  changes applied.
+  changes applied. The lane metadata/outcome below record that base commit/tree
+  because the lane was invoked before the migration changes were committed
+  (it records the injected `--dan-commit`/`--dan-tree` values and the final PR
+  commits are evidence-only/implementation commits against that base).
 - Upstream pinned source: `https://github.com/ttbc-dev/aot_mcp` commit
   `3298425be4127a0bd43b8f968291064de041306c` (tree
   `a3157ea26b92652c51e336d3391ac8720bc45b65`, `AotMCP::VERSION == "0.1.1"`),
@@ -96,7 +99,7 @@ experiments/upstream-compat/run_mcp_lane.sh \
 | Optional MCP adapter + stdio integration, CRuby 4.1.0 frozen oracle | same | 19 runs, 503 assertions, 0 failures, 0 errors, 0 skips | PASS | [optional-mcp-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/optional-mcp-4.1.0-oracle.log) |
 | Clean-runtime fixture session (`env -i`, `--disable-gems`), 3.4.13/4.0.10/4.1.0 | 6 JSON-RPC lines, stderr empty, exit 0 | 6 lines, 0-byte stderr, exit 0 on each series | PASS | [clean-runtime-3.4.13.jsonl](2026-12-31-aot-mcp-migration/clean-runtime-3.4.13.jsonl), [clean-runtime-4.0.10.jsonl](2026-12-31-aot-mcp-migration/clean-runtime-4.0.10.jsonl), [clean-runtime-4.1.0.jsonl](2026-12-31-aot-mcp-migration/clean-runtime-4.1.0.jsonl) |
 | Official Ruby SDK client interop, CRuby 4.1.0 | all SDK checks true | all checks true; `status: PASS` | PASS | [sdk-smoke-4.1.0.json](2026-12-31-aot-mcp-migration/sdk-smoke-4.1.0.json) |
-| Upstream compatibility optional-MCP lane against exact pin | fetch exact commit, run adapter/stdio and clean-runtime stages | `optional-mcp`, `mcp-cruby`, `mcp-cruby-clean-runtime` all PASS for `3298425be4127a0bd43b8f968291064de041306c` | PASS | [mcp-lane.log](2026-12-31-aot-mcp-migration/mcp-lane.log), [outcome.json](2026-12-31-aot-mcp-migration/mcp-lane/outcome.json) |
+| Upstream compatibility optional-MCP lane against exact pin | fetch exact commit, run adapter/stdio and clean-runtime stages | `optional-mcp`, `mcp-cruby`, `mcp-cruby-clean-runtime` all PASS for `3298425be4127a0bd43b8f968291064de041306c` | PASS | [mcp-lane.log](2026-12-31-aot-mcp-migration/mcp-lane.log), [outcome.json](2026-12-31-aot-mcp-migration/outcome.json) |
 | Missing optional `aot_mcp` library / unrelated `ruby_mcp` isolation | clean failure on `dan-mcp`; no implicit load; stdio integration explicitly skips | focused adapter+stdio: 19 runs, 264 assertions, 0 failures, 4 explicit stdio skips; decoy `ruby_mcp.rb` not loaded and `dan-mcp` fails before frames with exit 1, empty stdout, stderr naming `aot_mcp` | PASS | [optional-mcp-no-lib.log](2026-12-31-aot-mcp-migration/optional-mcp-no-lib.log) |
 
 ### CRuby broad regression (not native evidence)

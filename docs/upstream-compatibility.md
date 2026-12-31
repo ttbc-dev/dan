@@ -204,6 +204,9 @@ visibility; no external alert or automatic upstream comment is sent. Triage:
   `aot_mcp` pin read from the tested source's `docs/pins/aot-mcp.json`
   (currently `3298425be4127a0bd43b8f968291064de041306c`; the historical
   pre-rename `docs/pins/ruby-mcp.json` pin remains for v0.1.0/v0.1.1 evidence).
+  Published pre-rename tags without `docs/pins/aot-mcp.json` skip this job
+  (the source job reports `mcp_pin_available=false`) and keep their historical
+  MCP evidence unchanged.
   It runs `test/test_mcp_adapter.rb`, `test/test_mcp_stdio.rb` and the fixture
   session clean-runtime check. Standalone aot_mcp results are never treated as proof
   of Dan integration. Native MCP remains **NOT RUN** (v0.1.0 records the native

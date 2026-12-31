@@ -456,6 +456,8 @@ class TestUpstreamCompatibility < Minitest::Test
     mcp_job = jobs.fetch("mcp")
     assert_equal ["source"], mcp_job.fetch("needs")
     assert_equal "ubuntu-24.04", mcp_job.fetch("runs-on")
+    assert_includes mcp_job.fetch("if").to_s, "mcp_pin_available"
+    assert_includes workflow_text, "docs/pins/aot-mcp.json"
     mcp_run = mcp_job.fetch("steps").map { |s| s["run"] }.compact.join("\n")
     assert_includes mcp_run, "run_mcp_lane.sh"
     refute_includes workflow_text, "build_artifacts.sh.*dan-mcp"

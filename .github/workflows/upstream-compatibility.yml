@@ -59,6 +59,7 @@ jobs:
       ruby_development: ${{ steps.resolve.outputs.ruby_development }}
       ruby_matrix: ${{ steps.resolve.outputs.ruby_matrix }}
       oracle_description: ${{ steps.resolve.outputs.oracle_description }}
+      mcp_pin_available: ${{ steps.resolve.outputs.mcp_pin_available }}
     steps:
       - name: Check out workflow toolbox
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,6 +123,11 @@ jobs:
           emit("ruby_matrix", ",".join(matrix))
           emit("oracle_description", description)
           PY
+          if [ -f dan-src/docs/pins/aot-mcp.json ]; then
+            echo "mcp_pin_available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mcp_pin_available=false" >> "$GITHUB_OUTPUT"
+          fi
 
   discover:
     name: Resolve upstream once and evaluate dedup
@@ -415,6 +421,10 @@ jobs:
   mcp:
     name: Optional MCP stdio (CRuby, pinned aot_mcp)
     needs: [source]
+    # Published pre-rename tags (v0.1.0/v0.1.1) carry the historical
+    # docs/pins/ruby-mcp.json instead of docs/pins/aot-mcp.json; skip the
+    # optional MCP lane rather than fetch the wrong pin/source surface.
+    if: needs.source.outputs.mcp_pin_available == 'true' 
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
