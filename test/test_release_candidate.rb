@@ -1322,26 +1322,56 @@ class TestReleaseCandidate < Minitest::Test
       pin_path = os.path.join(outdir, "observation-pin.json")
       with contextlib.redirect_stdout(io.StringIO()):
           returned = mod.validate_github_summary(
-              h, outdir, "github-smoke", {}, ["gh"], b"token\n", None, pin_out=pin_path)
+              h, outdir, "github-smoke", {}, ["gh"], b"token\n", None)
+      pin_before_finalize = os.path.isfile(pin_path)
+      with contextlib.redirect_stdout(io.StringIO()):
+          mod.finalize_github_observation_pin(h, returned, None, pin_path)
       summary_path = os.path.join(outdir, "github-smoke.json")
       result = {
           "returned_ok": returned.get("status") == "ok",
+          "pin_before_finalize": pin_before_finalize,
           "summary_exists": os.path.isfile(summary_path),
           "summary_matches": json.load(open(summary_path)) == doc if os.path.isfile(summary_path) else False,
           "pin_exists": os.path.isfile(pin_path),
           "pin_digest": json.load(open(pin_path))["github_smoke"]["legs"]["leg0"]["summary"]["digest"]
               if os.path.isfile(pin_path) else None,
+          "pin_summary": (json.load(open(pin_path))["github_smoke"]["legs"]["leg0"]["summary"]
+                          if os.path.isfile(pin_path) else None),
           "smoke_log": open(os.path.join(outdir, "smoke.txt")).read()
       }
       # Rejected summary must not write a pin or a PASS pin-recorded line.
       pin2 = os.path.join(outdir, "bad-pin.json")
       with contextlib.redirect_stdout(io.StringIO()):
-          mod.validate_github_summary(
-              h, outdir, "github-smoke-bad", {}, ["gh"], b"token\n", None, pin_out=pin2)
+          bad_returned = mod.validate_github_summary(
+              h, outdir, "github-smoke-bad", {}, ["gh"], b"token\n", None)
+          mod.finalize_github_observation_pin(h, bad_returned, None, pin2)
       bad_log = open(os.path.join(outdir, "smoke.txt")).read()
       result["bad_pin_exists"] = os.path.isfile(pin2)
       result["bad_has_fail"] = "FAIL github-smoke-bad-content" in bad_log
       result["pin_pass_count"] = bad_log.count("PASS github-observation-pin-recorded")
+      # A later failing check (h.failed true) prevents finalizing the pin/PASS.
+      outdir2 = tempfile.mkdtemp(prefix="dan-smoke-later-fail-")
+      h2 = mod.Harness(outdir2)
+      pin3 = os.path.join(outdir2, "later-pin.json")
+      with contextlib.redirect_stdout(io.StringIO()):
+          h2.fail("later-check", "failed after observation")
+          mod.finalize_github_observation_pin(h2, returned, None, pin3)
+      result["later_fail_pin_exists"] = os.path.isfile(pin3)
+      result["later_fail_pass_count"] = open(os.path.join(outdir2, "smoke.txt")).read().count(
+          "PASS github-observation-pin-recorded")
+      # If a later check already failed, a missing pin_out must not mask the
+      # original failure with a pin_out argument error.
+      outdir3 = tempfile.mkdtemp(prefix="dan-smoke-later-fail-no-pin-")
+      h3 = mod.Harness(outdir3)
+      with contextlib.redirect_stdout(io.StringIO()):
+          h3.fail("original-check", "boom")
+      no_pin_error = None
+      try:
+          mod.finalize_github_observation_pin(h3, returned, None, None)
+      except Exception as exc:
+          no_pin_error = type(exc).__name__
+      result["later_fail_no_pin_error"] = no_pin_error
+      result["later_fail_no_pin_log"] = open(os.path.join(outdir3, "smoke.txt")).read()
       # Strict smoke provenance: matching binary pin with build provenance is
       # accepted even without --allow-rebuilt-compiler; rebuilt mismatches
       # require the flag and valid schema.
@@ -1390,6 +1420,92 @@ class TestReleaseCandidate < Minitest::Test
       bad_schema["build_info_sha256"] = hashlib.sha256(bad_canon).hexdigest()
       result["rebuilt_bad_schema"] = prov("b" * 64, bad_schema, True)
 
+      # Driver provenance identity accepts host-specific build metadata with
+      # the same pinned source and pin hash, while rejecting pin mismatches.
+      def make_sp(binary, build_binary=None, built_at="t1"):
+          sp = {"tag": spinel["tag"], "commit": spinel["commit"],
+                "binary_sha256": binary,
+                "version": expected_version + " [host compiler]"}
+          if build_binary is not None:
+              bi = {"schema": "dan.upstream-compat-spinel-build/v1",
+                    "requested_sha": spinel["commit"], "commit": spinel["commit"],
+                    "binary_sha256": build_binary,
+                    "version_output": expected_version + " [host compiler]",
+                    "built_at": built_at}
+              canon = json.dumps(bi, sort_keys=True, separators=(",", ":"),
+                                 ensure_ascii=False).encode("utf-8")
+              sp["build"] = {
+                "source_pin_tag": spinel["tag"], "source_pin_commit": spinel["commit"],
+                "built_from_pinned_source": True, "binary_sha256": build_binary,
+                "pin_binary_sha256": "a" * 64,
+                "version_output": bi["version_output"],
+                "build_info": bi,
+                "build_info_sha256": hashlib.sha256(canon).hexdigest(),
+              }
+          return sp
+      def driver_identity(pkg, drv):
+          try:
+              mod.require_spinel_driver_identity(pkg, drv)
+              return "PASS"
+          except mod.SmokeError:
+              return "REFUSED"
+      result["driver_same_no_build"] = driver_identity(make_sp("a" * 64), make_sp("a" * 64))
+      result["driver_hosted_vs_hosted_other_host"] = driver_identity(
+          make_sp("b" * 64, "b" * 64, "t1"), make_sp("c" * 64, "c" * 64, "t2"))
+      result["driver_hosted_vs_local_pin"] = driver_identity(
+          make_sp("b" * 64, "b" * 64, "t1"), make_sp("a" * 64))
+      result["driver_local_wrong_hash"] = driver_identity(
+          make_sp("b" * 64, "b" * 64, "t1"), make_sp("c" * 64))
+      bad_pin_drv = make_sp("c" * 64, "c" * 64, "t2")
+      bad_pin_drv["build"]["pin_binary_sha256"] = "d" * 64
+      result["driver_build_pin_mismatch"] = driver_identity(
+          make_sp("b" * 64, "b" * 64, "t1"), bad_pin_drv)
+      bad_commit_drv = make_sp("b" * 64, "b" * 64, "t1")
+      bad_commit_drv["commit"] = "0" * 40
+      result["driver_commit_mismatch"] = driver_identity(
+          make_sp("b" * 64, "b" * 64, "t1"), bad_commit_drv)
+      base_pkg = make_sp("b" * 64, "b" * 64, "t1")
+      negatives = {}
+      def mutated_driver(mutator):
+          drv = json.loads(json.dumps(make_sp("c" * 64, "c" * 64, "t2")))
+          mutator(drv)
+          return driver_identity(base_pkg, drv)
+      negatives["source_pin_tag"] = mutated_driver(
+          lambda d: d["build"].update(source_pin_tag="wrong"))
+      negatives["source_pin_commit"] = mutated_driver(
+          lambda d: d["build"].update(source_pin_commit="0" * 40))
+      negatives["built_from_pinned_source"] = mutated_driver(
+          lambda d: d["build"].update(built_from_pinned_source=False))
+      negatives["build_binary"] = mutated_driver(
+          lambda d: d["build"].update(binary_sha256="d" * 64))
+      negatives["pin_binary_format"] = mutated_driver(
+          lambda d: d["build"].update(pin_binary_sha256="not-a-sha"))
+      negatives["build_version"] = mutated_driver(
+          lambda d: d["build"].update(version_output="spinel wrong"))
+      negatives["build_info_schema"] = mutated_driver(
+          lambda d: d["build"]["build_info"].update(schema="wrong"))
+      negatives["build_info_requested"] = mutated_driver(
+          lambda d: d["build"]["build_info"].update(requested_sha="0" * 40))
+      negatives["build_info_commit"] = mutated_driver(
+          lambda d: d["build"]["build_info"].update(commit="0" * 40))
+      negatives["build_info_binary"] = mutated_driver(
+          lambda d: d["build"]["build_info"].update(binary_sha256="d" * 64))
+      negatives["build_info_version"] = mutated_driver(
+          lambda d: d["build"]["build_info"].update(version_output="other"))
+      negatives["version_format_trailing"] = mutated_driver(
+          lambda d: (d.update(version="spinel 2026.11.29 (355f03cb) trailing"),
+                     d["build"].update(version_output="spinel 2026.11.29 (355f03cb) trailing"),
+                     d["build"]["build_info"].update(
+                         version_output="spinel 2026.11.29 (355f03cb) trailing")))
+      def bad_digest(d):
+          d["build"]["build_info_sha256"] = "0" * 64
+      negatives["build_info_digest"] = mutated_driver(bad_digest)
+      negatives["no_build_binary"] = driver_identity(
+          make_sp("b" * 64, None, "t1"), make_sp("c" * 64, None, "t2"))
+      negatives["package_non_dict"] = driver_identity("not-a-dict", make_sp("a" * 64))
+      negatives["driver_non_dict"] = driver_identity(make_sp("a" * 64), ["not-a-dict"])
+      result["driver_negatives"] = negatives
+
       # Explicit pin resolution semantics.
       repo = tempfile.mkdtemp(prefix="dan-smoke-pin-repo-")
       pins = os.path.join(repo, "docs/pins")
@@ -1408,28 +1524,64 @@ class TestReleaseCandidate < Minitest::Test
       result["pin_both_blocked"] = resolve(explicit="/tmp/e", pin_out="/tmp/x")["error"] is not None
       result["pin_new_version_out"] = mod.resolve_github_pin(
           repo, "8.8.8", None, "/tmp/x", False) is None
+      stale = os.path.join(repo, "stale-pin.json")
+      open(stale, "w").write("{}\n")
+      mod.prepare_github_observation_pin_path(stale)
+      result["stale_pin_removed"] = not os.path.exists(stale)
+      link = os.path.join(repo, "link-pin.json")
+      os.symlink(stale, link)
+      try:
+          mod.prepare_github_observation_pin_path(link)
+          result["symlink_pin_refused"] = False
+      except mod.SmokeError:
+          result["symlink_pin_refused"] = True
       print(json.dumps(result))
     PY
     out, err, st = Open3.capture3("python3", "-B", "-c", program, smoke)
     assert st.success?, err
     result = JSON.parse(out)
+    assert_equal false, result.fetch("pin_before_finalize")
     assert_equal true, result.fetch("summary_exists")
     assert_equal true, result.fetch("summary_matches")
     assert_equal true, result.fetch("pin_exists")
     assert_equal "d" * 64, result.fetch("pin_digest")
+    assert_equal %w[status complete schema_valid token_leaked issues_count
+                    dependencies_count digest coverage].sort,
+                 result.fetch("pin_summary").keys.sort
+    assert_equal "ok", result.dig("pin_summary", "status")
+    assert_equal true, result.dig("pin_summary", "complete")
+    assert_equal "d" * 64, result.dig("pin_summary", "digest")
+    assert_equal({ "issues" => "complete", "dependencies" => "complete",
+                   "in_flight" => "complete" },
+                 result.dig("pin_summary", "coverage"))
     assert_includes result.fetch("smoke_log"), "PASS github-observation-pin-recorded"
     assert_equal false, result.fetch("bad_pin_exists")
     assert_equal true, result.fetch("bad_has_fail")
     assert_equal 1, result.fetch("pin_pass_count")
+    assert_equal false, result.fetch("later_fail_pin_exists")
+    assert_equal 0, result.fetch("later_fail_pass_count")
+    assert_nil result.fetch("later_fail_no_pin_error")
+    assert_includes result.fetch("later_fail_no_pin_log"), "FAIL original-check"
     assert_equal true, result.fetch("pin_default_committed")
     assert_equal true, result.fetch("pin_out_blocked")
     assert_equal true, result.fetch("pin_out_allowed")
     assert_equal true, result.fetch("pin_both_blocked")
     assert_equal true, result.fetch("pin_new_version_out")
+    assert_equal true, result.fetch("stale_pin_removed")
+    assert_equal true, result.fetch("symlink_pin_refused")
     assert_equal "PASS", result.fetch("strict_pin_with_build")
     assert_equal "REFUSED", result.fetch("strict_mismatch_no_flag")
     assert_equal "PASS", result.fetch("rebuilt_valid_with_flag")
     assert_equal "REFUSED", result.fetch("rebuilt_bad_schema")
+    assert_equal "PASS", result.fetch("driver_same_no_build")
+    assert_equal "PASS", result.fetch("driver_hosted_vs_hosted_other_host")
+    assert_equal "PASS", result.fetch("driver_hosted_vs_local_pin")
+    assert_equal "REFUSED", result.fetch("driver_local_wrong_hash")
+    assert_equal "REFUSED", result.fetch("driver_build_pin_mismatch")
+    assert_equal "REFUSED", result.fetch("driver_commit_mismatch")
+    result.fetch("driver_negatives").each do |name, outcome|
+      assert_equal "REFUSED", outcome, "driver negative #{name} must refuse"
+    end
   end
 
   # Shadow FIND-034 regression: strict smoke accepts a matching pin even when
