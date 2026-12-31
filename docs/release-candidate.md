@@ -273,6 +273,11 @@ unless separately verified; do not report untested surfaces as PASS.
       `docs/release-notes-v<version>.md` committed on `main`; gem allowlist
       reviewed for the new version if needed; historical pins/artifacts
       untouched.
+- [ ] For a new release version, add its expected selection-record digest to
+      `EXPECTED_DIGESTS` in `experiments/release/smoke_distribution.py`
+      (computed from the clean-start selection record for that version)
+      before dispatching dry-run; smoke_distribution aborts at startup for a
+      version without a mapping.
 - [ ] CI required checks green on the reviewed source commit.
 - [ ] Strict dry-run run PASS; approval package reviewed; artifact sizes and
       SHA256 values recorded; all verification results PASS and optional

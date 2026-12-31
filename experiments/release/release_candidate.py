@@ -1378,6 +1378,7 @@ def cmd_stage(args):
         listing = read_json(os.path.abspath(args.artifact_list_json))
         artifacts_list = listing.get("artifacts", listing) if isinstance(listing, dict) else listing
         selected = {}
+        expired_keys = set()
         for artifact in artifacts_list:
             name = str(artifact.get("name") or "")
             for key in expected_keys:
@@ -1391,11 +1392,14 @@ def cmd_stage(args):
                 if attempt > int(args.run_attempt):
                     fail("input artifact attempt %d is newer than stage attempt %s" %
                          (attempt, args.run_attempt))
+                if bool(artifact.get("expired")):
+                    expired_keys.add(key)
+                    continue
                 entry = {
                     "id": str(artifact.get("id")),
                     "name": name,
                     "attempt": attempt,
-                    "expired": bool(artifact.get("expired")),
+                    "expired": False,
                 }
                 current = selected.get(key)
                 if current is None or attempt > current["attempt"]:
@@ -1406,8 +1410,10 @@ def cmd_stage(args):
         artifact_entries = {}
         for key in expected_keys:
             entry = selected.get(key)
-            require(entry is not None, "missing artifact ids: %r" % [key])
-            require(not entry["expired"], "input artifact is expired: " + entry["name"])
+            if entry is None:
+                if key in expired_keys:
+                    fail("input artifact is expired for %s" % key)
+                fail("missing artifact ids: %r" % [key])
             path = os.path.join(root_dir, entry["name"], key)
             require(os.path.isdir(path),
                     "downloaded input artifact directory missing: %s (%s)" %
@@ -1780,9 +1786,9 @@ def verify_repo_matches_package(repo, package):
 
 def asset_digest_matches(asset, expected_sha):
     digest = asset.get("digest")
-    if digest is None:
-        return True
-    match = GITHUB_DIGEST_RE.match(str(digest))
+    if not isinstance(digest, str):
+        return False
+    match = GITHUB_DIGEST_RE.match(digest)
     return match is not None and match.group(1) == expected_sha
 
 

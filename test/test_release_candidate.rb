@@ -365,8 +365,9 @@ class TestReleaseCandidate < Minitest::Test
     assert_includes workflow_text, "--artifact-root-dir"
     assert_includes workflow_text, "path: ${{ runner.temp }}/downloaded-artifacts"
     refute_includes workflow_text, "merge-multiple: true"
-    assert_includes File.read(File.join(ROOT, "docs/release-candidate.md")),
-                    'GH_TOKEN="$(gh auth token)"'
+    docs = File.read(File.join(ROOT, "docs/release-candidate.md"))
+    assert_includes docs, 'GH_TOKEN="$(gh auth token)"'
+    assert_includes docs, "EXPECTED_DIGESTS"
     draft = jobs.fetch("release-draft")
     assert_equal "release", draft.fetch("environment")
     assert_equal "write", draft.dig("permissions", "contents")
@@ -635,8 +636,9 @@ class TestReleaseCandidate < Minitest::Test
         end
         artifacts << { "id" => 500 + idx, "name" => name, "expired" => false }
       end
-      # Stale duplicate for one key from an earlier attempt is ignored.
-      artifacts << { "id" => 600, "name" => "release-input-gem-build-123-1", "expired" => false } if false
+      # An expired higher attempt is ignored in favour of the non-expired one.
+      artifacts << { "id" => 600, "name" => "release-input-gem-build-123-2",
+                     "expired" => true }
       list_path = File.join(dir, "artifacts.json")
       write_json_file(list_path, { "artifacts" => artifacts })
       staging = File.join(dir, "staging-mixed")
@@ -691,12 +693,31 @@ class TestReleaseCandidate < Minitest::Test
       digest = pkg.fetch("approval_digest")
       refute_equal sha256_text(VERSION), digest
       refute_equal sha256_text(TAG), digest
-      # Recomputing after an artifact change must not match the stored digest.
-      pkg2 = JSON.parse(JSON.generate(pkg))
+      # Editing the approval package without recomputing/reauthorizing the
+      # digest is refused by verify-staging.
+      tampered_pkg = File.join(dir, "tampered-package")
+      FileUtils.cp_r(staging, tampered_pkg)
+      pkg_path = File.join(tampered_pkg, "approval-package.json")
+      pkg2 = JSON.parse(File.read(pkg_path))
       pkg2["artifacts"]["dan-#{VERSION}.gem"]["sha256"] = "0" * 64
-      assert_equal digest, pkg.fetch("approval_digest")
-      refute_equal pkg2.fetch("artifacts").fetch("dan-#{VERSION}.gem").fetch("sha256"),
-                   pkg.fetch("artifacts").fetch("dan-#{VERSION}.gem").fetch("sha256")
+      write_json_file(pkg_path, pkg2)
+      out, err, st = run_script("verify-staging", "--staging", tampered_pkg,
+                                "--version", VERSION, "--tag", TAG,
+                                "--source-commit", commit)
+      assert_refused(out, err, st, /approval package digest mismatch|artifact sha invalid/)
+      # Recomputing the digest over the changed package also cannot match the
+      # stored authorization digest.
+      digest_program = <<~'PY'
+        import importlib.util, json, sys
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("rc", sys.argv[1])
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        doc = json.load(open(sys.argv[2], encoding="utf-8"))
+        print(mod.compute_approval_digest(doc))
+      PY
+      out, err, st = Open3.capture3("python3", "-B", "-c", digest_program, SCRIPT, pkg_path)
+      assert st.success?, err
+      refute_equal digest, out.strip
 
       # Candidate override is staged but never publication eligible.
       override_dir = File.join(dir, "override")
@@ -918,7 +939,8 @@ class TestReleaseCandidate < Minitest::Test
       refute_equal asset_ids["dan-0.2.0.gem"], resumed_assets["dan-0.2.0.gem"]
 
       # Mismatched existing draft asset bytes/size fail closed without overwrite.
-      corrupt = read_state(state)
+      valid_state = read_state(state)
+      corrupt = JSON.parse(JSON.generate(valid_state))
       corrupt["assets"].find { |a| a["name"] == "SHA256SUMS" }["size"] += 1
       write_state(state, corrupt)
       before = read_state(state)
@@ -926,9 +948,15 @@ class TestReleaseCandidate < Minitest::Test
       assert_refused(out, err, status, /existing draft asset size mismatch/)
       assert_equal JSON.generate(before), JSON.generate(read_state(state))
 
+      # Missing GitHub asset digest is not treated as a match.
+      no_digest = JSON.parse(JSON.generate(valid_state))
+      no_digest["assets"].find { |a| a["name"] == "SHA256SUMS" }["digest"] = nil
+      write_state(state, no_digest)
+      out, err, status = run_script(*base)
+      assert_refused(out, err, status, /existing draft asset digest mismatch/)
+
       # Existing published (non-draft) release refuses to overwrite.
-      published = read_state(state)
-      published["assets"].find { |a| a["name"] == "SHA256SUMS" }["size"] -= 1
+      published = JSON.parse(JSON.generate(valid_state))
       published["releases"].first["draft"] = false
       write_state(state, published)
       out, err, status = run_script(*base)
@@ -1022,6 +1050,16 @@ class TestReleaseCandidate < Minitest::Test
       File.write(File.join(missing_dl, "extra.txt"), "x\n")
       out, err, status = run_script(*(args + ["--expect", "published"]))
       assert_refused(out, err, status, /downloaded asset files differ/)
+
+      # Release asset metadata without a digest is refused even if the
+      # downloaded bytes match.
+      no_digest_state = read_state(state)
+      no_digest_state["assets"].find { |a| a["name"] == "SHA256SUMS" }["digest"] = nil
+      no_digest_path = write_state(File.join(dir, "no-digest.json"), no_digest_state)
+      args = verify.dup
+      args[args.index("--api-state") + 1] = no_digest_path
+      out, err, status = run_script(*(args + ["--expect", "published"]))
+      assert_refused(out, err, status, /release asset digest mismatch/)
 
       # Release notes/body changed refused.
       tampered_state = read_state(state)
