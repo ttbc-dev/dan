@@ -658,6 +658,17 @@ class TestMcpAdapter < Minitest::Test
     assert_includes doc, "AOT_MCP_LIB"
     assert_includes File.read(File.join(REPO_ROOT, "README.md")), "docs/mcp-v1.md"
 
+    publication = pin.fetch("official_publication_verification")
+    assert_equal "v0.1.1", publication.dig("github_release", "tag")
+    assert_equal pin.fetch("commit"), publication.dig("github_release", "tag_commit")
+    assert_equal true, publication.dig("github_release", "matches_pinned_commit")
+    assert_equal "aot_mcp", publication.dig("rubygems_org", "gem")
+    assert_equal "0.1.1", publication.dig("rubygems_org", "version")
+    assert_equal true, publication.dig("rubygems_org", "published")
+    assert_includes doc, "GitHub Release"
+    assert_includes doc, "RubyGems.org"
+    refute_includes doc, "unpublished candidate"
+
     names = Dan::Adapters::MCP::TOOLS.map { |tool| tool["metadata"]["name"] }
     assert_equal %w[dan.select dan.explain dan.validate_config], names
     assert_equal names.uniq, names

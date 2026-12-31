@@ -36,10 +36,21 @@ and `experiments/upstream-compat/build_spinel.sh`.
   observation credential from **stdin** before sourcing helper scripts or
   launching any subprocess, keep it in a non-exported variable, and detach
   stdin from the credential channel so later children cannot read it.
-  Non-observation subprocesses use closed/`DEVNULL` stdin, and only the
-  explicitly invoked GitHub observation driver and the trusted
-  post-observation output token scanner receive the credential via stdin
-  (never in argv, environment variables, logs or evidence).
+  Non-target subprocesses do not inherit credential-bearing stdin: they use
+  closed/`DEVNULL` stdin or an explicit credential-free staged fixture input
+  (for example the Taisan selector request file staged for the smoke check).
+  Explicit non-credential stdin input is permitted and never carries the
+  observation credential. Only the explicitly invoked GitHub observation
+  driver and the trusted post-observation output token scanner receive the
+  credential via stdin (never in argv, environment variables, logs or
+  evidence).
+  The trusted provenance helper
+  (`experiments/native-artifacts/source_provenance.sh`) is sourced and
+  executed in the same shell after stdin has been detached, so it is inside
+  the credential-isolation trust boundary rather than an untrusted child.
+  This mechanism prevents accidental credential propagation to non-target
+  subprocesses and recorded outputs; it is not a sandbox that isolates
+  arbitrary untrusted code.
   At startup, both scripts unset `GH_TOKEN`/`GITHUB_TOKEN`. Token values are never
   printed or written to evidence; log sanitization receives the token value
   only in the sanitizer process environment and redacts it.

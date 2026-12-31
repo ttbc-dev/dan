@@ -22,27 +22,27 @@ development queue.
 - **Ruby and native executables.** Dan is built in Ruby and can be compiled
   into native executables using Spinel.
 
-Version `0.1.1` implements the deterministic selection Core, versioned schemas,
+Version `0.1.2` implements the deterministic selection Core, versioned schemas,
 strict configuration and policy resolution, built-in and external-process
 custom readiness rules, dependency extraction and graph resolution,
 availability, deterministic priority and ranking, immutable selection records
 with offline replay, read-only GitHub observation, the CLI, the bounded Taisan
-selector executable and the optional MCP adapter. It supports CRuby
+selector executable and the optional `aot_mcp` MCP adapter. It supports CRuby
 `3.4.x`, `4.0.x` and `4.1.x` and keeps the frozen `dan.*/v1` contracts and
-selection semantics of v0.1.0 unchanged.
+selection semantics of v0.1.0 and v0.1.1 unchanged.
 
 [Quick Start](#quick-start) · [Configuration](#configuration-and-policy) ·
 [Taisan integration](#taisan-integration) · [Limitations](#supported-platforms-and-known-limitations) ·
 [Specs and evidence](#detailed-specifications-and-evidence)
 
-> Release notes: [v0.1.1](docs/release-notes-v0.1.1.md) and
+> Release notes: [v0.1.2](docs/release-notes-v0.1.2.md),
+> [v0.1.1](docs/release-notes-v0.1.1.md) and
 > [v0.1.0](docs/release-notes-v0.1.0.md). Downloadable artifacts are published
 > on [GitHub Releases](https://github.com/ttbc-dev/dan/releases) (latest:
 > [releases/latest](https://github.com/ttbc-dev/dan/releases/latest)).
-> v0.1.0 packaging and evidence are preserved in
-> [docs/release-v0.1.md](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md);
-> v0.1.1 release verification is tracked in the non-shipped release checklist
-> and publication approval record.
+> v0.1.2 release verification is tracked in the non-shipped release checklist
+> and publication approval record; v0.1.0 and v0.1.1 packaging and evidence
+> remain in their historical release documents.
 
 ## Key capabilities
 
@@ -290,9 +290,13 @@ Contracts: [docs/taisan-selector-v1.md](docs/taisan-selector-v1.md) and
 ## Optional MCP interface
 
 The optional read-only stdio entry point `exe/dan-mcp` exposes `dan.select`,
-`dan.explain` and `dan.validate_config` over the same Core. It works only when
-the pinned `aot_mcp` library (commit `3298425`, see
-[docs/pins/aot-mcp.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/aot-mcp.json)) is on the load path:
+`dan.explain` and `dan.validate_config` over the same Core. It works when the
+pinned `aot_mcp` v0.1.1 library (commit `3298425`, see
+[docs/pins/aot-mcp.json](https://github.com/ttbc-dev/dan/blob/main/docs/pins/aot-mcp.json)) is on the load path.
+Upstream [`aot_mcp`](https://github.com/ttbc-dev/aot_mcp) v0.1.1 is published
+as a GitHub Release (tag `v0.1.1` at the pinned commit) and as the `aot_mcp`
+`0.1.1` gem on RubyGems.org; Dan keeps the pinned commit and never bundles or
+vendors it.
 
 ```sh
 RUBYLIB=/path/to/aot_mcp/lib ruby exe/dan-mcp
@@ -350,6 +354,7 @@ Known v0.1 limitations:
 
 ## Detailed specifications and evidence
 
+- [Release notes for v0.1.2](docs/release-notes-v0.1.2.md)
 - [Release notes for v0.1.1](docs/release-notes-v0.1.1.md)
 - [Release notes for v0.1.0](docs/release-notes-v0.1.0.md)
 - [Versioning and 0.x compatibility policy](docs/compatibility-policy.md)
@@ -363,6 +368,8 @@ Known v0.1 limitations:
 - [Optional MCP contract](docs/mcp-v1.md)
 - [Native artifacts contract](docs/native-artifacts-v1.md)
 - [Selection service and record/replay](docs/selection-service-v1.md)
+- [v0.1.2 release checklist and verification plan](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.2.md)
+- [v0.1.2 distribution procedure](https://github.com/ttbc-dev/dan/blob/main/docs/distribution-v0.1.2.md)
 - [v0.1.1 release checklist and verification plan](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.1.md)
 - [v0.1.1 distribution procedure](https://github.com/ttbc-dev/dan/blob/main/docs/distribution-v0.1.1.md)
 - [v0.1.0 release packaging, evidence index and checklist](https://github.com/ttbc-dev/dan/blob/main/docs/release-v0.1.md)

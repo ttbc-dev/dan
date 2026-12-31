@@ -559,13 +559,22 @@ class TestUpstreamCompatibility < Minitest::Test
     gem_smoke_blobs = {
       "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
       "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
-      "dan.gemspec" => "11b2d5ab9295d5fdc115c4f29cd0d17530a25b33",
     }
     gem_smoke_blobs.each do |relpath, expected_oid|
       content = File.binread(File.join(ROOT, relpath))
       assert_equal expected_oid, Digest::SHA1.hexdigest("blob #{content.bytesize}\0#{content}"),
                    "#{relpath} drifted from gem smoke source_commit 96613ef"
     end
+    # dan.gemspec is version-specific release metadata legitimately extended
+    # by release preparation (release-notes allowlist entry). The historical
+    # gem smoke evidence remains bound to commit 96613ef (blob 11b2d5ab...);
+    # the current gemspec must still ship the optional-MCP entry point and
+    # adapter verified by that evidence.
+    spec = Dir.chdir(ROOT) { Gem::Specification.load("dan.gemspec") }
+    assert_equal %w[dan dan-mcp dan-selector], spec.executables.sort
+    assert_includes spec.files, "exe/dan-mcp"
+    assert_includes spec.files, "lib/dan/adapters/mcp.rb"
+    assert_includes spec.files, "docs/mcp-v1.md"
     # smoke_distribution.py is release tooling legitimately extended by later
     # release-automation work (#95). The historical gem smoke evidence remains
     # bound to commit 96613ef (blob 8392aea...); the current tool must retain

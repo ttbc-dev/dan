@@ -1,6 +1,6 @@
-# Native artifacts v1 — runtime contract for the v0.1.1 archive
+# Native artifacts v1 — runtime contract for the v0.1.2 archive
 
-This file is included in the Dan v0.1.1 native distribution archives. It
+This file is included in the Dan v0.1.2 native distribution archives. It
 describes the runtime and dynamic-library contract for the executables you
 received.
 
@@ -57,5 +57,5 @@ packaged file including both executables and the frozen schemas.
 
 ## Scope
 
-v0.1.1 supports `macos-arm64` and `linux-x86_64` only. Other native targets
+v0.1.2 supports `macos-arm64` and `linux-x86_64` only. Other native targets
 and the optional MCP native artifact are not part of this release.

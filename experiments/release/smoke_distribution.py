@@ -41,6 +41,7 @@ import tarfile
 EXPECTED_DIGESTS = {
     "0.1.0": "fdb9504de90a8cfb7768db38c90302c17273f795431dabd9a502883fc9d4142c",
     "0.1.1": "c2422cb4a2113f7578eb1846eea082091693abb97cfd7fd8f9f0ec33f870ca83",
+    "0.1.2": "c7a5a5cec434505ccd9af8f0cdcb23f5c0216f15d99a50a697e1464710fed074",
 }
 EXPECTED_CANDIDATES = [
     "I_crit", "I_explicit", "I_feat", "I_ready_dep", "I_bug_outside", "I_bug_second"

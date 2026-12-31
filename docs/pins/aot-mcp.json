@@ -7,7 +7,23 @@
   "commit_tree": "a3157ea26b92652c51e336d3391ac8720bc45b65",
   "version": "0.1.1",
   "protocol_revision": "2025-11-25",
-  "distribution": "No released gem exists at the pinned commit (aot_mcp v0.1.1 is an unpublished candidate); Dan treats aot_mcp as an optional library loaded from its pinned lib directory (RUBYLIB or -I), never vendored or copied. The unrelated published ruby_mcp gem is not imported and upstream ships no RubyMCP alias or ruby_mcp require shim.",
+  "distribution": "Upstream aot_mcp v0.1.1 is published as a GitHub Release (tag v0.1.1 at the pinned commit 3298425be4127a0bd43b8f968291064de041306c) and as the aot_mcp 0.1.1 gem on RubyGems.org; these publication channels are recorded separately below. Dan treats aot_mcp as an optional library loaded from its pinned lib directory (RUBYLIB or -I) or an installed release gem, never vendored or copied. The unrelated published ruby_mcp gem is not imported and upstream ships no RubyMCP alias or ruby_mcp require shim.",
+  "official_publication_verification": {
+    "verified_at": "2026-12-31",
+    "github_release": {
+      "tag": "v0.1.1",
+      "tag_commit": "3298425be4127a0bd43b8f968291064de041306c",
+      "published_at": "2026-12-31T00:02:32Z",
+      "matches_pinned_commit": true
+    },
+    "rubygems_org": {
+      "gem": "aot_mcp",
+      "version": "0.1.1",
+      "published": true,
+      "version_created_at": "2026-12-31T00:02:48.268Z",
+      "note": "RubyGems.org publication is recorded separately from the GitHub Release; Dan keeps the GitHub commit pin and does not require the gem."
+    }
+  },
   "api_surface": {
     "library_file": "lib/aot_mcp.rb",
     "server_class": "AotMCP::Server",

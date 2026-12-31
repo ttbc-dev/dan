@@ -38,6 +38,7 @@ Gem::Specification.new do |spec|
     docs/readiness-builtins-v1.md
     docs/release-notes-v0.1.0.md
     docs/release-notes-v0.1.1.md
+    docs/release-notes-v0.1.2.md
     docs/selection-service-v1.md
     docs/taisan-selector-v1.md
     docs/taisan-wire-mapping-v1.md
