@@ -93,6 +93,27 @@ LEGAL_FILES = PROJECT_LEGAL_FILES + THIRD_PARTY_LICENSE_FILES
 TOOL_TIMEOUT = 60
 
 
+def read_github_credential():
+    """Read the one-line GitHub credential from stdin and detach stdin."""
+    line = ""
+    try:
+        if sys.stdin is not None:
+            line = sys.stdin.readline()
+    except OSError:
+        line = ""
+    token = (line or "").strip()
+    try:
+        devnull_fd = os.open(os.devnull, os.O_RDONLY)
+        try:
+            os.dup2(devnull_fd, 0)
+        finally:
+            if devnull_fd != 0:
+                os.close(devnull_fd)
+    except OSError:
+        pass
+    return token
+
+
 class SmokeError(Exception):
     pass
 
@@ -185,6 +206,7 @@ def validate_scratch_dir(helper, label, path, repo):
     proc = subprocess.run(
         ["bash", "-c", '. "$1"; validate_safe_scratch_dir "$2" "$3" "$4"',
          "_", helper, label, path, repo],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     if proc.returncode != 0:
@@ -292,12 +314,14 @@ def is_commit_ancestor(repo, commit, head):
         return True
     proc = subprocess.run(
         ["git", "-C", repo, "rev-parse", "--is-inside-work-tree"],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     if proc.returncode != 0 or proc.stdout.strip() != "true":
         return False
     proc = subprocess.run(
         ["git", "-C", repo, "merge-base", "--is-ancestor", commit, head],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
     return proc.returncode == 0
@@ -308,6 +332,7 @@ def compute_source_provenance(helper, repo, work, h):
     proc = subprocess.run(
         ["bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
          "_", helper, repo, prov_dir],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         env=os.environ.copy()
     )
@@ -321,6 +346,7 @@ def compute_source_provenance(helper, repo, work, h):
 def git_show_bytes(repo, commit, rel):
     proc = subprocess.run(
         ["git", "-C", repo, "show", "%s:%s" % (commit, rel)],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
     if proc.returncode != 0:
@@ -331,6 +357,7 @@ def git_show_bytes(repo, commit, rel):
 def git_commit_exists(repo, commit):
     proc = subprocess.run(
         ["git", "-C", repo, "cat-file", "-e", "%s^{commit}" % commit],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
     return proc.returncode == 0
@@ -339,6 +366,7 @@ def git_commit_exists(repo, commit):
 def extract_commit_tree(repo, commit, dest):
     proc = subprocess.run(
         ["git", "-C", repo, "archive", "--format=tar", commit],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
     require(proc.returncode == 0,
@@ -377,6 +405,7 @@ def compute_source_provenance_at_commit(helper, repo, commit, work, h):
     proc = subprocess.run(
         ["bash", "-c", 'set -e; . "$1"; write_source_provenance "$2" "$3"',
          "_", helper, tree, prov_dir],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
     )
     require(proc.returncode == 0,
@@ -397,7 +426,8 @@ def gem_expected_files(ruby, source_tree):
     )
     proc = subprocess.run(
         [ruby, "-e", program, os.path.join(source_tree, "dan.gemspec")],
-        cwd=source_tree, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        cwd=source_tree, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     require(proc.returncode == 0,
             "cannot evaluate build-commit gemspec: " + proc.stderr.strip())
@@ -768,6 +798,24 @@ def token_scan(h, directory, token):
             "credential token appears in recorded outputs: %r" % leaked)
 
 
+def observe_github(h, args, env, argv, expected_schema_root=None,
+                   before_finalize=None):
+    token = args.github_token
+    if not token:
+        h.fail("github-smoke", "missing credential line on stdin")
+        return None
+    gh_doc = validate_github_summary(
+        h, h.outdir, "github-smoke", env, argv,
+        (token + "\n").encode("utf-8"), args.expected_github,
+        expected_schema_root=expected_schema_root)
+    if before_finalize is not None:
+        before_finalize(token)
+    token_scan(h, h.outdir, token)
+    finalize_github_observation_pin(h, gh_doc, args.expected_github,
+                                    args.github_observation_pin_out)
+    return gh_doc
+
+
 def _ruby_tool_candidates():
     home = os.path.expanduser("~")
     names = ("ruby", "gem", "irb", "erb", "bundle")
@@ -812,6 +860,7 @@ def _probe_ruby_mask(prefix, env_path):
     for path in ruby_bins:
         proc = subprocess.run(prefix + [path, "--version"],
                               env={"PATH": env_path},
+                              stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if proc.returncode == 0 or "ruby" in proc.stdout.lower():
             failures.append("%s rc=%s stdout=%r" % (path, proc.returncode, proc.stdout[:80]))
@@ -1147,6 +1196,7 @@ def native_mode(args, h, repo, work, helper):
     if otool:
         for name in ("dan", "dan-selector"):
             proc = subprocess.run([otool, "-L", os.path.join(pkg_root, name)],
+                                  stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             require(proc.returncode == 0, "otool failed for %s: %s" % (name, proc.stderr))
             lines = [line.strip() for line in proc.stdout.splitlines()[1:] if line.strip()]
@@ -1156,6 +1206,7 @@ def native_mode(args, h, repo, work, helper):
     elif ldd:
         for name in ("dan", "dan-selector"):
             proc = subprocess.run([ldd, os.path.join(pkg_root, name)],
+                                  stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             require(proc.returncode == 0, "ldd failed for %s: %s" % (name, proc.stderr))
             lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
@@ -1170,6 +1221,7 @@ def native_mode(args, h, repo, work, helper):
     if file_tool:
         proc = subprocess.run([file_tool, os.path.join(pkg_root, "dan"),
                                os.path.join(pkg_root, "dan-selector")],
+                              stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if proc.returncode == 0:
             with open(os.path.join(h.outdir, "file.txt"), "w", encoding="utf-8") as f:
@@ -1241,8 +1293,8 @@ def native_mode(args, h, repo, work, helper):
     empty_bin = os.path.join(work, "empty-bin")
     os.makedirs(empty_bin, exist_ok=True)
     proc = subprocess.run(["/bin/sh", "-c", "command -v ruby"],
-                          env={"PATH": empty_bin}, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True)
+                          env={"PATH": empty_bin}, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     h.check("no-ruby-on-path", proc.returncode != 0 and proc.stdout.strip() == "",
             "ruby resolved despite empty PATH: %r" % proc.stdout.strip())
 
@@ -1288,8 +1340,8 @@ def native_mode(args, h, repo, work, helper):
                 mask_args.extend(["--ro-bind", "/dev/null", path])
             prefix = [bwrap] + mask_args
             proc = subprocess.run(prefix + ["/bin/sh", "-c", "command -v ruby"],
-                                  env={"PATH": "/usr/bin:/bin"}, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, text=True)
+                                  env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             h.check("mask-ruby-on-path",
                     proc.returncode != 0 and proc.stdout.strip() == "",
                     "ruby still resolvable under bubblewrap mask: %r" % proc.stdout.strip())
@@ -1334,9 +1386,8 @@ def native_mode(args, h, repo, work, helper):
         )
     )
 
-    token = sys.stdin.readline().strip()
-    if not token:
-        h.fail("github-smoke", "missing credential line on stdin")
+    if not args.github_token:
+        observe_github(h, args, env, [])
     else:
         github_root = os.path.join(work, "github-root")
         os.makedirs(os.path.join(github_root, "schemas"))
@@ -1348,34 +1399,31 @@ def native_mode(args, h, repo, work, helper):
         os.chmod(github_bin, 0o755)
         with open(os.path.join(h.outdir, "github-driver-sha256.txt"), "w", encoding="utf-8") as f:
             f.write("%s  github-smoke\n" % sha256_file(driver))
-        gh_doc = validate_github_summary(
-            h, h.outdir, "github-smoke",
-            env, prefix + [github_bin, "ttbc-dev/dan"],
-            (token + "\n").encode("utf-8"),
-            args.expected_github
-        )
-        tamper_github_root = os.path.join(work, "github-smoke-tamper")
-        os.makedirs(os.path.join(tamper_github_root, "schemas"))
-        for name in SELECTOR_SCHEMA_NAMES:
-            shutil.copy2(os.path.join(pkg_root, "schemas", name),
-                         os.path.join(tamper_github_root, "schemas", name))
-        with open(os.path.join(tamper_github_root, "schemas/dan.snapshot.v1.schema.json"),
-                  "w", encoding="utf-8") as f:
-            f.write("{ invalid schema\n")
-        tamper_bin = os.path.join(tamper_github_root, "github-smoke")
-        shutil.copy2(driver, tamper_bin)
-        os.chmod(tamper_bin, 0o755)
-        r = run_capture(
-            h, "github-smoke-schema-tamper",
-            prefix + [tamper_bin, "ttbc-dev/dan"], env, 1,
-            stdin_bytes=(token + "\n").encode("utf-8")
-        )
-        h.check("github-smoke-uses-archive-schemas",
-                r["rc"] != 0 and r["stdout"] == b"",
-                "tampered sibling schema did not fail the native github-smoke driver")
-        token_scan(h, h.outdir, token)
-        finalize_github_observation_pin(h, gh_doc, args.expected_github,
-                                        args.github_observation_pin_out)
+
+        def check_driver_tamper(token):
+            tamper_github_root = os.path.join(work, "github-smoke-tamper")
+            os.makedirs(os.path.join(tamper_github_root, "schemas"))
+            for name in SELECTOR_SCHEMA_NAMES:
+                shutil.copy2(os.path.join(pkg_root, "schemas", name),
+                             os.path.join(tamper_github_root, "schemas", name))
+            with open(os.path.join(tamper_github_root, "schemas/dan.snapshot.v1.schema.json"),
+                      "w", encoding="utf-8") as f:
+                f.write("{ invalid schema\n")
+            tamper_bin = os.path.join(tamper_github_root, "github-smoke")
+            shutil.copy2(driver, tamper_bin)
+            os.chmod(tamper_bin, 0o755)
+            r = run_capture(
+                h, "github-smoke-schema-tamper",
+                prefix + [tamper_bin, "ttbc-dev/dan"], env, 1,
+                stdin_bytes=(token + "\n").encode("utf-8")
+            )
+            h.check("github-smoke-uses-archive-schemas",
+                    r["rc"] != 0 and r["stdout"] == b"",
+                    "tampered sibling schema did not fail the native github-smoke driver")
+
+        observe_github(
+            h, args, env, prefix + [github_bin, "ttbc-dev/dan"],
+            before_finalize=check_driver_tamper)
 
     return {"mode": "native", "target": target, "package_sha256": pkg_sha,
             "source_commit": recorded_commit,
@@ -1482,6 +1530,7 @@ def gem_mode(args, h, repo, work, helper):
             )
             proc = subprocess.run(
                 [ruby, "-rrubygems", "-e", program, req],
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                 env=inspect_env
             )
@@ -1650,6 +1699,7 @@ def gem_mode(args, h, repo, work, helper):
         f.write("optional_mcp=not installed; dan/dan-selector work; dan-mcp reports missing optional aot_mcp; unrelated ruby_mcp not imported\n")
 
     ruby_version = subprocess.run([ruby, "--version"], env={"PATH": ruby_bin + ":/usr/bin:/bin"},
+                                  stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, text=True).stdout.strip()
     with open(os.path.join(h.outdir, "runtime.txt"), "w", encoding="utf-8") as f:
         f.write("ruby=%s\n" % ruby_version)
@@ -1658,21 +1708,10 @@ def gem_mode(args, h, repo, work, helper):
     shared_smoke_checks(h, [dan_bin], [sel_bin], gem_env, inputs, work, "gem", version)
     custom_rule_smoke(h, [dan_bin], gem_env, inputs, work, version)
 
-    token = sys.stdin.readline().strip()
-    if not token:
-        h.fail("github-smoke", "missing credential line on stdin")
-    else:
-        gh_doc = validate_github_summary(
-            h, h.outdir, "github-smoke",
-            gem_env,
-            [ruby, os.path.join(inputs, "gem_github_smoke.rb"), "ttbc-dev/dan"],
-            (token + "\n").encode("utf-8"),
-            args.expected_github,
-            expected_schema_root=expected_schema_root
-        )
-        token_scan(h, h.outdir, token)
-        finalize_github_observation_pin(h, gh_doc, args.expected_github,
-                                        args.github_observation_pin_out)
+    observe_github(
+        h, args, gem_env,
+        [ruby, os.path.join(inputs, "gem_github_smoke.rb"), "ttbc-dev/dan"],
+        expected_schema_root=expected_schema_root)
 
     return {"mode": "gem", "target": "ruby-gem", "package_sha256": pkg_sha,
             "source_commit": build_prov["commit"],
@@ -1727,6 +1766,9 @@ def main():
     parser.add_argument("--allow-rebuilt-compiler", action="store_true")
     parser.add_argument("--mask-ruby", action="store_true")
     args = parser.parse_args()
+    # Consume before the first helper/subprocess and detach stdin from the
+    # credential channel for the rest of the run.
+    args.github_token = read_github_credential()
 
     repo = os.path.abspath(args.repo)
     helper = os.path.join(repo, "experiments/native-artifacts/source_provenance.sh")

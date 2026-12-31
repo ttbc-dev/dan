@@ -32,14 +32,17 @@ and `experiments/upstream-compat/build_spinel.sh`.
   variable only to steps that call the GitHub API/`gh` or perform
   secret-redacting evidence sanitization (never at workflow/job scope and
   never as a repository secret). Steps that run code under test
-  (`smoke_distribution.py` and `run_matrix.sh`) capture the token into a
-  non-exported shell variable and unset `GH_TOKEN`/`GITHUB_TOKEN` before
-  invoking repository executables or custom-rule wrappers; the live
-  observation credential is passed on **stdin**, `smoke_distribution.py` also
-  strips ambient `GH_TOKEN`/`GITHUB_TOKEN` at startup, and `run_matrix.sh`
-  unsets them at startup. Token values are never printed or written to
-  evidence; log sanitization receives the token value only in the sanitizer
-  process environment and redacts it.
+  (`smoke_distribution.py` and `run_matrix.sh`) read the single-line live
+  observation credential from **stdin** before sourcing helper scripts or
+  launching any subprocess, keep it in a non-exported variable, and detach
+  stdin from the credential channel so later children cannot read it.
+  Non-observation subprocesses use closed/`DEVNULL` stdin, and only the
+  explicitly invoked GitHub observation driver and the trusted
+  post-observation output token scanner receive the credential via stdin
+  (never in argv, environment variables, logs or evidence).
+  At startup, both scripts unset `GH_TOKEN`/`GITHUB_TOKEN`. Token values are never
+  printed or written to evidence; log sanitization receives the token value
+  only in the sanitizer process environment and redacts it.
 - `dry-run` defaults to strict release-candidate validation: exact version,
   `v<version>` tag, full 40-hex source commit matching the dispatched commit,
   clean source tree, committed `toolchain.json`/Spinel source pin, main
@@ -288,29 +291,55 @@ live observation pin even when a committed historical distribution pin exists;
 without it smoke refuses to ignore an existing committed pin (use
 `--expected-github-pin` for exact-pin verification):
 
+Each verification leg gets its own fresh `--outdir`. `smoke_distribution.py`
+refuses a non-empty `--outdir`, so do not reuse a directory across legs and do
+not work around the check by deleting or overwriting earlier evidence.
+
 ```sh
-# gem clean-install smoke on each supported CRuby leg (repeat for 3.4.13/4.0.10/4.1.0)
+# gem clean-install smoke: one fresh outdir per supported CRuby leg.
 gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode gem --package /tmp/dan-published/dan-0.2.0.gem \
-  --ruby "$(which ruby)" --source-commit <commit> \
-  --github-observation-pin-out /tmp/dan-postpub-observation.json \
+  --ruby <cruby-3.4.13-ruby> --source-commit <commit> \
+  --github-observation-pin-out /tmp/dan-post-publication/observations/gem-cruby-3.4.json \
   --allow-live-observation-pin \
-  --outdir /tmp/dan-postpub-gem --repo "$PWD"
+  --outdir /tmp/dan-post-publication/gem-cruby-3.4 --repo "$PWD"
+
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode gem --package /tmp/dan-published/dan-0.2.0.gem \
+  --ruby <cruby-4.0.10-ruby> --source-commit <commit> \
+  --github-observation-pin-out /tmp/dan-post-publication/observations/gem-cruby-4.0.json \
+  --allow-live-observation-pin \
+  --outdir /tmp/dan-post-publication/gem-cruby-4.0 --repo "$PWD"
+
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode gem --package /tmp/dan-published/dan-0.2.0.gem \
+  --ruby <cruby-4.1.0-ruby> --source-commit <commit> \
+  --github-observation-pin-out /tmp/dan-post-publication/observations/gem-cruby-4.1.json \
+  --allow-live-observation-pin \
+  --outdir /tmp/dan-post-publication/gem-cruby-4.1 --repo "$PWD"
 
 # native clean-runtime smoke. The verification-only github-smoke driver and
 # custom-rule fixtures are never shipped in user archives or uploaded in the
 # bounded evidence artifact; rebuild them from the same clean commit and
 # committed Spinel pin (build_native_distribution.sh --verification-outdir)
 # before running this post-publication smoke.
-# On Linux GitHub-hosted runners omit --mask-ruby (user namespace unavailable);
-# use empty PATH/env-i and runtime-dependency checks there.
 gh auth token | python3 experiments/release/smoke_distribution.py \
   --mode native --target macos-arm64 --mask-ruby --allow-rebuilt-compiler \
   --package /tmp/dan-published/dan-v0.2.0-macos-arm64.tar.gz \
-  --github-driver <verification-driver-path> \
-  --github-observation-pin-out /tmp/dan-postpub-observation-native.json \
+  --github-driver <macos-verification-driver-path> \
+  --github-observation-pin-out /tmp/dan-post-publication/observations/native-macos-arm64.json \
   --allow-live-observation-pin \
-  --outdir /tmp/dan-postpub-native --repo "$PWD"
+  --outdir /tmp/dan-post-publication/native-macos-arm64 --repo "$PWD"
+
+# On Linux GitHub-hosted runners omit --mask-ruby (user namespace unavailable);
+# use empty PATH/env-i and runtime-dependency checks there.
+gh auth token | python3 experiments/release/smoke_distribution.py \
+  --mode native --target linux-x86_64 --allow-rebuilt-compiler \
+  --package /tmp/dan-published/dan-v0.2.0-linux-x86_64.tar.gz \
+  --github-driver <linux-verification-driver-path> \
+  --github-observation-pin-out /tmp/dan-post-publication/observations/native-linux-x86_64.json \
+  --allow-live-observation-pin \
+  --outdir /tmp/dan-post-publication/native-linux-x86_64 --repo "$PWD"
 ```
 
 Record the post-publication result (re-download/checksum/version/startup/
