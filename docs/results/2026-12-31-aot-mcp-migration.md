@@ -114,9 +114,10 @@ native MCP remains `NOT RUN`. The lane was run locally (no hosted run URL);
 `run_mcp_lane.sh` explicitly passes `--counts-as-new-pass` after all three
 stages pass, so `run_url` is `null` and the PASS is bound to that migrated tree.
 The drift-guard test pins the blob OIDs of the reviewed lane implementation
-(`experiments/upstream-compat/run_mcp_lane.sh`) and workflow
-(`.github/workflows/upstream-compatibility.yml`) as well as the product/pin
-files.
+(`experiments/upstream-compat/run_mcp_lane.sh`), workflow
+(`.github/workflows/upstream-compatibility.yml`) and migrated product files;
+the aot_mcp pin's repository and commit values are asserted separately by the
+pin contract test and the outcome/metadata pin equality checks.
 
 Note on the gem smoke: the live read-only GitHub observation digest changed
 since the historical v0.1.1 `docs/pins/distribution-v0.1.1.json` evidence pin,
@@ -140,11 +141,11 @@ bound to the migrated commit and covers that unchanged gem/smoke code.
 | Syntax check (all shipped Ruby files) | all `Syntax OK` | all clean | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
 | Python syntax check (`python3 -m py_compile experiments/release/smoke_distribution.py experiments/upstream-compat/upstream_compat.py`) | clean compile, exit 0 | exit 0, no output (recorded in syntax log) | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
 | Shell syntax check (`bash -n experiments/upstream-compat/run_mcp_lane.sh`) | exit 0 | exit 0, no output (recorded in syntax log) | PASS | [syntax.log](2026-12-31-aot-mcp-migration/syntax.log) |
-| Full CRuby suite, 3.4.13 / 4.0.10 / 4.1.0 / 4.1.0 frozen oracle | 0 failures/errors | 756 runs, 13650 assertions, 0 failures, 0 errors, 7 skips on each leg | PASS | [full-3.4.13.log](2026-12-31-aot-mcp-migration/full-3.4.13.log), [full-4.0.10.log](2026-12-31-aot-mcp-migration/full-4.0.10.log), [full-4.1.0.log](2026-12-31-aot-mcp-migration/full-4.1.0.log), [full-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/full-4.1.0-oracle.log) |
+| Full CRuby suite, 3.4.13 / 4.0.10 / 4.1.0 / 4.1.0 frozen oracle | 0 failures/errors | 756 runs, 13654 assertions, 0 failures, 0 errors, 7 skips on each leg | PASS | [full-3.4.13.log](2026-12-31-aot-mcp-migration/full-3.4.13.log), [full-4.0.10.log](2026-12-31-aot-mcp-migration/full-4.0.10.log), [full-4.1.0.log](2026-12-31-aot-mcp-migration/full-4.1.0.log), [full-4.1.0-oracle.log](2026-12-31-aot-mcp-migration/full-4.1.0-oracle.log) |
 
 The committed `full-*.log` files were all regenerated on the post-review-fix
 tree with the three added provenance-guard/evidence tests included: 756 runs,
-13650 assertions, 0 failures, 0 errors and 7 skips on each of the four legs
+13654 assertions, 0 failures, 0 errors and 7 skips on each of the four legs
 (CRuby 3.4.13, 4.0.10, 4.1.0 and 4.1.0 frozen oracle).
 
 ### Dan native CLI/selector and native MCP evidence boundaries
@@ -169,10 +170,15 @@ tree with the three added provenance-guard/evidence tests included: 756 runs,
 - Upstream compatibility workflow/lane reads the new pin, fetches
   `https://github.com/ttbc-dev/aot_mcp.git`, checks `lib/aot_mcp.rb` and runs
   with `AOT_MCP_LIB`.
-- Active docs/README/THIRD_PARTY/compatibility policy/technical spec and GitHub
-  observation fixture references use current `aot_mcp` naming/canonical
-  repository URLs. Historical v0.1.0/v0.1.1 release notes, evidence, pins and
-  released artifacts are unchanged.
+- Active docs/README/THIRD_PARTY/compatibility policy/technical spec and new
+  pin references use canonical `aot_mcp` naming/repository URLs. The historical
+  sanitized GitHub fixtures (`rest-issue-not-planned.json` with its pre-rename
+  `ruby_mcp` repository_url and `graphql-closed-reasons.json` with its
+  `ruby_mcp` alias key) are preserved unchanged so the immutable ruby-mcp pin,
+  audit evidence and historical source-manifest hashes remain valid;
+  `docs/pins/aot-mcp.json` documents that historical fixture capture.
+  Historical v0.1.0/v0.1.1 release notes, evidence, pins and released artifacts
+  are unchanged.
 - Dan Core/CLI/selector remain independent; `require "dan"` loads neither
   `aot_mcp`, the MCP adapter nor the unrelated `ruby_mcp` gem, and the gem has
   no runtime dependency on either.

@@ -294,7 +294,7 @@ All fixtures are sanitized recordings under `test/fixtures/github/`
 | `rest-pr-merged-1.json` | merged PR payload returned by REST `/issues/1` (`pull_request.merged_at` set) |
 | `rest-pull-35.json` | REST `/pulls/35` state fields (`state`, `draft`, `merged`, `merged_at`) |
 | `rest-issue-empty-body.json` | cli/cli#15366: `body: null`, closed/completed |
-| `rest-issue-not-planned.json` | ttbc-dev/aot_mcp#15 (renamed from ruby-mcp): closed/not_planned |
+| `rest-issue-not-planned.json` | historical pre-rename capture of ttbc-dev/ruby-mcp#15 (renamed to aot_mcp): closed/not_planned; `repository_url` remains the historical ruby-mcp URL |
 | `rest-issue-duplicate.json` | cli/cli#15399: closed/duplicate |
 | `rest-dependencies.json` | live empty `blocked_by`/`blocking` arrays for #13 |
 | `rest-errors.json` | recorded 401 and 404 bodies with status |
@@ -303,7 +303,7 @@ All fixtures are sanitized recordings under `test/fixtures/github/`
 | `graphql-associations.json` | #10 closing-linked PR #35 + 6 timeline cross-references |
 | `graphql-issue-8.json` | #8 closed/completed with merged PR #33 |
 | `graphql-issue-12.json` | #12 open with closing-linked PR #40 `OPEN` |
-| `graphql-closed-reasons.json` | COMPLETED / NOT_PLANNED / DUPLICATE examples |
+| `graphql-closed-reasons.json` | historical capture with `ruby_mcp` alias key (issue #15 renamed to aot_mcp): COMPLETED / NOT_PLANNED / DUPLICATE examples |
 | `graphql-cross-repo-association.json` | taisan#745 cross-repo issue/PR associations |
 | `graphql-pr-number-boundary.json` | GraphQL `NOT_FOUND` for PR number 1 |
 | `pagination.json` | REST `Link rel="next"` cursor header + GraphQL `pageInfo.hasNextPage` |

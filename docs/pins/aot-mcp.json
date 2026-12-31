@@ -33,13 +33,13 @@
     },
     "m1_milestone": {
       "number": 2,
-      "title": "M1 \u2014 Protocol Core",
+      "title": "M1 — Protocol Core",
       "closed_issues": 9,
       "open_issues": 0
     },
     "m2_milestone": {
       "number": 3,
-      "title": "M2 \u2014 Stdio Tool Server",
+      "title": "M2 — Stdio Tool Server",
       "closed_issues": 9,
       "open_issues": 0
     },
@@ -72,7 +72,7 @@
       "state_reason": "not_planned",
       "closed_at": "2026-12-14T08:34:55Z",
       "fixture": "test/fixtures/github/rest-issue-not-planned.json",
-      "fixture_match": "number/title/state/state_reason/closed_at/created_at/updated_at/repository_url/node_id/id match the post-rename canonical repository; issue body remains historical and keeps its original links"
+      "fixture_match": "Historical pre-rename sanitized capture of ttbc-dev/ruby-mcp#15 preserved unchanged (repository_url remains https://api.github.com/repos/ttbc-dev/ruby-mcp as recorded before the repository rename); number/title/state/state_reason/closed_at/created_at/updated_at/node_id/id match the post-rename canonical ttbc-dev/aot_mcp#15 issue, and the body keeps its historical links with expected external-owner NEWS link sanitization."
     },
     "gate_public": {
       "issue_31_closed_at": "2026-12-16T20:59:59Z",

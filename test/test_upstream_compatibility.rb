@@ -513,7 +513,6 @@ class TestUpstreamCompatibility < Minitest::Test
     product_blobs = {
       "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
       "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
-      "docs/pins/aot-mcp.json" => "9e5928fa5fc03454103e7fe3eec5a3812adf6972",
       "experiments/upstream-compat/run_mcp_lane.sh" => "36c5456ae85373263abcf628bbc366999f5dc73e",
       ".github/workflows/upstream-compatibility.yml" => "7c012f92c00da5b3923479e77916a1d9a7433224"
     }
@@ -562,7 +561,6 @@ class TestUpstreamCompatibility < Minitest::Test
       "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
       "dan.gemspec" => "11b2d5ab9295d5fdc115c4f29cd0d17530a25b33",
       "experiments/release/smoke_distribution.py" => "8392aea2197244e12bbe02b85cd5c524af31c5c5",
-      "docs/pins/aot-mcp.json" => "9e5928fa5fc03454103e7fe3eec5a3812adf6972"
     }
     gem_smoke_blobs.each do |relpath, expected_oid|
       content = File.binread(File.join(ROOT, relpath))

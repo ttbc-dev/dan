@@ -11,7 +11,7 @@
  "closed_at": "2026-12-14T08:34:55Z",
  "labels": [],
  "milestone": null,
- "repository_url": "https://api.github.com/repos/ttbc-dev/aot_mcp",
+ "repository_url": "https://api.github.com/repos/ttbc-dev/ruby-mcp",
  "issue_dependencies_summary": {
   "blocked_by": 0,
   "total_blocked_by": 0,

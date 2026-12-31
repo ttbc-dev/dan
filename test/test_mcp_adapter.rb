@@ -634,6 +634,12 @@ class TestMcpAdapter < Minitest::Test
     assert_equal "dan.ruby-mcp-pin/v1", historical["schema"]
     assert_equal "https://github.com/ttbc-dev/ruby-mcp", historical["repository"]
     assert_equal "aa67105321418a8180ac6aa0b7017a6b92cb3c18", historical["commit"]
+    historical_fixture = JSON.parse(File.read(File.join(REPO_ROOT,
+      historical.dig("public_disclosure_verification", "issue_15_public", "fixture"))))
+    assert_equal "https://api.github.com/repos/ttbc-dev/ruby-mcp",
+                 historical_fixture["repository_url"]
+    assert_includes pin.dig("public_disclosure_verification", "issue_15_public", "fixture_match"),
+                    "Historical pre-rename sanitized capture"
 
     spec = Dir.chdir(REPO_ROOT) { Gem::Specification.load("dan.gemspec") }
     %w[docs/pins/ruby-mcp.json docs/pins/aot-mcp.json].each do |internal_pin|
