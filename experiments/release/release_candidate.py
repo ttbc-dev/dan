@@ -1139,13 +1139,13 @@ def sanitize_text(text: str, secrets):
     return cleaned
 
 
-def collect_evidence(inputs_dir: str, out_dir: str, version: str, source_commit: str):
+def collect_evidence(key_dirs: dict, out_dir: str, version: str, source_commit: str):
     os.makedirs(out_dir, exist_ok=True)
     secrets = [os.environ.get(name, "") for name in ("GH_TOKEN", "GITHUB_TOKEN")]
     entries = {}
     total = 0
-    for key in sorted(os.listdir(inputs_dir)):
-        ev_root = os.path.join(inputs_dir, key, "evidence")
+    for key in sorted(key_dirs):
+        ev_root = os.path.join(key_dirs[key], "evidence")
         if not os.path.isdir(ev_root):
             continue
         for base, dirs, names in os.walk(ev_root):
@@ -1325,7 +1325,9 @@ def validate_approval_package(package: dict, require_eligible=False):
 
 def cmd_stage(args):
     repo = os.path.abspath(args.repo)
-    inputs = os.path.abspath(args.inputs_dir)
+    inputs = os.path.abspath(args.inputs_dir) if args.inputs_dir else None
+    require(bool(args.inputs_dir) != bool(args.artifact_root_dir),
+            "provide exactly one of --inputs-dir or --artifact-root-dir")
     staging_out = os.path.abspath(args.staging_out)
     evidence_out = os.path.abspath(args.evidence_out)
     require(not os.path.exists(staging_out) or not os.listdir(staging_out),
@@ -1348,7 +1350,8 @@ def cmd_stage(args):
         key, value = item.split("=", 1)
         require(value.strip().isdigit(), "artifact id must be numeric: %s" % item)
         artifact_ids[key] = value.strip()
-    if args.artifact_list_json:
+    artifact_entries_all = []
+    if args.artifact_list_json and not args.artifact_root_dir:
         listing = read_json(os.path.abspath(args.artifact_list_json))
         artifacts_list = listing.get("artifacts", listing) if isinstance(listing, dict) else listing
         expected_names = {
@@ -1356,6 +1359,7 @@ def cmd_stage(args):
             for key in expected_keys
         }
         for artifact in artifacts_list:
+            artifact_entries_all.append(artifact)
             name = artifact.get("name")
             if name in expected_names:
                 key = expected_names[name]
@@ -1363,27 +1367,84 @@ def cmd_stage(args):
                     fail("input artifact is expired: " + name)
                 require(key not in artifact_ids, "duplicate input artifact: " + name)
                 artifact_ids[key] = str(artifact.get("id"))
-    missing_ids = [k for k in expected_keys if k not in artifact_ids]
-    require(not missing_ids, "missing artifact ids: %r" % missing_ids)
+    if not args.artifact_root_dir:
+        missing_ids = [k for k in expected_keys if k not in artifact_ids]
+        require(not missing_ids, "missing artifact ids: %r" % missing_ids)
 
-    require(os.path.isdir(inputs), "inputs dir missing")
-    for key in expected_keys:
-        require(os.path.isdir(os.path.join(inputs, key)),
-                "missing input artifact directory: " + key)
+    if args.artifact_root_dir:
+        root_dir = os.path.abspath(args.artifact_root_dir)
+        require(os.path.isdir(root_dir), "artifact root dir missing")
+        require(args.artifact_list_json, "--artifact-root-dir requires --artifact-list-json")
+        listing = read_json(os.path.abspath(args.artifact_list_json))
+        artifacts_list = listing.get("artifacts", listing) if isinstance(listing, dict) else listing
+        selected = {}
+        for artifact in artifacts_list:
+            name = str(artifact.get("name") or "")
+            for key in expected_keys:
+                prefix = "release-input-%s-%s-" % (key, args.run_id)
+                if not name.startswith(prefix):
+                    continue
+                suffix = name[len(prefix):]
+                if not suffix.isdigit():
+                    continue
+                attempt = int(suffix)
+                if attempt > int(args.run_attempt):
+                    fail("input artifact attempt %d is newer than stage attempt %s" %
+                         (attempt, args.run_attempt))
+                entry = {
+                    "id": str(artifact.get("id")),
+                    "name": name,
+                    "attempt": attempt,
+                    "expired": bool(artifact.get("expired")),
+                }
+                current = selected.get(key)
+                if current is None or attempt > current["attempt"]:
+                    selected[key] = entry
+                elif attempt == current["attempt"]:
+                    fail("duplicate input artifact for %s attempt %d" % (key, attempt))
+        key_dirs = {}
+        artifact_entries = {}
+        for key in expected_keys:
+            entry = selected.get(key)
+            require(entry is not None, "missing artifact ids: %r" % [key])
+            require(not entry["expired"], "input artifact is expired: " + entry["name"])
+            path = os.path.join(root_dir, entry["name"], key)
+            require(os.path.isdir(path),
+                    "downloaded input artifact directory missing: %s (%s)" %
+                    (entry["name"], path))
+            key_dirs[key] = path
+            artifact_entries[key] = entry
+            artifact_ids[key] = entry["id"]
+    else:
+        require(os.path.isdir(inputs), "inputs dir missing")
+        key_dirs = {key: os.path.join(inputs, key) for key in expected_keys}
+        artifact_entries = {}
+        for key in expected_keys:
+            require(os.path.isdir(key_dirs[key]),
+                    "missing input artifact directory: " + key)
+            entry = next((a for a in (artifact_entries_all or [])
+                          if str(a.get("id")) == artifact_ids.get(key)), None)
+            artifact_entries[key] = {
+                "id": artifact_ids.get(key),
+                "name": (entry or {}).get("name", "release-input-%s-%s-%s" %
+                                          (key, args.run_id, args.run_attempt)),
+                "attempt": int(args.run_attempt),
+                "expired": False,
+            }
 
     gem_name = "dan-%s.gem" % args.version
-    gem_path = os.path.join(inputs, "gem-build", gem_name)
+    gem_path = os.path.join(key_dirs["gem-build"], gem_name)
     require(os.path.isfile(gem_path), "missing built gem: " + gem_name)
-    gem_build = read_json(os.path.join(inputs, "gem-build", "build-record.json"))
+    gem_build = read_json(os.path.join(key_dirs["gem-build"], "build-record.json"))
     artifact_paths = {gem_name: gem_path}
     build_records = {"gem": gem_build}
     for target in TARGETS:
         name = "dan-v%s-%s.tar.gz" % (args.version, target)
-        path = os.path.join(inputs, "native-" + target, name)
+        path = os.path.join(key_dirs["native-" + target], name)
         require(os.path.isfile(path), "missing native archive: " + name)
         artifact_paths[name] = path
         build_records[target] = read_json(
-            os.path.join(inputs, "native-" + target, "build-record.json"))
+            os.path.join(key_dirs["native-" + target], "build-record.json"))
         validate_artifact_content(args.version, target, path)
 
     artifact_meta = {}
@@ -1402,8 +1463,10 @@ def cmd_stage(args):
         require(rec.get("toolchain_sha256") == toolchain["sha256"],
                 "build record toolchain sha mismatch: %s" % kind)
         require(rec.get("version") == args.version, "build record version mismatch: %s" % kind)
+        record_key = "gem-build" if kind == "gem" else "native-" + kind
+        expected_attempt = artifact_entries[record_key]["attempt"]
         require(str(rec.get("run_id")) == str(args.run_id)
-                and str(rec.get("run_attempt")) == str(args.run_attempt),
+                and str(rec.get("run_attempt")) == str(expected_attempt),
                 "build record run id/attempt mismatch: %s" % kind)
         spinel_pin = rec.get("spinel_pin") or {}
         require(spinel_pin.get("commit") == toolchain["spinel"]["commit"]
@@ -1438,7 +1501,7 @@ def cmd_stage(args):
     # Validate verification records.
     cruby_records = []
     for version in toolchain["matrix"]:
-        rec = read_json(os.path.join(inputs, "cruby-" + version,
+        rec = read_json(os.path.join(key_dirs["cruby-" + version],
                                      "verification-regression.json"))
         require(rec.get("kind") == "cruby-regression"
                 and rec.get("leg") == "cruby-" + version,
@@ -1451,7 +1514,7 @@ def cmd_stage(args):
         require(rec.get("result") == "PASS", "cruby regression failed for " + version)
         cruby_records.append(rec)
     oracle_leg = "oracle-" + toolchain["oracle_version"]
-    oracle_rec = read_json(os.path.join(inputs, oracle_leg, "verification-regression.json"))
+    oracle_rec = read_json(os.path.join(key_dirs[oracle_leg], "verification-regression.json"))
     require(oracle_rec.get("kind") == "cruby-regression"
             and oracle_rec.get("leg") == oracle_leg,
             "unexpected oracle regression record")
@@ -1469,7 +1532,7 @@ def cmd_stage(args):
 
     gem_smoke = []
     for version in toolchain["matrix"]:
-        rec = read_json(os.path.join(inputs, "cruby-" + version,
+        rec = read_json(os.path.join(key_dirs["cruby-" + version],
                                      "verification-gem-smoke.json"))
         require(rec.get("kind") == "gem-smoke" and rec.get("leg") == "gem-" + version,
                 "unexpected gem smoke record for " + version)
@@ -1485,7 +1548,7 @@ def cmd_stage(args):
     native_smoke = []
     native_parity = []
     for target in TARGETS:
-        rec = read_json(os.path.join(inputs, "native-" + target,
+        rec = read_json(os.path.join(key_dirs["native-" + target],
                                      "verification-smoke.json"))
         require(rec.get("kind") == "native-smoke" and rec.get("target") == target,
                 "unexpected native smoke record for " + target)
@@ -1497,7 +1560,7 @@ def cmd_stage(args):
         require(rec.get("package_sha256") == artifact_meta[name]["sha256"],
                 "native smoke package sha mismatch for " + target)
         native_smoke.append(rec)
-        prec = read_json(os.path.join(inputs, "native-" + target,
+        prec = read_json(os.path.join(key_dirs["native-" + target],
                                       "verification-parity.json"))
         require(prec.get("kind") == "native-parity" and prec.get("target") == target,
                 "unexpected native parity record for " + target)
@@ -1525,7 +1588,7 @@ def cmd_stage(args):
     require(sha256_file(os.path.join(dist, "SHA256SUMS")) == artifact_meta["SHA256SUMS"]["sha256"],
             "staged SHA256SUMS changed while writing")
 
-    ev_index, ev_index_sha = collect_evidence(inputs, evidence_out, args.version, source_commit)
+    ev_index, ev_index_sha = collect_evidence(key_dirs, evidence_out, args.version, source_commit)
 
     artifact_ids_for_package = dict(artifact_ids)
     staging_artifact_name = "release-staging-%s-%s" % (args.run_id, args.run_attempt)
@@ -1551,6 +1614,7 @@ def cmd_stage(args):
             "artifact_name": staging_artifact_name,
             "evidence_artifact_name": evidence_artifact_name,
             "input_artifacts": artifact_ids_for_package,
+            "input_artifact_details": artifact_entries,
         },
         "source": {
             "commit": source_commit,
@@ -1998,7 +2062,8 @@ def build_parser():
     s.add_argument("--version", required=True)
     s.add_argument("--tag", required=True)
     s.add_argument("--source-commit", required=True)
-    s.add_argument("--inputs-dir", required=True)
+    s.add_argument("--inputs-dir", default=None)
+    s.add_argument("--artifact-root-dir", default=None)
     s.add_argument("--staging-out", required=True)
     s.add_argument("--evidence-out", required=True)
     s.add_argument("--run-id", required=True)

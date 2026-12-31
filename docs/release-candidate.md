@@ -301,6 +301,11 @@ unless separately verified; do not report untested surfaces as PASS.
   manually, delete only an incomplete draft after maintainer review, and
   restart from a new approved dry-run staging package if source/notes
   changed.
+- **Workflow rerun:** the stage job downloads all artifacts from the run and
+  selects, per input key, the highest non-expired attempt within the same run,
+  validating that build records match the selected artifact name/attempt.
+  This supports rerunning failed jobs without merging same-key files or
+  accepting mismatched attempt provenance.
 - **Stale/missing/expired staging:** artifacts are retained 14 days and
   release-draft rejects staging older than 7 days or missing artifacts. Run a
   new strict dry-run and obtain a new exact approval.

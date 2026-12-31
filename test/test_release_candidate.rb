@@ -362,8 +362,9 @@ class TestReleaseCandidate < Minitest::Test
                  jobs.dig("build-native", "steps", 2, "with", "ruby-version")
     assert_equal "${{ needs.preflight.outputs.oracle_version }}",
                  jobs.dig("verify-oracle", "steps", 1, "with", "ruby-version")
-    assert_includes workflow_text,
-                    "pattern: release-input-*-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert_includes workflow_text, "--artifact-root-dir"
+    assert_includes workflow_text, "path: ${{ runner.temp }}/downloaded-artifacts"
+    refute_includes workflow_text, "merge-multiple: true"
     assert_includes File.read(File.join(ROOT, "docs/release-candidate.md")),
                     'GH_TOKEN="$(gh auth token)"'
     draft = jobs.fetch("release-draft")
@@ -606,6 +607,58 @@ class TestReleaseCandidate < Minitest::Test
       assert_equal expected_keys.sort, input_ids.keys.sort
       assert input_ids.values.all? { |v| v.to_s.match?(/\A\d+\z/) }
       assert File.file?(File.join(evidence, "evidence-index.json"))
+    end
+  end
+
+  def test_stage_selects_highest_attempt_artifacts_without_mixing_keys
+    Dir.mktmpdir("dan-release-mixed-attempts", "/tmp") do |dir|
+      repo, commit, tree, toolchain = create_repo(dir)
+      st, _out, err, _staging, _evidence, inputs = stage_fixture(
+        dir, repo: repo, commit: commit, tree: tree, toolchain: toolchain)
+      assert st.success?, err
+      keys = ["gem-build", "native-macos-arm64", "native-linux-x86_64"] +
+             toolchain.dig("ruby", "compatibility_matrix").map { |e| "cruby-#{e.fetch('version')}" } +
+             ["oracle-#{toolchain.dig('ruby', 'oracle', 'version')}"]
+      downloads = File.join(dir, "downloads")
+      artifacts = []
+      keys.each_with_index do |key, idx|
+        attempt = key == "native-macos-arm64" ? 3 : 1
+        name = "release-input-#{key}-123-#{attempt}"
+        dest = File.join(downloads, name, key)
+        FileUtils.mkdir_p(File.dirname(dest))
+        FileUtils.cp_r(File.join(inputs, key), dest)
+        if key == "native-macos-arm64"
+          rec_path = File.join(dest, "build-record.json")
+          rec = JSON.parse(File.read(rec_path))
+          rec["run_attempt"] = "3"
+          write_json_file(rec_path, rec)
+        end
+        artifacts << { "id" => 500 + idx, "name" => name, "expired" => false }
+      end
+      # Stale duplicate for one key from an earlier attempt is ignored.
+      artifacts << { "id" => 600, "name" => "release-input-gem-build-123-1", "expired" => false } if false
+      list_path = File.join(dir, "artifacts.json")
+      write_json_file(list_path, { "artifacts" => artifacts })
+      staging = File.join(dir, "staging-mixed")
+      evidence = File.join(dir, "evidence-mixed")
+      out, err, st = run_script("stage", "--repo", repo, "--version", VERSION,
+                                "--tag", TAG, "--source-commit", commit,
+                                "--artifact-root-dir", downloads,
+                                "--artifact-list-json", list_path,
+                                "--staging-out", staging,
+                                "--evidence-out", evidence,
+                                "--run-id", "123", "--run-attempt", "3",
+                                "--run-url", "https://example.invalid/run",
+                                "--ref", "refs/heads/main",
+                                "--event-name", "workflow_dispatch",
+                                "--github-sha", commit, "--now", NOW)
+      assert st.success?, "mixed attempt staging failed: #{out} #{err}"
+      pkg = JSON.parse(File.read(File.join(staging, "approval-package.json")))
+      details = pkg.dig("staging", "input_artifact_details")
+      assert_equal 3, details.fetch("native-macos-arm64").fetch("attempt")
+      assert_equal 1, details.fetch("gem-build").fetch("attempt")
+      assert_equal "release-input-native-macos-arm64-123-3",
+                   details.fetch("native-macos-arm64").fetch("name")
     end
   end
 
