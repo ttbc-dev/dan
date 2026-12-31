@@ -370,6 +370,18 @@ class TestReleaseCredentialIsolation < Minitest::Test
     end
   end
 
+  def test_release_candidate_docs_state_bounded_credential_isolation_scope
+    docs = File.read(File.join(ROOT, "docs/release-candidate.md"))
+    assert_includes docs, "Non-target subprocesses do not inherit credential-bearing stdin"
+    assert_includes docs, "explicit credential-free staged fixture input"
+    assert_includes docs, "Taisan selector request file"
+    assert_includes docs, "Explicit non-credential stdin input is permitted"
+    assert_includes docs, "source_provenance.sh"
+    assert_includes docs, "credential-isolation trust boundary"
+    assert_includes docs, "not a sandbox that isolates"
+    assert_includes docs, "arbitrary untrusted code"
+  end
+
   def test_smoke_observation_driver_receives_credential_without_env_or_arg_leak
     Dir.mktmpdir("dan-cred-observation", "/tmp") do |dir|
       driver = File.join(dir, "driver.py")

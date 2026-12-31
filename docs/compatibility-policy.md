@@ -1,7 +1,8 @@
 # Dan 0.x API and schema compatibility policy
 
-Status: **policy for v0.1.x (pre-1.0)**; v0.1.1 supports CRuby
-3.4.x/4.0.x/4.1.x (v0.1.0 shipped CRuby 3.4.x/4.0.x).
+Status: **policy for v0.1.x (pre-1.0)**; v0.1.2 supports CRuby
+3.4.x/4.0.x/4.1.x (v0.1.1 added CRuby 4.1; v0.1.0 shipped CRuby
+3.4.x/4.0.x).
 
 Dan follows semantic versioning (`MAJOR.MINOR.PATCH`) while remaining below
 `1.0.0`. Because `0.x` releases are pre-1.0, compatibility is guaranteed only
@@ -86,15 +87,17 @@ protocol versions and incomplete coverage fail closed.
   on (v0.1.0 supported 3.4.x/4.0.x), with exact verified patch pins in
   `toolchain.json` and CI. The minimum supported series remains 3.4; the gem
   requirement is `>= 3.4, < 4.2`. CRuby 4.1.0 is the development pin and the
-  frozen-string-literal semantic oracle for v0.1.1.
+  frozen-string-literal semantic oracle since v0.1.1.
 - Native targets verified for v0.1: `macos-arm64` and `linux-x86_64` only.
 - Optional MCP pins `aot_mcp` (renamed from `ruby-mcp`) at commit
-  `3298425be4127a0bd43b8f968291064de041306c`; no released gem is assumed and
-  no `RubyMCP` alias or `ruby_mcp` require shim exists. The pre-rename pin
-  `aa67105321418a8180ac6aa0b7017a6b92cb3c18` remains historical in
-  `docs/pins/ruby-mcp.json`. That public extension is verified on CRuby
-  3.4.13/4.0.10/4.1.0 and the 4.1.0 frozen-string oracle; the native MCP
-  artifact remains NOT RUN.
+  `3298425be4127a0bd43b8f968291064de041306c`. Upstream `aot_mcp` v0.1.1 is
+  published as a GitHub Release (tag `v0.1.1` at that pinned commit) and as
+  the `aot_mcp` `0.1.1` gem on RubyGems.org; Dan still treats it as an
+  optional, unbundled library and ships no `RubyMCP` alias or `ruby_mcp`
+  require shim. The pre-rename pin `aa67105321418a8180ac6aa0b7017a6b92cb3c18`
+  remains historical in `docs/pins/ruby-mcp.json`. That public extension is
+  verified on CRuby 3.4.13/4.0.10/4.1.0 and the 4.1.0 frozen-string oracle;
+  the native MCP artifact remains NOT RUN.
 - Taisan selector pins Selector Protocol v1; the protocol pin and its hashes
   are recorded in `docs/pins/taisan-selector-protocol.json`.
 

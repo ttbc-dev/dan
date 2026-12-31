@@ -32,8 +32,11 @@ those names. Dan pins the exact commit it consumes and never vendors or copies
 the M0 echo slice. Historical pre-rename pins and evidence remain in
 [docs/pins/ruby-mcp.json](pins/ruby-mcp.json) and are not rewritten.
 
-No released `aot_mcp` gem existed at the pinned commit (the v0.1.1 gem is an
-unpublished candidate), so launch with the pinned library on the load path:
+Upstream `aot_mcp` v0.1.1 is published as a GitHub Release (tag `v0.1.1` at
+the pinned commit `3298425`) and as the `aot_mcp` `0.1.1` gem on RubyGems.org.
+Dan keeps its exact pinned commit and never vendors or copies the library.
+Launch with the pinned library on the load path (the released v0.1.1 gem is
+also loadable as an optional dependency):
 
 ```sh
 RUBYLIB=/path/to/aot_mcp/lib ruby exe/dan-mcp

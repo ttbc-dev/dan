@@ -61,6 +61,7 @@ class TestLicensing < Minitest::Test
       licenses/ruby-json-COPYING.txt licenses/ruby-json-BSDL.txt licenses/ruby-json-LEGAL.txt
       licenses/taisan-MIT.txt licenses/taisan-Apache-2.0.txt
       docs/release-notes-v0.1.0.md docs/release-notes-v0.1.1.md
+      docs/release-notes-v0.1.2.md
     ]
     required.each { |rel| assert_includes spec.files, rel, "gem missing #{rel}" }
 
@@ -72,6 +73,7 @@ class TestLicensing < Minitest::Test
     %w[
       docs/release-v0.1.md docs/distribution-v0.1.md
       docs/release-v0.1.1.md docs/distribution-v0.1.1.md
+      docs/release-v0.1.2.md docs/distribution-v0.1.2.md
       docs/release-v0.2.0.md docs/distribution-v9.9.9.md
       docs/spinel-upstream-tracker.md Gemfile dan.gemspec Rakefile
     ].each do |rel|
@@ -79,13 +81,17 @@ class TestLicensing < Minitest::Test
     end
     %w[
       docs/release-notes-v0.1.0.md docs/release-notes-v0.1.1.md
+      docs/release-notes-v0.1.2.md
       docs/release-notes-v0.2.0.md docs/cli-v1.md docs/usage-v0.1.md
     ].each do |rel|
       refute forbidden_gem_file?(rel), "user-facing file wrongly forbidden: #{rel}"
     end
     assert_includes spec.files, "docs/release-notes-v0.1.1.md"
+    assert_includes spec.files, "docs/release-notes-v0.1.2.md"
     refute_includes spec.files, "docs/release-v0.1.1.md"
     refute_includes spec.files, "docs/distribution-v0.1.1.md"
+    refute_includes spec.files, "docs/release-v0.1.2.md"
+    refute_includes spec.files, "docs/distribution-v0.1.2.md"
   end
 
   def test_taisan_schema_origin_pin_and_license_attribution
