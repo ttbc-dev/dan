@@ -260,3 +260,7 @@ Syntax OK
 Syntax OK
 /Users/shin/.local/share/mise/installs/ruby/4.1.0/bin/ruby -c dan.gemspec
 Syntax OK
+$ python3 -m py_compile experiments/release/smoke_distribution.py experiments/upstream-compat/upstream_compat.py
+exit=0 output_bytes=0
+$ bash -n experiments/upstream-compat/run_mcp_lane.sh
+exit=0 output_bytes=0

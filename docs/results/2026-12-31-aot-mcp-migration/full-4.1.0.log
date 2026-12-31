@@ -1,16 +1,44 @@
-Run options: --seed 10875
+AOT_MCP_LIB=/Users/shin/.local/src/aot_mcp-3298425/lib
+AOT_MCP_LIB_SET=true
+RUBYOPT=<unset>
+Run options: -v --seed 5787
+skipped_status_lines:
+TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar = 0.00 s = S
+TestTaisanIntegration#test_ownership_race_rejects_candidates_with_zero_new_work = 0.00 s = S
+TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work = 0.00 s = S
+TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work = 0.00 s = S
+TestTaisanIntegration#test_expired_deadline_is_bounded_wire_rejection = 0.00 s = S
+TestTaisanIntegration#test_malformed_response_admits_zero_work = 0.00 s = S
+TestTaisanIntegration#test_dan_failure_responses_admit_zero_work = 0.00 s = S
 
-# Running:
+Finished in 89.166086s, 8.4786 runs/s, 153.0627 assertions/s.
 
-.....................................................................................................................................................................................................................................................................................................................................................................................................................................SSSSSSS.............................................................................................................................................../Users/shin/.herdr/worktrees/dan/issue-98-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-98-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[^\s\S]a]+\z/
-/Users/shin/.herdr/worktrees/dan/issue-98-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-98-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-/Users/shin/.herdr/worktrees/dan/issue-98-agent/lib/dan/schema/validator.rb:382: warning: regular expression has ']' without escape: /\A[\s\S]]\z/
-......................................................................................................................................................................................
+  1) Skipped:
+TestTaisanIntegration#test_valid_intake_maps_sources_tasks_order_and_sidecar [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
 
-Finished in 80.212587s, 9.3876 runs/s, 168.6518 assertions/s.
+  2) Skipped:
+TestTaisanIntegration#test_ownership_race_rejects_candidates_with_zero_new_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
 
-753 runs, 13528 assertions, 0 failures, 0 errors, 7 skips
+  3) Skipped:
+TestTaisanIntegration#test_launcher_monotonic_timeout_admits_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
 
-You have skipped tests. Run with --verbose for details.
+  4) Skipped:
+TestTaisanIntegration#test_wrong_proposal_key_response_admits_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  5) Skipped:
+TestTaisanIntegration#test_expired_deadline_is_bounded_wire_rejection [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  6) Skipped:
+TestTaisanIntegration#test_malformed_response_admits_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+  7) Skipped:
+TestTaisanIntegration#test_dan_failure_responses_admit_zero_work [test/test_taisan_integration.rb:71]:
+set TAISAN_BIN to a built taisan executable to run Taisan integration
+
+756 runs, 13648 assertions, 0 failures, 0 errors, 7 skips

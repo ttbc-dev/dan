@@ -457,6 +457,8 @@ class TestUpstreamCompatibility < Minitest::Test
     assert_equal ["source"], mcp_job.fetch("needs")
     assert_equal "ubuntu-24.04", mcp_job.fetch("runs-on")
     assert_includes mcp_job.fetch("if").to_s, "mcp_pin_available"
+    assert jobs.fetch("source").fetch("outputs").key?("mcp_pin_available"),
+           "source job must expose mcp_pin_available output"
     assert_includes workflow_text, "docs/pins/aot-mcp.json"
     source_run = jobs.fetch("source").fetch("steps").map { |s| s["run"] }.compact.join("\n")
     assert_includes source_run, "if [ -f dan-src/docs/pins/aot-mcp.json ]"
@@ -466,8 +468,15 @@ class TestUpstreamCompatibility < Minitest::Test
       step["uses"].to_s.start_with?("actions/checkout@") && step.dig("with", "path") == "dan-src"
     end
     refute_nil source_checkout, "source job must check out Dan source into dan-src for the pin check"
+    source_steps = jobs.fetch("source").fetch("steps")
+    resolve_step = source_steps.find { |step| step["id"] == "resolve" }
+    refute_nil resolve_step
+    assert_operator source_steps.index(source_checkout), :<, source_steps.index(resolve_step),
+                    "dan-src checkout must precede the resolve step that checks the pin"
     mcp_run = mcp_job.fetch("steps").map { |s| s["run"] }.compact.join("\n")
     assert_includes mcp_run, "run_mcp_lane.sh"
+    assert_includes mcp_run, "--dan-commit"
+    assert_includes mcp_run, "--dan-tree"
     refute_includes workflow_text, "build_artifacts.sh.*dan-mcp"
     script = File.read(RUN_MCP_LANE)
     assert_includes script, "docs/pins/aot-mcp.json"
@@ -499,8 +508,8 @@ class TestUpstreamCompatibility < Minitest::Test
     pin = JSON.parse(File.read(File.join(ROOT, "docs/pins/aot-mcp.json")))
     result_doc = File.read(File.join(ROOT, "docs/results/2026-12-31-aot-mcp-migration.md"))
 
-    expected_commit = "27730ad1b0296a84f6500ca1e5dde6e80f3fb780"
-    expected_tree = "9bea9823f05efb20094cf327c60326ff789b6e99"
+    expected_commit = "67364d282ab4fbcbafc6faac7065763d47382f3a"
+    expected_tree = "1ff094d859258141c71d8a5dbc10deb77d2c461e"
     product_blobs = {
       "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
       "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
@@ -544,20 +553,44 @@ class TestUpstreamCompatibility < Minitest::Test
     gem_commit = match[1]
     assert_equal "96613effa6121e89a7cc4f5378505252b68f7474", gem_commit
     assert_includes result_doc, gem_commit
-    assert_includes result_doc, "this log is bound to that migrated"
+    assert_includes result_doc, "bound to the migrated commit"
 
-    pin_content = File.binread(File.join(ROOT, "docs/pins/aot-mcp.json"))
-    assert_equal "9e5928fa5fc03454103e7fe3eec5a3812adf6972",
-                 Digest::SHA1.hexdigest("blob #{pin_content.bytesize}\0#{pin_content}")
-
-
-    %w[full-3.4.13.log full-4.0.10.log full-4.1.0.log full-4.1.0-oracle.log].each do |name|
-      assert_includes File.read(File.join(evidence, name)),
-                      "753 runs, 13528 assertions, 0 failures, 0 errors, 7 skips", name
+    gem_smoke_blobs = {
+      "exe/dan-mcp" => "d71575ba3f0f354fea46cbfa6d8266e1d1c850e6",
+      "lib/dan/adapters/mcp.rb" => "f331f14b729516b741af1f18d87bb440c6636bb5",
+      "dan.gemspec" => "11b2d5ab9295d5fdc115c4f29cd0d17530a25b33",
+      "experiments/release/smoke_distribution.py" => "8392aea2197244e12bbe02b85cd5c524af31c5c5",
+      "docs/pins/aot-mcp.json" => "9e5928fa5fc03454103e7fe3eec5a3812adf6972"
+    }
+    gem_smoke_blobs.each do |relpath, expected_oid|
+      content = File.binread(File.join(ROOT, relpath))
+      assert_equal expected_oid, Digest::SHA1.hexdigest("blob #{content.bytesize}\0#{content}"),
+                   "#{relpath} drifted from gem smoke source_commit 96613ef"
     end
-    assert_includes result_doc, "753 runs, 13528 assertions"
-    assert_includes result_doc, "756 runs, 13603 assertions"
-    assert_includes result_doc, "post-fix full suite was re-run on CRuby 4.1.0"
+
+
+    syntax_log = File.read(File.join(evidence, "syntax.log"))
+    assert_includes syntax_log,
+                    "$ python3 -m py_compile experiments/release/smoke_distribution.py experiments/upstream-compat/upstream_compat.py"
+    assert_includes syntax_log, "exit=0 output_bytes=0"
+    assert_includes syntax_log,
+                    "$ bash -n experiments/upstream-compat/run_mcp_lane.sh\nexit=0 output_bytes=0"
+    assert_includes result_doc, "[syntax.log](2026-12-31-aot-mcp-migration/syntax.log)"
+    refute_includes result_doc, "command output recorded in this result; no generated file committed"
+
+    summaries = %w[full-3.4.13.log full-4.0.10.log full-4.1.0.log full-4.1.0-oracle.log].map do |name|
+      log = File.read(File.join(evidence, name))
+      assert_includes log, "AOT_MCP_LIB_SET=true", name
+      assert_includes log, "skipped_status_lines:", name
+      refute_includes log.lines.grep(/ = S$/).join, "TestMcpStdio", name
+      match = log.match(/(\d+) runs, (\d+) assertions, 0 failures, 0 errors, 7 skips/)
+      refute_nil match, "missing suite summary in #{name}"
+      "#{match[1]} runs, #{match[2]} assertions"
+    end
+    assert_equal 1, summaries.uniq.length, "full-suite logs must agree on run/assertion counts"
+    assert_equal [summaries.first], result_doc.scan(/756 runs, \d+ assertions/).uniq
+    assert !result_doc.include?("13606 assertions"), "stale assertion count remains in result doc"
+    assert_includes result_doc, "three added provenance-guard/evidence tests"
   end
 
   def test_optional_mcp_lane_refuses_dirty_or_mismatched_source_checkout
@@ -602,6 +635,15 @@ class TestUpstreamCompatibility < Minitest::Test
         assert_match(/worktree must be clean/, stderr)
         refute Dir.exist?(evidence), "dirty tree must fail before writing evidence"
         File.write(File.join(repo, "a.txt"), "a\n")
+
+        File.write(File.join(repo, "untracked.txt"), "untracked\n")
+        evidence = File.join(dir, "ev-#{prefix}-untracked")
+        args = builder.call(evidence, commit, tree)
+        _out, stderr, status = Open3.capture3(*args)
+        assert_equal 64, status.exitstatus, "untracked file: #{stderr}"
+        assert_match(/worktree must be clean/, stderr)
+        refute Dir.exist?(evidence), "untracked file must fail before writing evidence"
+        FileUtils.rm(File.join(repo, "untracked.txt"))
       end
     end
   end
